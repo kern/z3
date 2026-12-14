@@ -2061,6 +2061,38 @@ where
     S: GameServices,
     LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>,
 {
+    run_integrated_core_frame_observed(
+        native,
+        input,
+        nmi_assets,
+        intro_song_bank,
+        overworld_assets,
+        messaging_assets,
+        services,
+        load_pcm_track,
+        &mut crate::runtime::NoFrameObserver,
+    )
+}
+
+/// [`run_integrated_core_frame`] with read-only checkpoints reported to
+/// `observer`. The observer cannot change the frame.
+#[allow(clippy::too_many_arguments)]
+pub fn run_integrated_core_frame_observed<'assets, 'messages, S, LoadTrack, O>(
+    native: &mut crate::runtime::NativeRuntime,
+    input: u16,
+    nmi_assets: crate::nmi::NmiAssets<'assets>,
+    intro_song_bank: &'assets [u8],
+    overworld_assets: &'assets RuntimeAssets<'assets>,
+    messaging_assets: &'messages MessagingAssets<'messages>,
+    services: &mut S,
+    load_pcm_track: LoadTrack,
+    observer: &mut O,
+) -> Result<bool, crate::runtime::ReplayError>
+where
+    S: GameServices,
+    LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>,
+    O: crate::runtime::FrameObserver,
+{
     const APUI00_MIRROR: usize = 0x648;
     const BUGS_FIXED: usize = 0x64a;
     const ENHANCED_FEATURES0: usize = 0x64c;
@@ -2096,23 +2128,29 @@ where
         }
         input
     };
+    observer.frame_input(input);
+    observer.observe(crate::runtime::FrameCheckpoint::Start, &ram);
     let vertical_irq_increment = ram.read_u8(0xff);
     let run_what = crate::runtime::determine_run_what(&mut ram, vertical_irq_increment);
-    let mut hooks = IntegratedFrameHooks {
-        sram: &mut native.sram,
-        dma: &mut native.dma,
-        ppu: &mut native.ppu,
-        audio: &mut native.audio,
-        nmi_assets,
-        intro_song_bank,
-        overworld_assets,
-        messaging_assets,
-        enhanced_features0: native.wanted_features,
-        services,
-        load_pcm_track,
+    let mut hooks = crate::runtime::ObservedFrameHooks {
+        inner: IntegratedFrameHooks {
+            sram: &mut native.sram,
+            dma: &mut native.dma,
+            ppu: &mut native.ppu,
+            audio: &mut native.audio,
+            nmi_assets,
+            intro_song_bank,
+            overworld_assets,
+            messaging_assets,
+            enhanced_features0: native.wanted_features,
+            services,
+            load_pcm_track,
+        },
+        observer,
     };
     crate::runtime::run_frame_internal(&mut ram, &mut hooks, input, run_what);
-    drop(hooks);
+    let crate::runtime::ObservedFrameHooks { observer, .. } = hooks;
+    observer.observe(crate::runtime::FrameCheckpoint::End, &ram);
     native.audio.push_apu_state();
     Ok(replaying)
 }

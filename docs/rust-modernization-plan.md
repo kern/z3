@@ -2,6 +2,9 @@
 
 Inventory date: 2026-10-14. Source baseline: `e424757`.
 
+A separate, hardware-independent engine verified against this port frame by
+frame is described in [the new engine and lockstep oracle](engine-oracle.md).
+
 This document tracks the plan and its implementation. It covers the implementation of
 the full Rust port, including direct memory access, pointer/offset arithmetic,
 data representation, algorithms, control flow, ownership, and host APIs. The

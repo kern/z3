@@ -713,6 +713,77 @@ pub trait FrameHooks {
     fn interrupt_nmi(&mut self, ram: &mut Ram<'_>, input: u16);
 }
 
+/// Phase boundaries of [`run_frame_internal`] at which a frame can be
+/// inspected. Used to verify `z3-engine` phase by phase against this port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FrameCheckpoint {
+    /// After host/replay patches, before the scheduler decides the frame.
+    Start,
+    BeforeBoot,
+    AfterBoot,
+    BeforePoly,
+    AfterPoly,
+    /// After the frame counter increment and OAM clear, before main routing.
+    BeforeGameLogic,
+    /// After main routing and sprite preparation, before the NMI latch reset.
+    AfterGameLogic,
+    BeforeVBlank,
+    End,
+}
+
+/// Read-only observer of frame checkpoints. It cannot change the frame.
+pub trait FrameObserver {
+    fn observe(&mut self, checkpoint: FrameCheckpoint, ram: &Ram<'_>);
+
+    /// The input the frame actually runs with: normalized, or read from the
+    /// replay tape while replaying.
+    fn frame_input(&mut self, _input: u16) {}
+}
+
+/// Observer that does nothing: the production frame.
+pub struct NoFrameObserver;
+
+impl FrameObserver for NoFrameObserver {
+    #[inline(always)]
+    fn observe(&mut self, _: FrameCheckpoint, _: &Ram<'_>) {}
+}
+
+/// Forwards every hook to `inner` in the original order, reporting the
+/// surrounding checkpoints to `observer`.
+pub struct ObservedFrameHooks<'a, H, O> {
+    pub inner: H,
+    pub observer: &'a mut O,
+}
+
+impl<H: FrameHooks, O: FrameObserver> FrameHooks for ObservedFrameHooks<'_, H, O> {
+    fn initialize(&mut self, ram: &mut Ram<'_>) {
+        self.observer.observe(FrameCheckpoint::BeforeBoot, ram);
+        self.inner.initialize(ram);
+        self.observer.observe(FrameCheckpoint::AfterBoot, ram);
+    }
+
+    fn run_poly_loop(&mut self, ram: &mut Ram<'_>) {
+        self.observer.observe(FrameCheckpoint::BeforePoly, ram);
+        self.inner.run_poly_loop(ram);
+        self.observer.observe(FrameCheckpoint::AfterPoly, ram);
+    }
+
+    fn module_main_routing(&mut self, ram: &mut Ram<'_>) {
+        self.observer.observe(FrameCheckpoint::BeforeGameLogic, ram);
+        self.inner.module_main_routing(ram);
+    }
+
+    fn prepare_sprites_for_nmi(&mut self, ram: &mut Ram<'_>) {
+        self.inner.prepare_sprites_for_nmi(ram);
+        self.observer.observe(FrameCheckpoint::AfterGameLogic, ram);
+    }
+
+    fn interrupt_nmi(&mut self, ram: &mut Ram<'_>, input: u16) {
+        self.observer.observe(FrameCheckpoint::BeforeVBlank, ram);
+        self.inner.interrupt_nmi(ram, input);
+    }
+}
+
 pub struct CoreFrameHooks<'a, 'assets, Route, LoadTrack> {
     pub sram: &'a mut [u8; SRAM_SIZE],
     pub ppu: &'a mut Ppu,

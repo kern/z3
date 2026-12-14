@@ -1,0 +1,16 @@
+[package]
+name = "z3-oracle"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Frame-by-frame lockstep comparison of z3-engine against the parity-verified port"
+
+[dependencies]
+z3-core = { path = "../z3-core" }
+z3-engine = { path = "../z3-engine" }
+z3-game = { path = "../z3-game" }
+z3-snes = { path = "../z3-snes" }
+
+[lints]
+workspace = true

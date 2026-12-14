@@ -1280,6 +1280,10 @@ name = "z3-core"
 version = "0.1.0"
 
 [[package]]
+name = "z3-engine"
+version = "0.1.0"
+
+[[package]]
 name = "z3-game"
 version = "0.1.0"
 dependencies = [
@@ -1301,6 +1305,16 @@ dependencies = [
 [[package]]
 name = "z3-opus"
 version = "0.1.0"
+
+[[package]]
+name = "z3-oracle"
+version = "0.1.0"
+dependencies = [
+ "z3-core",
+ "z3-engine",
+ "z3-game",
+ "z3-snes",
+]
 
 [[package]]
 name = "z3-sdl"

@@ -1,12 +1,14 @@
 [workspace]
 members = [
   "crates/z3-core",
+  "crates/z3-engine",
   "crates/z3-game",
   "crates/z3-opus",
   "crates/z3-sdl",
   "crates/z3-native",
   "crates/z3-snes",
-    "crates/z3-verify",
+  "crates/z3-oracle",
+  "crates/z3-verify",
 ]
 resolver = "3"
 

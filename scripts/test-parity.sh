@@ -96,6 +96,8 @@ cargo run -q -p z3-verify --bin check_misc -- \
 cargo run -q -p z3-verify --bin check_overworld_decompress -- \
   build/c-oracle/overworld_decompress_oracle
 cargo run -q -p z3-verify --bin inspect_rom -- zelda3.sfc
+cargo run -q --release -p z3-oracle --bin z3-lockstep -- \
+  zelda3_assets.dat --frames 2000
 scripts/test-recording-sweeps.sh
 cargo build -q -p z3-native --bin z3
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
