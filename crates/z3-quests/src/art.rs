@@ -207,6 +207,62 @@ pub static SHADOW: LazyLock<Arc<Image>> = LazyLock::new(|| {
     })
 });
 
+/// [`SHADOW`] for someone as wide as a tile.
+#[must_use]
+pub fn shadow() -> Vec<Arc<Image>> {
+    vec![paint(16, 8, |x, y| {
+        let (x, y) = (2 * x - 15, (2 * y - 7) * 2);
+        [0, 0, 0, if x * x + y * y < 210 { 80 } else { 0 }]
+    })]
+}
+
+/// Small pictures for the engine's effects, where the original has its own.
+#[must_use]
+pub fn effects() -> Vec<Arc<Image>> {
+    const LEAF: [&str; 8] = [
+        "........", "....dd..", "...dlgd.", "..dlgd..", ".dlggd..", ".dggd...", "..dd....",
+        "........",
+    ];
+    let round = |x: i32, y: i32, radius: i32| {
+        let distance = (2 * x - 7).pow(2) + (2 * y - 7).pow(2);
+        (radius * radius - distance, radius)
+    };
+    vec![paint(128, 128, |x, y| {
+        let (number, x, y) = (y / 8 * 16 + x / 8, x % 8, y % 8);
+        let puff = |radius: i32, color: Color| match round(x, y, radius) {
+            (..=0, _) => [0; 4],
+            (left, radius) if left < radius * 2 => shade(color, -70),
+            _ => shade(color, 0),
+        };
+        let foam = [214, 236, 250];
+        match number {
+            0x59 => match LEAF[y as usize].as_bytes()[x as usize] {
+                b'd' => [24, 74, 34, 255],
+                b'l' => [120, 200, 90, 255],
+                b'g' => [58, 146, 58, 255],
+                _ => [0; 4],
+            },
+            // Half a shadow. The other half is the same turned around.
+            0x6c => {
+                let (x, y) = (2 * x - 15, (2 * y - 7) * 2);
+                [0, 0, 0, if x * x + y * y < 210 { 80 } else { 0 }]
+            }
+            0x9b | 0xb8 | 0xb9 | 0xc0 => puff(3, foam),
+            0xa8 | 0xa9 | 0xb4 | 0xb5 => puff(6, foam),
+            0xac..=0xaf | 0xbc..=0xbf => puff(4, foam),
+            0xd8..=0xda => {
+                let row = 3 + (x + number) / 3 % 2;
+                if y == row {
+                    [214, 236, 250, 220]
+                } else {
+                    [0; 4]
+                }
+            }
+            _ => [0; 4],
+        }
+    })]
+}
+
 /// A blob of some size, flat or stretched.
 #[must_use]
 pub fn blob(width: i32, height: i32, color: Color) -> Arc<Image> {
@@ -277,6 +333,15 @@ const GREEN: Color = [96, 170, 78];
 const SAND: Color = [222, 200, 140];
 const STONE: Color = [150, 142, 160];
 
+pub(crate) const DEEP: Color = [28, 88, 168];
+pub(crate) const SHALLOW: Color = [76, 150, 206];
+
+/// A tile in one color.
+#[must_use]
+pub fn flat(color: Color) -> Arc<Image> {
+    paint(16, 16, |_, _| shade(color, 0))
+}
+
 type Images = Vec<Arc<Image>>;
 
 fn variants(draw: impl Fn(i64) -> Arc<Image>) -> Images {
@@ -301,8 +366,8 @@ pub(crate) fn flowers() -> Images {
     petals.map(|petals| round_on(GREEN, petals, 2)).into()
 }
 
-pub(crate) fn waters(color: Color) -> Images {
-    (0..4).map(|moment| water(color, moment)).collect()
+pub(crate) fn waters(color: Color, count: i32) -> Images {
+    (0..count).map(|moment| water(color, moment % 3)).collect()
 }
 
 pub(crate) fn plant(color: Color, radius: i32) -> Images {
@@ -310,25 +375,218 @@ pub(crate) fn plant(color: Color, radius: i32) -> Images {
 }
 
 pub(crate) fn rock() -> Images {
-    vec![round_on(SAND, [130, 126, 136], 7)]
+    vec![round_on(GREEN, [130, 126, 136], 7)]
 }
 
-pub(crate) fn treetop() -> Images {
+pub(crate) fn tall_grass() -> Images {
     vec![paint(16, 16, |x, y| {
-        let (across, down) = (2 * x - 15, 2 * y - 15);
-        let grain = (scatter(i64::from(x), i64::from(y)) % 30) as i32;
-        if across * across + down * down < 250 && (x + y * 3) % 7 != 0 {
-            shade([44, 120, 56], grain - down * 2)
+        let blade = (x * 5 + y / 4 * 3) % 7;
+        shade([64, 140, 62], [18, 6, -8, -22][(blade / 2) as usize])
+    })]
+}
+
+/// Tall grass that reaches into each corner of a tile.
+pub(crate) fn tufts() -> Images {
+    let tall = &tall_grass()[0];
+    let corner = |(right, below): (bool, bool)| {
+        let grass = &grass()[0];
+        paint(16, 16, |x, y| {
+            let across = if right { 15 - x } else { x };
+            let down = if below { 15 - y } else { y };
+            let image = if across + down < 8 { tall } else { grass };
+            image.row(y as usize)[x as usize]
+        })
+    };
+    [(false, false), (true, false), (false, true), (true, true)]
+        .map(corner)
+        .into()
+}
+
+/// The fourteen tiles in which `low` meets `high`, by the corners that are
+/// high. The border between them can have a color.
+#[must_use]
+pub fn borders(low: &Image, high: &Image, rim: Option<Color>) -> Images {
+    let tile = |corners: usize| {
+        paint(16, 16, |x, y| {
+            let at = |corner: usize| f64::from(u8::from(corners >> corner & 1 != 0));
+            let part = |place: i32| {
+                let part = (f64::from(place) + 0.5) / 16.0;
+                part * part * (3.0 - 2.0 * part)
+            };
+            let (across, down) = (part(x), part(y));
+            let above = at(0) * (1.0 - across) + at(1) * across;
+            let below = at(2) * (1.0 - across) + at(3) * across;
+            // Small waves, which end at the sides so that tiles fit together.
+            let ends = f64::from(x * (15 - x) * y * (15 - y)) / 3200.0;
+            let wave = f64::from([0, 1, 1, 0, -1, -1][((x + y) % 6) as usize]) * 0.09 * ends;
+            let height = above * (1.0 - down) + below * down + wave;
+            let image = if height > 0.5 { high } else { low };
+            match rim {
+                Some(rim) if (0.4..0.54).contains(&height) => shade(rim, 0),
+                _ => image.row(y as usize)[x as usize],
+            }
+        })
+    };
+    (1..15).map(tile).collect()
+}
+
+/// A hedge's parts: the upper row's left end, middle and right end, the same
+/// for the lower row, the lower ends that go on below, a column, and the upper
+/// ends that go on above.
+pub(crate) fn hedge() -> Images {
+    let leaf = |x: i32, y: i32| {
+        let leaf = scatter(i64::from(x / 2), i64::from(y / 2)) % 60;
+        shade([30, 84, 48], leaf as i32 - 20)
+    };
+    let part = |number: i32| {
+        let grass = &grass()[0];
+        paint(16, 16, |x, y| match (number, y) {
+            (3..=5, 12..) => grass.row(y as usize)[x as usize],
+            (3..=5, 5..) => shade([46, 60, 56], if (x + y) % 4 == 0 { 30 } else { 0 }),
+            (0..=2, 0) => [16, 40, 24, 255],
+            _ => leaf(x, y),
+        })
+    };
+    (0..11).map(part).collect()
+}
+
+/// A round crown on a trunk, in a picture for so many tiles.
+pub(crate) fn tree((width, height): (i32, i32), color: Color) -> Images {
+    vec![paint(width as usize, height as usize, |x, y| {
+        let crown = height * 3 / 4;
+        let across = f64::from(2 * x + 1 - width) / f64::from(width);
+        let down = f64::from(2 * y + 1 - crown) / f64::from(crown);
+        let from_middle = across.hypot(down);
+        let rings = if (from_middle * 9.0) as i32 % 3 == 0 {
+            14
         } else {
-            [0; 4]
+            0
+        };
+        let trunk = across.abs() < 0.3 + (f64::from(y - crown) / f64::from(height)).max(0.0);
+        match from_middle {
+            ..0.9 => shade(color, rings - (down * 26.0) as i32),
+            0.9..1.0 => shade(color, -60),
+            _ if y > crown / 2 && trunk && y < height - 1 => shade([116, 78, 44], (x % 5) * -9),
+            _ => [0; 4],
         }
     })]
 }
 
-pub(crate) fn hedge() -> Images {
-    vec![paint(16, 16, |x, y| {
-        let leaf = scatter(i64::from(x / 2), i64::from(y / 2)) % 60;
-        shade([30, 84, 48], leaf as i32 - 20)
+/// A block of stone with cut corners and a dark foot.
+pub(crate) fn stone((width, height): (i32, i32), color: Color) -> Images {
+    vec![paint(width as usize, height as usize, |x, y| {
+        let side = x.min(width - 1 - x);
+        let end = y.min(height - 1 - y);
+        let foot = y > height * 3 / 4;
+        match (side + end, side.min(end)) {
+            (..6, _) => [0; 4],
+            (6, _) | (_, 0) => shade(color, -110),
+            _ if foot => shade(color, -50 - x % 4 * 5),
+            (..11, _) | (_, 1..=3) => shade(color, 34),
+            _ => shade(color, if (x * 3 + y * 5) % 17 == 0 { -24 } else { 0 }),
+        }
+    })]
+}
+
+/// An island with cliffs all around it, in three moments.
+pub(crate) fn isle((width, height): (i32, i32)) -> Images {
+    let moment = |moment: i32| {
+        let grass = &grass()[0];
+        paint(width as usize, height as usize, |x, y| {
+            let side = x.min(width - 1 - x);
+            let end = y.min(height - 1 - y);
+            let inside = side.min(end).min((side + end - height / 4) * 2 / 3);
+            let scallop = [0, 1, 2, 2, 1, 0][((x + y) / 2 % 6) as usize];
+            match inside + scallop {
+                ..6 => shade([28, 88, 168], 0),
+                6..12 if (inside + moment) % 4 == 0 => shade([28, 88, 168], 50),
+                6..12 => shade([28, 88, 168], -24),
+                12..14 => [190, 226, 250, 255],
+                14..44 => shade([122, 88, 50], (inside / 5 % 2) * 26 - 20),
+                _ => grass.row(y as usize % 16)[x as usize % 16],
+            }
+        })
+    };
+    (0..3).map(moment).collect()
+}
+
+/// The walls of a hall. First comes the top. Then, for floor below, above, to
+/// the right and to the left, the side near it and the rim behind; then the
+/// same for floor beyond each corner; and last a wall one tile thick.
+pub(crate) fn walls() -> Images {
+    const DARK: Color = [84, 74, 104];
+    let brick = |along: i32, away: i32| {
+        let row = away / 4;
+        let seam = away % 4 == 0 || (along + row * 5) % 12 == 0;
+        shade(DARK, if seam { -34 } else { row * -5 })
+    };
+    let rim = |along: i32, away: i32| match away {
+        0..8 => shade(
+            [126, 114, 150],
+            if along % 16 == 0 || away == 7 { -40 } else { 0 },
+        ),
+        _ => brick(along, away - 8),
+    };
+    // How far below the top each dot is, for each side.
+    let sides = [
+        |x: i32, y: i32| (x, y),
+        |x: i32, y: i32| (x, 15 - y),
+        |x: i32, y: i32| (y, x),
+        |x: i32, y: i32| (y, 15 - x),
+    ];
+    let corners = [(0, 2), (0, 3), (1, 2), (1, 3)];
+    let mut images = vec![paint(16, 16, |x, y| {
+        shade(
+            [112, 102, 134],
+            if x % 8 == 3 && y % 8 == 3 { -24 } else { 0 },
+        )
+    })];
+    for part in [&brick as &dyn Fn(i32, i32) -> [u8; 4], &rim] {
+        images.extend(sides.map(|side| {
+            paint(16, 16, |x, y| {
+                let (along, away) = side(x, y);
+                part(along, away)
+            })
+        }));
+    }
+    for part in [&brick as &dyn Fn(i32, i32) -> [u8; 4], &rim] {
+        images.extend(corners.map(|(upright, level)| {
+            paint(16, 16, |x, y| {
+                let (first, second) = (sides[upright](x, y), sides[level](x, y));
+                let (along, away) = if first.1 < second.1 { first } else { second };
+                part(along, away)
+            })
+        }));
+    }
+    images.push(paint(16, 16, |x, y| {
+        if y < 8 { rim(x, y) } else { brick(x, y - 8) }
+    }));
+    images
+}
+
+/// Where the floor meets a wall above, below, to the left and to the right.
+pub(crate) fn trims() -> Images {
+    let trim = |away: fn(i32, i32) -> i32| {
+        paint(16, 16, |x, y| match away(x, y) {
+            0..3 => [50, 42, 60, 255],
+            3 => [90, 80, 104, 255],
+            _ => [0; 4],
+        })
+    };
+    vec![
+        trim(|_, y| y),
+        trim(|_, y| 15 - y),
+        trim(|x, _| x),
+        trim(|x, _| 15 - x),
+    ]
+}
+
+/// The edge of a pit below firm floor.
+pub(crate) fn pit_edge() -> Images {
+    vec![paint(16, 16, |x, y| match y {
+        0 => [150, 142, 160, 255],
+        1..9 => shade([84, 74, 104], -y * 8 - if x % 8 == 0 { 20 } else { 0 }),
+        _ => [14, 12, 30, 255],
     })]
 }
 
@@ -360,14 +618,6 @@ pub(crate) fn plate(color: Color, edge: i32) -> Images {
             (true, false) => shade(color, 0),
             _ => floor_dot(x, y),
         }
-    })]
-}
-
-pub(crate) fn wall() -> Images {
-    vec![paint(16, 16, |x, y| {
-        let row = y / 8;
-        let seam = y % 8 == 0 || (x + row * 8) % 16 == 0;
-        shade([84, 74, 104], if seam { -30 } else { 12 - y })
     })]
 }
 

@@ -3,8 +3,9 @@
 //! The land is made up from its places' numbers. The hero starts billions of
 //! steps from its corner, where 16 or 32 bits could not say where they are.
 
+use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use z3_engine::artwork::{Depth, Image};
 use z3_engine::fields as at;
@@ -18,7 +19,8 @@ use z3_engine::sprite_state::SpriteInitialProperties;
 
 use crate::art::{self, scatter};
 use crate::kit::{self, Beginning, Host, facts, standing_on};
-use crate::sheet::{picture, pictures};
+use crate::sheet::{flashing, picture, pictures};
+use crate::terrain::{ALL, Looks, Piece, corners};
 use crate::{pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&FarShores);
@@ -36,20 +38,6 @@ far as you like.";
 const PEARL: u8 = 0;
 const CRAB: u8 = 1;
 
-const DEEP: Tile = 0;
-const SHALLOW: Tile = 1;
-const SAND: Tile = 2;
-const GRASS: Tile = 3;
-const FLOWERS: Tile = 4;
-const BUSH: Tile = 5;
-const TREE: Tile = 6;
-const ROCK: Tile = 7;
-const STUBBLE: Tile = 8;
-const KINDS: usize = 9;
-const VARIANTS: u64 = 4;
-/// The number of a tile also says how it looks in detail.
-const VARIANT: u32 = 40;
-
 const BEGINNING: Beginning = Beginning {
     arrival: Arrival {
         land: 0,
@@ -65,42 +53,183 @@ pub fn content() -> Vec<u8> {
     kit::content(&[GREETING, DONE])
 }
 
-#[derive(Debug)]
-struct Sea {
-    looks: Vec<TileLook>,
-    pearls: Vec<TilePlace>,
+/// Something large and how it is placed: 1 in `rare` cells of the land has it.
+struct Landmark {
+    name: &'static str,
+    solid: &'static [&'static str],
+    rare: u64,
 }
 
-static SEA: LazyLock<Sea> = LazyLock::new(|| Sea {
-    looks: (0..KINDS as u64)
-        .flat_map(|kind| (0..VARIANTS).map(move |variant| look(kind, variant as i64)))
-        .collect(),
-    pearls: pearl_places(),
+/// What stands on grass.
+const LANDMARKS: [Landmark; 5] = [
+    Landmark {
+        name: "big-tree",
+        solid: &["####", "####", "####", "####", ".##."],
+        rare: 2,
+    },
+    Landmark {
+        name: "round-tree",
+        solid: &["##", "##"],
+        rare: 3,
+    },
+    Landmark {
+        name: "stone",
+        solid: &["##", "##"],
+        rare: 7,
+    },
+    Landmark {
+        name: "boulder",
+        solid: &["####", "####", "####"],
+        rare: 14,
+    },
+    Landmark {
+        name: "statue",
+        solid: &["##", "##", "##"],
+        rare: 9,
+    },
+];
+/// Islands with cliffs all around, far from every shore.
+const ISLANDS: [Landmark; 2] = [
+    Landmark {
+        name: "cape",
+        solid: &[
+            ".....#########.....",
+            "....###########....",
+            "...#############...",
+            "..###############..",
+            ".#################.",
+            "###################",
+            "###################",
+            "###################",
+            "###################",
+            "###################",
+            "###################",
+            "###################",
+            "###################",
+            "###################",
+            "###################",
+            ".#################.",
+            "..###############..",
+            "...####.....####...",
+        ],
+        rare: 2,
+    },
+    Landmark {
+        name: "isle",
+        solid: &[
+            "...######...",
+            "..########..",
+            ".##########.",
+            "############",
+            "############",
+            "############",
+            "############",
+            "############",
+            ".##########.",
+            "..########..",
+            "...######...",
+        ],
+        rare: 2,
+    },
+];
+/// Landmarks have cells of so many tiles, at most one in each.
+const CELL: i64 = 9;
+const ISLAND_CELL: i64 = 26;
+/// So many spots in a cell are tried.
+const TRIES: i64 = 6;
+
+/// The numbers of the tiles.
+#[derive(Debug)]
+struct Tiles {
+    grass: [Tile; 4],
+    flowers: [Tile; 4],
+    dirt: [Tile; 4],
+    shallow: [Tile; 4],
+    deep: Tile,
+    ripples: [Tile; 2],
+    bank: [Tile; ALL + 1],
+    shoal: [Tile; ALL + 1],
+    paths: [[Tile; ALL + 1]; 2],
+    tall: Tile,
+    tufts: [Tile; 4],
+    bush: Tile,
+    rock: Tile,
+    landmarks: Vec<Piece>,
+    islands: Vec<Piece>,
+}
+
+/// So many columns and rows of tiles are kept.
+const KNOWN: i64 = 256;
+
+/// What stands in a cell: where its corner is, and what.
+type Standing = Option<(TilePlace, Piece)>;
+
+#[derive(Debug)]
+struct Sea {
+    looks: Looks,
+    tiles: Tiles,
+    pearls: Vec<TilePlace>,
+    /// Cells that were looked at before.
+    cells: [Mutex<HashMap<TilePlace, Standing>>; 2],
+    /// Tiles that were looked at last, each at the remainders of its place.
+    known: Mutex<Vec<Option<(TilePlace, Tile)>>>,
+}
+
+static SEA: LazyLock<Sea> = LazyLock::new(|| {
+    let mut looks = Looks::default();
+    let tiles = tiles(&mut looks);
+    let mut sea = Sea {
+        looks,
+        tiles,
+        pearls: Vec::new(),
+        cells: Default::default(),
+        known: Mutex::new(vec![None; (KNOWN * KNOWN) as usize]),
+    };
+    sea.pearls = sea.pearl_places();
+    sea
 });
 
-fn look(kind: Tile, variant: i64) -> TileLook {
-    let variant = variant as usize;
-    let one = |name: &str| vec![picture(name)];
-    let some = |name: &str| vec![pictures(name)[variant].clone()];
-    let (ground, images) = match kind {
-        DEEP if variant == 0 => (Ground::DeepWater, pictures("ripples")),
-        DEEP => (Ground::DeepWater, pictures("deep")),
-        SHALLOW => (Ground::ShallowWater, pictures("shallow")),
-        SAND => (Ground::Open, some("sand")),
-        FLOWERS => (Ground::Open, some("flowers")),
-        BUSH => (Ground::Bush, one("bush")),
-        TREE => (Ground::Wall, one("tree")),
-        ROCK => (Ground::Wall, one("rock")),
-        STUBBLE => (Ground::Open, one("stubble")),
-        _ => (Ground::Open, some("grass")),
+fn tiles(looks: &mut Looks) -> Tiles {
+    const OPEN: u8 = 0;
+    const DEEP: u8 = 8;
+    const SHALLOW: u8 = 9;
+    let images = pictures("ripples");
+    let ripples = |first: usize| TileLook {
+        ground: Ground::DeepWater,
+        images: images[first..first + 3].to_vec(),
+        ..TileLook::default()
     };
-    TileLook {
+    let grass = picture("grass-1");
+    let stubble = looks.still(Ground::Open, picture("stubble"));
+    let mown = looks.still(Ground::Open, picture("mown"));
+    let cut = |ground: Ground, name: &str, becomes: Tile| TileLook {
         ground,
-        images,
-        above: (kind == TREE).then(|| picture("treetop")),
-        becomes: (kind == BUSH).then_some(STUBBLE),
-        hides: 0,
+        images: vec![picture(name)],
+        becomes: Some(becomes),
+        ..TileLook::default()
+    };
+    Tiles {
+        grass: looks.each(Ground::Open, "grass"),
+        flowers: looks.each(Ground::Open, "flowers"),
+        dirt: looks.each(Ground::Open, "sand"),
+        shallow: looks.each(Ground::ShallowWater, "shallow"),
+        deep: looks.still(Ground::DeepWater, picture("deep")),
+        ripples: [looks.add(ripples(0)), looks.add(ripples(3))],
+        bank: looks.border("bank", 0, [OPEN, SHALLOW]),
+        shoal: looks.border("shoal", 0, [DEEP, SHALLOW]),
+        paths: [0, 14].map(|first| looks.border("path", first, [OPEN; 2])),
+        tall: looks.add(cut(Ground::TallGrass, "tall", mown)),
+        tufts: looks.each(Ground::Open, "tuft"),
+        bush: looks.add(cut(Ground::Bush, "bush", stubble)),
+        rock: looks.still(Ground::Wall, picture("rock")),
+        landmarks: pieces(looks, &LANDMARKS, &grass),
+        islands: pieces(looks, &ISLANDS, &grass),
     }
+}
+
+fn pieces(looks: &mut Looks, landmarks: &[Landmark], ground: &Image) -> Vec<Piece> {
+    let piece = |landmark: &Landmark| looks.piece(landmark.name, ground, landmark.solid);
+    landmarks.iter().map(piece).collect()
 }
 
 /// Smooth hills and valleys from 0 to 1, as wide as `size` tiles.
@@ -122,61 +251,230 @@ fn hills((column, row): TilePlace, size: i64, seed: i64) -> f64 {
     above * (1.0 - y) + below * y
 }
 
-fn kind_at(place: TilePlace) -> Tile {
-    let distance = place.0.abs_diff(START.0).max(place.1.abs_diff(START.1));
+/// The levels of the land.
+const SEA_BED: u8 = 0;
+const SHOAL: u8 = 1;
+const DRY: u8 = 2;
+
+fn from_start(place: TilePlace) -> u64 {
+    place.0.abs_diff(START.0).max(place.1.abs_diff(START.1))
+}
+
+fn own_level(corner: TilePlace) -> u8 {
     // The hero starts on an island.
-    let home = (0.3 - distance as f64 * 0.04).max(0.0);
-    let height = hills(place, 13, 0) * 0.7 + hills(place, 5, 77) * 0.3 + home;
-    let chance = scatter(place.0, place.1) % 100;
+    let home = (0.3 - from_start(corner) as f64 * 0.03).max(0.0);
+    let height = hills(corner, 15, 0) * 0.75 + hills(corner, 6, 77) * 0.25 + home;
     match height {
-        ..0.42 => DEEP,
-        ..0.48 => SHALLOW,
-        ..0.55 if chance < 4 && distance > 3 => ROCK,
-        ..0.55 => SAND,
-        _ if distance <= 3 => GRASS,
-        _ => match chance {
-            0..12 => TREE,
-            12..24 => BUSH,
-            24..34 => FLOWERS,
-            _ => GRASS,
-        },
+        ..0.42 => SEA_BED,
+        ..0.5 => SHOAL,
+        _ => DRY,
     }
 }
 
-/// Each pearl lies some way from the one before.
-fn pearl_places() -> Vec<TilePlace> {
-    let mut places = vec![START];
-    for number in 0..PEARLS as i64 {
-        let from = places[places.len() - 1];
-        let turn = scatter(number, 3) % 628;
-        let away = 24.0 + (scatter(number, 4) % 10) as f64;
-        let (down, across) = (turn as f64 / 100.0).sin_cos();
-        let middle = (
-            from.0 + (across * away) as i64,
-            from.1 + (down * away) as i64,
-        );
-        let around = (0..40i64).flat_map(|reach| {
-            (-reach..=reach).flat_map(move |down| (-reach..=reach).map(move |x| (x, down)))
-        });
-        let mut near = around.map(|(across, down)| (middle.0 + across, middle.1 + down));
-        let place = near.find(|&place| kind_at(place) == SAND && !places.contains(&place));
-        places.push(place.expect("there is sand on every shore"));
+fn around((column, row): TilePlace, reach: i64) -> impl Iterator<Item = TilePlace> {
+    let rows = row - reach..=row + reach;
+    rows.flat_map(move |row| (column - reach..=column + reach).map(move |column| (column, row)))
+}
+
+/// The level at a tile's top left corner. No tile has more than two.
+fn level(corner: TilePlace) -> u8 {
+    let own = own_level(corner);
+    if own < DRY {
+        return own;
     }
-    places.split_off(1)
+    let deep_near = around(corner, 1).any(|near| own_level(near) == SEA_BED);
+    if deep_near { SHOAL } else { DRY }
+}
+
+/// Whether the grass is worn off at a tile's corner. Never next to water.
+fn is_dirt(corner: TilePlace) -> bool {
+    let worn = hills(corner, 9, 500) * 0.7 + hills(corner, 4, 900) * 0.3;
+    let home = from_start(corner) <= 2;
+    (home || worn > 0.6) && around(corner, 1).all(|near| level(near) == DRY)
+}
+
+fn is_grass(place: TilePlace) -> bool {
+    corners(place, |corner| level(corner) == DRY) == ALL && corners(place, is_dirt) == 0
+}
+
+fn is_dirt_tile(place: TilePlace) -> bool {
+    corners(place, is_dirt) == ALL
+}
+
+fn is_tall(place: TilePlace) -> bool {
+    hills(place, 8, 3000) > 0.62 && from_start(place) > 5 && is_grass(place)
+}
+
+/// Bushes grow in twos and threes.
+fn has_bush((column, row): TilePlace) -> bool {
+    let chance = scatter(column.div_euclid(3), row.div_euclid(2) + 40_000) % 100;
+    let single = scatter(column, row + 70_000) % 100;
+    from_start((column, row)) > 3 && (chance < 9 && single < 75 || single < 2)
+}
+
+fn cell_of((column, row): TilePlace, size: i64) -> TilePlace {
+    (column.div_euclid(size), row.div_euclid(size))
+}
+
+impl Sea {
+    /// The tile of something large, if some is here.
+    fn landmark(&self, place: TilePlace, island: bool) -> Option<Tile> {
+        let size = if island { ISLAND_CELL } else { CELL };
+        let cell = cell_of(place, size);
+        let mut cells = self.cells[usize::from(island)]
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let standing = cells
+            .entry(cell)
+            .or_insert_with(|| self.standing(cell, size, island));
+        let ((column, row), piece) = (*standing)?;
+        piece.tile((place.0 - column, place.1 - row))
+    }
+
+    /// What stands in a cell. It needs room and the right ground around it.
+    fn standing(&self, cell: TilePlace, size: i64, island: bool) -> Standing {
+        let (kinds, pieces) = if island {
+            (&ISLANDS[..], &self.tiles.islands)
+        } else {
+            (&LANDMARKS[..], &self.tiles.landmarks)
+        };
+        let fits = |place: TilePlace| {
+            if island {
+                corners(place, |corner| level(corner) == SEA_BED) == ALL
+            } else {
+                is_grass(place) && from_start(place) > 4
+            }
+        };
+        (0..)
+            .zip(kinds.iter().zip(pieces))
+            .find_map(|(number, (kind, piece))| {
+                let chance = scatter(cell.0 + number * 1000, cell.1 - 9000);
+                if !chance.is_multiple_of(kind.rare) {
+                    return None;
+                }
+                let spots = (0..TRIES).map(|attempt| {
+                    let chance = scatter(cell.0 * TRIES + attempt, cell.1 + number * 700);
+                    let within = |chance: u64, room: i64| (chance % room.max(1) as u64) as i64;
+                    (
+                        cell.0 * size + 1 + within(chance / 64, size - piece.columns - 1),
+                        cell.1 * size + 1 + within(chance / 4096, size - piece.rows - 1),
+                    )
+                });
+                let mut free = spots.filter(|corner| {
+                    let mut tiles = (0..piece.rows)
+                        .flat_map(|down| (0..piece.columns).map(move |across| (across, down)));
+                    tiles.all(|(across, down)| fits((corner.0 + across, corner.1 + down)))
+                });
+                free.next().map(|corner| (corner, *piece))
+            })
+    }
+
+    /// Tall grass leaves some room around trees and stones.
+    fn has_tall(&self, place: TilePlace) -> bool {
+        is_tall(place) && !around(place, 1).any(|near| self.landmark(near, false).is_some())
+    }
+
+    fn grass_tile(&self, place: TilePlace) -> Tile {
+        let tiles = &self.tiles;
+        if let Some(tile) = self.landmark(place, false) {
+            return tile;
+        }
+        if has_bush(place) {
+            return tiles.bush;
+        }
+        if self.has_tall(place) {
+            return tiles.tall;
+        }
+        // Tall grass on two sides reaches into the corner between them.
+        let (column, row) = place;
+        let tall = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+            .map(|(across, down)| self.has_tall((column + across, row + down)));
+        let sides = [(0, 2), (0, 3), (1, 2), (1, 3)];
+        if let Some(corner) = sides
+            .iter()
+            .position(|&(one, other)| tall[one] && tall[other])
+        {
+            return tiles.tufts[corner];
+        }
+        let chance = scatter(column, row);
+        let detail = (chance / 128 % 4) as usize;
+        // Flowers grow in beds.
+        let bed = scatter(column.div_euclid(4), row.div_euclid(3) + 90_000).is_multiple_of(6);
+        match chance % 100 {
+            0..45 if bed => tiles.flowers[detail],
+            0..2 if from_start(place) > 3 => tiles.rock,
+            2..14 => tiles.grass[detail],
+            _ => tiles.grass[0],
+        }
+    }
+
+    /// Each pearl lies some way from the one before, on bare ground.
+    fn pearl_places(&self) -> Vec<TilePlace> {
+        let mut places = vec![START];
+        for number in 0..PEARLS as i64 {
+            let from = places[places.len() - 1];
+            let turn = scatter(number, 3) % 628;
+            let away = 24.0 + (scatter(number, 4) % 10) as f64;
+            let (down, across) = (turn as f64 / 100.0).sin_cos();
+            let middle = (
+                from.0 + (across * away) as i64,
+                from.1 + (down * away) as i64,
+            );
+            let mut near = (0..60).flat_map(|reach| around(middle, reach));
+            let place = near.find(|&place| is_dirt_tile(place) && !places.contains(&place));
+            places.push(place.expect("there is bare ground on every island"));
+        }
+        places.split_off(1)
+    }
+}
+
+impl Sea {
+    fn new_tile(&self, place: TilePlace) -> Tile {
+        let tiles = &self.tiles;
+        let chance = scatter(place.1, place.0);
+        let detail = (chance / 128 % 4) as usize;
+        let (dry, wet) = (
+            corners(place, |corner| level(corner) == DRY),
+            corners(place, |corner| level(corner) > SEA_BED),
+        );
+        match (dry, wet) {
+            (0, 0) => match (self.landmark(place, true), chance % 100) {
+                (Some(tile), _) => tile,
+                (None, wave @ 0..8) => tiles.ripples[usize::from(wave < 3)],
+                _ => tiles.deep,
+            },
+            (0, ALL) => tiles.shallow[if chance.is_multiple_of(5) { detail } else { 0 }],
+            (0, _) => tiles.shoal[wet],
+            (ALL, _) => match corners(place, is_dirt) {
+                0 => self.grass_tile(place),
+                ALL => tiles.dirt[if chance.is_multiple_of(3) { detail } else { 0 }],
+                mixed => tiles.paths[detail % 2][mixed],
+            },
+            // The border is between grass and the water in the other corners.
+            _ => tiles.bank[ALL - dry],
+        }
+    }
 }
 
 impl Land for Sea {
     fn tile(&self, place: TilePlace) -> Tile {
-        kind_at(place) | (scatter(place.1, place.0) % VARIANTS) << VARIANT
+        let cell = place.1.rem_euclid(KNOWN) * KNOWN + place.0.rem_euclid(KNOWN);
+        let lock = || self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = lock()[cell as usize];
+        if let Some((_, tile)) = known.filter(|known| known.0 == place) {
+            return tile;
+        }
+        let tile = self.new_tile(place);
+        lock()[cell as usize] = Some((place, tile));
+        tile
     }
 
     fn look(&self, tile: Tile) -> &TileLook {
-        let kind = tile & ((1 << VARIANT) - 1);
-        &self.looks[(kind * VARIANTS + (tile >> VARIANT)) as usize]
+        self.looks.get(tile)
     }
 
     fn inhabitants(&self, [columns, rows]: [Range<i64>; 2]) -> Vec<Inhabitant> {
-        const APART: i64 = 11;
+        const APART: i64 = 8;
         let within = |(column, row)| columns.contains(&column) && rows.contains(&row);
         let pearls = (0..)
             .zip(&self.pearls)
@@ -193,8 +491,10 @@ impl Land for Sea {
             (spot | 1 << 63, CRAB, tile)
         });
         let crabs = crabs.filter(|&(_, _, tile)| {
-            let distance = tile.0.abs_diff(START.0).max(tile.1.abs_diff(START.1));
-            kind_at(tile) == SAND && distance > 6
+            let ground = |tile| self.look(self.tile(tile)).ground;
+            let open = ground(tile) == Ground::Open;
+            let by_the_sea = around(tile, 4).any(|near| ground(near) == Ground::ShallowWater);
+            open && from_start(tile) > 6 && (by_the_sea || is_dirt_tile(tile))
         });
         pearls
             .chain(crabs)
@@ -248,12 +548,12 @@ pub struct Scenes;
 
 struct Pictures {
     pearl: Arc<Image>,
-    crab: Vec<Arc<Image>>,
+    crab: kit::Body,
 }
 
 static PICTURES: LazyLock<Pictures> = LazyLock::new(|| Pictures {
     pearl: picture("pearl"),
-    crab: pictures("crab"),
+    crab: flashing("crab"),
 });
 
 impl QuestScenes for Scenes {
@@ -285,9 +585,9 @@ impl QuestScenes for Scenes {
             }
             return;
         }
-        let image = &pictures.crab[usize::from(turn / 8 % 2)];
-        kit::stand(game.bytes_mut(), image, (x + 8, y + 14));
-        kit::prowl(host, game, slot, (10, 56));
+        let image = usize::from(game.sprite(slot).graphics() & 1);
+        kit::stand_hit(game, slot, &pictures.crab[image], (x + 8, y + 16));
+        kit::scuttle(host, game, slot);
     }
 
     fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {

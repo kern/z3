@@ -341,6 +341,17 @@ The hero's part has the original's layout, 128 by 448, since the engine picks
 the tiles for each pose. `--hero` takes such a picture alone, or a ZSPR file.
 A sheet exported with the original's pictures contains them, so keep it private.
 
+Ground of one kind meets another along drawn borders, with corners and diagonals:
+`bank-1` to `-14` between grass and water, `path` between grass and bare ground,
+`shoal` between shallow and deep water. `terrain.rs` chooses among them by which
+corners of a tile have the second kind. A sheet that changes the ground but has
+no borders of its own gets borders made from its ground. Trees, statues and
+islands (`big-tree`, `isle` and so on) are pictures of many tiles.
+
+The `effects` picture has the small tiles of what the engine's own rules show:
+leaves, splashes, sparks, and grass or water around the feet. Someone who is hit
+flashes in the original's colors, or tinted ones for a sheet's own characters.
+
 ### The quests
 
 | Quest | Shows |
@@ -353,7 +364,7 @@ A sheet exported with the original's pictures contains them, so keep it private.
 To make one, start from `clockwork.rs`, the shortest: a `Quest` with the rules,
 a `Land` with the tiles, and `QuestScenes` with what characters do. Add it to
 `SHELF` in `shelf.rs`. `kit.rs` has the hero's picture, hearts, saving and waking
-up after fainting; `pilot.rs` finds ways, so a test can play the quest to its end.
+up after fainting; `terrain.rs` has borders and large pieces; `pilot.rs` finds ways, so a test can play the quest to its end.
 
 ## How it is checked
 
@@ -367,7 +378,7 @@ and the asset file. It never touches the `saves` folder of the person who runs i
 | `check_rules` | Every row of every rule table the original quest answers matters and equals C's: in play where a wrong row makes play go wrong, otherwise by asking C's own table |
 | `check_scenes` | Every character, effect, controller, garnish, hero state, item, room rule, room step and land step acts as in C from random moments, for 48 turns with random buttons |
 | The other `check_*` programs | Single parts, such as tile detection and the sound processor, on their own |
-| `crates/z3-quests/tests` | Every example quest can be won, also from a saved game; the engine's 16-bit window on a land cannot be noticed |
+| `crates/z3-quests/tests` | Every example quest can be won, also from a saved game; the engine's 16-bit window on a land cannot be noticed; whoever is left far behind falls asleep |
 | `test-gpu.sh` | The graphics card draws every dot as expected. A machine without one reports this as skipped |
 | `audit-quest-boundary.rb` | No quest rule inside the engine, no console words outside the parity crates |
 

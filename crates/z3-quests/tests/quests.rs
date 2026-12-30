@@ -47,6 +47,28 @@ fn far_shores_can_be_won() {
     is_won_within("shores", 8_000);
 }
 
+/// Those whom the hero left far behind fall asleep, or there would be no room
+/// left for whoever is ahead.
+#[test]
+fn nobody_far_away_stays_awake() {
+    const FAR: u64 = 320;
+    let mut session = session("shores");
+    let mut met = 0;
+    for turn in 0..3_000 {
+        let buttons = (session.entry.autopilot)(&session.player.state, turn);
+        session.turn(buttons);
+        let state = &session.player.state;
+        let hero = state.hero_place();
+        for slot in (0..16).filter(|&slot| state.inhabitant(0, slot).is_some()) {
+            let place = state.character_place(slot);
+            let away = (place.0.abs_diff(hero.0)).max(place.1.abs_diff(hero.1));
+            assert!(away < FAR, "{away} dots away in turn {turn}");
+            met += 1;
+        }
+    }
+    assert!(met > 1_000, "the hero met others: {met}");
+}
+
 #[test]
 fn slime_garden_can_be_won() {
     let mut session = session("garden");
@@ -193,7 +215,7 @@ fn fainting_brings_the_hero_back_healthy() {
     play(&mut session, 120);
     let start = hero_tile(&session.player.state);
     let state = &mut session.player.state;
-    state.set_return_place(standing_on((6, 40)));
+    state.set_return_place(standing_on((12, 45)));
     state.set_amount(Amount::Health, 4);
     state.set_amount(Amount::HeroDamage, 8);
     let mut heard = false;
@@ -207,7 +229,7 @@ fn fainting_brings_the_hero_back_healthy() {
     let state = &session.player.state;
     assert!(heard);
     assert_ne!(hero_tile(state), start);
-    assert_eq!(hero_tile(state), (6, 40));
+    assert_eq!(hero_tile(state), (12, 45));
     assert!(state.amount(Amount::Health) > 24);
     assert!(!state.flag(facts::WON));
 }
