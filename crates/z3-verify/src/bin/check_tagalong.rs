@@ -1,11 +1,12 @@
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::{LegacyMemory, WRAM_SIZE};
-use z3_game::{ram::Ram, tagalong};
+use z3_game::{game::Game, tagalong};
 
-fn run(ram: &mut Ram<'_>, scenario: u8) {
+fn run(ram: &mut Game<'_>, scenario: u8) {
     match scenario {
         0 => ram.write_u8(0x1ff0, u8::from(tagalong::is_following(ram))),
         1 => ram.write_u8(0x1ff0, u8::from(tagalong::validate_message_freedom(ram))),
@@ -32,7 +33,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut expected = vec![0; WRAM_SIZE];
         output.read_exact(&mut expected)?;
         {
-            let mut ram = Ram::new(memory.wram_mut());
+            let mut session = ImageSession::new(memory.wram_mut());
+            let mut ram = session.ram();
             run(&mut ram, scenario);
         }
         if expected != memory.wram()[..] {

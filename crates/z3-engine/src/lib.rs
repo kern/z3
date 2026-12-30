@@ -1,0 +1,69 @@
+//! Game engine translated from `src/`: rooms, screens, movement, combat, menus,
+//! graphics, sound, saves and the frame loop.
+//!
+//! It contains no adventure. The active [`quest::Quest`] says which places,
+//! songs and followers are special, and hook traits run its characters and
+//! scenes. This crate must never depend on a quest crate.
+
+pub mod ancilla;
+pub mod ancilla_state;
+pub mod artwork;
+pub mod assets;
+pub mod canvas;
+pub mod cel;
+pub mod characters;
+pub mod content;
+pub mod cues;
+pub mod delays;
+pub mod dungeon;
+pub mod facts;
+pub mod fields;
+pub mod frame_support;
+pub mod game;
+pub mod game_state;
+pub mod garnish_state;
+pub mod groups;
+pub mod host;
+pub mod hud;
+pub mod integration;
+pub mod inventory_receipt;
+pub mod land;
+pub mod load_gfx;
+pub mod messaging;
+pub mod misc;
+pub mod native_gameplay_services;
+pub mod native_messaging_services;
+pub mod native_services;
+pub mod numbers;
+#[cfg(any(test, feature = "test-support"))]
+mod original_access;
+#[cfg(any(test, feature = "parity"))]
+pub mod original_image;
+pub mod overlord_state;
+pub mod overworld;
+pub mod player;
+pub mod player_cel;
+pub mod player_state;
+pub mod poly;
+pub mod position;
+pub mod publish;
+pub mod quest;
+pub mod reach;
+pub mod saves;
+pub mod scenes;
+pub mod screen;
+pub mod sound;
+pub mod sprite;
+pub mod sprite_effects;
+pub mod sprite_state;
+pub mod swim_state;
+pub mod tile_detect;
+pub mod tile_map;
+pub mod transfers;
+pub mod turn;
+pub mod velocity;
+pub mod world_state;
+pub mod worlds;
+
+// Many engine tests replay original rooms and screens, so test builds compile
+// the original rules in. The library itself never sees them.

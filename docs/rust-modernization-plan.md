@@ -11,8 +11,11 @@ boundaries, while retaining the existing C parity contract.
 ## Implementation progress
 
 Implementation batches replace layout knowledge at selected boundaries; they do
-**not** yet complete the entire M01–M24 backlog or introduce owned gameplay
-state. All converted views still access the single live compatibility image.
+**not** yet complete the entire M01–M24 backlog. Since [batch 14](modernization-batch-14.md)
+the garnish pool is owned Rust state, and since
+[batch 15](modernization-batch-15.md) the engine and the quest are separate crates
+with quest-owned story state. All other converted views still access the
+single live compatibility image.
 
 | Area | Implemented scope | Remaining scope |
 | --- | --- | --- |
@@ -40,7 +43,7 @@ See [batch 1](modernization-verification.md), [batch 2](modernization-batch-2.md
 [batch 3](modernization-batch-3.md), [batch 4](modernization-batch-4.md)
 [batch 5](modernization-batch-5.md), [batch 6](modernization-batch-6.md)
 [batch 7](modernization-batch-7.md), [batch 8](modernization-batch-8.md)
-[batch 9](modernization-batch-9.md), [batch 10](modernization-batch-10.md), [batch 11](modernization-batch-11.md), [batch 12](modernization-batch-12.md) and [batch 13](modernization-batch-13.md)
+[batch 9](modernization-batch-9.md), [batch 10](modernization-batch-10.md), [batch 11](modernization-batch-11.md), [batch 12](modernization-batch-12.md), [batch 13](modernization-batch-13.md), [batch 14](modernization-batch-14.md) and [batch 15](modernization-batch-15.md)
 for exact commands, completed gates and recording-sweep status. Counts describe
 source accesses, including migrated existing tests, not distinct state fields.
 

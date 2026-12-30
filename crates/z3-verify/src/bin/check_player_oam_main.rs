@@ -1,14 +1,15 @@
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::{LegacyMemory, WRAM_SIZE};
-use z3_game::{player_oam, ram::Ram};
+use z3_game::{game::Game, player_cel};
 
 struct Hooks;
-impl player_oam::PlayerOamHooks for Hooks {}
+impl player_cel::PlayerCelHooks for Hooks {}
 
-fn setup(ram: &mut Ram<'_>, scenario: u8) {
+fn setup(ram: &mut Game<'_>, scenario: u8) {
     ram.write_u16(0x22, 0x80);
     ram.write_u16(0x20, 0x70);
     ram.write_u8(0xf359, 0xff);
@@ -69,9 +70,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for scenario in 0..10_u8 {
         memory.wram_mut().fill(0);
         {
-            let mut ram = Ram::new(memory.wram_mut());
+            let mut session = ImageSession::new(memory.wram_mut());
+            let mut ram = session.ram();
             setup(&mut ram, scenario);
-            player_oam::main(&mut ram, &Hooks);
+            player_cel::main(&mut ram, &Hooks);
         }
         let mut reference = vec![0; WRAM_SIZE];
         output.read_exact(&mut reference)?;

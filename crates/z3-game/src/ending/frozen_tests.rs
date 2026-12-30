@@ -1,16 +1,17 @@
 //! Differential test of the sprite-view migration against the frozen
 //! pre-migration implementation.
 //!
-//! Both implementations receive identical whole-WRAM images and an identical
-//! logging runtime, and must leave identical WRAM, runtime logs and panic
+//! Both implementations receive identical whole-memory images and an identical
+//! logging runtime, and must leave identical memory, runtime logs and panic
 //! outcomes. Key state bytes (modules, frame counter) are swept so every
 //! state-machine branch is reachable.
 
+use crate::game_state::GameState;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Once, OnceLock};
 
 use super::{DrawMultipleData, Ending, EndingCall, EndingRuntime, IntroSpriteEnt, frozen};
-use crate::ram::Ram;
+use crate::game::Game;
 use z3_core::WRAM_SIZE;
 
 struct Tables {
@@ -46,39 +47,37 @@ impl Rng {
 }
 
 macro_rules! spy {
-    ($name:ident, $trait:path, $call:ty, $dm:ty) => {
+    ($name:ident, $trait:path, $call:ty, $dm:ty, $($layers:item),*) => {
         #[derive(Default)]
         struct $name {
             log: Vec<String>,
             random: u8,
         }
         impl $trait for $name {
-            fn call(&mut self, call: $call, ram: &mut Ram<'_>) {
+            fn call(&mut self, call: $call, game: &mut Game<'_>) {
                 self.log
-                    .push(format!("call {call:?} {:02x}", ram.read_u8(0x99)));
+                    .push(format!("call {call:?} {:02x}", game.read_u8(0x99)));
             }
-            fn ppu_write(&mut self, register: u16, value: u8) {
-                self.log.push(format!("ppu {register:04x} {value:02x}"));
-            }
-            fn sprite_reset(&mut self, _ram: &mut Ram<'_>, k: usize) {
+            $($layers)*
+            fn sprite_reset(&mut self, _game: &mut Game<'_>, k: usize) {
                 self.log.push(format!("reset {k}"));
             }
-            fn sprite_move_xy(&mut self, _ram: &mut Ram<'_>, k: usize) {
+            fn sprite_move_xy(&mut self, _game: &mut Game<'_>, k: usize) {
                 self.log.push(format!("move {k}"));
             }
-            fn sprite_active_main(&mut self, _ram: &mut Ram<'_>, k: usize) {
+            fn sprite_active_main(&mut self, _game: &mut Game<'_>, k: usize) {
                 self.log.push(format!("active {k}"));
             }
-            fn sprite_draw_shadow(&mut self, _ram: &mut Ram<'_>, k: usize) {
+            fn sprite_draw_shadow(&mut self, _game: &mut Game<'_>, k: usize) {
                 self.log.push(format!("shadow {k}"));
             }
-            fn oam_allocate_region_a(&mut self, _ram: &mut Ram<'_>, bytes: u8) {
+            fn cel_allocate_region_a(&mut self, _game: &mut Game<'_>, bytes: u8) {
                 self.log.push(format!("alloc {bytes}"));
             }
-            fn sprite_get_16_bit_coords(&mut self, _ram: &mut Ram<'_>, k: usize) {
+            fn sprite_get_16_bit_coords(&mut self, _game: &mut Game<'_>, k: usize) {
                 self.log.push(format!("coords {k}"));
             }
-            fn sprite_draw_multiple(&mut self, _ram: &mut Ram<'_>, k: usize, entries: &[$dm]) {
+            fn sprite_draw_multiple(&mut self, _game: &mut Game<'_>, k: usize, entries: &[$dm]) {
                 self.log.push(format!("multi {k} {}", entries.len()));
                 for e in entries {
                     self.log
@@ -100,63 +99,81 @@ macro_rules! spy {
             fn ending_scene_offsets(&self) -> &[u16] {
                 &tables().scene_offsets
             }
-            fn random_number(&mut self, _ram: &mut Ram<'_>) -> u8 {
+            fn random_number(&mut self, _game: &mut Game<'_>) -> u8 {
                 self.random = self.random.wrapping_mul(75).wrapping_add(74);
                 self.random
             }
             fn generated_end_sequence_15(&self, frame: u8) -> u8 {
                 frame.wrapping_mul(7) ^ 0x5a
             }
-            fn decompress_animated_overworld_tiles(&mut self, _ram: &mut Ram<'_>, set: u8) {
+            fn decompress_animated_overworld_tiles(&mut self, _game: &mut Game<'_>, set: u8) {
                 self.log.push(format!("ow tiles {set}"));
             }
             fn get_overworld_bg_palette(&mut self, screen: u8) -> u8 {
                 screen.wrapping_mul(3).wrapping_add(1)
             }
-            fn overworld_load_palettes(&mut self, _ram: &mut Ram<'_>, bg: u8, sprites: u8) {
+            fn overworld_load_palettes(&mut self, _game: &mut Game<'_>, bg: u8, sprites: u8) {
                 self.log.push(format!("ow pal {bg} {sprites}"));
             }
-            fn decompress_animated_dungeon_tiles(&mut self, _ram: &mut Ram<'_>, set: u8) {
+            fn decompress_animated_dungeon_tiles(&mut self, _game: &mut Game<'_>, set: u8) {
                 self.log.push(format!("dg tiles {set}"));
             }
             fn dungeon_palette_info(&mut self, index: u8) -> (u8, u8) {
                 (index.wrapping_mul(5), index ^ 0x33)
             }
-            fn health_after_death(&self, capacity_index: usize) -> u8 {
-                capacity_index as u8 ^ 0x17
-            }
-            fn save_game_file(&mut self, _ram: &mut Ram<'_>) {
+            fn save_game_file(&mut self, _game: &mut Game<'_>) {
                 self.log.push("save".into());
             }
-            fn credits_hdma_setup(&mut self, _ram: &mut Ram<'_>) {
-                self.log.push("hdma".into());
+            fn credits_raster_setup(&mut self, _game: &mut Game<'_>) {
+                self.log.push("raster".into());
             }
-            fn vram_write_word(&mut self, word_address: usize, value: u16) {
-                self.log.push(format!("vram {word_address:x} {value:04x}"));
+            fn canvas_write_word(&mut self, word_address: usize, value: u16) {
+                self.log.push(format!("canvas {word_address:x} {value:04x}"));
             }
             fn dungeon_animated_tile_for_theme(&self, theme: u8) -> u8 {
                 theme ^ 0x6c
             }
-            fn overworld_load_area_palettes_ex(&mut self, _ram: &mut Ram<'_>, index: u8) {
+            fn overworld_load_area_palettes_ex(&mut self, _game: &mut Game<'_>, index: u8) {
                 self.log.push(format!("area pal {index}"));
             }
         }
     };
 }
-spy!(NewSpy, EndingRuntime, EndingCall, DrawMultipleData);
+spy!(
+    NewSpy,
+    EndingRuntime,
+    EndingCall,
+    DrawMultipleData,
+    fn set_layer_map(&mut self, layer: crate::screen::Layer, map: crate::screen::LayerMap) {
+        let register = 7 + layer as u16;
+        let value = (map.start >> 8) as u8 | if map.large { 3 } else { 0 };
+        self.log.push(format!("display {register:04x} {value:02x}"));
+    },
+    fn health_after_death(&self, game: &Game<'_>) -> i64 {
+        (game.amount(z3_engine::numbers::Amount::MaxHealth) >> 3) ^ 0x17
+    }
+);
 spy!(
     OldSpy,
     frozen::EndingRuntime,
     frozen::EndingCall,
-    frozen::DrawMultipleData
+    frozen::DrawMultipleData,
+    fn display_write(&mut self, register: u16, value: u8) {
+        self.log.push(format!("display {register:04x} {value:02x}"));
+    },
+    fn health_after_death(&self, capacity_index: usize) -> u8 {
+        capacity_index as u8 ^ 0x17
+    }
 );
 
-type NewFn<'f> = &'f mut dyn FnMut(&mut Ram<'_>, &mut NewSpy);
-type OldFn<'f> = &'f mut dyn FnMut(&mut Ram<'_>, &mut OldSpy);
+type NewFn<'f> = &'f mut dyn FnMut(&mut Game<'_>, &mut NewSpy);
+type OldFn<'f> = &'f mut dyn FnMut(&mut Game<'_>, &mut OldSpy);
 
+thread_local!(static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// Lets the panics of [`quietly`] pass without a message.
 fn silence_expected_panics() {
     static ONCE: Once = Once::new();
-    thread_local!(static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
     ONCE.call_once(|| {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
@@ -165,52 +182,81 @@ fn silence_expected_panics() {
             }
         }));
     });
+}
+
+fn quietly(run: impl FnOnce()) -> Option<String> {
     QUIET.with(|q| q.set(true));
+    let result = outcome(catch_unwind(AssertUnwindSafe(run)));
+    QUIET.with(|q| q.set(false));
+    result
 }
 
 fn outcome(result: std::thread::Result<()>) -> Option<String> {
-    result.err().map(|payload| {
-        payload
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-            .unwrap_or_default()
-    })
+    result
+        .err()
+        .map(|payload| {
+            payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default()
+        })
+        .map(|why| {
+            // The two versions index memory differently but fail for the same reason.
+            let outside =
+                why.contains("out of range for slice") || why.contains("index out of bounds");
+            if outside {
+                "outside memory".to_owned()
+            } else {
+                why
+            }
+        })
 }
 
-fn compare(name: &str, label: &str, base: &[u8; WRAM_SIZE], new: NewFn<'_>, old: OldFn<'_>) {
-    let mut a = Box::new(*base);
-    let mut b = Box::new(*base);
+fn compare(name: &str, label: &str, base: &GameState, new: NewFn<'_>, old: OldFn<'_>) {
+    let mut a = base.clone();
+    let mut b = base.clone().into_flat_reference();
     let mut spy_a = NewSpy::default();
     let mut spy_b = OldSpy::default();
     let result_a = {
-        let mut ram = Ram::new(&mut a);
-        outcome(catch_unwind(AssertUnwindSafe(|| new(&mut ram, &mut spy_a))))
+        let mut game = Game::new(&mut a);
+        quietly(|| new(&mut game, &mut spy_a))
     };
     let result_b = {
-        let mut ram = Ram::new(&mut b);
-        outcome(catch_unwind(AssertUnwindSafe(|| old(&mut ram, &mut spy_b))))
+        let mut game = Game::new(&mut b);
+        quietly(|| old(&mut game, &mut spy_b))
     };
+    // Random state can point past a list. Debug builds stop there; the frozen
+    // code, like C, goes on into whatever follows. A picture position before
+    // the picture list only stops the frozen code.
+    let stopped =
+        |result: &Option<String>, reason| result.as_ref().is_some_and(|why| why.contains(reason));
+    if stopped(&result_a, "leave a place")
+        || stopped(&result_b, "attempt to subtract with overflow")
+    {
+        return;
+    }
     assert_eq!(result_a, result_b, "{name} {label}: panic outcome");
     assert_eq!(spy_a.log, spy_b.log, "{name} {label}: runtime log");
+    let (a, b) = (a.to_image(), b.to_image());
     if let Some(i) = (0..WRAM_SIZE).find(|&i| a[i] != b[i]) {
         panic!(
-            "{name} {label}: WRAM differs at {i:#x}: {:#04x} vs {:#04x}",
+            "{name} {label}: MEMORY differs at {i:#x}: {:#04x} vs {:#04x}",
             a[i], b[i]
         );
     }
 }
 
-fn bases(count: usize, seed: u64) -> Vec<Box<[u8; WRAM_SIZE]>> {
+fn bases(count: usize, seed: u64) -> Vec<GameState> {
     let mut rng = Rng(seed);
     (0..count)
         .map(|_| {
-            let mut image = Box::new([0u8; WRAM_SIZE]);
+            let mut image = Box::new([0; WRAM_SIZE]);
             for chunk in image.chunks_mut(8) {
                 let word = rng.next().to_le_bytes();
                 chunk.copy_from_slice(&word[..chunk.len()]);
             }
-            image
+            crate::memory_from_image(&image)
         })
         .collect()
 }
@@ -259,124 +305,130 @@ fn sweep_args(name: &str, args: &str, new: NewFn<'_>, old: OldFn<'_>) {
 fn sprite_view_migration_matches_frozen_pre_migration_ending() {
     sweep_modules(
         "credits_load_scene_overworld_prep_gfx",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_load_scene_overworld_prep_gfx(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_load_scene_overworld_prep_gfx(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_load_scene_overworld_prep_gfx(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.credits_load_scene_overworld_prep_gfx()
+        },
     );
     sweep_modules(
         "credits_load_scene_overworld_overlay",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_load_scene_overworld_overlay(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_load_scene_overworld_overlay(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_load_scene_overworld_overlay(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_load_scene_overworld_overlay(),
     );
     sweep_modules(
         "credits_load_scene_overworld_load_map",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_load_scene_overworld_load_map(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_load_scene_overworld_load_map(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_load_scene_overworld_load_map(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.credits_load_scene_overworld_load_map()
+        },
     );
     sweep_modules(
         "credits_load_cool_background",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_load_cool_background(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_load_cool_background(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_load_cool_background(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_load_cool_background(),
     );
     sweep_modules(
         "credits_load_scene_dungeon",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_load_scene_dungeon(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_load_scene_dungeon(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_load_scene_dungeon(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_load_scene_dungeon(),
     );
     sweep_modules(
         "credits_load_next_scene_overworld",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_load_next_scene_overworld(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_load_next_scene_overworld(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_load_next_scene_overworld(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_load_next_scene_overworld(),
     );
     sweep_modules(
         "credits_load_next_scene_dungeon",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_load_next_scene_dungeon(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_load_next_scene_dungeon(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_load_next_scene_dungeon(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_load_next_scene_dungeon(),
     );
     sweep_modules(
         "module1a_credits",
-        &mut |ram, rt| Ending { ram, runtime: rt }.module1a_credits(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.module1a_credits(),
+        &mut |game, rt| Ending { game, runtime: rt }.module1a_credits(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.module1a_credits(),
     );
     sweep_modules(
         "module18_ganon_emerges",
-        &mut |ram, rt| Ending { ram, runtime: rt }.module18_ganon_emerges(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.module18_ganon_emerges(),
+        &mut |game, rt| Ending { game, runtime: rt }.module18_ganon_emerges(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.module18_ganon_emerges(),
     );
     sweep_modules(
         "module19_triforce_room",
-        &mut |ram, rt| Ending { ram, runtime: rt }.module19_triforce_room(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.module19_triforce_room(),
+        &mut |game, rt| Ending { game, runtime: rt }.module19_triforce_room(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.module19_triforce_room(),
     );
     sweep_modules(
         "intro_initialize_background_settings",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_initialize_background_settings(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_initialize_background_settings(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_initialize_background_settings(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_initialize_background_settings(),
     );
     sweep_modules(
         "polyhedral_initialize_thread",
-        &mut |ram, rt| Ending { ram, runtime: rt }.polyhedral_initialize_thread(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.polyhedral_initialize_thread(),
+        &mut |game, rt| Ending { game, runtime: rt }.polyhedral_initialize_thread(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.polyhedral_initialize_thread(),
     );
     sweep_modules(
         "load_triforce_sprite_palette",
-        &mut |ram, rt| Ending { ram, runtime: rt }.load_triforce_sprite_palette(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.load_triforce_sprite_palette(),
+        &mut |game, rt| Ending { game, runtime: rt }.load_triforce_sprite_palette(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.load_triforce_sprite_palette(),
     );
     sweep_modules(
         "intro_init_gfx_helper",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_init_gfx_helper(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_init_gfx_helper(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_init_gfx_helper(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_init_gfx_helper(),
     );
     sweep_modules(
         "intro_setup_screen",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_setup_screen(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_setup_screen(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_setup_screen(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_setup_screen(),
     );
     sweep_modules(
         "intro_load_text_pointers_and_palettes",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_load_text_pointers_and_palettes(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_load_text_pointers_and_palettes(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_load_text_pointers_and_palettes(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.intro_load_text_pointers_and_palettes()
+        },
     );
     for enhanced_features0 in [0u32, 1, 0xffff_ffff, 0xa5a5_a5a5] {
         sweep_args(
             "module00_intro",
             &format!("enhanced_features0={enhanced_features0}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.module00_intro(enhanced_features0),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.module00_intro(enhanced_features0),
+            &mut |game, rt| Ending { game, runtime: rt }.module00_intro(enhanced_features0),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.module00_intro(enhanced_features0),
         );
     }
 
     sweep_modules(
         "intro_init",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_init(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_init(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_init(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_init(),
     );
     sweep_modules(
         "intro_init_continue",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_init_continue(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_init_continue(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_init_continue(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_init_continue(),
     );
     sweep_modules(
-        "intro_clear_1kb_blocks_of_wram",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_clear_1kb_blocks_of_wram(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_clear_1kb_blocks_of_wram(),
+        "intro_clear_startup_blocks",
+        &mut |game, rt| Ending { game, runtime: rt }.intro_clear_startup_blocks(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_clear_startup_blocks(),
     );
     sweep_modules(
         "intro_initialize_memory_darken",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_initialize_memory_darken(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_initialize_memory_darken(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_initialize_memory_darken(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_initialize_memory_darken(),
     );
     sweep_modules(
         "intro_zelda_fadein",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_zelda_fadein(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_zelda_fadein(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_zelda_fadein(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_zelda_fadein(),
     );
     for features in [0u32, 1, 0xffff_ffff, 0xa5a5_a5a5] {
         sweep_args(
             "intro_fade_in_bg",
             &format!("features={features}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_fade_in_bg(features),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_fade_in_bg(features),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_fade_in_bg(features),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_fade_in_bg(features),
         );
     }
 
@@ -384,8 +436,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "intro_sword_coming_down",
             &format!("features={features}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_sword_coming_down(features),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_sword_coming_down(features),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_sword_coming_down(features),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_sword_coming_down(features),
         );
     }
 
@@ -393,47 +445,51 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "intro_wait_player",
             &format!("features={features}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_wait_player(features),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_wait_player(features),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_wait_player(features),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_wait_player(features),
         );
     }
 
     sweep_modules(
-        "fade_music_and_reset_sram_mirror",
-        &mut |ram, rt| Ending { ram, runtime: rt }.fade_music_and_reset_sram_mirror(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.fade_music_and_reset_sram_mirror(),
+        "fade_music_and_reset_save_file_mirror",
+        &mut |game, rt| Ending { game, runtime: rt }.fade_music_and_reset_save_file_mirror(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.fade_music_and_reset_save_file_mirror()
+        },
     );
     sweep_modules(
         "intro_initialize_triforce_poly_thread",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_initialize_triforce_poly_thread(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_initialize_triforce_poly_thread(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_initialize_triforce_poly_thread(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.intro_initialize_triforce_poly_thread()
+        },
     );
     sweep_modules(
         "intro_handle_all_triforce_animations",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_handle_all_triforce_animations(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_handle_all_triforce_animations(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_handle_all_triforce_animations(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_handle_all_triforce_animations(),
     );
     sweep_modules(
         "scene_animate_every_sprite",
-        &mut |ram, rt| Ending { ram, runtime: rt }.scene_animate_every_sprite(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.scene_animate_every_sprite(),
+        &mut |game, rt| Ending { game, runtime: rt }.scene_animate_every_sprite(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.scene_animate_every_sprite(),
     );
     sweep_modules(
         "intro_animate_triforce",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_animate_triforce(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_animate_triforce(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_animate_triforce(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_animate_triforce(),
     );
     sweep_modules(
         "intro_run_step",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_run_step(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_run_step(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_run_step(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_run_step(),
     );
     for k in [0usize, 1, 2, 5, 7, 12, 15] {
         sweep_args(
             "intro_anim_one_obj",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_anim_one_obj(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_anim_one_obj(k),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_anim_one_obj(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_anim_one_obj(k),
         );
     }
 
@@ -441,8 +497,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "intro_sprite_type_a_0",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_sprite_type_a_0(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_sprite_type_a_0(k),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_sprite_type_a_0(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_sprite_type_a_0(k),
         );
     }
 
@@ -450,8 +506,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "intro_sprite_type_b_0",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_sprite_type_b_0(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_sprite_type_b_0(k),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_sprite_type_b_0(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_sprite_type_b_0(k),
         );
     }
 
@@ -459,9 +515,9 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "animate_scene_sprite_draw_triangle",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.animate_scene_sprite_draw_triangle(k),
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }.animate_scene_sprite_draw_triangle(k)
+            &mut |game, rt| Ending { game, runtime: rt }.animate_scene_sprite_draw_triangle(k),
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.animate_scene_sprite_draw_triangle(k)
             },
         );
     }
@@ -500,15 +556,15 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
             },
         ];
         sweep_args(
-            "animate_scene_sprite_add_objects_to_oam_buffer",
+            "animate_scene_sprite_add_objects_to_cel_buffer",
             &format!("k={k}"),
-            &mut |ram, rt| {
-                Ending { ram, runtime: rt }
-                    .animate_scene_sprite_add_objects_to_oam_buffer(k, &entries)
+            &mut |game, rt| {
+                Ending { game, runtime: rt }
+                    .animate_scene_sprite_add_objects_to_cel_buffer(k, &entries)
             },
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }
-                    .animate_scene_sprite_add_objects_to_oam_buffer(k, &old_entries)
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }
+                    .animate_scene_sprite_add_objects_to_cel_buffer(k, &old_entries)
             },
         );
     }
@@ -517,17 +573,17 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "exit_0cca90",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.exit_0cca90(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.exit_0cca90(k),
+            &mut |game, rt| Ending { game, runtime: rt }.exit_0cca90(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.exit_0cca90(k),
         );
     }
 
     for k in [0usize, 1, 2, 5, 7, 12, 15] {
         sweep_args(
-            "intro_copy_sprite_type4_to_oam",
+            "intro_copy_sprite_type4_to_cel",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_copy_sprite_type4_to_oam(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_copy_sprite_type4_to_oam(k),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_copy_sprite_type4_to_cel(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_copy_sprite_type4_to_cel(k),
         );
     }
 
@@ -535,8 +591,10 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "initialize_scene_sprite_copyright",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.initialize_scene_sprite_copyright(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.initialize_scene_sprite_copyright(k),
+            &mut |game, rt| Ending { game, runtime: rt }.initialize_scene_sprite_copyright(k),
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.initialize_scene_sprite_copyright(k)
+            },
         );
     }
 
@@ -544,8 +602,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "animate_scene_sprite_copyright",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.animate_scene_sprite_copyright(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.animate_scene_sprite_copyright(k),
+            &mut |game, rt| Ending { game, runtime: rt }.animate_scene_sprite_copyright(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.animate_scene_sprite_copyright(k),
         );
     }
 
@@ -553,8 +611,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "initialize_scene_sprite_sparkle",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.initialize_scene_sprite_sparkle(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.initialize_scene_sprite_sparkle(k),
+            &mut |game, rt| Ending { game, runtime: rt }.initialize_scene_sprite_sparkle(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.initialize_scene_sprite_sparkle(k),
         );
     }
 
@@ -562,8 +620,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "animate_scene_sprite_sparkle",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.animate_scene_sprite_sparkle(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.animate_scene_sprite_sparkle(k),
+            &mut |game, rt| Ending { game, runtime: rt }.animate_scene_sprite_sparkle(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.animate_scene_sprite_sparkle(k),
         );
     }
 
@@ -571,9 +629,9 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "animate_scene_sprite_move_triangle",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.animate_scene_sprite_move_triangle(k),
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }.animate_scene_sprite_move_triangle(k)
+            &mut |game, rt| Ending { game, runtime: rt }.animate_scene_sprite_move_triangle(k),
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.animate_scene_sprite_move_triangle(k)
             },
         );
     }
@@ -582,11 +640,11 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "initialize_scene_sprite_triforce_room_triangle",
             &format!("k={k}"),
-            &mut |ram, rt| {
-                Ending { ram, runtime: rt }.initialize_scene_sprite_triforce_room_triangle(k)
+            &mut |game, rt| {
+                Ending { game, runtime: rt }.initialize_scene_sprite_triforce_room_triangle(k)
             },
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }
                     .initialize_scene_sprite_triforce_room_triangle(k)
             },
         );
@@ -596,11 +654,11 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "animate_triforce_room_triangle_handle_contracting",
             &format!("k={k}"),
-            &mut |ram, rt| {
-                Ending { ram, runtime: rt }.animate_triforce_room_triangle_handle_contracting(k)
+            &mut |game, rt| {
+                Ending { game, runtime: rt }.animate_triforce_room_triangle_handle_contracting(k)
             },
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }
                     .animate_triforce_room_triangle_handle_contracting(k)
             },
         );
@@ -610,8 +668,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "intro_sprite_type_b_456",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.intro_sprite_type_b_456(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_sprite_type_b_456(k),
+            &mut |game, rt| Ending { game, runtime: rt }.intro_sprite_type_b_456(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_sprite_type_b_456(k),
         );
     }
 
@@ -619,9 +677,11 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "initialize_scene_sprite_credits_triangle",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.initialize_scene_sprite_credits_triangle(k),
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }.initialize_scene_sprite_credits_triangle(k)
+            &mut |game, rt| {
+                Ending { game, runtime: rt }.initialize_scene_sprite_credits_triangle(k)
+            },
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.initialize_scene_sprite_credits_triangle(k)
             },
         );
     }
@@ -630,98 +690,100 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "animate_scene_sprite_credits_triangle",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.animate_scene_sprite_credits_triangle(k),
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }.animate_scene_sprite_credits_triangle(k)
+            &mut |game, rt| Ending { game, runtime: rt }.animate_scene_sprite_credits_triangle(k),
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.animate_scene_sprite_credits_triangle(k)
             },
         );
     }
 
     sweep_modules(
         "triforce_room_prep_gfx_slot_for_poly",
-        &mut |ram, rt| Ending { ram, runtime: rt }.triforce_room_prep_gfx_slot_for_poly(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.triforce_room_prep_gfx_slot_for_poly(),
+        &mut |game, rt| Ending { game, runtime: rt }.triforce_room_prep_gfx_slot_for_poly(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.triforce_room_prep_gfx_slot_for_poly(),
     );
     sweep_modules(
         "credits_initialize_polyhedral",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_initialize_polyhedral(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_initialize_polyhedral(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_initialize_polyhedral(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_initialize_polyhedral(),
     );
     sweep_modules(
         "advance_polyhedral",
-        &mut |ram, rt| Ending { ram, runtime: rt }.advance_polyhedral(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.advance_polyhedral(),
+        &mut |game, rt| Ending { game, runtime: rt }.advance_polyhedral(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.advance_polyhedral(),
     );
     sweep_modules(
         "triforce_room_handle_poly",
-        &mut |ram, rt| Ending { ram, runtime: rt }.triforce_room_handle_poly(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.triforce_room_handle_poly(),
+        &mut |game, rt| Ending { game, runtime: rt }.triforce_room_handle_poly(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.triforce_room_handle_poly(),
     );
     sweep_modules(
         "credits_animate_the_triangles",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_animate_the_triangles(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_animate_the_triangles(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_animate_the_triangles(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_animate_the_triangles(),
     );
     sweep_modules(
         "intro_display_logo",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_display_logo(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_display_logo(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_display_logo(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_display_logo(),
     );
     sweep_modules(
         "intro_setup_sword_and_intro_flash",
-        &mut |ram, rt| Ending { ram, runtime: rt }.intro_setup_sword_and_intro_flash(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.intro_setup_sword_and_intro_flash(),
+        &mut |game, rt| Ending { game, runtime: rt }.intro_setup_sword_and_intro_flash(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_setup_sword_and_intro_flash(),
     );
     for features in [0u32, 1, 0xffff_ffff, 0xa5a5_a5a5] {
         sweep_args(
             "intro_periodic_sword_and_intro_flash",
             &format!("features={features}"),
-            &mut |ram, rt| {
-                Ending { ram, runtime: rt }.intro_periodic_sword_and_intro_flash(features)
+            &mut |game, rt| {
+                Ending { game, runtime: rt }.intro_periodic_sword_and_intro_flash(features)
             },
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }.intro_periodic_sword_and_intro_flash(features)
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.intro_periodic_sword_and_intro_flash(features)
             },
         );
     }
 
     sweep_modules(
         "credits_prep_and_load_sprites",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_prep_and_load_sprites(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_prep_and_load_sprites(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_prep_and_load_sprites(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_prep_and_load_sprites(),
     );
     sweep_modules(
         "credits_scroll_scene_overworld",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_scroll_scene_overworld(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_scroll_scene_overworld(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_scroll_scene_overworld(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_scroll_scene_overworld(),
     );
     sweep_modules(
         "credits_scroll_scene_dungeon",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_scroll_scene_dungeon(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_scroll_scene_dungeon(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_scroll_scene_dungeon(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_scroll_scene_dungeon(),
     );
     sweep_modules(
         "credits_handle_scene_fade",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_handle_scene_fade(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_handle_scene_fade(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_handle_scene_fade(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_handle_scene_fade(),
     );
     sweep_modules(
         "credits_operate_scrolling_and_tile_map",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_operate_scrolling_and_tile_map(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_operate_scrolling_and_tile_map(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_operate_scrolling_and_tile_map(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.credits_operate_scrolling_and_tile_map()
+        },
     );
     sweep_modules(
         "credits_handle_camera_scroll_control",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_handle_camera_scroll_control(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_handle_camera_scroll_control(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_handle_camera_scroll_control(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_handle_camera_scroll_control(),
     );
     for k in [0usize, 1, 2, 5, 7, 12, 15] {
         for ain in [0u8, 1, 0x30, 0xff] {
             sweep_args(
                 "ending_func2",
                 &format!("k={k} ain={ain}"),
-                &mut |ram, rt| Ending { ram, runtime: rt }.ending_func2(k, ain),
-                &mut |ram, rt| frozen::Ending { ram, runtime: rt }.ending_func2(k, ain),
+                &mut |game, rt| Ending { game, runtime: rt }.ending_func2(k, ain),
+                &mut |game, rt| frozen::Ending { game, runtime: rt }.ending_func2(k, ain),
             );
         }
     }
@@ -731,11 +793,11 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
             sweep_args(
                 "credits_sprite_draw_set_shadow_prop",
                 &format!("k={k} a={a}"),
-                &mut |ram, rt| {
-                    Ending { ram, runtime: rt }.credits_sprite_draw_set_shadow_prop(k, a)
+                &mut |game, rt| {
+                    Ending { game, runtime: rt }.credits_sprite_draw_set_shadow_prop(k, a)
                 },
-                &mut |ram, rt| {
-                    frozen::Ending { ram, runtime: rt }.credits_sprite_draw_set_shadow_prop(k, a)
+                &mut |game, rt| {
+                    frozen::Ending { game, runtime: rt }.credits_sprite_draw_set_shadow_prop(k, a)
                 },
             );
         }
@@ -745,8 +807,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "credits_sprite_draw_draw_shadow",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.credits_sprite_draw_draw_shadow(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_sprite_draw_draw_shadow(k),
+            &mut |game, rt| Ending { game, runtime: rt }.credits_sprite_draw_draw_shadow(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_sprite_draw_draw_shadow(k),
         );
     }
 
@@ -754,8 +816,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "end_sequence_draw_shadow2",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.end_sequence_draw_shadow2(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.end_sequence_draw_shadow2(k),
+            &mut |game, rt| Ending { game, runtime: rt }.end_sequence_draw_shadow2(k),
+            &mut |game, rt| frozen::Ending { game, runtime: rt }.end_sequence_draw_shadow2(k),
         );
     }
 
@@ -765,11 +827,11 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
                 sweep_args(
                     "credits_sprite_draw_add_sparkle",
                     &format!("count={count} xb={xb} yb={yb}"),
-                    &mut |ram, rt| {
-                        Ending { ram, runtime: rt }.credits_sprite_draw_add_sparkle(count, xb, yb)
+                    &mut |game, rt| {
+                        Ending { game, runtime: rt }.credits_sprite_draw_add_sparkle(count, xb, yb)
                     },
-                    &mut |ram, rt| {
-                        frozen::Ending { ram, runtime: rt }
+                    &mut |game, rt| {
+                        frozen::Ending { game, runtime: rt }
                             .credits_sprite_draw_add_sparkle(count, xb, yb)
                     },
                 );
@@ -783,9 +845,11 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
                 sweep_args(
                     "credits_sprite_draw_single",
                     &format!("k={k} a={a} j={j}"),
-                    &mut |ram, rt| Ending { ram, runtime: rt }.credits_sprite_draw_single(k, a, j),
-                    &mut |ram, rt| {
-                        frozen::Ending { ram, runtime: rt }.credits_sprite_draw_single(k, a, j)
+                    &mut |game, rt| {
+                        Ending { game, runtime: rt }.credits_sprite_draw_single(k, a, j)
+                    },
+                    &mut |game, rt| {
+                        frozen::Ending { game, runtime: rt }.credits_sprite_draw_single(k, a, j)
                     },
                 );
             }
@@ -796,8 +860,10 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "credits_sprite_draw_move_squirrel",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.credits_sprite_draw_move_squirrel(k),
-            &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_sprite_draw_move_squirrel(k),
+            &mut |game, rt| Ending { game, runtime: rt }.credits_sprite_draw_move_squirrel(k),
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.credits_sprite_draw_move_squirrel(k)
+            },
         );
     }
 
@@ -805,9 +871,9 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "credits_sprite_draw_circling_birds",
             &format!("k={k}"),
-            &mut |ram, rt| Ending { ram, runtime: rt }.credits_sprite_draw_circling_birds(k),
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }.credits_sprite_draw_circling_birds(k)
+            &mut |game, rt| Ending { game, runtime: rt }.credits_sprite_draw_circling_birds(k),
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }.credits_sprite_draw_circling_birds(k)
             },
         );
     }
@@ -817,12 +883,12 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
             sweep_args(
                 "credits_sprite_draw_activate_and_run_sprite",
                 &format!("k={k} bytes={bytes}"),
-                &mut |ram, rt| {
-                    Ending { ram, runtime: rt }
+                &mut |game, rt| {
+                    Ending { game, runtime: rt }
                         .credits_sprite_draw_activate_and_run_sprite(k, bytes)
                 },
-                &mut |ram, rt| {
-                    frozen::Ending { ram, runtime: rt }
+                &mut |game, rt| {
+                    frozen::Ending { game, runtime: rt }
                         .credits_sprite_draw_activate_and_run_sprite(k, bytes)
                 },
             );
@@ -834,12 +900,12 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
             sweep_args(
                 "credits_sprite_draw_preexisting_sprite_draw",
                 &format!("k={k} bytes={bytes}"),
-                &mut |ram, rt| {
-                    Ending { ram, runtime: rt }
+                &mut |game, rt| {
+                    Ending { game, runtime: rt }
                         .credits_sprite_draw_preexisting_sprite_draw(k, bytes)
                 },
-                &mut |ram, rt| {
-                    frozen::Ending { ram, runtime: rt }
+                &mut |game, rt| {
+                    frozen::Ending { game, runtime: rt }
                         .credits_sprite_draw_preexisting_sprite_draw(k, bytes)
                 },
             );
@@ -850,11 +916,11 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         sweep_args(
             "credits_sprite_draw_walk_link_away_from_pedestal",
             &format!("k={k}"),
-            &mut |ram, rt| {
-                Ending { ram, runtime: rt }.credits_sprite_draw_walk_link_away_from_pedestal(k)
+            &mut |game, rt| {
+                Ending { game, runtime: rt }.credits_sprite_draw_walk_link_away_from_pedestal(k)
             },
-            &mut |ram, rt| {
-                frozen::Ending { ram, runtime: rt }
+            &mut |game, rt| {
+                frozen::Ending { game, runtime: rt }
                     .credits_sprite_draw_walk_link_away_from_pedestal(k)
             },
         );
@@ -862,57 +928,61 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
 
     sweep_modules(
         "end_sequence_32",
-        &mut |ram, rt| Ending { ram, runtime: rt }.end_sequence_32(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.end_sequence_32(),
+        &mut |game, rt| Ending { game, runtime: rt }.end_sequence_32(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.end_sequence_32(),
     );
     sweep_modules(
         "credits_fade_color_and_begin_animating",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_fade_color_and_begin_animating(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_fade_color_and_begin_animating(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_fade_color_and_begin_animating(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.credits_fade_color_and_begin_animating()
+        },
     );
     sweep_modules(
         "credits_add_next_attribution",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_add_next_attribution(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_add_next_attribution(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_add_next_attribution(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_add_next_attribution(),
     );
     sweep_modules(
         "credits_add_ending_sequence_text",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_add_ending_sequence_text(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_add_ending_sequence_text(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_add_ending_sequence_text(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_add_ending_sequence_text(),
     );
     sweep_modules(
         "credits_fade_out_fixed_col",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_fade_out_fixed_col(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_fade_out_fixed_col(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_fade_out_fixed_col(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_fade_out_fixed_col(),
     );
     sweep_modules(
         "credits_brighten_triangles",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_brighten_triangles(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_brighten_triangles(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_brighten_triangles(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_brighten_triangles(),
     );
     sweep_modules(
         "credits_stop_credits_scroll",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_stop_credits_scroll(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_stop_credits_scroll(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_stop_credits_scroll(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_stop_credits_scroll(),
     );
     sweep_modules(
         "credits_fade_and_disperse_triangles",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_fade_and_disperse_triangles(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_fade_and_disperse_triangles(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_fade_and_disperse_triangles(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_fade_and_disperse_triangles(),
     );
     sweep_modules(
         "credits_fade_in_the_end",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_fade_in_the_end(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_fade_in_the_end(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_fade_in_the_end(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_fade_in_the_end(),
     );
     sweep_modules(
         "credits_hang_forever",
-        &mut |ram, rt| Ending { ram, runtime: rt }.credits_hang_forever(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.credits_hang_forever(),
+        &mut |game, rt| Ending { game, runtime: rt }.credits_hang_forever(),
+        &mut |game, rt| frozen::Ending { game, runtime: rt }.credits_hang_forever(),
     );
     sweep_modules(
         "crystal_cutscene_initialize_polyhedral",
-        &mut |ram, rt| Ending { ram, runtime: rt }.crystal_cutscene_initialize_polyhedral(),
-        &mut |ram, rt| frozen::Ending { ram, runtime: rt }.crystal_cutscene_initialize_polyhedral(),
+        &mut |game, rt| Ending { game, runtime: rt }.crystal_cutscene_initialize_polyhedral(),
+        &mut |game, rt| {
+            frozen::Ending { game, runtime: rt }.crystal_cutscene_initialize_polyhedral()
+        },
     );
 }

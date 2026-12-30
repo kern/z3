@@ -1,0 +1,157 @@
+//! Plays by itself: finds a way over the land and presses the buttons for it.
+//! The tests play whole quests with it, and the program can show them.
+
+use std::collections::{HashMap, VecDeque};
+
+use z3_engine::fields as at;
+use z3_engine::game_state::GameState;
+use z3_engine::land::{Ground, TilePlace, WidePlace};
+
+use crate::kit::{MESSAGE_MODULE, hero_tile, standing_on};
+
+pub const B: u16 = 0x1;
+pub const UP: u16 = 0x10;
+pub const DOWN: u16 = 0x20;
+pub const LEFT: u16 = 0x40;
+pub const RIGHT: u16 = 0x80;
+pub const A: u16 = 0x100;
+
+/// Waits for the land to appear, and presses the buttons that close a message.
+#[must_use]
+pub fn read_on(state: &GameState, turn: u64) -> Option<u16> {
+    if state.current_land().is_none() {
+        return Some(0);
+    }
+    let reading = state.get_u8(at::MAIN_MODULE_INDEX) == MESSAGE_MODULE;
+    reading.then_some(if turn & 8 != 0 { A } else { 0 })
+}
+
+/// The buttons to hold on the way to a tile. Bushes on the way are cut.
+#[must_use]
+pub fn walk_to(state: &GameState, goal: TilePlace, turn: u64) -> u16 {
+    let here = hero_tile(state);
+    let way = way_to(state, here, goal);
+    let next = way.first().copied().unwrap_or(goal);
+    if state.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0 {
+        return swim(state, &way);
+    }
+    let bush = |place| {
+        let look = state.land_look(place);
+        look.is_some_and(|look| look.ground == Ground::Bush)
+    };
+    let (x, y) = state.hero_place();
+    let wanted = standing_on(next);
+    let toward = |from: i64, to: i64, less: u16, more: u16| match to - from {
+        ..=-2 => less,
+        2.. => more,
+        _ => 0,
+    };
+    let across = toward(x, wanted.0, LEFT, RIGHT);
+    let down = toward(y, wanted.1, UP, DOWN);
+    // First to the middle of the way, then along it.
+    let along = if next.0 == here.0 {
+        if across == 0 { down } else { across }
+    } else if down == 0 {
+        across
+    } else {
+        down
+    };
+    let swing = bush(next) && turn % 24 < 2;
+    along | if swing { B } else { 0 }
+}
+
+/// Whether there is a way to a tile.
+#[must_use]
+pub fn can_reach(state: &GameState, goal: TilePlace) -> bool {
+    let here = hero_tile(state);
+    here == goal || !way_to(state, here, goal).is_empty()
+}
+
+/// Swimmers glide on, so they aim at a place farther ahead.
+fn swim(state: &GameState, way: &[TilePlace]) -> u16 {
+    const AHEAD: usize = 3;
+    let Some(&next) = way.get(..way.len().min(AHEAD)).and_then(<[_]>::last) else {
+        return 0;
+    };
+    let (x, y) = state.hero_place();
+    let wanted = standing_on(next);
+    let toward = |from: i64, to: i64, less: u16, more: u16| match to - from {
+        ..=-6 => less,
+        6.. => more,
+        _ => 0,
+    };
+    toward(x, wanted.0, LEFT, RIGHT) | toward(y, wanted.1, UP, DOWN)
+}
+
+/// Goes after someone and strikes when they are near.
+#[must_use]
+pub fn fight(state: &GameState, (x, y): WidePlace, turn: u64) -> u16 {
+    let (own_x, own_y) = state.hero_place();
+    let (across, down) = (x - own_x, y - (own_y + 8));
+    if across.abs().max(down.abs()) > 44 {
+        return walk_to(
+            state,
+            ((x + 8).div_euclid(16), (y + 8).div_euclid(16)),
+            turn,
+        );
+    }
+    const BESIDE: i64 = 9;
+    const REACH: i64 = 34;
+    let level = across.abs() > down.abs();
+    let toward = |distance: i64, less: u16, more: u16| if distance < 0 { less } else { more };
+    let (sideways, upright) = (toward(across, LEFT, RIGHT), toward(down, UP, DOWN));
+    let (along, aside, (far, beside)) = if level {
+        (sideways, upright, (across.abs(), down.abs()))
+    } else {
+        (upright, sideways, (down.abs(), across.abs()))
+    };
+    let faced =
+        [UP, DOWN, LEFT, RIGHT][usize::from(state.get_u8(at::LINK_DIRECTION_FACING) >> 1) & 3];
+    if far > REACH {
+        along
+    } else if beside > BESIDE && far > 16 {
+        aside
+    } else if faced != along {
+        along
+    } else if turn % 14 < 2 {
+        B
+    } else {
+        0
+    }
+}
+
+/// The next steps of the shortest way, or none if there is no way.
+fn way_to(state: &GameState, from: TilePlace, goal: TilePlace) -> Vec<TilePlace> {
+    const STEPS: usize = 4;
+    const FAR: i64 = 60;
+    let mut before = HashMap::from([(goal, goal)]);
+    let mut waiting = VecDeque::from([goal]);
+    // From the goal back to here, so that the last step is the first.
+    while let Some(place) = waiting.pop_front() {
+        if place == from {
+            let steps = std::iter::successors(Some(before[&place]), |place| Some(before[place]));
+            return steps.take(STEPS).collect();
+        }
+        for (across, down) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+            let next = (place.0 + across, place.1 + down);
+            if (next.0 - from.0).abs().max((next.1 - from.1).abs()) > FAR
+                || before.contains_key(&next)
+            {
+                continue;
+            }
+            let Some(look) = state.land_look(next) else {
+                continue;
+            };
+            let ground = look.ground;
+            let closed = matches!(
+                ground,
+                Ground::Wall | Ground::Pit | Ground::Stone | Ground::HeavyStone | Ground::Peg
+            );
+            if !closed || next == from {
+                before.insert(next, place);
+                waiting.push_back(next);
+            }
+        }
+    }
+    Vec::new()
+}

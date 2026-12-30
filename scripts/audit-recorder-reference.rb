@@ -5,7 +5,7 @@
 require 'digest'
 
 root = File.expand_path('..', __dir__)
-source = File.read(File.join(root, 'crates/z3-game/src/runtime/recorder/frozen.rs'))
+source = File.read(File.join(root, 'crates/z3-parity/src/runtime/recorder/frozen.rs'))
 marker = '#[derive(Clone, Debug, Default, PartialEq, Eq)]'
 start = source.index(marker)
 abort 'missing frozen recorder body' unless start

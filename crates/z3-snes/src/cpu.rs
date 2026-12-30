@@ -48,102 +48,6 @@ pub struct Cpu {
     pub hooked_function_rts: Option<fn(bool)>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct TestBus {
-        mem: Vec<u8>,
-    }
-
-    impl TestBus {
-        fn new() -> Self {
-            Self {
-                mem: vec![0; 1 << 24],
-            }
-        }
-    }
-
-    impl Bus for TestBus {
-        fn open_bus(&self) -> u8 {
-            0
-        }
-        fn read(&mut self, address: u32) -> u8 {
-            self.mem[(address & 0xff_ffff) as usize]
-        }
-        fn write(&mut self, address: u32, value: u8) {
-            self.mem[(address & 0xff_ffff) as usize] = value;
-        }
-        fn read_b_bus(&mut self, address: u8) -> u8 {
-            self.mem[0x2100 | usize::from(address)]
-        }
-        fn write_b_bus(&mut self, address: u8, value: u8) {
-            self.mem[0x2100 | usize::from(address)] = value;
-        }
-    }
-
-    #[test]
-    fn reset_and_flags_match_c_core() {
-        let mut bus = TestBus::new();
-        bus.mem[0xfffc] = 0x34;
-        bus.mem[0xfffd] = 0x12;
-        let mut cpu = Cpu::new();
-        cpu.reset(&mut bus);
-        assert_eq!(cpu.pc, 0x1234);
-        assert_eq!(cpu.sp, 0x100);
-        assert_eq!(cpu.flags(), 0x34);
-        cpu.e = false;
-        cpu.set_flags(0xcb);
-        assert_eq!(cpu.flags(), 0xcb);
-    }
-
-    #[test]
-    fn native_width_and_decimal_arithmetic() {
-        let mut bus = TestBus::new();
-        let mut cpu = Cpu::new();
-        cpu.e = false;
-        cpu.set_flags(0x08); // decimal, 16-bit A/X
-        cpu.a = 0x9999;
-        bus.mem[0x100] = 1;
-        bus.mem[0x101] = 0;
-        cpu.adc(&mut bus, 0x100, 0x101);
-        assert_eq!(cpu.a, 0);
-        assert!(cpu.c);
-        assert!(cpu.z);
-        cpu.sbc(&mut bus, 0x100, 0x101);
-        assert_eq!(cpu.a, 0x9999);
-    }
-
-    #[test]
-    fn stack_wraps_within_emulation_page() {
-        let mut bus = TestBus::new();
-        let mut cpu = Cpu::new();
-        cpu.sp = 0x100;
-        cpu.push_byte(&mut bus, 0xaa);
-        assert_eq!(cpu.sp, 0x1ff);
-        assert_eq!(cpu.pull_byte(&mut bus), 0xaa);
-        assert_eq!(cpu.sp, 0x100);
-    }
-
-    #[test]
-    fn every_opcode_has_a_dispatch_path() {
-        let mut bus = TestBus::new();
-        for opcode in 0u8..=u8::MAX {
-            let mut cpu = Cpu::new();
-            cpu.e = false;
-            cpu.mf = true;
-            cpu.xf = true;
-            cpu.sp = 0x1f0;
-            cpu.pc = 0x200;
-            if opcode == 0 {
-                cpu.k = 0x07;
-                cpu.pc = 0xb26a; // Zelda's intentional 0x7b269 BRK patch.
-            }
-            cpu.execute(&mut bus, opcode);
-        }
-    }
-}
-
 impl Default for Cpu {
     fn default() -> Self {
         Self {
@@ -1395,6 +1299,102 @@ impl Cpu {
                 self.a = self.x
             }
             _ => panic!("unexpected BRK at {address:06x}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestBus {
+        mem: Vec<u8>,
+    }
+
+    impl TestBus {
+        fn new() -> Self {
+            Self {
+                mem: vec![0; 1 << 24],
+            }
+        }
+    }
+
+    impl Bus for TestBus {
+        fn open_bus(&self) -> u8 {
+            0
+        }
+        fn read(&mut self, address: u32) -> u8 {
+            self.mem[(address & 0xff_ffff) as usize]
+        }
+        fn write(&mut self, address: u32, value: u8) {
+            self.mem[(address & 0xff_ffff) as usize] = value;
+        }
+        fn read_b_bus(&mut self, address: u8) -> u8 {
+            self.mem[0x2100 | usize::from(address)]
+        }
+        fn write_b_bus(&mut self, address: u8, value: u8) {
+            self.mem[0x2100 | usize::from(address)] = value;
+        }
+    }
+
+    #[test]
+    fn reset_and_flags_match_c_core() {
+        let mut bus = TestBus::new();
+        bus.mem[0xfffc] = 0x34;
+        bus.mem[0xfffd] = 0x12;
+        let mut cpu = Cpu::new();
+        cpu.reset(&mut bus);
+        assert_eq!(cpu.pc, 0x1234);
+        assert_eq!(cpu.sp, 0x100);
+        assert_eq!(cpu.flags(), 0x34);
+        cpu.e = false;
+        cpu.set_flags(0xcb);
+        assert_eq!(cpu.flags(), 0xcb);
+    }
+
+    #[test]
+    fn native_width_and_decimal_arithmetic() {
+        let mut bus = TestBus::new();
+        let mut cpu = Cpu::new();
+        cpu.e = false;
+        cpu.set_flags(0x08); // decimal, 16-bit A/X
+        cpu.a = 0x9999;
+        bus.mem[0x100] = 1;
+        bus.mem[0x101] = 0;
+        cpu.adc(&mut bus, 0x100, 0x101);
+        assert_eq!(cpu.a, 0);
+        assert!(cpu.c);
+        assert!(cpu.z);
+        cpu.sbc(&mut bus, 0x100, 0x101);
+        assert_eq!(cpu.a, 0x9999);
+    }
+
+    #[test]
+    fn stack_wraps_within_emulation_page() {
+        let mut bus = TestBus::new();
+        let mut cpu = Cpu::new();
+        cpu.sp = 0x100;
+        cpu.push_byte(&mut bus, 0xaa);
+        assert_eq!(cpu.sp, 0x1ff);
+        assert_eq!(cpu.pull_byte(&mut bus), 0xaa);
+        assert_eq!(cpu.sp, 0x100);
+    }
+
+    #[test]
+    fn every_opcode_has_a_dispatch_path() {
+        let mut bus = TestBus::new();
+        for opcode in 0u8..=u8::MAX {
+            let mut cpu = Cpu::new();
+            cpu.e = false;
+            cpu.mf = true;
+            cpu.xf = true;
+            cpu.sp = 0x1f0;
+            cpu.pc = 0x200;
+            if opcode == 0 {
+                cpu.k = 0x07;
+                cpu.pc = 0xb26a; // Zelda's intentional 0x7b269 BRK patch.
+            }
+            cpu.execute(&mut bus, opcode);
         }
     }
 }

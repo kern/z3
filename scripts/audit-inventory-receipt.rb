@@ -3,9 +3,10 @@
 # targets. Root compared these exact blocks with misc.rs at 412aa43; Git is not
 # required when running this audit from a source archive.
 require 'digest'
+require_relative 'field_table'
 
 root = File.expand_path('..', __dir__)
-frozen = File.read(File.join(root, 'crates/z3-game/src/misc/receipt_frozen.rs'))
+frozen = File.read(File.join(root, 'crates/z3-engine/src/misc/receipt_frozen.rs'))
 tables = %w[
   ITEM_TARGETS ITEM_VALUES BOTTLE_LIST POTION_LIST RECEIVE_ITEM_TAB1
   RECEIVE_ITEM_TAB2 RECEIVE_ITEM_TAB3 RECEIVE_ITEM_GFX
@@ -44,8 +45,8 @@ puts 'Frozen receipt: all eight tables and two functions match independently aud
 # Resolve the production target identities independently through the unchanged
 # C tables, not through the frozen Rust reference or a Rust round-trip codec.
 c_source = File.read(File.join(root, 'src/misc.c'))
-schema = File.read(File.join(root, 'crates/z3-game/src/inventory_receipt/target_schema.rs'))
-domain = File.read(File.join(root, 'crates/z3-game/src/inventory_receipt.rs'))
+schema = FieldTable.resolve(File.read(File.join(root, 'crates/z3-engine/src/inventory_receipt/target_schema.rs')))
+domain = File.read(File.join(root, 'crates/z3-engine/src/inventory_receipt.rs'))
 
 def numeric_array(source, type, name, count)
   body = source[/(?:static\s+)?const\s+#{type}\s+#{name}\[#{count}\]\s*=\s*\{(.*?)\};/m, 1]
@@ -69,8 +70,10 @@ def compare_targets(c_source, schema, domain)
     [row[1], row[2].to_i(16)]
   end
   raise 'duplicate Rust target names' unless targets.map(&:first).uniq.length == targets.length
-  raise 'receipt target domain cardinality changed' unless targets.length == 41
-  raise 'Rust target addresses/order differ from distinct original C targets' unless targets.map(&:last) == addresses.uniq
+  raise 'receipt target domain cardinality changed' unless targets.length == 37
+  # The quest keeps these itself: mushroom, pearl, crystals and pendants.
+  story = [0xf344, 0xf357, 0xf37a, 0xf374]
+  raise 'Rust target addresses/order differ from distinct original C targets' unless targets.map(&:last) == addresses.uniq - story
 
   body = schema[/const RECEIPTS:\s*\[ReceiptSpec;\s*76\]\s*=\s*\[(.*?)\n\];/m, 1]
   raise 'missing ordered receipt schema' unless body
@@ -80,8 +83,9 @@ def compare_targets(c_source, schema, domain)
   raise 'unparsed ordered receipt rows' unless body.gsub(pattern, '').match?(/\A[\s,]*\z/)
   raise 'receipt row count changed' unless rows.length == 76
   target_map = targets.to_h
-  actual = rows.map { |name, value| [target_map.fetch(name), Integer(value)] }
-  raise 'ordered receipt target/initial values differ from C' unless actual == addresses.zip(values)
+  actual = rows.map { |name, value| name == 'Story' ? nil : [target_map.fetch(name), Integer(value)] }
+  expected = addresses.zip(values).map { |address, value| story.include?(address) ? nil : [address, value] }
+  raise 'ordered receipt target/initial values differ from C' unless actual == expected
 
   [['BOTTLE_ITEMS', 'kBottleList', 7], ['POTION_ITEMS', 'kPotionList', 5]].each do |rust_name, c_name, count|
     rust_body = domain[/const #{rust_name}:\s*\[u8;\s*#{count}\]\s*=\s*\[([^\]]*)\];/, 1]
@@ -113,4 +117,4 @@ begin
 rescue StandardError => error
   abort error.message
 end
-puts 'Receipt targets: all 76 ordered C grants, 41 live identities and bottle/potion mappings match; drift probes rejected'
+puts 'Receipt targets: all 76 ordered C grants, 37 live identities, 7 story items and bottle/potion mappings match; drift probes rejected'

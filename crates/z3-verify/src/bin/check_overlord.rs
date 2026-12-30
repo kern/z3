@@ -1,11 +1,12 @@
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::{LegacyMemory, WRAM_SIZE};
-use z3_game::{overlord, ram::Ram};
+use z3_game::{game::Game, overlord};
 
-fn run(ram: &mut Ram<'_>, scenario: u8) {
+fn run(ram: &mut Game<'_>, scenario: u8) {
     match scenario {
         0 => {
             overlord::set_x(ram, 3, 0x1234);
@@ -38,7 +39,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut expected = vec![0; WRAM_SIZE];
         output.read_exact(&mut expected)?;
         {
-            let mut ram = Ram::new(memory.wram_mut());
+            let mut session = ImageSession::new(memory.wram_mut());
+            let mut ram = session.ram();
             run(&mut ram, scenario);
         }
         if expected != memory.wram()[..] {

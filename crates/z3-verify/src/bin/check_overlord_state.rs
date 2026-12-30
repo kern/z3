@@ -5,10 +5,11 @@ use std::{
 };
 use z3_core::WRAM_SIZE;
 use z3_game::{
-    assets::RuntimeAssets, integration::NativeGameServices, overlord, ram::Ram, sprite::Sprite,
+    assets::RuntimeAssets, integration::NativeGameServices, overlord, sprite::Sprite,
     sprite_main_bank1::SpriteMainBank1, sprite_main_bank2a::SpriteMainBank2a,
     sprite_main_bank2b::SpriteMainBank2b,
 };
+use z3_verify::image_session::ImageSession;
 type Error = Box<dyn std::error::Error>;
 #[derive(Clone, Copy, Debug)]
 struct Case {
@@ -49,7 +50,8 @@ impl Checker<'_> {
         self.output.read_exact(self.expected.as_mut_slice())?;
         self.actual.copy_from_slice(initial);
         let mut hooks = NativeGameServices::new(self.assets);
-        let mut ram = Ram::new(&mut self.actual);
+        let mut session = ImageSession::new(&mut self.actual);
+        let mut ram = session.ram();
         let slot = usize::from(case.slot);
         let result = match case.operation {
             0 => {
@@ -128,7 +130,7 @@ impl Checker<'_> {
             }
             20 => {
                 SpriteMainBank2a {
-                    ram: &mut ram,
+                    game: &mut ram,
                     runtime: &mut hooks,
                 }
                 .ganon_handle_fire_bat_circle(slot);
@@ -136,7 +138,7 @@ impl Checker<'_> {
             }
             21 => {
                 SpriteMainBank2b {
-                    ram: &mut ram,
+                    game: &mut ram,
                     runtime: &mut hooks,
                 }
                 .arrghus_handle_puffs(slot);
@@ -144,7 +146,7 @@ impl Checker<'_> {
             }
             22 => {
                 SpriteMainBank1 {
-                    ram: &mut ram,
+                    game: &mut ram,
                     runtime: &mut hooks,
                 }
                 .sprite_prep_arrghi(slot);
@@ -152,6 +154,7 @@ impl Checker<'_> {
             }
             _ => unreachable!(),
         };
+        drop(session);
         if result != u32::from_le_bytes(returned) {
             return Err(format!(
                 "{context} case{} {case:?}: return C={:#x} Rust={result:#x}",

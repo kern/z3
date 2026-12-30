@@ -1,42 +1,11 @@
 //! Overlord (room-controller) logic, faithfully ported from `src/overlord.c`.
 //!
-//! The original WRAM addresses remain explicit during the parity phase. Calls
-//! into the sprite allocator, tile system, random source, garnish allocator,
+//! Calls into the sprite allocator, tile system, random source, garnish allocator,
 //! and sound system are represented by [`OverlordHooks`].
 
-use crate::{position::SplitCoordinate, ram::Ram};
-
-const SPRITE_IGNORE_PROJECTILE: usize = 0x0ba0;
-const SPRITE_FLAGS5: usize = 0x0be0;
-const SPRITE_BUMP_DAMAGE: usize = 0x0cd2;
-const SPRITE_Y_LO: usize = 0x0d00;
-const SPRITE_X_LO: usize = 0x0d10;
-const SPRITE_Y_HI: usize = 0x0d20;
-const SPRITE_X_HI: usize = 0x0d30;
-const SPRITE_Y_VEL: usize = 0x0d40;
-const SPRITE_X_VEL: usize = 0x0d50;
-const SPRITE_AI_STATE: usize = 0x0d80;
-const SPRITE_A: usize = 0x0d90;
-const SPRITE_B: usize = 0x0da0;
-const SPRITE_C: usize = 0x0db0;
-const SPRITE_STATE: usize = 0x0dd0;
-const SPRITE_D: usize = 0x0de0;
-const SPRITE_DELAY_MAIN: usize = 0x0df0;
-const SPRITE_DELAY_AUX1: usize = 0x0e00;
-const SPRITE_DELAY_AUX2: usize = 0x0e10;
-const SPRITE_TYPE: usize = 0x0e20;
-const SPRITE_FLAGS2: usize = 0x0e40;
-const SPRITE_HEALTH: usize = 0x0e50;
-const SPRITE_FLAGS3: usize = 0x0e60;
-const SPRITE_SUBTYPE2: usize = 0x0e80;
-const SPRITE_E: usize = 0x0e90;
-const SPRITE_HEAD_DIR: usize = 0x0eb0;
-const SPRITE_FLOOR: usize = 0x0f20;
-const SPRITE_OAM_FLAGS: usize = 0x0f50;
-const SPRITE_FLAGS4: usize = 0x0f60;
-const SPRITE_Z: usize = 0x0f70;
-
-const OVERWORLD_SPRITE_WAS_LOADED: usize = 0x1ef80;
+use crate::boss_state::*;
+use crate::fields::{self as at, Field};
+use crate::{game::Game, position::SplitCoordinate};
 
 const K_ARMOS_COORDINATOR_BACK_WALL_X: [u8; 6] = [49, 77, 105, 131, 159, 187];
 const K_RED_STALFOS_TRAP_X: [i8; 4] = [0, 0, -48, 48];
@@ -88,33 +57,33 @@ pub struct SpawnInfo {
 }
 
 pub trait OverlordHooks {
-    fn random_number(&mut self, ram: &mut Ram<'_>) -> u8;
+    fn random_number(&mut self, game: &mut Game<'_>) -> u8;
 
     fn spawn_sprite(
         &mut self,
-        ram: &mut Ram<'_>,
+        game: &mut Game<'_>,
         source: usize,
         sprite_type: u8,
         highest_slot: usize,
     ) -> Option<(usize, SpawnInfo)>;
 
-    fn tile_attribute(&mut self, ram: &mut Ram<'_>, floor: u8, x: &mut u16, y: u16) -> u8;
-    fn garnish_alloc(&mut self, ram: &mut Ram<'_>) -> Option<usize>;
-    fn calculate_sfx_pan(&mut self, ram: &mut Ram<'_>, x: u8) -> u8;
-    fn queue_sfx2_with_pan(&mut self, ram: &mut Ram<'_>, sprite: usize, sfx: u8);
-    fn queue_sfx3_with_pan(&mut self, ram: &mut Ram<'_>, sprite: usize, sfx: u8);
-    fn transmute_to_bomb(&mut self, ram: &mut Ram<'_>, sprite: usize);
+    fn tile_attribute(&mut self, game: &mut Game<'_>, floor: u8, x: &mut u16, y: u16) -> u8;
+    fn garnish_alloc(&mut self, game: &mut Game<'_>) -> Option<usize>;
+    fn calculate_sfx_pan(&mut self, game: &mut Game<'_>, x: u8) -> u8;
+    fn queue_sfx2_with_pan(&mut self, game: &mut Game<'_>, sprite: usize, sfx: u8);
+    fn queue_sfx3_with_pan(&mut self, game: &mut Game<'_>, sprite: usize, sfx: u8);
+    fn transmute_to_bomb(&mut self, game: &mut Game<'_>, sprite: usize);
     fn sinus_lookup(&self, angle: u8) -> u16;
 }
 
 #[inline]
-fn read_index(ram: &Ram<'_>, base: usize, index: usize) -> u8 {
-    ram.read_u8(base + index)
+fn read_index(game: &Game<'_>, base: Field, index: usize) -> u8 {
+    game.get_u8(base + index)
 }
 
 #[inline]
-fn write_index(ram: &mut Ram<'_>, base: usize, index: usize, value: u8) {
-    ram.write_u8(base + index, value);
+fn write_index(game: &mut Game<'_>, base: Field, index: usize, value: u8) {
+    game.set_u8(base + index, value);
 }
 
 #[inline]
@@ -123,21 +92,21 @@ fn add_i8(value: u16, offset: i8) -> u16 {
 }
 
 #[must_use]
-pub fn get_x(ram: &Ram<'_>, k: usize) -> u16 {
-    ram.controller(k).x()
+pub fn get_x(game: &Game<'_>, k: usize) -> u16 {
+    game.controller(k).x()
 }
 
 #[must_use]
-pub fn get_y(ram: &Ram<'_>, k: usize) -> u16 {
-    ram.controller(k).y()
+pub fn get_y(game: &Game<'_>, k: usize) -> u16 {
+    game.controller(k).y()
 }
 
-pub fn set_x(ram: &mut Ram<'_>, k: usize, value: u16) {
-    ram.controller_mut(k).set_x(value);
+pub fn set_x(game: &mut Game<'_>, k: usize, value: u16) {
+    game.controller_mut(k).set_x(value);
 }
 
-pub fn set_y(ram: &mut Ram<'_>, k: usize, value: u16) {
-    ram.controller_mut(k).set_y(value);
+pub fn set_y(game: &mut Game<'_>, k: usize, value: u16) {
+    game.controller_mut(k).set_y(value);
 }
 
 #[must_use]
@@ -160,51 +129,51 @@ pub fn armos_sin(hooks: &impl OverlordHooks, angle: u16, radius: u8) -> i8 {
     }
 }
 
-fn sprite_set_x(ram: &mut Ram<'_>, k: usize, value: u16) {
-    SplitCoordinate::new(SPRITE_X_LO, SPRITE_X_HI).set_pixels(ram, k, value);
+fn sprite_set_x(game: &mut Game<'_>, k: usize, value: u16) {
+    SplitCoordinate::new(at::SPRITE_X_LO, at::SPRITE_X_HI).set_pixels(game, k, value);
 }
 
-fn sprite_set_y(ram: &mut Ram<'_>, k: usize, value: u16) {
-    SplitCoordinate::new(SPRITE_Y_LO, SPRITE_Y_HI).set_pixels(ram, k, value);
+fn sprite_set_y(game: &mut Game<'_>, k: usize, value: u16) {
+    SplitCoordinate::new(at::SPRITE_Y_LO, at::SPRITE_Y_HI).set_pixels(game, k, value);
 }
 
-pub fn main(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks) {
-    execute_all(ram, hooks);
-    spawn_boulder(ram, hooks);
+pub fn main(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
+    execute_all(game, hooks);
+    spawn_boulder(game, hooks);
 }
 
-pub fn execute_all(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks) {
-    if ram.read_u8(0x11) | ram.read_u8(0xfc1) != 0 {
+pub fn execute_all(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
+    if game.get_u8(at::SUBMODULE_INDEX) | game.get_u8(at::FLAG_UNK1) != 0 {
         return;
     }
     for k in (0..8).rev() {
-        if ram.controller_kind(k) != 0 {
-            execute_single(ram, hooks, k);
+        if game.controller_kind(k) != 0 {
+            execute_single(game, hooks, k);
         }
     }
 }
 
-pub fn execute_single(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let kind = ram.controller_kind(k);
-    check_if_active(ram, k);
+pub fn execute_single(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let kind = game.controller_kind(k);
+    check_if_active(game, k);
     match kind {
-        1 => position_target(ram, k),
-        2 => full_room_cannons(ram, hooks, k),
-        3 => vertical_cannon(ram, hooks, k),
+        1 => position_target(game, k),
+        2 => full_room_cannons(game, hooks, k),
+        3 => vertical_cannon(game, hooks, k),
         4 => stalfos_factory(k),
-        5 => falling_stalfos(ram, hooks, k),
-        6 | 26 => bad_switch_snake(ram, hooks, k),
-        7 => moving_floor(ram, hooks, k),
-        8 => blob_spawner(ram, hooks, k),
-        9 => wallmaster_spawner(ram, hooks, k),
-        10..=15 => falling_square(ram, hooks, k),
-        16..=19 => pirogusu_spawner_left(ram, hooks, k),
-        20 => tile_room(ram, hooks, k),
-        21 => wizzrobe_spawner(ram, hooks, k),
-        22 => zoro_spawner(ram, hooks, k),
-        23 => pot_trap(ram, k),
-        24 => invisible_stalfos(ram, hooks, k),
-        25 => armos_coordinator_bounce(ram, hooks, k),
+        5 => falling_stalfos(game, hooks, k),
+        6 | 26 => bad_switch_snake(game, hooks, k),
+        7 => moving_floor(game, hooks, k),
+        8 => blob_spawner(game, hooks, k),
+        9 => wallmaster_spawner(game, hooks, k),
+        10..=15 => falling_square(game, hooks, k),
+        16..=19 => pirogusu_spawner_left(game, hooks, k),
+        20 => tile_room(game, hooks, k),
+        21 => wizzrobe_spawner(game, hooks, k),
+        22 => zoro_spawner(game, hooks, k),
+        23 => pot_trap(game, k),
+        24 => invisible_stalfos(game, hooks, k),
+        25 => armos_coordinator_bounce(game, hooks, k),
         _ => unreachable!("invalid overlord type {kind}"),
     }
 }
@@ -213,107 +182,107 @@ fn stalfos_factory(k: usize) -> ! {
     panic!("unused Overlord_StalfosFactory invoked for slot {k}")
 }
 
-pub fn spawn_boulder(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks) {
-    if ram.read_u8(0x1b) != 0
-        || ram.read_u8(0xffd) == 0
-        || ram.read_u8(0x11) | ram.read_u8(0xfc1) != 0
+pub fn spawn_boulder(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
+    if game.get_u8(at::PLAYER_IS_INDOORS) != 0
+        || game.get_u8(at::BOULDERS_FALLING) == 0
+        || game.get_u8(at::SUBMODULE_INDEX) | game.get_u8(at::FLAG_UNK1) != 0
     {
         return;
     }
-    let counter = ram.read_u8(0xffe).wrapping_add(1);
-    ram.write_u8(0xffe, counter);
+    let counter = game.get_u8(at::CONTROLLER_RESULT).wrapping_add(1);
+    game.set_u8(at::CONTROLLER_RESULT, counter);
     if counter & 63 != 0 {
         return;
     }
-    let vertical_delta = ((ram.read_u16(0xe8) >> 8) as u8)
-        .wrapping_sub((ram.read_u16(0xfbe) >> 8) as u8)
+    let vertical_delta = ((game.get_u16(at::BACK_SCROLL_Y) >> 8) as u8)
+        .wrapping_sub((game.get_u16(at::SPRCOLL_Y_BASE) >> 8) as u8)
         .wrapping_sub(2);
     if (vertical_delta as i8) < 0 {
         return;
     }
-    if let Some((j, _)) = hooks.spawn_sprite(ram, 0, 0xc2, 15) {
-        let x = ram
-            .read_u16(0xe2)
-            .wrapping_add(u16::from(hooks.random_number(ram) & 127))
+    if let Some((j, _)) = hooks.spawn_sprite(game, 0, 0xc2, 15) {
+        let x = game
+            .get_u16(at::BACK_SCROLL_X)
+            .wrapping_add(u16::from(hooks.random_number(game) & 127))
             .wrapping_add(64);
-        sprite_set_x(ram, j, x);
-        sprite_set_y(ram, j, ram.read_u16(0xe8).wrapping_sub(0x30));
-        write_index(ram, SPRITE_FLOOR, j, 0);
-        write_index(ram, SPRITE_D, j, 0);
-        write_index(ram, SPRITE_Z, j, 0);
+        sprite_set_x(game, j, x);
+        sprite_set_y(game, j, game.get_u16(at::BACK_SCROLL_Y).wrapping_sub(0x30));
+        write_index(game, at::SPRITE_FLOOR, j, 0);
+        write_index(game, at::SPRITE_D, j, 0);
+        write_index(game, at::SPRITE_Z, j, 0);
     }
 }
 
-pub fn armos_coordinator_bounce(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let timer = ram.controller_timer(k);
+pub fn armos_coordinator_bounce(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let timer = game.controller_timer(k);
     if timer != 0 {
-        ram.set_controller_timer(k, timer - 1);
+        game.set_controller_timer(k, timer - 1);
     }
-    match ram.controller_scratch_a(k) {
+    match game.controller_scratch_a(k) {
         0 => {
-            if read_index(ram, SPRITE_A, 0) != 0 {
-                ram.set_controller_x_low(k, 120);
-                ram.set_controller_floor(k, 255);
-                ram.set_boss_orbit_radius(64);
-                ram.set_boss_orbit_phase_low(192);
-                ram.set_boss_orbit_phase_high(1);
-                armos_coordinator_rotate_knights(ram, hooks, k);
+            if read_index(game, at::SPRITE_A, 0) != 0 {
+                game.set_controller_x_low(k, 120);
+                game.set_controller_floor(k, 255);
+                game.set_boss_orbit_radius(64);
+                game.set_boss_orbit_phase_low(192);
+                game.set_boss_orbit_phase_high(1);
+                armos_coordinator_rotate_knights(game, hooks, k);
             }
         }
         1 => {
-            if armos_coordinator_check_knights(ram) {
-                let value = ram.controller_scratch_a(k).wrapping_add(1);
-                ram.set_controller_scratch_a(k, value);
-                ram.set_controller_timer(k, 0xff);
+            if armos_coordinator_check_knights(game) {
+                let value = game.controller_scratch_a(k).wrapping_add(1);
+                game.set_controller_scratch_a(k, value);
+                game.set_controller_timer(k, 0xff);
             }
         }
-        2 | 4 => armos_coordinator_rotate_knights(ram, hooks, k),
+        2 | 4 => armos_coordinator_rotate_knights(game, hooks, k),
         3 => {
-            let radius = ram.boss_orbit_radius().wrapping_sub(1);
-            ram.set_boss_orbit_radius(radius);
+            let radius = game.boss_orbit_radius().wrapping_sub(1);
+            game.set_boss_orbit_radius(radius);
             if radius == 32 {
-                let state = ram.controller_scratch_a(k).wrapping_add(1);
-                ram.set_controller_scratch_a(k, state);
-                ram.set_controller_timer(k, 64);
+                let state = game.controller_scratch_a(k).wrapping_add(1);
+                game.set_controller_scratch_a(k, state);
+                game.set_controller_timer(k, 64);
             }
-            armos_coordinator_rotate(ram, hooks, k);
+            armos_coordinator_rotate(game, hooks, k);
         }
         5 => {
-            let radius = ram.boss_orbit_radius().wrapping_add(1);
-            ram.set_boss_orbit_radius(radius);
+            let radius = game.boss_orbit_radius().wrapping_add(1);
+            game.set_boss_orbit_radius(radius);
             if radius == 64 {
-                let state = ram.controller_scratch_a(k).wrapping_add(1);
-                ram.set_controller_scratch_a(k, state);
-                ram.set_controller_timer(k, 64);
+                let state = game.controller_scratch_a(k).wrapping_add(1);
+                game.set_controller_scratch_a(k, state);
+                game.set_controller_timer(k, 64);
             }
-            armos_coordinator_rotate(ram, hooks, k);
+            armos_coordinator_rotate(game, hooks, k);
         }
         6 => {
-            if ram.controller_timer(k) != 0 {
+            if game.controller_timer(k) != 0 {
                 return;
             }
-            armos_coordinator_disable_coercion(ram);
+            armos_coordinator_disable_coercion(game);
             for j in (0..6).rev() {
-                ram.set_boss_orbit_x_low(j, K_ARMOS_COORDINATOR_BACK_WALL_X[j]);
-                ram.set_boss_orbit_y_low(j, 48);
+                game.set_boss_orbit_x_low(j, K_ARMOS_COORDINATOR_BACK_WALL_X[j]);
+                game.set_boss_orbit_y_low(j, 48);
             }
-            let state = ram.controller_scratch_a(k).wrapping_add(1);
-            ram.set_controller_scratch_a(k, state);
-            ram.set_controller_timer(k, 255);
+            let state = game.controller_scratch_a(k).wrapping_add(1);
+            game.set_controller_scratch_a(k, state);
+            game.set_controller_timer(k, 255);
         }
         7 => {
-            if ram.controller_timer(k) != 0 {
+            if game.controller_timer(k) != 0 {
                 return;
             }
             for j in (0..6).rev() {
-                let value = ram.boss_orbit_y_low(j).wrapping_add(1);
-                ram.set_boss_orbit_y_low(j, value);
+                let value = game.boss_orbit_y_low(j).wrapping_add(1);
+                game.set_boss_orbit_y_low(j, value);
                 if value == 192 {
-                    ram.set_controller_scratch_a(k, 1);
-                    let direction = ram.controller_floor(k).wrapping_neg();
-                    ram.set_controller_floor(k, direction);
-                    armos_coordinator_disable_coercion(ram);
-                    armos_coordinator_rotate(ram, hooks, k);
+                    game.set_controller_scratch_a(k, 1);
+                    let direction = game.controller_floor(k).wrapping_neg();
+                    game.set_controller_floor(k, direction);
+                    armos_coordinator_disable_coercion(game);
+                    armos_coordinator_rotate(game, hooks, k);
                     return;
                 }
             }
@@ -322,576 +291,616 @@ pub fn armos_coordinator_bounce(ram: &mut Ram<'_>, hooks: &mut impl OverlordHook
     }
 }
 
-pub fn invisible_stalfos(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    if get_x(ram, k)
-        .wrapping_sub(ram.read_u16(0x22))
+pub fn invisible_stalfos(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    if get_x(game, k)
+        .wrapping_sub(game.get_u16(at::LINK_X_COORD))
         .wrapping_add(24)
         >= 48
-        || get_y(ram, k)
-            .wrapping_sub(ram.read_u16(0x20))
+        || get_y(game, k)
+            .wrapping_sub(game.get_u16(at::LINK_Y_COORD))
             .wrapping_add(24)
             >= 48
     {
         return;
     }
-    ram.set_controller_kind(k, 0);
-    ram.write_u8(0xfb5, 3);
+    game.set_controller_kind(k, 0);
+    game.set_u8(at::TMP_COUNTER, 3);
     loop {
-        let i = usize::from(ram.read_u8(0xfb5));
-        let Some((j, _)) = hooks.spawn_sprite(ram, k, 0xa7, 12) else {
+        let i = usize::from(game.get_u8(at::TMP_COUNTER));
+        let Some((j, _)) = hooks.spawn_sprite(game, k, 0xa7, 12) else {
             return;
         };
-        sprite_set_x(ram, j, add_i8(ram.read_u16(0x22), K_RED_STALFOS_TRAP_X[i]));
-        sprite_set_y(ram, j, add_i8(ram.read_u16(0x20), K_RED_STALFOS_TRAP_Y[i]));
-        write_index(ram, SPRITE_DELAY_MAIN, j, K_RED_STALFOS_TRAP_DELAY[i]);
-        write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-        write_index(ram, SPRITE_E, j, 1);
-        write_index(ram, SPRITE_FLAGS2, j, 3);
-        write_index(ram, SPRITE_D, j, 2);
+        sprite_set_x(
+            game,
+            j,
+            add_i8(game.get_u16(at::LINK_X_COORD), K_RED_STALFOS_TRAP_X[i]),
+        );
+        sprite_set_y(
+            game,
+            j,
+            add_i8(game.get_u16(at::LINK_Y_COORD), K_RED_STALFOS_TRAP_Y[i]),
+        );
+        write_index(game, at::SPRITE_DELAY_MAIN, j, K_RED_STALFOS_TRAP_DELAY[i]);
+        write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+        write_index(game, at::SPRITE_E, j, 1);
+        write_index(game, at::SPRITE_FLAGS2, j, 3);
+        write_index(game, at::SPRITE_D, j, 2);
         let next = (i as u8).wrapping_sub(1);
-        ram.write_u8(0xfb5, next);
+        game.set_u8(at::TMP_COUNTER, next);
         if (next as i8) < 0 {
             break;
         }
     }
 }
 
-pub fn pot_trap(ram: &mut Ram<'_>, k: usize) {
-    if get_x(ram, k)
-        .wrapping_sub(ram.read_u16(0x22))
+pub fn pot_trap(game: &mut Game<'_>, k: usize) {
+    if get_x(game, k)
+        .wrapping_sub(game.get_u16(at::LINK_X_COORD))
         .wrapping_add(32)
         < 64
-        && get_y(ram, k)
-            .wrapping_sub(ram.read_u16(0x20))
+        && get_y(game, k)
+            .wrapping_sub(game.get_u16(at::LINK_Y_COORD))
             .wrapping_add(32)
             < 64
     {
-        ram.set_controller_kind(k, 0);
-        ram.write_u8(0xb9e, ram.read_u8(0xb9e).wrapping_add(1));
+        game.set_controller_kind(k, 0);
+        game.set_u8(
+            at::TRAP_TRIGGERED,
+            game.get_u8(at::TRAP_TRIGGERED).wrapping_add(1),
+        );
     }
 }
 
-pub fn zoro_spawner(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let timer = ram.controller_timer(k).wrapping_sub(1);
-    ram.set_controller_timer(k, timer);
-    let mut x = get_x(ram, k).wrapping_add(8);
-    let y = get_y(ram, k).wrapping_add(8);
-    if hooks.tile_attribute(ram, ram.controller_floor(k), &mut x, y) != 0x82
+pub fn zoro_spawner(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let timer = game.controller_timer(k).wrapping_sub(1);
+    game.set_controller_timer(k, timer);
+    let mut x = get_x(game, k).wrapping_add(8);
+    let y = get_y(game, k).wrapping_add(8);
+    if hooks.tile_attribute(game, game.controller_floor(k), &mut x, y) != 0x82
         || timer >= 0x18
         || timer & 3 != 0
     {
         return;
     }
-    if let Some((j, info)) = hooks.spawn_sprite(ram, k, 0x9c, 12) {
-        let offset = K_OVERLORD_ZORO_FACTORY_X[usize::from(hooks.random_number(ram) & 7)];
-        sprite_set_x(ram, j, add_i8(info.overlord_x, offset).wrapping_add(8));
-        write_index(ram, SPRITE_Y_LO, j, (info.overlord_y as u8).wrapping_add(8));
-        write_index(ram, SPRITE_Y_HI, j, (info.overlord_y >> 8) as u8);
-        write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-        write_index(ram, SPRITE_FLAGS4, j, 1);
-        write_index(ram, SPRITE_E, j, 1);
-        write_index(ram, SPRITE_IGNORE_PROJECTILE, j, 1);
-        write_index(ram, SPRITE_Y_VEL, j, 16);
-        write_index(ram, SPRITE_FLAGS2, j, 32);
-        write_index(ram, SPRITE_OAM_FLAGS, j, 13);
-        let subtype = hooks.random_number(ram);
-        write_index(ram, SPRITE_SUBTYPE2, j, subtype);
-        write_index(ram, SPRITE_DELAY_MAIN, j, 48);
-        write_index(ram, SPRITE_BUMP_DAMAGE, j, 3);
+    if let Some((j, info)) = hooks.spawn_sprite(game, k, 0x9c, 12) {
+        let offset = K_OVERLORD_ZORO_FACTORY_X[usize::from(hooks.random_number(game) & 7)];
+        sprite_set_x(game, j, add_i8(info.overlord_x, offset).wrapping_add(8));
+        write_index(
+            game,
+            at::SPRITE_Y_LO,
+            j,
+            (info.overlord_y as u8).wrapping_add(8),
+        );
+        write_index(game, at::SPRITE_Y_HI, j, (info.overlord_y >> 8) as u8);
+        write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+        write_index(game, at::SPRITE_FLAGS4, j, 1);
+        write_index(game, at::SPRITE_E, j, 1);
+        write_index(game, at::SPRITE_IGNORE_PROJECTILE, j, 1);
+        write_index(game, at::SPRITE_Y_VEL, j, 16);
+        write_index(game, at::SPRITE_FLAGS2, j, 32);
+        write_index(game, at::SPRITE_CEL_FLAGS, j, 13);
+        let subtype = hooks.random_number(game);
+        write_index(game, at::SPRITE_SUBTYPE2, j, subtype);
+        write_index(game, at::SPRITE_DELAY_MAIN, j, 48);
+        write_index(game, at::SPRITE_BUMP_DAMAGE, j, 3);
     }
 }
 
-pub fn wizzrobe_spawner(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let timer = ram.controller_timer(k);
+pub fn wizzrobe_spawner(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let timer = game.controller_timer(k);
     if timer != 128 {
-        if ram.read_u8(0x1a) & 1 != 0 {
-            ram.set_controller_timer(k, timer.wrapping_sub(1));
+        if game.get_u8(at::FRAME_COUNTER) & 1 != 0 {
+            game.set_controller_timer(k, timer.wrapping_sub(1));
         }
         return;
     }
-    ram.set_controller_timer(k, 127);
+    game.set_controller_timer(k, 127);
     for i in (0..4).rev() {
-        if let Some((j, _)) = hooks.spawn_sprite(ram, k, 0x9b, 12) {
-            sprite_set_x(ram, j, add_i8(ram.read_u16(0x22), K_OVERLORD_WIZZROBE_X[i]));
-            sprite_set_y(ram, j, add_i8(ram.read_u16(0x20), K_OVERLORD_WIZZROBE_Y[i]));
-            write_index(ram, SPRITE_DELAY_MAIN, j, K_OVERLORD_WIZZROBE_DELAY[i]);
-            write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-            write_index(ram, SPRITE_B, j, 1);
+        if let Some((j, _)) = hooks.spawn_sprite(game, k, 0x9b, 12) {
+            sprite_set_x(
+                game,
+                j,
+                add_i8(game.get_u16(at::LINK_X_COORD), K_OVERLORD_WIZZROBE_X[i]),
+            );
+            sprite_set_y(
+                game,
+                j,
+                add_i8(game.get_u16(at::LINK_Y_COORD), K_OVERLORD_WIZZROBE_Y[i]),
+            );
+            write_index(game, at::SPRITE_DELAY_MAIN, j, K_OVERLORD_WIZZROBE_DELAY[i]);
+            write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+            write_index(game, at::SPRITE_B, j, 1);
         }
     }
-    ram.write_u8(0xfb5, 0xff);
+    game.set_u8(at::TMP_COUNTER, 0xff);
 }
 
-pub fn tile_room(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let x = get_x(ram, k).wrapping_sub(ram.read_u16(0xe2));
-    let y = get_y(ram, k).wrapping_sub(ram.read_u16(0xe8));
+pub fn tile_room(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+    let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
     if x & 0xff00 != 0 || y & 0xff00 != 0 {
         return;
     }
-    let timer = ram.controller_timer(k).wrapping_sub(1);
-    ram.set_controller_timer(k, timer);
+    let timer = game.controller_timer(k).wrapping_sub(1);
+    game.set_controller_timer(k, timer);
     if timer != 0x80 {
         return;
     }
-    if tile_room_spawn_tile(ram, hooks, k).is_none() {
-        ram.set_controller_timer(k, 0x81);
+    if tile_room_spawn_tile(game, hooks, k).is_none() {
+        game.set_controller_timer(k, 0x81);
         return;
     }
-    let count = ram.controller_scratch_a(k).wrapping_add(1);
-    ram.set_controller_scratch_a(k, count);
+    let count = game.controller_scratch_a(k).wrapping_add(1);
+    game.set_controller_scratch_a(k, count);
     if count != 22 {
-        ram.set_controller_timer(k, 0xe0);
+        game.set_controller_timer(k, 0xe0);
     } else {
-        ram.set_controller_kind(k, 0);
+        game.set_controller_kind(k, 0);
     }
 }
 
 pub fn tile_room_spawn_tile(
-    ram: &mut Ram<'_>,
+    game: &mut Game<'_>,
     hooks: &mut impl OverlordHooks,
     k: usize,
 ) -> Option<usize> {
-    let (j, _) = hooks.spawn_sprite(ram, k, 0x94, 15)?;
-    write_index(ram, SPRITE_E, j, 1);
-    let i = usize::from(ram.controller_scratch_a(k));
-    write_index(ram, SPRITE_X_LO, j, K_SPAWN_FLYING_TILE_X[i]);
+    let (j, _) = hooks.spawn_sprite(game, k, 0x94, 15)?;
+    write_index(game, at::SPRITE_E, j, 1);
+    let i = usize::from(game.controller_scratch_a(k));
+    write_index(game, at::SPRITE_X_LO, j, K_SPAWN_FLYING_TILE_X[i]);
     write_index(
-        ram,
-        SPRITE_Y_LO,
+        game,
+        at::SPRITE_Y_LO,
         j,
         K_SPAWN_FLYING_TILE_Y[i].wrapping_sub(8),
     );
-    write_index(ram, SPRITE_Y_HI, j, ram.controller_y_high(k));
-    write_index(ram, SPRITE_X_HI, j, ram.controller_x_high(k));
-    write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-    write_index(ram, SPRITE_HEALTH, j, 4);
-    write_index(ram, SPRITE_FLAGS5, j, 0);
-    write_index(ram, SPRITE_HEALTH, j, 0);
-    ram.write_u8(0xcaa + j, 8);
-    write_index(ram, SPRITE_FLAGS2, j, 4);
-    write_index(ram, SPRITE_OAM_FLAGS, j, 1);
-    write_index(ram, SPRITE_BUMP_DAMAGE, j, 4);
+    write_index(game, at::SPRITE_Y_HI, j, game.controller_y_high(k));
+    write_index(game, at::SPRITE_X_HI, j, game.controller_x_high(k));
+    write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+    write_index(game, at::SPRITE_HEALTH, j, 4);
+    write_index(game, at::SPRITE_FLAGS5, j, 0);
+    write_index(game, at::SPRITE_HEALTH, j, 0);
+    game.set_u8(at::SPRITE_DEFL_BITS + j, 8);
+    write_index(game, at::SPRITE_FLAGS2, j, 4);
+    write_index(game, at::SPRITE_CEL_FLAGS, j, 1);
+    write_index(game, at::SPRITE_BUMP_DAMAGE, j, 4);
     Some(j)
 }
 
-pub fn pirogusu_spawner_left(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let subtype = ram.controller_kind(k).wrapping_sub(16);
-    ram.write_u8(0xfb5, subtype);
-    let timer = ram.controller_timer(k);
+pub fn pirogusu_spawner_left(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let subtype = game.controller_kind(k).wrapping_sub(16);
+    game.set_u8(at::TMP_COUNTER, subtype);
+    let timer = game.controller_timer(k);
     if timer != 128 {
-        ram.set_controller_timer(k, timer.wrapping_sub(1));
+        game.set_controller_timer(k, timer.wrapping_sub(1));
         return;
     }
-    let delay = (hooks.random_number(ram) & 31).wrapping_add(96);
-    ram.set_controller_timer(k, delay);
+    let delay = (hooks.random_number(game) & 31).wrapping_add(96);
+    game.set_controller_timer(k, delay);
     let count = (0..16)
         .filter(|&i| {
-            read_index(ram, SPRITE_STATE, i) != 0 && read_index(ram, SPRITE_TYPE, i) == 0x10
+            read_index(game, at::SPRITE_STATE, i) != 0
+                && read_index(game, at::SPRITE_TYPE, i) == 0x10
         })
         .count();
     if count >= 5 {
         return;
     }
-    if let Some((j, info)) = hooks.spawn_sprite(ram, k, 0x94, 12) {
-        sprite_set_x(ram, j, info.overlord_x);
-        sprite_set_y(ram, j, info.overlord_y);
-        write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-        write_index(ram, SPRITE_DELAY_MAIN, j, 32);
-        write_index(ram, SPRITE_D, j, subtype);
+    if let Some((j, info)) = hooks.spawn_sprite(game, k, 0x94, 12) {
+        sprite_set_x(game, j, info.overlord_x);
+        sprite_set_y(game, j, info.overlord_y);
+        write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+        write_index(game, at::SPRITE_DELAY_MAIN, j, 32);
+        write_index(game, at::SPRITE_D, j, subtype);
         write_index(
-            ram,
-            SPRITE_A,
+            game,
+            at::SPRITE_A,
             j,
             K_OVERLORD_PIROGUSU_A[usize::from(subtype)],
         );
     }
 }
 
-pub fn falling_square(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let timer = ram.controller_timer(k);
+pub fn falling_square(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let timer = game.controller_timer(k);
     if timer != 0 {
-        if ram.controller_scratch_c(k) != 0 {
-            ram.set_controller_timer(k, timer.wrapping_sub(1));
+        if game.controller_scratch_c(k) != 0 {
+            game.set_controller_timer(k, timer.wrapping_sub(1));
             return;
         }
-        let x = get_x(ram, k).wrapping_sub(ram.read_u16(0xe2));
-        let y = get_y(ram, k).wrapping_sub(ram.read_u16(0xe8));
+        let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+        let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
         if x & 0xff00 == 0 && y & 0xff00 == 0 {
-            let value = ram.controller_scratch_c(k).wrapping_add(1);
-            ram.set_controller_scratch_c(k, value);
+            let value = game.controller_scratch_c(k).wrapping_add(1);
+            game.set_controller_scratch_c(k, value);
         }
         return;
     }
 
-    ram.set_controller_timer(k, 16);
-    spawn_falling_tile(ram, hooks, k);
-    let path = usize::from(ram.controller_kind(k).wrapping_sub(10));
-    let step = ram.controller_scratch_a(k);
-    ram.set_controller_scratch_a(k, step.wrapping_add(1));
+    game.set_controller_timer(k, 16);
+    spawn_falling_tile(game, hooks, k);
+    let path = usize::from(game.controller_kind(k).wrapping_sub(10));
+    let step = game.controller_scratch_a(k);
+    game.set_controller_scratch_a(k, step.wrapping_add(1));
     let length = K_CRUMBLE_TILE_PATH_OFFS[path + 1] - K_CRUMBLE_TILE_PATH_OFFS[path];
     if step == length {
-        ram.set_controller_kind(k, 0);
+        game.set_controller_kind(k, 0);
     }
     let command =
         K_CRUMBLE_TILE_PATH_DATA[usize::from(K_CRUMBLE_TILE_PATH_OFFS[path].wrapping_add(step))];
     if command == 0xff {
-        set_x(ram, k, get_x(ram, k).wrapping_add(0x0c1a));
-        set_y(ram, k, get_y(ram, k).wrapping_add(0xbb66));
+        set_x(game, k, get_x(game, k).wrapping_add(0x0c1a));
+        set_y(game, k, get_y(game, k).wrapping_add(0xbb66));
     } else {
         set_x(
-            ram,
+            game,
             k,
-            add_i8(get_x(ram, k), K_CRUMBLE_TILE_PATH_X[usize::from(command)]),
+            add_i8(get_x(game, k), K_CRUMBLE_TILE_PATH_X[usize::from(command)]),
         );
         set_y(
-            ram,
+            game,
             k,
-            add_i8(get_y(ram, k), K_CRUMBLE_TILE_PATH_Y[usize::from(command)]),
+            add_i8(get_y(game, k), K_CRUMBLE_TILE_PATH_Y[usize::from(command)]),
         );
     }
 }
 
-pub fn spawn_falling_tile(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let Some(j) = hooks.garnish_alloc(ram) else {
+pub fn spawn_falling_tile(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let Some(j) = hooks.garnish_alloc(game) else {
         return;
     };
-    ram.set_garnish_kind(j, 3);
-    ram.set_garnish_x_high(j, ram.controller_x_high(k));
-    ram.set_garnish_x_low(j, ram.controller_x_low(k));
-    let pan = hooks.calculate_sfx_pan(ram, ram.garnish_x_low(j));
-    ram.write_u8(0x12e, pan | 0x1f);
-    let y = get_y(ram, k).wrapping_add(16);
-    ram.set_garnish_y_low(j, y as u8);
-    ram.set_garnish_y_high(j, (y >> 8) as u8);
-    ram.set_garnish_countdown(j, 31);
-    ram.set_garnish_active_marker(31);
+    game.set_garnish_kind(j, 3);
+    game.set_garnish_x_high(j, game.controller_x_high(k));
+    game.set_garnish_x_low(j, game.controller_x_low(k));
+    let pan = hooks.calculate_sfx_pan(game, game.garnish_x_low(j));
+    game.set_u8(at::SOUND_EFFECT_1, pan | 0x1f);
+    let y = get_y(game, k).wrapping_add(16);
+    game.set_garnish_y_low(j, y as u8);
+    game.set_garnish_y_high(j, (y >> 8) as u8);
+    game.set_garnish_countdown(j, 31);
+    game.set_garnish_active_marker(31);
 }
 
-pub fn wallmaster_spawner(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let timer = ram.controller_timer(k);
+pub fn wallmaster_spawner(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let timer = game.controller_timer(k);
     if timer != 128 {
-        if ram.read_u8(0x1a) & 1 == 0 {
-            ram.set_controller_timer(k, timer.wrapping_sub(1));
+        if game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+            game.set_controller_timer(k, timer.wrapping_sub(1));
         }
         return;
     }
-    ram.set_controller_timer(k, 127);
-    let Some((j, _)) = hooks.spawn_sprite(ram, k, 0x90, 12) else {
+    game.set_controller_timer(k, 127);
+    let Some((j, _)) = hooks.spawn_sprite(game, k, 0x90, 12) else {
         return;
     };
-    sprite_set_x(ram, j, ram.read_u16(0x22));
-    sprite_set_y(ram, j, ram.read_u16(0x20));
-    write_index(ram, SPRITE_Z, j, 208);
-    hooks.queue_sfx2_with_pan(ram, j, 0x20);
-    write_index(ram, SPRITE_FLOOR, j, ram.read_u8(0xee));
+    sprite_set_x(game, j, game.get_u16(at::LINK_X_COORD));
+    sprite_set_y(game, j, game.get_u16(at::LINK_Y_COORD));
+    write_index(game, at::SPRITE_Z, j, 208);
+    hooks.queue_sfx2_with_pan(game, j, 0x20);
+    write_index(
+        game,
+        at::SPRITE_FLOOR,
+        j,
+        game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
+    );
 }
 
-pub fn blob_spawner(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let timer = ram.controller_timer(k);
+pub fn blob_spawner(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let timer = game.controller_timer(k);
     if timer != 0 {
-        ram.set_controller_timer(k, timer.wrapping_sub(1));
+        game.set_controller_timer(k, timer.wrapping_sub(1));
         return;
     }
-    ram.set_controller_timer(k, 0xa0);
+    game.set_controller_timer(k, 0xa0);
     let count = (0..16)
         .filter(|&i| {
-            read_index(ram, SPRITE_STATE, i) != 0 && read_index(ram, SPRITE_TYPE, i) == 0x8f
+            read_index(game, at::SPRITE_STATE, i) != 0
+                && read_index(game, at::SPRITE_TYPE, i) == 0x8f
         })
         .count();
     if count >= 5 {
         return;
     }
-    if let Some((j, _)) = hooks.spawn_sprite(ram, k, 0x8f, 12) {
-        let direction = usize::from(ram.read_u8(0x2f) >> 1);
+    if let Some((j, _)) = hooks.spawn_sprite(game, k, 0x8f, 12) {
+        let direction = usize::from(game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
         sprite_set_x(
-            ram,
+            game,
             j,
-            add_i8(ram.read_u16(0x22), K_OVERLORD_ZOL_X[direction]),
+            add_i8(game.get_u16(at::LINK_X_COORD), K_OVERLORD_ZOL_X[direction]),
         );
         sprite_set_y(
-            ram,
+            game,
             j,
-            add_i8(ram.read_u16(0x20), K_OVERLORD_ZOL_Y[direction]),
+            add_i8(game.get_u16(at::LINK_Y_COORD), K_OVERLORD_ZOL_Y[direction]),
         );
-        write_index(ram, SPRITE_Z, j, 192);
-        write_index(ram, SPRITE_FLOOR, j, ram.read_u8(0xee));
-        write_index(ram, SPRITE_AI_STATE, j, 2);
-        write_index(ram, SPRITE_E, j, 2);
-        write_index(ram, SPRITE_C, j, 2);
-        let heading = (hooks.random_number(ram) & 31) | 16;
-        write_index(ram, SPRITE_HEAD_DIR, j, heading);
+        write_index(game, at::SPRITE_Z, j, 192);
+        write_index(
+            game,
+            at::SPRITE_FLOOR,
+            j,
+            game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
+        );
+        write_index(game, at::SPRITE_AI_STATE, j, 2);
+        write_index(game, at::SPRITE_E, j, 2);
+        write_index(game, at::SPRITE_C, j, 2);
+        let heading = (hooks.random_number(game) & 31) | 16;
+        write_index(game, at::SPRITE_HEAD_DIR, j, heading);
     }
 }
 
-pub fn moving_floor(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    if read_index(ram, SPRITE_STATE, 0) == 4 {
-        ram.set_controller_kind(k, 0);
-        ram.write_u8(0x41a, 1);
+pub fn moving_floor(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    if read_index(game, at::SPRITE_STATE, 0) == 4 {
+        game.set_controller_kind(k, 0);
+        game.set_u8(at::DUNG_FLOOR_MOVE_FLAGS, 1);
         return;
     }
-    if ram.controller_scratch_a(k) == 0 {
-        let counter = ram.controller_timer(k).wrapping_add(1);
-        ram.set_controller_timer(k, counter);
+    if game.controller_scratch_a(k) == 0 {
+        let counter = game.controller_timer(k).wrapping_add(1);
+        game.set_controller_timer(k, counter);
         if counter == 32 {
-            ram.set_controller_timer(k, 0);
-            let mask = if ram.controller_x_low(k) != 0 { 3 } else { 1 };
-            let direction = (hooks.random_number(ram) & mask) * 2;
-            ram.write_u8(0x41a, direction);
-            let delay = (hooks.random_number(ram) & 127).wrapping_add(128);
-            ram.set_controller_timer(k, delay);
-            ram.set_controller_scratch_a(k, 1);
+            game.set_controller_timer(k, 0);
+            let mask = if game.controller_x_low(k) != 0 { 3 } else { 1 };
+            let direction = (hooks.random_number(game) & mask) * 2;
+            game.set_u8(at::DUNG_FLOOR_MOVE_FLAGS, direction);
+            let delay = (hooks.random_number(game) & 127).wrapping_add(128);
+            game.set_controller_timer(k, delay);
+            game.set_controller_scratch_a(k, 1);
         } else {
-            ram.write_u8(0x41a, 1);
+            game.set_u8(at::DUNG_FLOOR_MOVE_FLAGS, 1);
         }
     } else {
-        let timer = ram.controller_timer(k).wrapping_sub(1);
-        ram.set_controller_timer(k, timer);
+        let timer = game.controller_timer(k).wrapping_sub(1);
+        game.set_controller_timer(k, timer);
         if timer == 0 {
-            ram.set_controller_scratch_a(k, 0);
+            game.set_controller_scratch_a(k, 0);
         }
     }
 }
 
-pub fn play_falling_sfx(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    hooks.queue_sfx2_with_pan(ram, k, 0x20);
+pub fn play_falling_sfx(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    hooks.queue_sfx2_with_pan(game, k, 0x20);
 }
 
-pub fn falling_stalfos(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let x = get_x(ram, k).wrapping_sub(ram.read_u16(0xe2));
-    let y = get_y(ram, k).wrapping_sub(ram.read_u16(0xe8));
+pub fn falling_stalfos(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+    let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
     if x & 0xff00 != 0 || y & 0xff00 != 0 {
         return;
     }
-    let state = ram.controller_scratch_a(k);
+    let state = game.controller_scratch_a(k);
     if state == 0 {
-        if ram.read_u8(0xb9e) != 0 {
-            ram.set_controller_scratch_a(k, 1);
+        if game.get_u8(at::TRAP_TRIGGERED) != 0 {
+            game.set_controller_scratch_a(k, 1);
         }
         return;
     }
-    ram.set_controller_scratch_a(k, state.wrapping_add(1));
+    game.set_controller_scratch_a(k, state.wrapping_add(1));
     if state != K_STALFOS_TRAP_TRIGGER[k] {
         return;
     }
-    ram.set_controller_kind(k, 0);
-    let Some((j, info)) = hooks.spawn_sprite(ram, k, 0x85, 12) else {
+    game.set_controller_kind(k, 0);
+    let Some((j, info)) = hooks.spawn_sprite(game, k, 0x85, 12) else {
         return;
     };
-    sprite_set_x(ram, j, info.overlord_x);
-    sprite_set_y(ram, j, info.overlord_y);
-    write_index(ram, SPRITE_Z, j, 224);
-    write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-    write_index(ram, SPRITE_D, j, 0);
-    play_falling_sfx(ram, hooks, j);
+    sprite_set_x(game, j, info.overlord_x);
+    sprite_set_y(game, j, info.overlord_y);
+    write_index(game, at::SPRITE_Z, j, 224);
+    write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+    write_index(game, at::SPRITE_D, j, 0);
+    play_falling_sfx(game, hooks, j);
 }
 
-pub fn bad_switch_snake(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let counter = ram.controller_scratch_a(k);
+pub fn bad_switch_snake(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let counter = game.controller_scratch_a(k);
     if counter == 0 {
-        if ram.read_u8(0xcf4) != 0 {
-            ram.set_controller_scratch_a(k, 1);
+        if game.get_u8(at::ACTIVATE_BOMB_TRAP_OVERLORD) != 0 {
+            game.set_controller_scratch_a(k, 1);
         }
         return;
     }
-    ram.set_controller_scratch_a(k, counter.wrapping_add(1));
+    game.set_controller_scratch_a(k, counter.wrapping_add(1));
     if counter != K_SNAKE_TRAP_OVERLORD_TAB1[k] {
         return;
     }
-    let Some((j, info)) = hooks.spawn_sprite(ram, k, 0x6e, 15) else {
+    let Some((j, info)) = hooks.spawn_sprite(game, k, 0x6e, 15) else {
         return;
     };
-    sprite_set_x(ram, j, info.overlord_x);
-    sprite_set_y(ram, j, info.overlord_y);
-    write_index(ram, SPRITE_Z, j, 192);
-    write_index(ram, SPRITE_E, j, 192);
-    let flags = read_index(ram, SPRITE_FLAGS3, j) | 0x10;
-    write_index(ram, SPRITE_FLAGS3, j, flags);
-    write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-    hooks.queue_sfx2_with_pan(ram, j, 0x20);
-    let kind = ram.controller_kind(k);
-    ram.set_controller_kind(k, 0);
+    sprite_set_x(game, j, info.overlord_x);
+    sprite_set_y(game, j, info.overlord_y);
+    write_index(game, at::SPRITE_Z, j, 192);
+    write_index(game, at::SPRITE_E, j, 192);
+    let flags = read_index(game, at::SPRITE_FLAGS3, j) | 0x10;
+    write_index(game, at::SPRITE_FLAGS3, j, flags);
+    write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+    hooks.queue_sfx2_with_pan(game, j, 0x20);
+    let kind = game.controller_kind(k);
+    game.set_controller_kind(k, 0);
     if kind == 26 {
-        write_index(ram, SPRITE_TYPE, j, 74);
-        hooks.transmute_to_bomb(ram, j);
-        write_index(ram, SPRITE_DELAY_AUX1, j, 112);
+        write_index(game, at::SPRITE_TYPE, j, 74);
+        hooks.transmute_to_bomb(game, j);
+        write_index(game, at::SPRITE_DELAY_AUX1, j, 112);
     }
 }
 
-pub fn full_room_cannons(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let x = get_x(ram, k).wrapping_sub(ram.read_u16(0xe2));
-    let y = get_y(ram, k).wrapping_sub(ram.read_u16(0xe8));
-    if (x | y) & 0xff00 != 0 || ram.read_u8(0x1a) & 0xf != 0 {
+pub fn full_room_cannons(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+    let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+    if (x | y) & 0xff00 != 0 || game.get_u8(at::FRAME_COUNTER) & 0xf != 0 {
         return;
     }
-    ram.write_u8(0xfb6, 0);
-    let choice = usize::from(hooks.random_number(ram) & 15);
-    ram.write_u8(0xfb5, K_ALL_DIRECTION_METAL_BALL_FACTORY_IDX[choice]);
-    ram.set_controller_x_low(k, K_ALL_DIRECTION_METAL_BALL_FACTORY_X[choice]);
-    ram.set_controller_x_high(k, ram.read_u8(0xfb0));
-    ram.set_controller_y_low(k, K_ALL_DIRECTION_METAL_BALL_FACTORY_Y[choice]);
-    ram.set_controller_y_high(k, ram.read_u8(0xfb1).wrapping_add(1));
-    spawn_cannon_ball(ram, hooks, k, 0);
+    game.set_u8(at::CHARACTER_TEMP, 0);
+    let choice = usize::from(hooks.random_number(game) & 15);
+    game.set_u8(
+        at::TMP_COUNTER,
+        K_ALL_DIRECTION_METAL_BALL_FACTORY_IDX[choice],
+    );
+    game.set_controller_x_low(k, K_ALL_DIRECTION_METAL_BALL_FACTORY_X[choice]);
+    game.set_controller_x_high(k, game.get_u8(at::ROOM_ORIGIN_X_HIGH));
+    game.set_controller_y_low(k, K_ALL_DIRECTION_METAL_BALL_FACTORY_Y[choice]);
+    game.set_controller_y_high(k, game.get_u8(at::ROOM_ORIGIN_Y_HIGH).wrapping_add(1));
+    spawn_cannon_ball(game, hooks, k, 0);
 }
 
-pub fn vertical_cannon(ram: &mut Ram<'_>, hooks: &mut impl OverlordHooks, k: usize) {
-    let x = get_x(ram, k).wrapping_sub(ram.read_u16(0xe2));
+pub fn vertical_cannon(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
     if x & 0xff00 != 0 {
-        ram.set_controller_timer(k, 255);
+        game.set_controller_timer(k, 255);
         return;
     }
-    let timer = ram.controller_timer(k);
-    if ram.read_u8(0x1a) & 1 == 0 && timer != 0 {
-        ram.set_controller_timer(k, timer - 1);
+    let timer = game.controller_timer(k);
+    if game.get_u8(at::FRAME_COUNTER) & 1 == 0 && timer != 0 {
+        game.set_controller_timer(k, timer - 1);
     }
-    ram.write_u8(0xfb5, 2);
-    ram.write_u8(0xfb6, 0);
-    let counter = ram.controller_scratch_a(k).wrapping_sub(1);
-    ram.set_controller_scratch_a(k, counter);
+    game.set_u8(at::TMP_COUNTER, 2);
+    game.set_u8(at::CHARACTER_TEMP, 0);
+    let counter = game.controller_scratch_a(k).wrapping_sub(1);
+    game.set_controller_scratch_a(k, counter);
     if counter as i8 >= 0 {
         return;
     }
-    ram.set_controller_scratch_a(k, 56);
-    let x_offset = if ram.controller_timer(k) == 0 {
-        ram.set_controller_timer(k, 160);
-        ram.write_u8(0xfb6, 160);
+    game.set_controller_scratch_a(k, 56);
+    let x_offset = if game.controller_timer(k) == 0 {
+        game.set_controller_timer(k, 160);
+        game.set_u8(at::CHARACTER_TEMP, 160);
         8
     } else {
-        i16::from((hooks.random_number(ram) & 2) * 8)
+        i16::from((hooks.random_number(game) & 2) * 8)
     };
-    spawn_cannon_ball(ram, hooks, k, x_offset);
+    spawn_cannon_ball(game, hooks, k, x_offset);
 }
 
 pub fn spawn_cannon_ball(
-    ram: &mut Ram<'_>,
+    game: &mut Game<'_>,
     hooks: &mut impl OverlordHooks,
     k: usize,
     x_offset: i16,
 ) {
-    let Some((j, info)) = hooks.spawn_sprite(ram, k, 0x50, 15) else {
+    let Some((j, info)) = hooks.spawn_sprite(game, k, 0x50, 15) else {
         return;
     };
-    sprite_set_x(ram, j, info.overlord_x.wrapping_add(x_offset as u16));
-    sprite_set_y(ram, j, info.overlord_y.wrapping_sub(1));
-    let direction = usize::from(ram.read_u8(0xfb5));
+    sprite_set_x(game, j, info.overlord_x.wrapping_add(x_offset as u16));
+    sprite_set_y(game, j, info.overlord_y.wrapping_sub(1));
+    let direction = usize::from(game.get_u8(at::TMP_COUNTER));
     write_index(
-        ram,
-        SPRITE_X_VEL,
+        game,
+        at::SPRITE_X_VEL,
         j,
         K_OVERLORD_SPAWN_BALL_X_VEL[direction] as u8,
     );
     write_index(
-        ram,
-        SPRITE_Y_VEL,
+        game,
+        at::SPRITE_Y_VEL,
         j,
         K_OVERLORD_SPAWN_BALL_Y_VEL[direction] as u8,
     );
-    write_index(ram, SPRITE_FLOOR, j, ram.controller_floor(k));
-    let special = ram.read_u8(0xfb6);
+    write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
+    let special = game.get_u8(at::CHARACTER_TEMP);
     if special != 0 {
-        write_index(ram, SPRITE_AI_STATE, j, special);
-        let y = read_index(ram, SPRITE_Y_LO, j).wrapping_add(8);
-        write_index(ram, SPRITE_Y_LO, j, y);
-        write_index(ram, SPRITE_FLAGS2, j, 3);
-        write_index(ram, SPRITE_FLAGS4, j, 9);
+        write_index(game, at::SPRITE_AI_STATE, j, special);
+        let y = read_index(game, at::SPRITE_Y_LO, j).wrapping_add(8);
+        write_index(game, at::SPRITE_Y_LO, j, y);
+        write_index(game, at::SPRITE_FLAGS2, j, 3);
+        write_index(game, at::SPRITE_FLAGS4, j, 9);
     }
-    write_index(ram, SPRITE_DELAY_AUX2, j, 64);
-    hooks.queue_sfx3_with_pan(ram, j, 7);
+    write_index(game, at::SPRITE_DELAY_AUX2, j, 64);
+    hooks.queue_sfx3_with_pan(game, j, 7);
 }
 
-pub fn position_target(ram: &mut Ram<'_>, k: usize) {
-    ram.write_u8(0xfde, k as u8);
+pub fn position_target(game: &mut Game<'_>, k: usize) {
+    game.set_u8(at::CHARACTER_SET_STATE, k as u8);
 }
 
-pub fn check_if_active(ram: &mut Ram<'_>, k: usize) {
-    if ram.read_u8(0x1b) != 0 {
+pub fn check_if_active(game: &mut Game<'_>, k: usize) {
+    if game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
         return;
     }
-    let j = usize::from(ram.read_u8(0x1a) & 1);
-    let x = ram
-        .read_u16(0xe2)
+    let j = usize::from(game.get_u8(at::FRAME_COUNTER) & 1);
+    let x = game
+        .get_u16(at::BACK_SCROLL_X)
         .wrapping_add(K_OVERLORD_IN_RANGE_OFFS[j] as u16)
-        .wrapping_sub(get_x(ram, k));
-    let y = ram
-        .read_u16(0xe8)
+        .wrapping_sub(get_x(game, k));
+    let y = game
+        .get_u16(at::BACK_SCROLL_Y)
         .wrapping_add(K_OVERLORD_IN_RANGE_OFFS[j] as u16)
-        .wrapping_sub(get_y(ram, k));
+        .wrapping_sub(get_y(game, k));
     if usize::from(x >> 15) == j && usize::from(y >> 15) == j {
         return;
     }
-    ram.set_controller_kind(k, 0);
-    let block = ram.controller_source_position(k);
+    game.set_controller_kind(k, 0);
+    let block = game.controller_source_position(k);
     if block != 0xffff {
         let mask = 0x80 >> (block & 7);
-        let address = OVERWORLD_SPRITE_WAS_LOADED + usize::from(block >> 3);
-        ram.write_u8(address, ram.read_u8(address) & !(mask as u8));
+        // Like the original, a wrong number clears whatever is stored there.
+        let loaded = at::OVERWORLD_SPRITE_WAS_LOADED.unbounded();
+        let address = loaded + usize::from(block >> 3);
+        game.set_u8(address, game.get_u8(address) & !(mask as u8));
     }
 }
 
-pub fn armos_coordinator_rotate_knights(ram: &mut Ram<'_>, hooks: &impl OverlordHooks, k: usize) {
-    if ram.controller_timer(k) == 0 {
-        let state = ram.controller_scratch_a(k).wrapping_add(1);
-        ram.set_controller_scratch_a(k, state);
+pub fn armos_coordinator_rotate_knights(game: &mut Game<'_>, hooks: &impl OverlordHooks, k: usize) {
+    if game.controller_timer(k) == 0 {
+        let state = game.controller_scratch_a(k).wrapping_add(1);
+        game.set_controller_scratch_a(k, state);
     }
-    armos_coordinator_rotate(ram, hooks, k);
+    armos_coordinator_rotate(game, hooks, k);
 }
 
-pub fn armos_coordinator_rotate(ram: &mut Ram<'_>, hooks: &impl OverlordHooks, k: usize) {
-    let angle = ram
+pub fn armos_coordinator_rotate(game: &mut Game<'_>, hooks: &impl OverlordHooks, k: usize) {
+    let angle = game
         .boss_orbit_phase()
-        .wrapping_add(ram.controller_floor(k) as i8 as i16 as u16);
-    ram.set_boss_orbit_phase(angle);
+        .wrapping_add(game.controller_floor(k) as i8 as i16 as u16);
+    game.set_boss_orbit_phase(angle);
     for (i, phase) in K_ARMOS_COORDINATOR_TAB0.iter().copied().enumerate() {
         let theta = angle.wrapping_add(phase);
-        let radius = ram.boss_orbit_radius();
-        let x = add_i8(get_x(ram, k), armos_sin(hooks, theta, radius));
-        ram.set_boss_orbit_x_low(i, x as u8);
-        ram.set_boss_orbit_x_high(i, (x >> 8) as u8);
+        let radius = game.boss_orbit_radius();
+        let x = add_i8(get_x(game, k), armos_sin(hooks, theta, radius));
+        game.set_boss_orbit_x_low(i, x as u8);
+        game.set_boss_orbit_x_high(i, (x >> 8) as u8);
         let y = add_i8(
-            get_y(ram, k),
+            get_y(game, k),
             armos_sin(hooks, theta.wrapping_add(0x80), radius),
         );
-        ram.set_boss_orbit_y_low(i, y as u8);
-        ram.set_boss_orbit_y_high(i, (y >> 8) as u8);
+        game.set_boss_orbit_y_low(i, y as u8);
+        game.set_boss_orbit_y_high(i, (y >> 8) as u8);
     }
-    ram.write_u8(0xfb5, 6);
+    game.set_u8(at::TMP_COUNTER, 6);
 }
 
 #[must_use]
-pub fn armos_coordinator_check_knights(ram: &Ram<'_>) -> bool {
-    (0..6)
-        .rev()
-        .all(|j| read_index(ram, SPRITE_STATE, j) == 0 || read_index(ram, SPRITE_AI_STATE, j) != 0)
+pub fn armos_coordinator_check_knights(game: &Game<'_>) -> bool {
+    (0..6).rev().all(|j| {
+        read_index(game, at::SPRITE_STATE, j) == 0 || read_index(game, at::SPRITE_AI_STATE, j) != 0
+    })
 }
 
-pub fn armos_coordinator_disable_coercion(ram: &mut Ram<'_>) {
+pub fn armos_coordinator_disable_coercion(game: &mut Game<'_>) {
     for j in (0..6).rev() {
-        write_index(ram, SPRITE_AI_STATE, j, 0);
+        write_index(game, at::SPRITE_AI_STATE, j, 0);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_core::WRAM_SIZE;
 
     #[test]
     fn split_controller_coordinates_touch_only_selected_low_and_high_bytes() {
-        let mut bytes = [0xa5; WRAM_SIZE];
-        let mut ram = Ram::new(&mut bytes);
+        let mut bytes = crate::filled_memory(0xa5);
+        let mut game = Game::new(&mut bytes);
         for slot in [0, 7] {
             for value in [0, 0xff, 0x100, 0xffff] {
-                let mut expected = ram.slice(0, WRAM_SIZE).to_vec();
-                set_x(&mut ram, slot, value);
-                set_y(&mut ram, slot, value.wrapping_add(1));
+                let mut expected = game.memory().to_image();
+                set_x(&mut game, slot, value);
+                set_y(&mut game, slot, value.wrapping_add(1));
                 let [x_low, x_high] = value.to_le_bytes();
                 let [y_low, y_high] = value.wrapping_add(1).to_le_bytes();
                 expected[0xb08 + slot] = x_low;
                 expected[0xb10 + slot] = x_high;
                 expected[0xb18 + slot] = y_low;
                 expected[0xb20 + slot] = y_high;
-                assert_eq!(get_x(&ram, slot), value);
-                assert_eq!(get_y(&ram, slot), value.wrapping_add(1));
-                assert_eq!(ram.slice(0, WRAM_SIZE), expected);
+                assert_eq!(get_x(&game, slot), value);
+                assert_eq!(get_y(&game, slot), value.wrapping_add(1));
+                assert_eq!(game.memory().to_image(), expected);
             }
         }
     }
@@ -913,7 +922,7 @@ mod tests {
     }
 
     impl OverlordHooks for Hooks {
-        fn random_number(&mut self, _ram: &mut Ram<'_>) -> u8 {
+        fn random_number(&mut self, _game: &mut Game<'_>) -> u8 {
             let result = self.random.get(self.random_pos).copied().unwrap_or(0);
             self.random_pos += 1;
             result
@@ -921,60 +930,66 @@ mod tests {
 
         fn spawn_sprite(
             &mut self,
-            ram: &mut Ram<'_>,
+            game: &mut Game<'_>,
             source: usize,
             sprite_type: u8,
             _highest_slot: usize,
         ) -> Option<(usize, SpawnInfo)> {
             let slot = self.spawn_slots.get(self.spawn_pos).copied()?;
             self.spawn_pos += 1;
-            write_index(ram, SPRITE_STATE, slot, 9);
-            write_index(ram, SPRITE_TYPE, slot, sprite_type);
+            write_index(game, at::SPRITE_STATE, slot, 9);
+            write_index(game, at::SPRITE_TYPE, slot, sprite_type);
             Some((
                 slot,
                 SpawnInfo {
-                    overlord_x: get_x(ram, source),
-                    overlord_y: get_y(ram, source),
+                    overlord_x: get_x(game, source),
+                    overlord_y: get_y(game, source),
                 },
             ))
         }
 
-        fn tile_attribute(&mut self, _ram: &mut Ram<'_>, _floor: u8, _x: &mut u16, _y: u16) -> u8 {
+        fn tile_attribute(
+            &mut self,
+            _game: &mut Game<'_>,
+            _floor: u8,
+            _x: &mut u16,
+            _y: u16,
+        ) -> u8 {
             self.tile
         }
 
-        fn garnish_alloc(&mut self, ram: &mut Ram<'_>) -> Option<usize> {
+        fn garnish_alloc(&mut self, game: &mut Game<'_>) -> Option<usize> {
             if self.spawn_live_controllers {
-                ram.set_controller_kind(2, 1);
-                ram.set_controller_kind(7, 1);
+                game.set_controller_kind(2, 1);
+                game.set_controller_kind(7, 1);
                 // The traversal pause gate is evaluated before the loop, not
                 // again for each subsequently live controller slot.
-                ram.write_u8(0x11, 1);
+                game.set_u8(at::SUBMODULE_INDEX, 1);
             }
             self.garnish.take()
         }
 
-        fn calculate_sfx_pan(&mut self, ram: &mut Ram<'_>, x: u8) -> u8 {
+        fn calculate_sfx_pan(&mut self, game: &mut Game<'_>, x: u8) -> u8 {
             if self.garnish_pan_mutation {
                 self.garnish_pan_inputs.push(x);
-                ram.set_garnish_kind(2, 9);
-                ram.set_garnish_x_low(2, 0x55);
-                ram.set_garnish_countdown(2, 0xbb);
-                ram.set_garnish_active_marker(0xaa);
-                set_y(ram, 0, 0x3344);
+                game.set_garnish_kind(2, 9);
+                game.set_garnish_x_low(2, 0x55);
+                game.set_garnish_countdown(2, 0xbb);
+                game.set_garnish_active_marker(0xaa);
+                set_y(game, 0, 0x3344);
             }
             x & 0xc0
         }
 
-        fn queue_sfx2_with_pan(&mut self, _ram: &mut Ram<'_>, sprite: usize, sfx: u8) {
+        fn queue_sfx2_with_pan(&mut self, _game: &mut Game<'_>, sprite: usize, sfx: u8) {
             self.sfx2.push((sprite, sfx));
         }
 
-        fn queue_sfx3_with_pan(&mut self, _ram: &mut Ram<'_>, sprite: usize, sfx: u8) {
+        fn queue_sfx3_with_pan(&mut self, _game: &mut Game<'_>, sprite: usize, sfx: u8) {
             self.sfx3.push((sprite, sfx));
         }
 
-        fn transmute_to_bomb(&mut self, _ram: &mut Ram<'_>, sprite: usize) {
+        fn transmute_to_bomb(&mut self, _game: &mut Game<'_>, sprite: usize) {
             self.bombs.push(sprite);
         }
 
@@ -991,12 +1006,12 @@ mod tests {
 
     #[test]
     fn coordinates_and_armos_rounding_preserve_word_layout() {
-        let mut bytes = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut bytes);
-        set_x(&mut ram, 3, 0xabcd);
-        set_y(&mut ram, 3, 0x1234);
-        assert_eq!(get_x(&ram, 3), 0xabcd);
-        assert_eq!(get_y(&ram, 3), 0x1234);
+        let mut bytes = crate::new_memory();
+        let mut game = Game::new(&mut bytes);
+        set_x(&mut game, 3, 0xabcd);
+        set_y(&mut game, 3, 0x1234);
+        assert_eq!(get_x(&game, 3), 0xabcd);
+        assert_eq!(get_y(&game, 3), 0x1234);
         assert_eq!(armos_mult(256, 19), 19);
         assert_eq!(armos_mult(128, 255), 128);
         assert_eq!(armos_mult(1, 127), 0);
@@ -1005,100 +1020,100 @@ mod tests {
 
     #[test]
     fn execute_single_dispatches_using_type_captured_before_deactivation() {
-        let mut bytes = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut bytes);
+        let mut bytes = crate::new_memory();
+        let mut game = Game::new(&mut bytes);
         let mut hooks = Hooks::default();
-        ram.set_controller_kind(2, 1);
-        set_x(&mut ram, 2, 0x5000);
-        set_y(&mut ram, 2, 0x5000);
-        ram.set_controller_source_position(2, 0xffff);
-        execute_single(&mut ram, &mut hooks, 2);
-        assert_eq!(ram.controller_kind(2), 0);
-        assert_eq!(ram.read_u8(0xfde), 2);
+        game.set_controller_kind(2, 1);
+        set_x(&mut game, 2, 0x5000);
+        set_y(&mut game, 2, 0x5000);
+        game.set_controller_source_position(2, 0xffff);
+        execute_single(&mut game, &mut hooks, 2);
+        assert_eq!(game.controller_kind(2), 0);
+        assert_eq!(game.get_u8(at::CHARACTER_SET_STATE), 2);
     }
 
     #[test]
     fn pot_trap_uses_wrapping_box_collision_and_arms_stalfos() {
-        let mut bytes = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut bytes);
-        set_x(&mut ram, 0, 4);
-        set_y(&mut ram, 0, 7);
-        ram.write_u16(0x22, 0xfff8);
-        ram.write_u16(0x20, 0xfffb);
-        ram.set_controller_kind(0, 23);
-        pot_trap(&mut ram, 0);
-        assert_eq!(ram.controller_kind(0), 0);
-        assert_eq!(ram.read_u8(0xb9e), 1);
+        let mut bytes = crate::new_memory();
+        let mut game = Game::new(&mut bytes);
+        set_x(&mut game, 0, 4);
+        set_y(&mut game, 0, 7);
+        game.set_u16(at::LINK_X_COORD, 0xfff8);
+        game.set_u16(at::LINK_Y_COORD, 0xfffb);
+        game.set_controller_kind(0, 23);
+        pot_trap(&mut game, 0);
+        assert_eq!(game.controller_kind(0), 0);
+        assert_eq!(game.get_u8(at::TRAP_TRIGGERED), 1);
     }
 
     #[test]
     fn moving_floor_transition_consumes_random_values_in_c_order() {
-        let mut bytes = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut bytes);
+        let mut bytes = crate::new_memory();
+        let mut game = Game::new(&mut bytes);
         let mut hooks = Hooks {
             random: vec![3, 5],
             ..Hooks::default()
         };
-        ram.set_controller_timer(1, 31);
-        ram.set_controller_x_low(1, 1);
-        moving_floor(&mut ram, &mut hooks, 1);
-        assert_eq!(ram.read_u8(0x41a), 6);
-        assert_eq!(ram.controller_timer(1), 133);
-        assert_eq!(ram.controller_scratch_a(1), 1);
+        game.set_controller_timer(1, 31);
+        game.set_controller_x_low(1, 1);
+        moving_floor(&mut game, &mut hooks, 1);
+        assert_eq!(game.get_u8(at::DUNG_FLOOR_MOVE_FLAGS), 6);
+        assert_eq!(game.controller_timer(1), 133);
+        assert_eq!(game.controller_scratch_a(1), 1);
     }
 
     #[test]
     fn bomb_snake_preserves_spawn_then_transmute_sequence() {
-        let mut bytes = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut bytes);
+        let mut bytes = crate::new_memory();
+        let mut game = Game::new(&mut bytes);
         let mut hooks = Hooks {
             spawn_slots: vec![4],
             ..Hooks::default()
         };
-        ram.set_controller_kind(0, 26);
-        ram.set_controller_scratch_a(0, 0x20);
-        set_x(&mut ram, 0, 0x2345);
-        set_y(&mut ram, 0, 0x3456);
-        bad_switch_snake(&mut ram, &mut hooks, 0);
-        assert_eq!(read_index(&ram, SPRITE_TYPE, 4), 74);
-        assert_eq!(read_index(&ram, SPRITE_DELAY_AUX1, 4), 112);
+        game.set_controller_kind(0, 26);
+        game.set_controller_scratch_a(0, 0x20);
+        set_x(&mut game, 0, 0x2345);
+        set_y(&mut game, 0, 0x3456);
+        bad_switch_snake(&mut game, &mut hooks, 0);
+        assert_eq!(read_index(&game, at::SPRITE_TYPE, 4), 74);
+        assert_eq!(read_index(&game, at::SPRITE_DELAY_AUX1, 4), 112);
         assert_eq!(hooks.bombs, vec![4]);
         assert_eq!(hooks.sfx2, vec![(4, 0x20)]);
     }
 
     #[test]
     fn falling_square_executes_first_path_step_and_spawns_garnish() {
-        let mut bytes = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut bytes);
+        let mut bytes = crate::new_memory();
+        let mut game = Game::new(&mut bytes);
         let mut hooks = Hooks {
             garnish: Some(2),
             ..Hooks::default()
         };
-        ram.set_controller_kind(0, 10);
-        set_x(&mut ram, 0, 0x0180);
-        set_y(&mut ram, 0, 0x0220);
-        falling_square(&mut ram, &mut hooks, 0);
-        assert_eq!(get_x(&ram, 0), 0x0180);
-        assert_eq!(get_y(&ram, 0), 0x0230);
-        assert_eq!(ram.controller_timer(0), 16);
-        assert_eq!(ram.garnish_kind(2), 3);
-        assert_eq!(ram.garnish_countdown(2), 31);
+        game.set_controller_kind(0, 10);
+        set_x(&mut game, 0, 0x0180);
+        set_y(&mut game, 0, 0x0220);
+        falling_square(&mut game, &mut hooks, 0);
+        assert_eq!(get_x(&game, 0), 0x0180);
+        assert_eq!(get_y(&game, 0), 0x0230);
+        assert_eq!(game.controller_timer(0), 16);
+        assert_eq!(game.garnish_kind(2), 3);
+        assert_eq!(game.garnish_countdown(2), 31);
     }
 
     #[test]
     fn controller_reverse_pass_keeps_live_spawns_and_one_time_pause_gate() {
-        let mut bytes = Box::new(std::array::from_fn(|i| (i * 17) as u8));
-        let mut ram = Ram::new(&mut bytes);
-        ram.clear_controller_kinds_reverse();
-        ram.write_u8(0x11, 0);
-        ram.write_u8(0xfc1, 0);
-        ram.write_u8(0x1b, 1);
-        ram.set_controller_kind(6, 10);
-        ram.set_controller_timer(6, 0);
-        ram.set_controller_scratch_a(6, 0);
-        set_x(&mut ram, 6, 0);
-        set_y(&mut ram, 6, 0);
-        let mut expected = Box::new(*ram.bytes_mut());
+        let mut bytes = crate::memory_from_image(&std::array::from_fn(|i| (i * 17) as u8));
+        let mut game = Game::new(&mut bytes);
+        game.clear_controller_kinds_reverse();
+        game.set_u8(at::SUBMODULE_INDEX, 0);
+        game.set_u8(at::FLAG_UNK1, 0);
+        game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        game.set_controller_kind(6, 10);
+        game.set_controller_timer(6, 0);
+        game.set_controller_scratch_a(6, 0);
+        set_x(&mut game, 6, 0);
+        set_y(&mut game, 6, 0);
+        let mut expected = game.memory().clone();
         expected[0xb00 + 2] = 1;
         expected[0xb00 + 7] = 1;
         expected[0x11] = 1;
@@ -1110,34 +1125,34 @@ mod tests {
             spawn_live_controllers: true,
             ..Hooks::default()
         };
-        execute_all(&mut ram, &mut hooks);
-        assert_eq!(ram.bytes_mut(), &*expected);
+        execute_all(&mut game, &mut hooks);
+        assert_eq!(game.bytes_mut(), &expected);
     }
 
     #[test]
     fn falling_tile_pan_hook_observes_partial_spawn_and_later_reads_stay_live() {
-        let mut bytes = Box::new(std::array::from_fn(|i| (i * 19) as u8));
-        let mut ram = Ram::new(&mut bytes);
-        set_x(&mut ram, 0, 0x1280);
-        set_y(&mut ram, 0, 0x2233);
-        let mut expected = Box::new(*ram.bytes_mut());
-        expected[0x1f800 + 2] = 9;
-        expected[0x1f878 + 2] = 0x12;
-        expected[0x1f83c + 2] = 0x55;
+        let mut bytes = crate::memory_from_image(&std::array::from_fn(|i| (i * 19) as u8));
+        let mut game = Game::new(&mut bytes);
+        set_x(&mut game, 0, 0x1280);
+        set_y(&mut game, 0, 0x2233);
+        let mut expected = game.memory().clone();
+        expected.legacy_write(0x1f800 + 2, 9);
+        expected.legacy_write(0x1f878 + 2, 0x12);
+        expected.legacy_write(0x1f83c + 2, 0x55);
         expected[0xb18] = 0x44;
         expected[0xb20] = 0x33;
         expected[0x12e] = 0x9f;
-        expected[0x1f81e + 2] = 0x54;
-        expected[0x1f85a + 2] = 0x33;
-        expected[0x1f90e + 2] = 31;
+        expected.legacy_write(0x1f81e + 2, 0x54);
+        expected.legacy_write(0x1f85a + 2, 0x33);
+        expected.legacy_write(0x1f90e + 2, 31);
         expected[0xfb4] = 31;
         let mut hooks = Hooks {
             garnish: Some(2),
             garnish_pan_mutation: true,
             ..Hooks::default()
         };
-        spawn_falling_tile(&mut ram, &mut hooks, 0);
+        spawn_falling_tile(&mut game, &mut hooks, 0);
         assert_eq!(hooks.garnish_pan_inputs, [0x80]);
-        assert_eq!(ram.bytes_mut(), &mut *expected);
+        assert_eq!(game.bytes_mut(), &mut expected);
     }
 }

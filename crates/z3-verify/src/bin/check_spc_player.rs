@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use z3_core::assets::AssetFile;
-use z3_game::spc_player::SpcPlayer;
+use z3_parity::spc_player::SpcPlayer;
 use z3_snes::dsp::{DspRegWriteHistory, SAMPLE_FRAMES};
 
 const RAM_COMPARE_SIZE: usize = 0xc000;

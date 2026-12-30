@@ -1,10 +1,7 @@
 //! Cross-check production snapshot views against the independent verifier codec.
 use std::{error::Error, fs};
-use z3_game::{
-    host::{SaveLoadKind, save_slot_path},
-    runtime::NativeRuntime,
-    snapshot::{Snapshot, SnapshotRegion},
-};
+use z3_game::host::{SaveLoadKind, save_slot_path};
+use z3_parity::snapshot::{Snapshot, SnapshotRegion};
 use z3_verify::legacy_snapshot;
 
 fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
@@ -28,13 +25,13 @@ fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
             return Err(format!("runtime snapshot schema differs for {region:?}").into());
         }
     }
-    let mut runtime = NativeRuntime::new();
+    let mut runtime = z3_parity::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
     let mut input = bytes.to_vec();
     runtime.internal_save_load(&mut input, true)?;
     if input != bytes {
         return Err("snapshot input mutated during import".into());
     }
-    if runtime.wram.as_slice() != reference.wram()
+    if runtime.memory.to_image().as_slice() != reference.wram()
         || runtime.sram.as_slice() != reference.sram()
         || runtime.audio.player.ram.as_slice() != reference.spc_ram()
         || runtime
@@ -52,7 +49,7 @@ fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
         return Err(format!("snapshot round trip differs at {offset:#x}").into());
     }
     // A live change must override the template, not re-export stale bytes.
-    runtime.wram[0x1234] ^= 0x5a;
+    runtime.memory[0x1234] ^= 0x5a;
     runtime.sram[0x456] ^= 0xa5;
     runtime.ppu.vram[0x2345] ^= 0x55aa;
     runtime.audio.player.ram[0x5678] ^= 0x3c;
@@ -81,7 +78,12 @@ fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let mut count = 0;
     for chapter in 1..=13 {
-        let path = save_slot_path(SaveLoadKind::Replay, 255 + chapter).ok_or("replay path")?;
+        let path = save_slot_path(
+            &z3_game::original_quest::OriginalQuest,
+            SaveLoadKind::Replay,
+            255 + chapter,
+        )
+        .ok_or("replay path")?;
         let bytes = fs::read(path)?;
         let container = legacy_snapshot::parse(&bytes)?;
         for image in container

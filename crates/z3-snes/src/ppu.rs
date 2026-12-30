@@ -126,6 +126,8 @@ pub struct Ppu {
     pub mode7_start_x: i32,
     pub mode7_start_y: i32,
     pub oam: [u16; 0x110],
+    /// More sprite lists, drawn behind the first. The console has none.
+    pub extra_oam: Vec<[u16; 0x110]>,
     pub brightness_mult: [u8; 63],
     pub brightness_mult_half: [u8; 64],
     pub cgram: [u16; 0x100],
@@ -197,6 +199,7 @@ impl Default for Ppu {
             mode7_start_x: 0,
             mode7_start_y: 0,
             oam: [0; 0x110],
+            extra_oam: Vec::new(),
             brightness_mult: [0; 63],
             brightness_mult_half: [0; 64],
             cgram: [0; 0x100],
@@ -860,31 +863,51 @@ impl Ppu {
         let mut sprites = if unlimited { 1024 } else { 33 };
         let mut tiles = if unlimited { 1024 } else { 35 };
         let original = tiles;
+        let first = self.oam;
+        self.evaluate_sprite_list(&first, line, &mut sprites, &mut tiles);
+        let extra = std::mem::take(&mut self.extra_oam);
+        for list in &extra {
+            if sprites == 0 || tiles == 0 {
+                break;
+            }
+            self.evaluate_sprite_list(list, line, &mut sprites, &mut tiles);
+        }
+        self.extra_oam = extra;
+        tiles != original
+    }
+
+    fn evaluate_sprite_list(
+        &mut self,
+        list: &[u16; 0x110],
+        line: i32,
+        sprites: &mut i32,
+        tiles: &mut i32,
+    ) {
         let sizes = SPRITE_SIZES[usize::from(self.obj_size)];
         let extra = i32::from(self.extra_left_right);
         for index in (0..=0xfeusize).step_by(2) {
-            let yy = i32::from(self.oam[index] >> 8);
+            let yy = i32::from(list[index] >> 8);
             if yy == 0xf0 {
                 continue;
             }
             let mut row = (line - yy) & 0xff;
-            let high = i32::from(self.oam[0x100 + (index >> 4)] >> (index & 15));
+            let high = i32::from(list[0x100 + (index >> 4)] >> (index & 15));
             let size = sizes[((high >> 1) & 1) as usize];
             if row >= size {
                 continue;
             }
-            let mut x = i32::from(self.oam[index] & 0xff) + (high & 1) * 256;
+            let mut x = i32::from(list[index] & 0xff) + (high & 1) * 256;
             if x >= 256 + extra {
                 x -= 512;
             }
             if x <= -(size + extra) {
                 continue;
             }
-            sprites -= 1;
-            if sprites == 0 {
+            *sprites -= 1;
+            if *sprites == 0 {
                 break;
             }
-            let oam = i32::from(self.oam[index + 1]);
+            let oam = i32::from(list[index + 1]);
             let address = if oam & 0x100 != 0 {
                 self.obj_tile_address_2
             } else {
@@ -901,9 +924,9 @@ impl Ppu {
                 if col + x <= -8 - extra || col + x >= 256 + extra {
                     continue;
                 }
-                tiles -= 1;
-                if tiles == 0 {
-                    return true;
+                *tiles -= 1;
+                if *tiles == 0 {
+                    return;
                 }
                 let used = if oam & 0x4000 != 0 {
                     size - 1 - col
@@ -929,7 +952,6 @@ impl Ppu {
                 }
             }
         }
-        tiles != original
     }
 
     /// Zelda's high-resolution Mode 7 path. This intentionally mirrors the

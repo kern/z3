@@ -1,0 +1,156 @@
+//! Reading and writing the game's named state.
+//!
+//! A [`Field`] is a name, not a number: nothing here or in a quest can turn one
+//! into the other. Data that only one quest understands has no name of its own;
+//! the quest lays it out inside an area ending in `SCRATCH`, using
+//! [`Field::at`].
+
+pub use z3_mapping::places::*;
+pub use z3_mapping::{Field, Place};
+
+use crate::game::Game;
+use crate::game_state::GameState;
+
+macro_rules! accessors {
+    ($($get:ident, $set:ident, $kind:ty;)*) => {
+        impl GameState {
+            $(
+                #[inline]
+                #[must_use]
+                #[track_caller]
+                pub fn $get(&self, place: Field) -> $kind {
+                    const N: usize = size_of::<$kind>();
+                    place.check(N);
+                    <$kind>::from_le_bytes(core::array::from_fn(|i| self.stored_byte(place + i)))
+                }
+
+                #[inline]
+                #[track_caller]
+                pub fn $set(&mut self, place: Field, value: $kind) {
+                    const N: usize = size_of::<$kind>();
+                    place.check(N);
+                    for (i, byte) in value.to_le_bytes().into_iter().enumerate() {
+                        self.set_stored_byte(place + i, byte);
+                    }
+                }
+            )*
+        }
+
+        impl Game<'_> {
+            $(
+                #[inline]
+                #[must_use]
+                #[track_caller]
+                pub fn $get(&self, place: Field) -> $kind {
+                    self.memory().$get(place)
+                }
+
+                #[inline]
+                #[track_caller]
+                pub fn $set(&mut self, place: Field, value: $kind) {
+                    self.bytes_mut().$set(place, value);
+                }
+            )*
+        }
+    };
+}
+
+accessors! {
+    get_u8, set_u8, u8;
+    get_i8, set_i8, i8;
+    get_u16, set_u16, u16;
+    get_i16, set_i16, i16;
+    get_u32, set_u32, u32;
+}
+
+impl GameState {
+    pub fn fill_field(&mut self, place: Field, length: usize, value: u8) {
+        for offset in 0..length {
+            self.set_u8(place + offset, value);
+        }
+    }
+
+    /// Copies bytes between two buffers that do not overlap.
+    pub fn copy_field(&mut self, source: Field, length: usize, destination: Field) {
+        for offset in 0..length {
+            let value = self.get_u8(source + offset);
+            self.set_u8(destination + offset, value);
+        }
+    }
+}
+
+/// Byte buffers: decoded pictures, tile maps and streams waiting to be shown.
+impl GameState {
+    #[must_use]
+    #[track_caller]
+    pub fn bytes_at(&self, place: Field, length: usize) -> &[u8] {
+        place.check(length);
+        self.buffer(Place::new(place, length))
+    }
+
+    #[track_caller]
+    pub fn bytes_at_mut(&mut self, place: Field, length: usize) -> &mut [u8] {
+        place.check(length);
+        self.buffer_mut(Place::new(place, length))
+    }
+
+    /// A buffer whose length only its contents tell.
+    #[must_use]
+    pub fn bytes_from(&self, place: Field) -> &[u8] {
+        self.unowned().bytes_from(place)
+    }
+
+    pub fn bytes_from_mut(&mut self, place: Field) -> &mut [u8] {
+        self.unowned_mut().bytes_from_mut(place)
+    }
+
+    /// Runs `operation` on a destination and a source buffer. If they overlap
+    /// it is given a copy of the source.
+    pub(crate) fn with_buffers<T>(
+        &mut self,
+        (source, source_length): (Field, usize),
+        (destination, destination_length): (Field, usize),
+        operation: impl FnOnce(&mut [u8], &[u8]) -> T,
+    ) -> T {
+        self.unowned_mut().with_buffers(
+            Place::new(source, source_length),
+            Place::new(destination, destination_length),
+            operation,
+        )
+    }
+
+    /// The part a saved game keeps, including state the engine owns.
+    pub fn save_block(&self) -> [u8; SAVE_BLOCK_SIZE] {
+        let mut block = [0; SAVE_BLOCK_SIZE];
+        for (offset, byte) in block.iter_mut().enumerate() {
+            *byte = self.stored_byte(SAVE_BLOCK + offset);
+        }
+        block
+    }
+
+    pub fn load_save_block(&mut self, block: &[u8]) {
+        assert_eq!(block.len(), SAVE_BLOCK_SIZE);
+        for (offset, &byte) in block.iter().enumerate() {
+            self.set_stored_byte(SAVE_BLOCK + offset, byte);
+        }
+    }
+
+    pub fn clear_save_block(&mut self) {
+        self.load_save_block(&[0; SAVE_BLOCK_SIZE]);
+        self.restore_save(&[0; SAVE_BLOCK_SIZE]);
+    }
+}
+
+impl Game<'_> {
+    /// Borrows `length` bytes. Only for buffers the engine keeps as bytes.
+    #[must_use]
+    #[track_caller]
+    pub fn bytes_at(&self, place: Field, length: usize) -> &[u8] {
+        self.memory().bytes_at(place, length)
+    }
+
+    #[track_caller]
+    pub fn bytes_at_mut(&mut self, place: Field, length: usize) -> &mut [u8] {
+        self.bytes_mut().bytes_at_mut(place, length)
+    }
+}

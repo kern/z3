@@ -8,11 +8,8 @@ use z3_core::config::{
     FEATURE_SKIP_INTRO_ON_KEYPRESS, FEATURE_SWITCH_LR, FEATURE_SWITCH_LR_LIMIT,
     FEATURE_TURN_WHILE_DASHING, FEATURE_WIDESCREEN_VISUAL_FIXES,
 };
-use z3_game::{
-    assets::RuntimeAssets,
-    integration::{NativeGameServices, step_integrated_raw},
-    runtime::NativeRuntime,
-};
+use z3_game::{assets::RuntimeAssets, integration::NativeGameServices};
+use z3_parity::driver::step_integrated_raw;
 use z3_snes::ppu::{RENDER_HEIGHT_240, RENDER_MODE7_4X, RENDER_NEW, RENDER_NO_SPRITE_LIMITS};
 use z3_verify::{c_oracle::COracle, first_difference, legacy_snapshot};
 
@@ -139,7 +136,7 @@ fn verify_enhanced_mode7_from_save(
     let save = legacy_snapshot::parse(&save_bytes)?;
     let snapshot = save.current_snapshot.as_bytes();
     let mut oracle = COracle::spawn(oracle_path, assets_path)?;
-    let mut native = NativeRuntime::new();
+    let mut native = z3_parity::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
     native.ppu.extra_left_right = 0;
     native.load_snes_state(snapshot)?;
     let imported = oracle.import_snapshot(snapshot)?;
@@ -156,7 +153,7 @@ fn verify_enhanced_mode7_from_save(
             &mut native,
             input,
             1,
-            assets.nmi_assets(),
+            z3_engine::publish::screen_assets(assets),
             assets.bytes(0),
             assets,
             messaging_assets,
@@ -177,7 +174,7 @@ fn verify_enhanced_mode7_from_save(
                 .join(",");
             return Err(format!(
                 "enhanced Mode7 save diverged from C at frame {frame}: {difference:?}; module={:02x}/{:02x}, sub={:02x}/{:02x}, map={:02x}/{:02x}, filtered={:02x}/{:02x}, item_x={:02x}/{:02x}, diffs=[{nearby}]",
-                reference.wram[0x10], native.wram[0x10], reference.wram[0x11], native.wram[0x11], reference.wram[0x200], native.wram[0x200], reference.wram[0xf6], native.wram[0xf6], reference.wram[0x656], native.wram[0x656]
+                reference.wram[0x10], native.memory[0x10], reference.wram[0x11], native.memory[0x11], reference.wram[0x200], native.memory[0x200], reference.wram[0xf6], native.memory[0xf6], reference.wram[0x656], native.memory[0x656]
             )
             .into());
         }
@@ -222,7 +219,7 @@ fn verify_scenario(
     messaging_assets: &z3_game::messaging::MessagingAssets<'_>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut oracle = COracle::spawn(oracle_path, assets_path)?;
-    let mut native = NativeRuntime::new();
+    let mut native = z3_parity::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
     native.wanted_features = scenario.features;
     native.ppu.extra_left_right = scenario.extra.min(z3_snes::ppu::EXTRA_LEFT_RIGHT as u8);
     let acknowledged = oracle.configure_features(scenario.features, native.ppu.extra_left_right)?;
@@ -232,6 +229,16 @@ fn verify_scenario(
             scenario.name
         )
         .into());
+    }
+    // Raw steps leave out the part of a turn that puts the options into the
+    // state, where C looks for them.
+    native
+        .memory
+        .set_u32(z3_engine::fields::ENHANCED_FEATURES, scenario.features);
+    let start = native.canonical_state();
+    let taken = oracle.import_state(&start)?;
+    if let Some(difference) = first_difference(&taken, &start) {
+        return Err(format!("{}: C took another state: {difference:?}", scenario.name).into());
     }
     let mut services = NativeGameServices::new(assets);
     services.enhanced_features0 = scenario.features;
@@ -246,7 +253,7 @@ fn verify_scenario(
             &mut native,
             input,
             1,
-            assets.nmi_assets(),
+            z3_engine::publish::screen_assets(assets),
             assets.bytes(0),
             assets,
             messaging_assets,

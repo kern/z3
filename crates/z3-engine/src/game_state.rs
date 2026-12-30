@@ -1,0 +1,248 @@
+//! All live game state: Rust-owned domains plus the fields not migrated yet.
+//!
+//! Each domain is ordinary Rust data and the only authority for what it holds.
+//! [`z3_mapping::Memory`] keeps the remaining fields. To migrate a domain,
+//! implement [`Stored`], add a field to [`GameState`], and list it in `owners`
+//! and `split`.
+
+use z3_mapping::memory::owner_of;
+use z3_mapping::{Field, Memory, Place, Stored};
+
+use crate::artwork::Placed;
+use crate::cues::Cue;
+use crate::delays::LargeDelays;
+use crate::facts::Facts;
+use crate::garnish_state::GarnishPool;
+use crate::groups::CharacterGroup;
+use crate::land::Lands;
+use crate::numbers::LargeAmounts;
+use crate::quest::{ActiveQuest, Quest, QuestState};
+use crate::reach::{Places, Reach, Spot};
+use crate::saves::Saves;
+use crate::world_state::WorldState;
+use crate::worlds::Worlds;
+
+/// Named fields are read and written through [`crate::fields`].
+#[derive(Clone, Debug)]
+pub struct GameState {
+    memory: Memory,
+    pub(crate) garnish: GarnishPool,
+    quest_state: Box<dyn QuestState>,
+    pub(crate) world: WorldState,
+    pub(crate) groups: Vec<CharacterGroup>,
+    pub(crate) artwork: Vec<Placed>,
+    pub(crate) cues: Vec<Cue>,
+    pub(crate) large_amounts: LargeAmounts,
+    pub(crate) large_delays: LargeDelays,
+    pub(crate) facts: Facts,
+    pub(crate) lands: Lands,
+    quest: ActiveQuest,
+    /// The rules of the world the hero is in.
+    rules: ActiveQuest,
+    pub(crate) worlds: Worlds,
+    pub(crate) reach: Option<Reach>,
+    pub(crate) drawing_near: Option<Spot>,
+    pub(crate) cel_places: Places,
+    pub(crate) saves: Saves,
+    #[cfg(any(test, feature = "test-support"))]
+    flat: bool,
+}
+
+impl PartialEq for GameState {
+    fn eq(&self, other: &Self) -> bool {
+        self.memory == other.memory
+            && self.garnish == other.garnish
+            && self.world == other.world
+            && self.groups == other.groups
+            && self.artwork == other.artwork
+            && self.cues == other.cues
+            && self.large_amounts == other.large_amounts
+            && self.large_delays == other.large_delays
+            && self.facts == other.facts
+            && self.lands == other.lands
+            && self.worlds == other.worlds
+            && self.reach == other.reach
+            && self.cel_places == other.cel_places
+            && self.saves == other.saves
+            && *self.quest_state == *other.quest_state
+            && self.quest == other.quest
+    }
+}
+
+impl Eq for GameState {}
+
+impl Default for GameState {
+    fn default() -> Self {
+        Self::filled(0)
+    }
+}
+
+impl GameState {
+    /// The state in which every stored byte is `value`.
+    #[must_use]
+    pub fn filled(value: u8) -> Self {
+        Self::filled_for(ActiveQuest::default(), value)
+    }
+
+    /// [`Self::filled`] with a chosen quest.
+    #[must_use]
+    pub fn filled_for(quest: ActiveQuest, value: u8) -> Self {
+        Self::adopting(quest, Memory::filled(value))
+    }
+
+    pub(crate) fn adopting(quest: ActiveQuest, memory: Memory) -> Self {
+        let mut state = Self {
+            memory,
+            garnish: GarnishPool::default(),
+            quest_state: quest.rules().new_state(),
+            world: WorldState::default(),
+            groups: Vec::new(),
+            artwork: Vec::new(),
+            cues: Vec::new(),
+            large_amounts: LargeAmounts::new(),
+            large_delays: LargeDelays::new(),
+            facts: Facts::default(),
+            lands: Lands::default(),
+            quest,
+            rules: quest,
+            worlds: Worlds::default(),
+            reach: None,
+            drawing_near: None,
+            cel_places: Places::default(),
+            saves: Saves::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            flat: false,
+        };
+        state.hand_over();
+        state
+    }
+
+    pub(crate) fn hand_over(&mut self) {
+        let (memory, owners) = self.split();
+        memory.hand_over(owners);
+        self.reset_groups();
+    }
+
+    /// The quest this state was created for or switched to.
+    #[must_use]
+    pub fn active_quest(&self) -> ActiveQuest {
+        self.quest
+    }
+
+    /// Rules of the adventure this state belongs to.
+    #[must_use]
+    pub fn quest(&self) -> &'static dyn Quest {
+        self.rules.rules()
+    }
+
+    pub(crate) fn choose_rules(&mut self) {
+        let world = self.worlds.current;
+        let rules = self.quest.rules().in_world(world);
+        self.rules = rules.unwrap_or(self.quest);
+    }
+
+    /// Selects the adventure. Every stored value stays: what the new quest does
+    /// not own itself returns to the common store.
+    pub fn set_quest(&mut self, quest: ActiveQuest) {
+        let mut memory = self.memory.clone();
+        memory.take_back(self.owners());
+        self.memory = memory;
+        self.quest = quest;
+        self.quest_state = quest.rules().new_state();
+        self.choose_rules();
+        self.hand_over();
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    const fn is_flat(&self) -> bool {
+        self.flat
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) const fn set_flat(&mut self) {
+        self.flat = true;
+    }
+
+    #[cfg(not(any(test, feature = "test-support")))]
+    const fn is_flat(&self) -> bool {
+        false
+    }
+
+    pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
+        let owners: [&dyn Stored; 3] = [&self.garnish, &*self.quest_state, &self.world];
+        owners.into_iter().filter(|_| !self.is_flat())
+    }
+
+    fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
+        let flat = self.is_flat();
+        let owners: [&mut dyn Stored; 3] =
+            [&mut self.garnish, &mut *self.quest_state, &mut self.world];
+        (&mut self.memory, owners.into_iter().filter(move |_| !flat))
+    }
+
+    #[must_use]
+    pub fn world_state(&self) -> &WorldState {
+        &self.world
+    }
+
+    pub fn world_state_mut(&mut self) -> &mut WorldState {
+        &mut self.world
+    }
+
+    /// Persistent state defined by the active quest.
+    #[must_use]
+    pub fn quest_state(&self) -> &dyn QuestState {
+        &*self.quest_state
+    }
+
+    pub fn quest_state_mut(&mut self) -> &mut dyn QuestState {
+        &mut *self.quest_state
+    }
+
+    /// One byte, wherever its authority lives now.
+    #[inline]
+    pub(crate) fn stored_byte(&self, position: Field) -> u8 {
+        self.memory
+            .byte(position)
+            .unwrap_or_else(|| self.memory.owned_byte(self.owners(), position))
+    }
+
+    #[inline]
+    pub(crate) fn set_stored_byte(&mut self, position: Field, value: u8) {
+        if !self.memory.set_byte(position, value) {
+            let (memory, owners) = self.split();
+            memory.set_owned_byte(owners, position, value);
+        }
+    }
+
+    /// Fields that no domain owns.
+    pub(crate) fn unowned(&self) -> &Memory {
+        &self.memory
+    }
+
+    pub(crate) fn unowned_mut(&mut self) -> &mut Memory {
+        &mut self.memory
+    }
+
+    /// A stored buffer. Debug builds reject one that Rust data has replaced.
+    #[track_caller]
+    pub(crate) fn buffer(&self, place: Place) -> &[u8] {
+        self.check_buffer(place);
+        self.memory.bytes(place.field, place.length)
+    }
+
+    #[track_caller]
+    pub(crate) fn buffer_mut(&mut self, place: Place) -> &mut [u8] {
+        self.check_buffer(place);
+        self.memory.bytes_mut(place.field, place.length)
+    }
+
+    #[track_caller]
+    fn check_buffer(&self, place: Place) {
+        if cfg!(debug_assertions)
+            && let Some(owner) = owner_of(self.owners(), place)
+        {
+            panic!("raw access to {place:?}, which the {owner} state owns");
+        }
+    }
+}

@@ -48,7 +48,7 @@ pub struct ProjectSpeedRet {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(C)]
-pub struct OamEnt {
+pub struct CelEnt {
     pub x: u8,
     pub y: u8,
     pub charnum: u8,
@@ -202,6 +202,6 @@ mod tests {
         assert_eq!(size_of::<Pair16U>(), 4);
         assert_eq!(size_of::<PairU8>(), 2);
         assert_eq!(size_of::<ProjectSpeedRet>(), 4);
-        assert_eq!(size_of::<OamEnt>(), 4);
+        assert_eq!(size_of::<CelEnt>(), 4);
     }
 }

@@ -1,9 +1,10 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::LegacyMemory;
-use z3_game::{misc, ram::Ram};
+use z3_game::misc;
 
 fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
@@ -42,7 +43,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         memory.sram_mut().fill(0);
         memory.vram_mut().fill(0);
         {
-            let mut ram = Ram::new(memory.wram_mut());
+            let mut session = ImageSession::new(memory.wram_mut());
+            let mut ram = session.ram();
             ram.write_u8(0x1a, scenario.wrapping_mul(29).wrapping_add(7));
             ram.write_u8(0xfa1, scenario.wrapping_mul(53).wrapping_add(11));
             ram.write_u16(

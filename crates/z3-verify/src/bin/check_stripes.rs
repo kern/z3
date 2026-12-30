@@ -1,8 +1,8 @@
 //! Asset-free complete-VRAM differential checks for the legacy stripe codec.
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
-use z3_game::nmi::handle_stripes14;
-use z3_snes::ppu::Ppu;
+use z3_engine::canvas::Canvas;
+use z3_engine::publish::apply_stripes;
 
 fn append(stream: &mut Vec<u8>, destination: u16, vertical: bool, fill: bool, len: u16, seed: u8) {
     stream.extend_from_slice(&destination.to_be_bytes());
@@ -62,12 +62,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = (|| -> Result<usize, Box<dyn std::error::Error>> {
         let mut input = child.stdin.take().ok_or("missing oracle stdin")?;
         let mut output = child.stdout.take().ok_or("missing oracle stdout")?;
-        let mut ppu = Ppu::new();
+        let mut canvas = Canvas::default();
         let mut initial = vec![0; 0x10000];
         let mut expected = vec![0; initial.len()];
         let cases = cases();
         for (index, stream) in cases.iter().enumerate() {
-            for (word_index, word) in ppu.vram.iter_mut().enumerate() {
+            for (word_index, word) in canvas.pictures.iter_mut().enumerate() {
                 *word = (word_index as u16)
                     .wrapping_mul(0x125)
                     .wrapping_add(index as u16);
@@ -78,11 +78,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             input.write_all(stream)?;
             input.flush()?;
             output.read_exact(&mut expected)?;
-            handle_stripes14(&mut ppu, stream)?;
-            for (word_index, pair) in expected.chunks_exact(2).enumerate() {
+            apply_stripes(&mut canvas, stream)?;
+            for (word_index, pair) in expected.as_chunks::<2>().0.iter().enumerate() {
                 let reference = u16::from_le_bytes([pair[0], pair[1]]);
-                if ppu.vram[word_index] != reference {
-                    return Err(format!("stripe case {index} differs at VRAM word {word_index:#06x}: C={reference:04x}, Rust={:04x}", ppu.vram[word_index]).into());
+                if canvas.pictures[word_index] != reference {
+                    return Err(format!("stripe case {index} differs at VRAM word {word_index:#06x}: C={reference:04x}, Rust={:04x}", canvas.pictures[word_index]).into());
                 }
             }
         }

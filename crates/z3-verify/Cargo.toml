@@ -7,6 +7,9 @@ rust-version.workspace = true
 
 [dependencies]
 z3-core = { path = "../z3-core" }
+z3-engine = { path = "../z3-engine", features = ["test-support"] }
+z3-play = { path = "../z3-play" }
+z3-parity = { path = "../z3-parity", features = ["test-support"] }
 z3-game = { path = "../z3-game" }
 z3-snes = { path = "../z3-snes" }
 

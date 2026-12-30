@@ -5,9 +5,10 @@ use std::{env, error::Error, fs, path::Path};
 use z3_game::{
     assets::RuntimeAssets,
     host::{SaveLoadKind, save_slot_path},
-    integration::{NativeGameServices, run_integrated_core_frame},
-    runtime::{NativeRuntime, StateRecorder},
+    integration::NativeGameServices,
 };
+use z3_parity::driver::run_integrated_core_frame;
+use z3_parity::runtime::{NativeRuntime, StateRecorder};
 use z3_snes::{
     dsp::{DSP_SAVE_BLOCK_LEN, Dsp},
     ppu::{RENDER_MODE7_4X, RENDER_NEW},
@@ -129,7 +130,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !(1..=13).contains(&chapter) || args.next().is_some() {
         return Err("usage: check_full_replay STREAM_ORACLE ASSETS CHAPTER(1-13)".into());
     }
-    let save_path = save_slot_path(SaveLoadKind::Replay, 255 + chapter).unwrap();
+    let save_path = save_slot_path(
+        &z3_game::original_quest::OriginalQuest,
+        SaveLoadKind::Replay,
+        255 + chapter,
+    )
+    .unwrap();
     let save_bytes = fs::read(&save_path)?;
     let save = legacy_snapshot::parse(&save_bytes)?;
     let (recorder, base_snapshot) = StateRecorder::decode_state_file(&save_bytes, true)
@@ -138,7 +144,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = RuntimeAssets::parse(&asset_bytes)?;
     let messages = assets.messaging(None);
     let messaging_assets = messages.as_assets();
-    let mut native = NativeRuntime::new();
+    let mut native = NativeRuntime::for_quest(z3_game::ORIGINAL);
     if base_snapshot.is_empty() {
         native.reset(false);
     } else {
@@ -166,11 +172,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let mut audio_samples = [0i16; REPLAY_AUDIO_FRAMES * 2];
     for frame in 1..=save.header.total_frames {
-        let prior_wram = native.wram.clone();
+        let prior_wram = native.memory.clone();
         let replaying = run_integrated_core_frame(
             &mut native,
             0,
-            assets.nmi_assets(),
+            z3_engine::publish::screen_assets(&assets),
             assets.bytes(0),
             &assets,
             &messaging_assets,
@@ -231,7 +237,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         u16::from_le_bytes([prior_wram[0xe2], prior_wram[0xe3]]),
                         &prior_wram[0xc4a..0xc4f],
                         &prior_wram[0x12c..=0x133],
-                        &native.wram[0x12c..=0x133],
+                        &native.memory[0x12c..=0x133],
                     )
                     .into());
                 }
@@ -263,11 +269,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             || comparison.replaying != replaying
         {
             let reference = oracle.export_state()?;
-            let difference = first_difference(&reference, &native.canonical_state());
+            let actual = native.canonical_state();
+            let difference = first_difference(&reference, &actual);
             let nearby = reference
                 .wram
                 .iter()
-                .zip(native.wram.iter())
+                .zip(actual.wram.iter())
                 .enumerate()
                 .filter(|(_, (left, right))| left != right)
                 .take(24)
@@ -275,11 +282,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .collect::<Vec<_>>()
                 .join(",");
             let sprite_diffs = (0xd00..0xf80)
-                .filter(|&offset| reference.wram[offset] != native.wram[offset])
+                .filter(|&offset| reference.wram[offset] != actual.wram[offset])
                 .map(|offset| {
                     format!(
                         "{offset:#x}:{:02x}/{:02x}",
-                        reference.wram[offset], native.wram[offset]
+                        reference.wram[offset], actual.wram[offset]
                     )
                 })
                 .collect::<Vec<_>>()
@@ -316,7 +323,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .join(" ")
             };
             let c_sprites = sprite_summary(&reference.wram[..]);
-            let rust_sprites = sprite_summary(&native.wram[..]);
+            let rust_sprites = sprite_summary(&actual.wram[..]);
             let ancilla_summary = |wram: &[u8]| {
                 (0..5)
                     .filter(|&slot| wram[0xc4a + slot] != 0)
@@ -335,13 +342,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .step_by(4)
                 .filter(|&address| {
                     (0x830..0x838).contains(&address)
-                        || reference.wram[address..address + 4] != native.wram[address..address + 4]
+                        || reference.wram[address..address + 4] != actual.wram[address..address + 4]
                 })
                 .map(|address| {
                     format!(
                         "{address:#x}:C{:02x?}/R{:02x?}",
                         &reference.wram[address..address + 4],
-                        &native.wram[address..address + 4]
+                        &actual.wram[address..address + 4]
                     )
                 })
                 .collect::<Vec<_>>()
@@ -355,9 +362,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .map(|(index, (left, right))| {
                     let offset = 0xc300 + index * 2;
                     let main =
-                        u16::from_le_bytes(native.wram[offset..offset + 2].try_into().unwrap());
+                        u16::from_le_bytes(actual.wram[offset..offset + 2].try_into().unwrap());
                     let aux = u16::from_le_bytes(
-                        native.wram[offset + 0x200..offset + 0x202]
+                        actual.wram[offset + 0x200..offset + 0x202]
                             .try_into()
                             .unwrap(),
                     );
@@ -376,23 +383,23 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .collect::<Vec<_>>()
                 .join(",");
             let dungeon_map_differences = (0x2000..0x6000)
-                .filter(|&offset| reference.wram[offset] != native.wram[offset])
+                .filter(|&offset| reference.wram[offset] != actual.wram[offset])
                 .take(24)
                 .map(|offset| {
                     format!(
                         "{offset:#x}:{:02x}/{:02x}",
-                        reference.wram[offset], native.wram[offset]
+                        reference.wram[offset], actual.wram[offset]
                     )
                 })
                 .collect::<Vec<_>>()
                 .join(",");
             let dungeon_bg1_differences = (0x4000..0x6000)
-                .filter(|&offset| reference.wram[offset] != native.wram[offset])
+                .filter(|&offset| reference.wram[offset] != actual.wram[offset])
                 .take(12)
                 .map(|offset| {
                     format!(
                         "{offset:#x}:{:02x}/{:02x}",
-                        reference.wram[offset], native.wram[offset]
+                        reference.wram[offset], actual.wram[offset]
                     )
                 })
                 .collect::<Vec<_>>()
@@ -415,21 +422,21 @@ fn main() -> Result<(), Box<dyn Error>> {
                 prior_wram[0x74],
                 &prior_wram[0x12c..=0x133],
                 ancilla_summary(&prior_wram[..]),
-                native.wram[0x10],
-                native.wram[0x11],
-                native.wram[0xb0],
+                actual.wram[0x10],
+                actual.wram[0x11],
+                actual.wram[0xb0],
                 u16::from_le_bytes([reference.wram[0xa0], reference.wram[0xa1]]),
-                u16::from_le_bytes([native.wram[0xa0], native.wram[0xa1]]),
-                u16::from_le_bytes([native.wram[0x10e], native.wram[0x10f]]),
-                native.wram[0x5d],
-                native.wram[0x4d],
-                u16::from_le_bytes([native.wram[0x24], native.wram[0x25]]),
-                native.wram[0x29],
+                u16::from_le_bytes([actual.wram[0xa0], actual.wram[0xa1]]),
+                u16::from_le_bytes([actual.wram[0x10e], actual.wram[0x10f]]),
+                actual.wram[0x5d],
+                actual.wram[0x4d],
+                u16::from_le_bytes([actual.wram[0x24], actual.wram[0x25]]),
+                actual.wram[0x29],
                 native.recorder.last_inputs(),
                 &reference.wram[0x12c..=0x133],
-                &native.wram[0x12c..=0x133],
+                &actual.wram[0x12c..=0x133],
                 ancilla_summary(&reference.wram[..]),
-                ancilla_summary(&native.wram[..]),
+                ancilla_summary(&actual.wram[..]),
                 save_path.display()
             )
             .into());
@@ -494,7 +501,7 @@ mod tests {
                 .arg(root.join("zelda3_assets.dat"))
                 .current_dir(&root),
         )?;
-        let mut native = NativeRuntime::new();
+        let mut native = NativeRuntime::for_quest(z3_game::ORIGINAL);
         native.audio.player.ram.fill(0xa5);
         native.audio.player.master_volume = 0x1234;
         let before = native.audio.player.clone();

@@ -2,10 +2,12 @@
 # Check the sole live Garnish schema against unchanged C aliases, and nominal
 # traversal constants against C loop bounds. Raw indices remain unrestricted;
 # nominal counts here must never become new validation at the storage boundary.
+require_relative 'field_table'
+
 root = File.expand_path('..', __dir__)
 variables = File.read(File.join(root, 'src/variables.h'))
 c_sprite = File.read(File.join(root, 'src/sprite.c'))
-rust = File.read(File.join(root, 'crates/z3-game/src/garnish_state.rs'))
+rust = FieldTable.resolve(File.read(File.join(root, 'crates/z3-engine/src/garnish_state.rs')))
 
 FIELDS = {
   'kind' => 'garnish_type', 'y_low' => 'garnish_y_lo',
@@ -14,15 +16,15 @@ FIELDS = {
   'x_velocity' => 'garnish_x_vel', 'y_fraction' => 'garnish_y_subpixel',
   'x_fraction' => 'garnish_x_subpixel', 'countdown' => 'garnish_countdown',
   'source_sprite' => 'garnish_sprite', 'animation5' => 'garnish_anim_5',
-  'floor' => 'garnish_floor', 'oam_flags' => 'garnish_oam_flags'
+  'floor' => 'garnish_floor', 'cel_flags' => 'garnish_oam_flags'
 }.freeze
 SCALARS = {
-  'ACTIVE_MARKER_ADDRESS' => 'garnish_active',
-  'SHARED_OVERWRITE_CURSOR_ADDRESS' => 'byte_7E0FF8'
+  'ACTIVE_MARKER' => 'garnish_active',
+  'SHARED_OVERWRITE_CURSOR' => 'byte_7E0FF8'
 }.freeze
 
 def rust_constant(source, name)
-  row = source.match(/^pub const #{Regexp.escape(name)}:\s*usize\s*=\s*(0x[0-9a-fA-F]+|\d+);$/)
+  row = source.match(/^pub const #{Regexp.escape(name)}:\s*(?:usize|Field)\s*=\s*(0x[0-9a-fA-F]+|\d+);$/)
   raise "missing/unparsed Rust #{name}" unless row
 
   Integer(row[1])
@@ -68,8 +70,8 @@ begin
     [variables.sub('garnish_type ((uint8*', 'garnish_type ((uint16*'), c_sprite, rust],
     [variables.sub('g_ram+0x1F800', 'g_ram+0x1F801'), c_sprite, rust],
     [variables.sub('garnish_active (*(uint8*', 'garnish_active (*(uint16*'), c_sprite, rust],
-    [variables, c_sprite, rust.sub(/^\s*animation5,[^\n]*\n/, '')],
-    [variables, c_sprite, rust.sub('ACTIVE_MARKER_ADDRESS: usize = 0xfb4', 'ACTIVE_MARKER_ADDRESS: usize = 0xfb5')],
+    [variables, c_sprite, rust.sub(/^\s*animation5,[^\n]*=>[^\n]*\n/, '')],
+    [variables, c_sprite, rust.sub('ACTIVE_MARKER: Field = 0xfb4', 'ACTIVE_MARKER: Field = 0xfb5')],
     [variables, c_sprite, rust.sub('SLOT_COUNT: usize = 30', 'SLOT_COUNT: usize = 29')]
   ]
   mutations.each_with_index do |sources, index|

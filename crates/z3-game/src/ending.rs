@@ -1,101 +1,12 @@
 //! Opening, Triforce-room, ending, and credits state machines.
 //!
-//! This is a mechanical port of `src/ending.c`.  WRAM addresses deliberately
-//! retain the aliases used by the original program and every arithmetic
-//! operation that was byte/word sized in C is explicitly wrapping here.
+//! This is a mechanical port of `src/ending.c`.  Fields overlap as in the
+//! original, and every arithmetic operation that was byte/word sized in C is explicitly wrapping here.
 
-use crate::{oam, ram::Ram, sprite_state::SpriteField};
-
-const MAIN_MODULE: usize = 0x10;
-const SUBMODULE: usize = 0x11;
-const INIDISP: usize = 0x13;
-const NMI_LOAD_BG: usize = 0x14;
-const UPDATE_CGRAM: usize = 0x15;
-const FRAME_COUNTER: usize = 0x1a;
-const TM: usize = 0x1c;
-const TS: usize = 0x1d;
-const LINK_Y_VEL: usize = 0x30;
-const LINK_X_VEL: usize = 0x31;
-const OVERLAY_INDEX: usize = 0x8c;
-const BGMODE: usize = 0x94;
-const MOSAIC: usize = 0x95;
-const MOSAIC_LEVEL: usize = 0xc011;
-const CGWSEL: usize = 0x99;
-const CGADSUB: usize = 0x9a;
-const HDMAEN: usize = 0x9b;
-const COLDATA0: usize = 0x9c;
-const DUNGEON_ROOM_INDEX: usize = 0xa0;
-const SUBSUBMODULE: usize = 0xb0;
-const R16: usize = 0xc8;
-const R18: usize = 0xca;
-const INTRO_SWORD_20: usize = 0xcc;
-const INTRO_SWORD_21: usize = 0xcd;
-const INTRO_SWORD_24: usize = 0xd0;
-const BG1_HOFS2: usize = 0xe0;
-const BG2_HOFS2: usize = 0xe2;
-const BG3_HOFS2: usize = 0xe4;
-const BG1_VOFS2: usize = 0xe6;
-const BG2_VOFS2: usize = 0xe8;
-const BG3_VOFS2: usize = 0xea;
-const FILTERED_JOYPAD_H: usize = 0xf4;
-const FILTERED_JOYPAD_L: usize = 0xf6;
-const VIRQ_TRIGGER: usize = 0xff;
-const LINK_DMA_GRAPHICS_INDEX: usize = 0x100;
-const BG2_HOFS: usize = 0x11e;
-const BG1_HOFS: usize = 0x120;
-const BG2_VOFS: usize = 0x122;
-const BG1_VOFS: usize = 0x124;
-const IRQ_FLAG: usize = 0x128;
-const NMI_THREAD_ACTIVE: usize = 0x12a;
-const MUSIC_CONTROL: usize = 0x12c;
-const SOUND_EFFECT_1: usize = 0x12e;
-const SOUND_EFFECT_2: usize = 0x12f;
-const OVERWORLD_AREA_INDEX: usize = 0x40a;
-const OW_TRANS_DIR: usize = 0x416;
-const DUNGEON_ROOM_INDEX2: usize = 0x48e;
-const BG1_HOFS_SUB: usize = 0x620;
-const BG1_VOFS_SUB: usize = 0x622;
-const OW_UNK1: usize = 0x624;
-const OW_UNK1_NEG: usize = 0x626;
-const OW_UNK3: usize = 0x628;
-const OW_UNK3_NEG: usize = 0x62a;
-const NMI_DISABLE_CORE: usize = 0x710;
-const NMI_FLAG_UPDATE_POLY: usize = 0x1f0c;
-const VRAM_UPLOAD_OFFSET: usize = 0x1000;
-const VRAM_UPLOAD_DATA: usize = 0x1002;
-const INTRO_STEP_INDEX: usize = 0x1e00;
-const INTRO_STEP_TIMER: usize = 0x1e01;
-const INTRO_WANT_DOUBLE_RET: usize = 0x1e02;
-const INTRO_SPRITE_ALLOC: usize = 0x1e08;
-const INTRO_FRAME_CTR: usize = 0x1e0a;
-const TRIFORCE_CTR: usize = 0x1e0c;
-const INTRO_INITED: usize = 0x1e10;
-const INTRO_SUBTYPE: usize = 0x1e18;
-const INTRO_STATE: usize = 0x1e20;
-const INTRO_X_SUB: usize = 0x1e28;
-const INTRO_X_LO: usize = 0x1e30;
-const INTRO_X_HI: usize = 0x1e38;
-const INTRO_Y_SUB: usize = 0x1e40;
-const INTRO_Y_LO: usize = 0x1e48;
-const INTRO_Y_HI: usize = 0x1e50;
-const INTRO_X_VEL: usize = 0x1e58;
-const INTRO_Y_VEL: usize = 0x1e60;
-const INTRO_DID_RUN_STEP: usize = 0x1f00;
-const POLY_COLOR_MODE: usize = 0x1f01;
-const POLY_CONFIG1: usize = 0x1f02;
-const POLY_MODEL: usize = 0x1f03;
-const POLY_A: usize = 0x1f04;
-const POLY_B: usize = 0x1f05;
-const POLY_BASE_X: usize = 0x1f06;
-const POLY_BASE_Y: usize = 0x1f07;
-const POLY_VAR1: usize = 0x1f08;
-const THREAD_OTHER_STACK: usize = 0x1f0a;
-const PALETTE_FILTER_COUNTDOWN: usize = 0xc007;
-const DARKENING: usize = 0xc009;
-const MOSAIC_TARGET: usize = 0xc00b;
-const AUX_PALETTE: usize = 0xc300;
-const MAIN_PALETTE: usize = 0xc500;
-const INTRO_FLASHES: usize = 0xff9;
+use crate::fields::{self as at, Field};
+use crate::screen::{Layer, LayerMap};
+use crate::{cel, game::Game, sprite_state::SpriteField};
+use z3_engine::numbers::Amount;
 
 pub const POLYHEDRAL_PALETTE: [u16; 8] = [0, 0x14d, 0x1b0, 0x1f3, 0x256, 0x279, 0x2fd, 0x35f];
 pub const ENDING_TAB1: [u16; 16] = [
@@ -170,7 +81,7 @@ pub enum EndingCall {
     GraphicsLoadChrHalfSlot,
     HudRebuildIndoor,
     InitializeTilesets,
-    LinkOamMain,
+    LinkCelMain,
     LinkHandleMovingAnimationFullLongEntry,
     LinkHandleVelocity,
     LinkResetPropertiesA,
@@ -178,7 +89,7 @@ pub enum EndingCall {
     LoadCreditsSongs,
     LoadDefaultGraphics,
     LoadFollowerGraphics,
-    LoadItemGfxIntoWram4BppBuffer,
+    LoadItemGfxIntoMemory4BppBuffer,
     LoadOwMusicIfNeeded,
     LoadOverworldFromDungeon,
     MainShowTextMessage,
@@ -211,31 +122,31 @@ pub enum EndingCall {
     SpriteMain,
     SpriteSpawnBatCrashCutscene,
     TextGenerateMessagePointers,
-    TransferFontToVram,
+    TransferFontToCanvas,
     TriforceRoomLinkApproachTriforce,
 }
 
 /// Only calls whose implementations live in another C translation unit.
 pub trait EndingRuntime {
-    fn call(&mut self, _call: EndingCall, _ram: &mut Ram<'_>) {}
-    fn ppu_write(&mut self, _register: u16, _value: u8) {}
-    fn sprite_reset(&mut self, _ram: &mut Ram<'_>, _k: usize) {}
-    fn sprite_set_x(&mut self, ram: &mut Ram<'_>, k: usize, x: u16) {
-        ram.set_sprite_x_low(k, x as u8);
-        ram.set_sprite_x_high(k, (x >> 8) as u8);
+    fn call(&mut self, _call: EndingCall, _game: &mut Game<'_>) {}
+    fn set_layer_map(&mut self, _layer: Layer, _map: LayerMap) {}
+    fn sprite_reset(&mut self, _game: &mut Game<'_>, _k: usize) {}
+    fn sprite_set_x(&mut self, game: &mut Game<'_>, k: usize, x: u16) {
+        game.set_sprite_x_low(k, x as u8);
+        game.set_sprite_x_high(k, (x >> 8) as u8);
     }
-    fn sprite_set_y(&mut self, ram: &mut Ram<'_>, k: usize, y: u16) {
-        ram.set_sprite_y_low(k, y as u8);
-        ram.set_sprite_y_high(k, (y >> 8) as u8);
+    fn sprite_set_y(&mut self, game: &mut Game<'_>, k: usize, y: u16) {
+        game.set_sprite_y_low(k, y as u8);
+        game.set_sprite_y_high(k, (y >> 8) as u8);
     }
-    fn sprite_move_xy(&mut self, _ram: &mut Ram<'_>, _k: usize) {}
-    fn sprite_active_main(&mut self, _ram: &mut Ram<'_>, _k: usize) {}
-    fn sprite_draw_shadow(&mut self, _ram: &mut Ram<'_>, _k: usize) {}
-    fn oam_allocate_region_a(&mut self, _ram: &mut Ram<'_>, _bytes: u8) {}
-    fn sprite_get_16_bit_coords(&mut self, _ram: &mut Ram<'_>, _k: usize) {}
+    fn sprite_move_xy(&mut self, _game: &mut Game<'_>, _k: usize) {}
+    fn sprite_active_main(&mut self, _game: &mut Game<'_>, _k: usize) {}
+    fn sprite_draw_shadow(&mut self, _game: &mut Game<'_>, _k: usize) {}
+    fn cel_allocate_region_a(&mut self, _game: &mut Game<'_>, _bytes: u8) {}
+    fn sprite_get_16_bit_coords(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_draw_multiple(
         &mut self,
-        _ram: &mut Ram<'_>,
+        _game: &mut Game<'_>,
         _k: usize,
         _entries: &[DrawMultipleData],
     ) {
@@ -255,31 +166,31 @@ pub trait EndingRuntime {
     fn ending_scene_offsets(&self) -> &[u16] {
         &[]
     }
-    fn random_number(&mut self, _ram: &mut Ram<'_>) -> u8 {
+    fn random_number(&mut self, _game: &mut Game<'_>) -> u8 {
         0
     }
     fn generated_end_sequence_15(&self, _frame: u8) -> u8 {
         0
     }
-    fn decompress_animated_overworld_tiles(&mut self, _ram: &mut Ram<'_>, _set: u8) {}
+    fn decompress_animated_overworld_tiles(&mut self, _game: &mut Game<'_>, _set: u8) {}
     fn get_overworld_bg_palette(&mut self, _screen: u8) -> u8 {
         0
     }
-    fn overworld_load_palettes(&mut self, _ram: &mut Ram<'_>, _bg: u8, _sprites: u8) {}
-    fn decompress_animated_dungeon_tiles(&mut self, _ram: &mut Ram<'_>, _set: u8) {}
+    fn overworld_load_palettes(&mut self, _game: &mut Game<'_>, _bg: u8, _sprites: u8) {}
+    fn decompress_animated_dungeon_tiles(&mut self, _game: &mut Game<'_>, _set: u8) {}
     fn dungeon_palette_info(&mut self, _index: u8) -> (u8, u8) {
         (0, 0)
     }
-    fn health_after_death(&self, _capacity_index: usize) -> u8 {
+    fn health_after_death(&self, _game: &Game<'_>) -> i64 {
         0
     }
-    fn save_game_file(&mut self, _ram: &mut Ram<'_>) {}
-    fn credits_hdma_setup(&mut self, _ram: &mut Ram<'_>) {}
-    fn vram_write_word(&mut self, _word_address: usize, _value: u16) {}
+    fn save_game_file(&mut self, _game: &mut Game<'_>) {}
+    fn credits_raster_setup(&mut self, _game: &mut Game<'_>) {}
+    fn canvas_write_word(&mut self, _word_address: usize, _value: u16) {}
     fn dungeon_animated_tile_for_theme(&self, _theme: u8) -> u8 {
         0
     }
-    fn overworld_load_area_palettes_ex(&mut self, _ram: &mut Ram<'_>, _index: u8) {}
+    fn overworld_load_area_palettes_ex(&mut self, _game: &mut Game<'_>, _index: u8) {}
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -291,166 +202,168 @@ pub struct DrawMultipleData {
 }
 
 pub struct Ending<'a, 'r, R: EndingRuntime> {
-    pub ram: &'a mut Ram<'r>,
+    pub game: &'a mut Game<'r>,
     pub runtime: &'a mut R,
 }
 
 impl<R: EndingRuntime> Ending<'_, '_, R> {
-    fn inc8(&mut self, a: usize) -> u8 {
-        let v = self.ram.read_u8(a).wrapping_add(1);
-        self.ram.write_u8(a, v);
+    fn inc8(&mut self, a: Field) -> u8 {
+        let v = self.game.get_u8(a).wrapping_add(1);
+        self.game.set_u8(a, v);
         v
     }
-    fn dec8(&mut self, a: usize) -> u8 {
-        let v = self.ram.read_u8(a).wrapping_sub(1);
-        self.ram.write_u8(a, v);
+    fn dec8(&mut self, a: Field) -> u8 {
+        let v = self.game.get_u8(a).wrapping_sub(1);
+        self.game.set_u8(a, v);
         v
     }
-    fn add8(&mut self, a: usize, v: u8) {
-        self.ram.write_u8(a, self.ram.read_u8(a).wrapping_add(v));
+    fn add8(&mut self, a: Field, v: u8) {
+        self.game.set_u8(a, self.game.get_u8(a).wrapping_add(v));
     }
     fn inc8_sprite(&mut self, field: SpriteField, index: usize) -> u8 {
-        let v = self.ram.sprite(index).field(field).wrapping_add(1);
-        self.ram.sprite_mut(index).set_field(field, v);
+        let v = self.game.sprite(index).field(field).wrapping_add(1);
+        self.game.sprite_mut(index).set_field(field, v);
         v
     }
     fn dec8_sprite(&mut self, field: SpriteField, index: usize) -> u8 {
-        let v = self.ram.sprite(index).field(field).wrapping_sub(1);
-        self.ram.sprite_mut(index).set_field(field, v);
+        let v = self.game.sprite(index).field(field).wrapping_sub(1);
+        self.game.sprite_mut(index).set_field(field, v);
         v
     }
     fn add8_sprite(&mut self, field: SpriteField, index: usize, v: u8) {
-        let sum = self.ram.sprite(index).field(field).wrapping_add(v);
-        self.ram.sprite_mut(index).set_field(field, sum);
+        let sum = self.game.sprite(index).field(field).wrapping_add(v);
+        self.game.sprite_mut(index).set_field(field, sum);
     }
     fn copy_scroll(&mut self) {
         for (a, b) in [
-            (BG2_HOFS, BG2_HOFS2),
-            (BG2_VOFS, BG2_VOFS2),
-            (BG1_HOFS, BG1_HOFS2),
-            (BG1_VOFS, BG1_VOFS2),
+            (at::BACK_SCROLL_X_SHOWN, at::BACK_SCROLL_X),
+            (at::BACK_SCROLL_Y_SHOWN, at::BACK_SCROLL_Y),
+            (at::FRONT_SCROLL_X_SHOWN, at::FRONT_SCROLL_X),
+            (at::FRONT_SCROLL_Y_SHOWN, at::FRONT_SCROLL_Y),
         ] {
-            self.ram.write_u16(a, self.ram.read_u16(b));
+            self.game.set_u16(a, self.game.get_u16(b));
         }
     }
     fn joy_skip(&self) -> bool {
-        (((self.ram.read_u8(FILTERED_JOYPAD_L) & 0xc0) | self.ram.read_u8(FILTERED_JOYPAD_H))
+        (((self.game.get_u8(at::BUTTONS_PRESSED_2) & 0xc0) | self.game.get_u8(at::BUTTONS_PRESSED))
             & 0xd0)
             != 0
     }
     fn external(&mut self, call: EndingCall) {
-        self.runtime.call(call, self.ram);
+        self.runtime.call(call, self.game);
     }
 
     pub fn credits_load_scene_overworld_prep_gfx(&mut self) {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
-        self.ram.write_u8(CGWSEL, 0x82);
-        let k = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
-        self.ram.write_u16(DUNGEON_ROOM_INDEX, ENDING_TAB1[k]);
+        self.game.set_u8(at::BLEND_CONTROL, 0x82);
+        let k = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        self.game.set_u16(at::DUNGEON_ROOM_INDEX, ENDING_TAB1[k]);
         self.external(if k == 6 || k == 15 {
             EndingCall::OverworldEnterSpecialArea
         } else {
             EndingCall::LoadOverworldFromDungeon
         });
-        self.ram.write_u8(MUSIC_CONTROL, 0);
-        self.ram.write_u8(0x12d, 0);
-        let screen = self.ram.read_u8(0x8a) & !0x40;
+        self.game.set_u8(at::MUSIC_CONTROL, 0);
+        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
+        let screen = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & !0x40;
         self.runtime.decompress_animated_overworld_tiles(
-            self.ram,
+            self.game,
             if screen == 3 || screen == 5 || screen == 7 {
                 0x58
             } else {
                 0x5a
             },
         );
-        self.ram.write_u8(0xaa3, ENDING_SPRITE_PACK[k]);
+        self.game
+            .set_u8(at::SPRITE_GRAPHICS_INDEX, ENDING_SPRITE_PACK[k]);
         self.external(EndingCall::InitializeTilesets);
         self.external(EndingCall::OverworldLoadScreensPaletteSet);
         let bg = self
             .runtime
-            .get_overworld_bg_palette(self.ram.read_u8(0x8a));
+            .get_overworld_bg_palette(self.game.get_u8(at::OVERWORLD_SCREEN_INDEX));
         self.runtime
-            .overworld_load_palettes(self.ram, bg, ENDING_SPRITE_PAL[k]);
-        self.ram.write_u8(0xab2, 1);
+            .overworld_load_palettes(self.game, bg, ENDING_SPRITE_PAL[k]);
+        self.game.set_u8(at::HUD_PALETTE, 1);
         self.external(EndingCall::PaletteLoadHud);
-        if self.ram.read_u8(SUBMODULE) == 0 {
-            self.external(EndingCall::TransferFontToVram)
+        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+            self.external(EndingCall::TransferFontToCanvas)
         }
         self.external(EndingCall::OverworldLoadPalettesInner);
         self.external(EndingCall::OverworldSetFixedColAndScroll);
-        if self.ram.read_u8(0x8a) >= 128 {
+        if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) >= 128 {
             self.external(EndingCall::PaletteSetOwBgColor)
         }
-        self.ram.write_u8(BGMODE, 9);
-        self.inc8(SUBSUBMODULE);
+        self.game.set_u8(at::LAYER_MODE, 9);
+        self.inc8(at::SUBSUBMODULE_INDEX);
     }
 
     pub fn credits_load_scene_overworld_overlay(&mut self) {
         self.external(EndingCall::OverworldLoadOverlays2);
-        self.ram.write_u8(MUSIC_CONTROL, 0);
-        self.ram.write_u8(0x12d, 0);
-        self.dec8(SUBMODULE);
-        self.inc8(SUBSUBMODULE);
+        self.game.set_u8(at::MUSIC_CONTROL, 0);
+        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
+        self.dec8(at::SUBMODULE_INDEX);
+        self.inc8(at::SUBSUBMODULE_INDEX);
     }
 
     pub fn credits_load_scene_overworld_load_map(&mut self) {
         self.external(EndingCall::OverworldLoadAndBuildScreen);
         self.credits_prep_and_load_sprites();
-        self.ram.write_u16(R16, 0);
-        self.ram.write_u8(SUBSUBMODULE, 0);
+        self.game.set_u16(at::SEQUENCE_COUNTER, 0);
+        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
     }
 
     pub fn credits_load_cool_background(&mut self) {
-        self.ram.write_u8(0xaa1, 33);
-        self.ram.write_u8(0xaa2, 59);
-        self.ram.write_u8(0xaa3, 45);
+        self.game.set_u8(at::MAIN_TILE_THEME_INDEX, 33);
+        self.game.set_u8(at::AUX_TILE_THEME_INDEX, 59);
+        self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, 45);
         self.external(EndingCall::InitializeTilesets);
-        self.ram.write_u8(0x8a, 0x5b);
+        self.game.set_u8(at::OVERWORLD_SCREEN_INDEX, 0x5b);
         let bg = self.runtime.get_overworld_bg_palette(0x5b);
-        self.runtime.overworld_load_palettes(self.ram, bg, 0x13);
-        self.ram.write_u8(0xab5, 3);
+        self.runtime.overworld_load_palettes(self.game, bg, 0x13);
+        self.game.set_u8(at::OVERWORLD_PALETTE_AUX2_BP5TO7_HI, 3);
         self.external(EndingCall::PaletteLoadOwbg2);
         self.external(EndingCall::OverworldCopyPalettesToCache);
         self.external(EndingCall::OverworldLoadOverlays2);
-        self.ram.write_u16(BG1_VOFS2, 0);
-        self.ram.write_u16(BG1_HOFS2, 0);
-        self.dec8(SUBMODULE);
+        self.game.set_u16(at::FRONT_SCROLL_Y, 0);
+        self.game.set_u16(at::FRONT_SCROLL_X, 0);
+        self.dec8(at::SUBMODULE_INDEX);
     }
 
     pub fn credits_load_scene_dungeon(&mut self) {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
-        let k = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
-        self.ram.write_u16(0x10e, ENDING_TAB1[k]);
+        let k = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        self.game.set_u16(at::WHICH_ENTRANCE, ENDING_TAB1[k]);
         self.external(EndingCall::DungeonLoadEntrance);
-        self.ram.write_u8(0x45a, 0);
-        self.ram.write_u8(0x458, 0);
+        self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
+        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
         self.external(EndingCall::DungeonLoadAndDrawRoom);
         let anim = self
             .runtime
-            .dungeon_animated_tile_for_theme(self.ram.read_u8(0xaa1));
+            .dungeon_animated_tile_for_theme(self.game.get_u8(at::MAIN_TILE_THEME_INDEX));
         self.runtime
-            .decompress_animated_dungeon_tiles(self.ram, anim);
-        self.ram.write_u8(0xaa3, ENDING_SPRITE_PACK[k]);
+            .decompress_animated_dungeon_tiles(self.game, anim);
+        self.game
+            .set_u8(at::SPRITE_GRAPHICS_INDEX, ENDING_SPRITE_PACK[k]);
         let (p5, p6) = self
             .runtime
             .dungeon_palette_info(ENDING_SPRITE_PAL[k] & 0x3f);
-        self.ram.write_u8(0xaad, p5);
-        self.ram.write_u8(0xaae, p6);
-        self.ram.write_u8(0xaa4, 10);
+        self.game.set_u8(at::PALETTE_SP5L, p5);
+        self.game.set_u8(at::PALETTE_SP6L, p6);
+        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 10);
         self.external(EndingCall::InitializeTilesets);
-        self.ram.write_u8(0xab1, 10);
+        self.game.set_u8(at::PALETTE_SP6R_INDOORS, 10);
         self.external(EndingCall::DungeonLoadPalettes);
-        self.ram.write_u8(BGMODE, 9);
-        self.ram.write_u16(R16, 0);
-        self.ram.write_u8(INIDISP, 0);
-        self.inc8(SUBMODULE);
+        self.game.set_u8(at::LAYER_MODE, 9);
+        self.game.set_u16(at::SEQUENCE_COUNTER, 0);
+        self.game.set_u8(at::BRIGHTNESS, 0);
+        self.inc8(at::SUBMODULE_INDEX);
         self.credits_prep_and_load_sprites();
     }
 
     pub fn credits_load_next_scene_overworld(&mut self) {
-        match self.ram.read_u8(SUBSUBMODULE) {
+        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
             0 => self.credits_load_scene_overworld_prep_gfx(),
             1 => self.credits_load_scene_overworld_overlay(),
             2 => self.credits_load_scene_overworld_load_map(),
@@ -465,10 +378,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
 
     pub fn module1a_credits(&mut self) {
-        self.ram.write_u16(0xfe0, 0x30);
-        self.ram.write_u16(0xfe2, 0x1d0);
-        self.ram.write_u16(0xfe4, 0);
-        match self.ram.read_u8(SUBMODULE) {
+        self.game.set_u16(at::CEL_REGION_BASE, 0x30);
+        self.game.set_u16(at::CEL_REGION_BASE + 0x2, 0x1d0);
+        self.game.set_u16(at::CEL_REGION_BASE + 0x4, 0);
+        match self.game.get_u8(at::SUBMODULE_INDEX) {
             0 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 24 | 26 | 28 | 30 => {
                 self.credits_load_next_scene_overworld()
             }
@@ -490,99 +403,115 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
 
     pub fn module18_ganon_emerges(&mut self) {
         let saved = [
-            self.ram.read_u16(BG2_HOFS2),
-            self.ram.read_u16(BG2_VOFS2),
-            self.ram.read_u16(BG1_HOFS2),
-            self.ram.read_u16(BG1_VOFS2),
+            self.game.get_u16(at::BACK_SCROLL_X),
+            self.game.get_u16(at::BACK_SCROLL_Y),
+            self.game.get_u16(at::FRONT_SCROLL_X),
+            self.game.get_u16(at::FRONT_SCROLL_Y),
         ];
-        let xo = self.ram.read_u16(0x11a);
-        let yo = self.ram.read_u16(0x11c);
-        self.ram.write_u16(BG2_HOFS2, saved[0].wrapping_add(xo));
-        self.ram.write_u16(BG2_HOFS, self.ram.read_u16(BG2_HOFS2));
-        self.ram.write_u16(BG2_VOFS2, saved[1].wrapping_add(yo));
-        self.ram.write_u16(BG2_VOFS, self.ram.read_u16(BG2_VOFS2));
-        self.ram.write_u16(BG1_HOFS2, saved[2].wrapping_add(xo));
-        self.ram.write_u16(BG1_HOFS, self.ram.read_u16(BG1_HOFS2));
-        self.ram.write_u16(BG1_VOFS2, saved[3].wrapping_add(yo));
-        self.ram.write_u16(BG1_VOFS, self.ram.read_u16(BG1_VOFS2));
+        let xo = self.game.get_u16(at::BG1_X_OFFSET);
+        let yo = self.game.get_u16(at::BG1_Y_OFFSET);
+        self.game
+            .set_u16(at::BACK_SCROLL_X, saved[0].wrapping_add(xo));
+        self.game.set_u16(
+            at::BACK_SCROLL_X_SHOWN,
+            self.game.get_u16(at::BACK_SCROLL_X),
+        );
+        self.game
+            .set_u16(at::BACK_SCROLL_Y, saved[1].wrapping_add(yo));
+        self.game.set_u16(
+            at::BACK_SCROLL_Y_SHOWN,
+            self.game.get_u16(at::BACK_SCROLL_Y),
+        );
+        self.game
+            .set_u16(at::FRONT_SCROLL_X, saved[2].wrapping_add(xo));
+        self.game.set_u16(
+            at::FRONT_SCROLL_X_SHOWN,
+            self.game.get_u16(at::FRONT_SCROLL_X),
+        );
+        self.game
+            .set_u16(at::FRONT_SCROLL_Y, saved[3].wrapping_add(yo));
+        self.game.set_u16(
+            at::FRONT_SCROLL_Y_SHOWN,
+            self.game.get_u16(at::FRONT_SCROLL_Y),
+        );
         self.external(EndingCall::SpriteMain);
         for (a, v) in [
-            (BG2_HOFS2, saved[0]),
-            (BG2_VOFS2, saved[1]),
-            (BG1_HOFS2, saved[2]),
-            (BG1_VOFS2, saved[3]),
+            (at::BACK_SCROLL_X, saved[0]),
+            (at::BACK_SCROLL_Y, saved[1]),
+            (at::FRONT_SCROLL_X, saved[2]),
+            (at::FRONT_SCROLL_Y, saved[3]),
         ] {
-            self.ram.write_u16(a, v)
+            self.game.set_u16(a, v)
         }
-        match self.ram.read_u8(0x200) {
+        match self.game.get_u8(at::OVERWORLD_MAP_STATE) {
             0 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
                 self.external(EndingCall::CallForDuckIndoors);
                 self.external(EndingCall::SaveDungeonKeys);
-                self.inc8(0x200);
-                self.inc8(0x2e4);
+                self.inc8(at::OVERWORLD_MAP_STATE);
+                self.inc8(at::FLAG_IS_LINK_IMMOBILIZED);
             }
             1 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
-                if self.ram.read_u8(SUBMODULE) == 10 {
-                    self.ram.write_u16(0x8a, 91);
-                    self.ram.write_u8(0x1b, 0);
-                    self.ram.write_u8(MAIN_MODULE, 24);
-                    self.ram.write_u8(SUBMODULE, 0);
-                    self.ram.write_u8(0x200, 2)
+                if self.game.get_u8(at::SUBMODULE_INDEX) == 10 {
+                    self.game.set_u16(at::OVERWORLD_SCREEN_INDEX, 91);
+                    self.game.set_u8(at::PLAYER_IS_INDOORS, 0);
+                    self.game.set_u8(at::MAIN_MODULE_INDEX, 24);
+                    self.game.set_u8(at::SUBMODULE_INDEX, 0);
+                    self.game.set_u8(at::OVERWORLD_MAP_STATE, 2)
                 }
             }
             2 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
-                if self.dec8(INIDISP) == 0 {
+                if self.dec8(at::BRIGHTNESS) == 0 {
                     self.external(EndingCall::EnableForceBlank);
-                    self.inc8(0x200);
+                    self.inc8(at::OVERWORLD_MAP_STATE);
                     self.external(EndingCall::HudRebuildIndoor);
-                    self.ram.write_u8(LINK_X_VEL, 0);
-                    self.ram.write_u8(LINK_Y_VEL, 0)
+                    self.game.set_u8(at::LINK_X_VEL, 0);
+                    self.game.set_u8(at::LINK_Y_VEL, 0)
                 }
             }
             3 => {
-                self.ram.write_u8(0x1af0, 8);
-                self.ram.write_u8(0x1af1, 0);
+                self.game.set_u8(at::BIRDTRAVEL_VAR1, 8);
+                self.game.set_u8(at::BIRDTRAVEL_VAR1 + 0x1, 0);
                 self.external(EndingCall::FluteMenuLoadSelectedScreen);
                 self.external(EndingCall::LoadOwMusicIfNeeded);
-                self.ram.write_u8(MUSIC_CONTROL, 9);
+                self.game.set_u8(at::MUSIC_CONTROL, 9);
             }
             4 => {
                 self.external(EndingCall::OverworldLoadOverlayAndMap);
-                self.ram.write_u8(SUBSUBMODULE, 0)
+                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0)
             }
             5 => {
-                if self.inc8(INIDISP) == 15 {
-                    self.ram.write_u16(0x402, 0);
-                    self.ram.write_u8(0xfc1, 0);
+                if self.inc8(at::BRIGHTNESS) == 15 {
+                    self.game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
+                    self.game.set_u8(at::FLAG_UNK1, 0);
                     self.external(EndingCall::SpriteSpawnBatCrashCutscene);
-                    self.ram.write_u8(0x2f, 2);
-                    self.ram.write_u8(0x10c, 9);
-                    self.ram.write_u8(0x1b, 0);
-                    self.inc8(0x200);
-                    self.ram.write_u8(SUBSUBMODULE, 128);
-                    self.ram.write_u8(0x40c, 255)
+                    self.game.set_u8(at::LINK_DIRECTION_FACING, 2);
+                    self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 9);
+                    self.game.set_u8(at::PLAYER_IS_INDOORS, 0);
+                    self.inc8(at::OVERWORLD_MAP_STATE);
+                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 128);
+                    self.game.set_u8(at::CUR_PALACE_INDEX_X2, 255)
                 }
             }
             7 => {
-                if self.dec8(SUBSUBMODULE) == 0 {
-                    self.inc8(0x200);
+                if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
+                    self.inc8(at::OVERWORLD_MAP_STATE);
                 }
             }
             8 => self.external(EndingCall::BirdTravelFinishDoit),
             _ => {}
         }
-        self.external(EndingCall::LinkOamMain);
+        self.external(EndingCall::LinkCelMain);
     }
 
     pub fn module19_triforce_room(&mut self) {
-        match self.ram.read_u8(SUBSUBMODULE) {
+        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
             0 => {
                 self.external(EndingCall::LinkResetPropertiesA);
-                self.ram.write_u8(0x66, 0);
-                self.ram.write_u8(MUSIC_CONTROL, 0xf1);
+                self.game.set_u8(at::LINK_LAST_DIRECTION_MOVED_TOWARDS, 0);
+                self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
                 self.external(EndingCall::ResetTransitionPropsAndAdvanceResetInterface)
             }
             1 => {
@@ -592,196 +521,200 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             2 => {
                 self.external(EndingCall::EnableForceBlank);
                 self.external(EndingCall::LoadCreditsSongs);
-                self.ram.write_u16(DUNGEON_ROOM_INDEX, 0x189);
+                self.game.set_u16(at::DUNGEON_ROOM_INDEX, 0x189);
                 self.external(EndingCall::EraseTileMapsNormal);
                 self.external(EndingCall::PaletteRevertTranslucencySwap);
                 self.external(EndingCall::OverworldEnterSpecialArea);
                 self.external(EndingCall::OverworldLoadOverlays2);
-                self.inc8(SUBSUBMODULE);
-                self.ram.write_u8(MAIN_MODULE, 25);
-                self.ram.write_u8(SUBMODULE, 0)
+                self.inc8(at::SUBSUBMODULE_INDEX);
+                self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
+                self.game.set_u8(at::SUBMODULE_INDEX, 0)
             }
             3 => {
-                self.ram.write_u8(0xaa1, 36);
-                self.ram.write_u8(0xaa3, 125);
-                self.ram.write_u8(0xaa2, 81);
+                self.game.set_u8(at::MAIN_TILE_THEME_INDEX, 36);
+                self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, 125);
+                self.game.set_u8(at::AUX_TILE_THEME_INDEX, 81);
                 self.external(EndingCall::InitializeTilesets);
-                self.runtime.overworld_load_area_palettes_ex(self.ram, 4);
-                self.runtime.overworld_load_palettes(self.ram, 14, 0);
+                self.runtime.overworld_load_area_palettes_ex(self.game, 4);
+                self.runtime.overworld_load_palettes(self.game, 14, 0);
                 self.external(EndingCall::SpecialOverworldCopyPalettesToCache);
-                self.inc8(SUBSUBMODULE);
+                self.inc8(at::SUBSUBMODULE_INDEX);
             }
             4 => {
-                let s = self.ram.read_u8(SUBSUBMODULE);
+                let s = self.game.get_u8(at::SUBSUBMODULE_INDEX);
                 self.external(EndingCall::Module0802LoadAndAdvance);
-                self.ram.write_u8(SUBSUBMODULE, s + 1);
-                self.ram.write_u8(INIDISP, 15);
-                self.ram.write_u16(PALETTE_FILTER_COUNTDOWN, 31);
-                self.ram.write_u8(MOSAIC_TARGET, 0);
-                self.ram.write_u8(CGWSEL, 2);
-                self.ram.write_u8(CGADSUB, 50);
-                self.ram.write_u8(MOSAIC_LEVEL, 240);
-                self.ram.write_u8(BG1_HOFS2 + 1, 1);
-                self.ram.write_u8(0x20, 236);
-                self.ram.write_u8(0x22, 120);
-                self.ram.write_u8(0xee, 2);
-                self.ram.write_u8(MUSIC_CONTROL, 32);
-                self.ram.write_u8(MAIN_MODULE, 25);
-                self.ram.write_u8(SUBMODULE, 0)
+                self.game.set_u8(at::SUBSUBMODULE_INDEX, s + 1);
+                self.game.set_u8(at::BRIGHTNESS, 15);
+                self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
+                self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
+                self.game.set_u8(at::BLEND_CONTROL, 2);
+                self.game.set_u8(at::BLEND_MODE, 50);
+                self.game.set_u8(at::MOSAIC_LEVEL, 240);
+                self.game.set_u8(at::FRONT_SCROLL_X + 1, 1);
+                self.game.set_u8(at::LINK_Y_COORD, 236);
+                self.game.set_u8(at::LINK_X_COORD, 120);
+                self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 2);
+                self.game.set_u8(at::MUSIC_CONTROL, 32);
+                self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
+                self.game.set_u8(at::SUBMODULE_INDEX, 0)
             }
             5 => {
-                self.ram.write_u8(0x67, 8);
-                self.ram.write_u8(0x26, 8);
-                self.ram.write_u8(0x2f, 0);
-                if self.ram.read_u8(0x20) < 192 {
-                    self.ram.write_u8(0x67, 0);
-                    self.ram.write_u8(0x26, 0);
-                    self.ram.write_u8(0x2e, 0);
-                    self.inc8(SUBSUBMODULE);
+                self.game.set_u8(at::LINK_DIRECTION, 8);
+                self.game.set_u8(at::LINK_DIRECTION_LAST, 8);
+                self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
+                if self.game.get_u8(at::LINK_Y_COORD) < 192 {
+                    self.game.set_u8(at::LINK_DIRECTION, 0);
+                    self.game.set_u8(at::LINK_DIRECTION_LAST, 0);
+                    self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
+                    self.inc8(at::SUBSUBMODULE_INDEX);
                 }
             }
             6 => {
-                if self.ram.read_u8(PALETTE_FILTER_COUNTDOWN) & 1 == 0
-                    && self.ram.read_u8(MOSAIC_LEVEL) != 0
+                if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) & 1 == 0
+                    && self.game.get_u8(at::MOSAIC_LEVEL) != 0
                 {
-                    self.add8(MOSAIC_LEVEL, 0xf0)
+                    self.add8(at::MOSAIC_LEVEL, 0xf0)
                 }
-                self.ram.write_u8(BGMODE, 9);
-                self.ram
-                    .write_u8(MOSAIC, self.ram.read_u8(MOSAIC_LEVEL) | 7);
+                self.game.set_u8(at::LAYER_MODE, 9);
+                self.game
+                    .set_u8(at::MOSAIC, self.game.get_u8(at::MOSAIC_LEVEL) | 7);
                 self.external(EndingCall::ApplyPaletteFilterBounce)
             }
             7 => {
                 self.triforce_room_prep_gfx_slot_for_poly();
-                self.ram.write_u16(0x1cf0, 0x173);
+                self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x173);
                 self.external(EndingCall::MainShowTextMessage);
                 self.external(EndingCall::RenderText);
-                self.ram.write_u8(R16, 0x80);
-                self.ram.write_u8(MAIN_MODULE, 25);
-                self.inc8(SUBSUBMODULE);
+                self.game.set_u8(at::SEQUENCE_COUNTER, 0x80);
+                self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
+                self.inc8(at::SUBSUBMODULE_INDEX);
             }
             8 | 10 => {
                 self.advance_polyhedral();
-                if self.ram.read_u8(SUBSUBMODULE) == 11 {
-                    self.ram.write_u8(MUSIC_CONTROL, 33);
-                    self.ram.write_u8(MAIN_MODULE, 25);
-                    self.ram.write_u8(0x67, 0);
-                    self.ram.write_u8(0x26, 0);
-                    self.inc8(SUBMODULE);
+                if self.game.get_u8(at::SUBSUBMODULE_INDEX) == 11 {
+                    self.game.set_u8(at::MUSIC_CONTROL, 33);
+                    self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
+                    self.game.set_u8(at::LINK_DIRECTION, 0);
+                    self.game.set_u8(at::LINK_DIRECTION_LAST, 0);
+                    self.inc8(at::SUBMODULE_INDEX);
                 }
             }
             9 => {
                 self.advance_polyhedral();
                 self.external(EndingCall::RenderText);
-                if self.ram.read_u8(SUBMODULE) == 0 {
-                    self.ram.write_u8(0x200, 0);
-                    self.ram.write_u8(MAIN_MODULE, 25);
-                    self.inc8(SUBSUBMODULE);
+                if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+                    self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+                    self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
+                    self.inc8(at::SUBSUBMODULE_INDEX);
                 }
             }
             11 => {
                 self.advance_polyhedral();
                 self.external(EndingCall::TriforceRoomLinkApproachTriforce);
-                if self.ram.read_u8(SUBSUBMODULE) == 12 {
-                    self.ram.write_u8(0x67, 0);
-                    self.ram.write_u8(0x26, 0)
+                if self.game.get_u8(at::SUBSUBMODULE_INDEX) == 12 {
+                    self.game.set_u8(at::LINK_DIRECTION, 0);
+                    self.game.set_u8(at::LINK_DIRECTION_LAST, 0)
                 }
             }
             12 => {
                 self.advance_polyhedral();
-                if self.dec8(R16) == 0 {
+                if self.dec8(at::SEQUENCE_COUNTER) == 0 {
                     self.external(EndingCall::PaletteAnimGetMasterSword2);
-                    self.inc8(SUBMODULE);
+                    self.inc8(at::SUBMODULE_INDEX);
                 }
             }
             13 => {
                 self.advance_polyhedral();
                 self.external(EndingCall::PaletteFilterBlindingWhiteTriforce);
-                if self.ram.read_u8(DARKENING) == 255 {
-                    self.inc8(SUBSUBMODULE);
+                if self.game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN) == 255 {
+                    self.inc8(at::SUBSUBMODULE_INDEX);
                 }
             }
             14 => {
-                if self.dec8(INIDISP) == 0 {
-                    self.ram.write_u8(MAIN_MODULE, 26);
-                    self.ram.write_u8(SUBMODULE, 0);
-                    self.ram.write_u8(SUBSUBMODULE, 0);
-                    self.ram.write_u8(IRQ_FLAG, 255);
-                    self.ram.write_u8(NMI_THREAD_ACTIVE, 0);
-                    self.ram.write_u8(NMI_FLAG_UPDATE_POLY, 0);
-                    self.ram.write_u8(0xf3ca, 0)
+                if self.dec8(at::BRIGHTNESS) == 0 {
+                    self.game.set_u8(at::MAIN_MODULE_INDEX, 26);
+                    self.game.set_u8(at::SUBMODULE_INDEX, 0);
+                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                    self.game.set_u8(at::SPLIT_LINE_FLAG, 255);
+                    self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
+                    self.game.set_u8(at::POLYHEDRAL_CHANGED, 0);
+                    self.game.world_state_mut().world = 0
                 }
             }
             _ => {}
         }
         self.copy_scroll();
-        let s = self.ram.read_u8(SUBSUBMODULE);
+        let s = self.game.get_u8(at::SUBSUBMODULE_INDEX);
         if !(7..11).contains(&s) {
             self.external(EndingCall::LinkHandleVelocity);
             self.external(EndingCall::LinkHandleMovingAnimationFullLongEntry)
         }
-        self.external(EndingCall::LinkOamMain);
+        self.external(EndingCall::LinkCelMain);
     }
 
     pub fn intro_initialize_background_settings(&mut self) {
-        self.ram.write_u8(BGMODE, 9);
-        self.ram.write_u8(MOSAIC, 0);
-        self.runtime.ppu_write(0x07, 0x13);
-        self.runtime.ppu_write(0x08, 3);
-        self.runtime.ppu_write(0x09, 0x63);
-        self.ram.write_u8(CGADSUB, 32);
-        self.ram.write_u8(COLDATA0, 32);
-        self.ram.write_u8(COLDATA0 + 1, 64);
-        self.ram.write_u8(COLDATA0 + 2, 128);
+        self.game.set_u8(at::LAYER_MODE, 9);
+        self.game.set_u8(at::MOSAIC, 0);
+        self.runtime
+            .set_layer_map(Layer::Front, LayerMap::large(0x1000));
+        self.runtime.set_layer_map(Layer::Back, LayerMap::large(0));
+        self.runtime
+            .set_layer_map(Layer::Text, LayerMap::large(0x6000));
+        self.game.set_u8(at::BLEND_MODE, 32);
+        self.game.set_u8(at::TINT_RED, 32);
+        self.game.set_u8(at::TINT_RED + 1, 64);
+        self.game.set_u8(at::TINT_RED + 2, 128);
     }
     pub fn polyhedral_initialize_thread(&mut self) {
-        self.ram.slice_mut(0x1f00, 256).fill(0);
-        self.ram.write_u16(THREAD_OTHER_STACK, 0x1f31);
-        self.ram
-            .slice_mut(0x1f32, 13)
+        self.game.bytes_at_mut(at::INTRO_DID_RUN_STEP, 256).fill(0);
+        self.game.set_u16(at::POLYHEDRAL_RESUME_POINT, 0x1f31);
+        self.game
+            .bytes_at_mut(at::POLYHEDRAL_CHANGED + 0x26, 13)
             .copy_from_slice(&[9, 0, 0x1f, 0, 0, 0, 0, 0, 0, 0x30, 0x1d, 0xf8, 9]);
     }
     pub fn load_triforce_sprite_palette(&mut self) {
         for (i, &v) in POLYHEDRAL_PALETTE.iter().enumerate() {
-            self.ram.write_u16(MAIN_PALETTE + 0x1a0 + i * 2, v)
+            self.game
+                .set_u16(at::MAIN_PALETTE_BUFFER + 0x1a0 + i * 2, v)
         }
-        self.inc8(UPDATE_CGRAM);
+        self.inc8(at::COLORS_CHANGED);
     }
     pub fn intro_init_gfx_helper(&mut self) {
         self.polyhedral_initialize_thread();
         self.load_triforce_sprite_palette();
-        self.ram.write_u8(VIRQ_TRIGGER, 0x90);
-        self.ram.write_u8(POLY_CONFIG1, 255);
-        self.ram.write_u8(POLY_BASE_X, 32);
-        self.ram.write_u8(POLY_BASE_Y, 32);
-        self.ram.write_u8(POLY_VAR1, 32);
-        self.ram.write_u8(POLY_A, 0xa0);
-        self.ram.write_u8(POLY_B, 0x60);
-        self.ram.write_u8(POLY_COLOR_MODE, 1);
-        self.ram.write_u8(POLY_MODEL, 1);
-        self.ram.write_u8(NMI_THREAD_ACTIVE, 1);
-        self.ram.write_u8(INTRO_DID_RUN_STEP, 1);
-        self.ram.slice_mut(INTRO_STEP_INDEX, 112).fill(0);
+        self.game.set_u8(at::SPLIT_LINE, 0x90);
+        self.game.set_u8(at::POLY_CONFIG1, 255);
+        self.game.set_u8(at::POLY_BASE_X, 32);
+        self.game.set_u8(at::POLY_BASE_Y, 32);
+        self.game.set_u8(at::POLY_VAR1, 32);
+        self.game.set_u8(at::POLY_A, 0xa0);
+        self.game.set_u8(at::POLY_B, 0x60);
+        self.game.set_u8(at::POLY_CONFIG_COLOR_MODE, 1);
+        self.game.set_u8(at::POLY_WHICH_MODEL, 1);
+        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
+        self.game.set_u8(at::INTRO_DID_RUN_STEP, 1);
+        self.game.bytes_at_mut(at::INTRO_STEP_INDEX, 112).fill(0);
     }
     pub fn intro_setup_screen(&mut self) {
-        self.ram.write_u8(NMI_DISABLE_CORE, 0x80);
+        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0x80);
         self.external(EndingCall::EnableForceBlank);
-        self.ram.write_u8(TM, 16);
-        self.ram.write_u8(TS, 0);
+        self.game.set_u8(at::VISIBLE_LAYERS, 16);
+        self.game.set_u8(at::BLEND_LAYERS, 0);
         self.intro_initialize_background_settings();
-        self.ram.write_u8(CGWSEL, 0x20);
-        self.ram.write_u8(0xaaa, 20);
+        self.game.set_u8(at::BLEND_CONTROL, 0x20);
+        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 20);
         self.external(EndingCall::GraphicsLoadChrHalfSlot);
-        self.ram.write_u8(0xaaa, 0);
+        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
         self.external(EndingCall::LoadOwMusicIfNeeded);
         for i in 0..17 {
-            self.ram.write_u16(MAIN_PALETTE + (144 + i) * 2, 0x7fff);
+            self.game
+                .set_u16(at::MAIN_PALETTE_BUFFER + (144 + i) * 2, 0x7fff);
         }
         for i in 0..17 {
-            self.runtime.vram_write_word(0x27f0 + i, 0);
+            self.runtime.canvas_write_word(0x27f0 + i, 0);
         }
-        self.ram.write_u16(R16, 0x1ffe);
-        self.ram.write_u16(R18, 0x1bfe);
+        self.game.set_u16(at::SEQUENCE_COUNTER, 0x1ffe);
+        self.game.set_u16(at::SEQUENCE_TIMER, 0x1bfe);
     }
     pub fn intro_load_text_pointers_and_palettes(&mut self) {
         self.external(EndingCall::TextGenerateMessagePointers);
@@ -789,9 +722,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn module00_intro(&mut self, enhanced_features0: u32) {
         let skip = if enhanced_features0 & 128 != 0 { 4 } else { 8 };
-        let sm = self.ram.read_u8(SUBMODULE);
+        let sm = self.game.get_u8(at::SUBMODULE_INDEX);
         if sm >= skip && self.joy_skip() {
-            self.fade_music_and_reset_sram_mirror();
+            self.fade_music_and_reset_save_file_mirror();
             return;
         }
         match sm {
@@ -808,224 +741,224 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn intro_init(&mut self) {
         self.intro_setup_screen();
-        self.ram.write_u8(INIDISP, 15);
-        self.ram.write_u8(SUBSUBMODULE, 0);
-        self.inc8(UPDATE_CGRAM);
-        self.inc8(SUBMODULE);
-        self.ram.write_u8(SOUND_EFFECT_2, 10);
+        self.game.set_u8(at::BRIGHTNESS, 15);
+        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.inc8(at::COLORS_CHANGED);
+        self.inc8(at::SUBMODULE_INDEX);
+        self.game.set_u8(at::SOUND_EFFECT_2, 10);
         self.intro_init_continue();
     }
     pub fn intro_init_continue(&mut self) {
         self.intro_display_logo();
-        let t = self.ram.read_u8(SUBSUBMODULE);
-        self.inc8(SUBSUBMODULE);
+        let t = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        self.inc8(at::SUBSUBMODULE_INDEX);
         if t >= 11 {
-            if self.dec8(INIDISP) == 0 {
+            if self.dec8(at::BRIGHTNESS) == 0 {
                 self.intro_initialize_memory_darken();
             }
             return;
         }
         match t {
-            0..=7 => self.intro_clear_1kb_blocks_of_wram(),
+            0..=7 => self.intro_clear_startup_blocks(),
             8 => self.intro_load_text_pointers_and_palettes(),
-            9 => self.external(EndingCall::LoadItemGfxIntoWram4BppBuffer),
+            9 => self.external(EndingCall::LoadItemGfxIntoMemory4BppBuffer),
             10 => self.external(EndingCall::LoadFollowerGraphics),
             _ => {}
         }
     }
-    pub fn intro_clear_1kb_blocks_of_wram(&mut self) {
-        let mut i = self.ram.read_u16(R16);
-        let stop = self.ram.read_u16(R18);
+    pub fn intro_clear_startup_blocks(&mut self) {
+        let mut i = self.game.get_u16(at::SEQUENCE_COUNTER);
+        let stop = self.game.get_u16(at::SEQUENCE_TIMER);
         loop {
             for j in 0..15 {
-                self.ram.write_u16(0x2000 + i as usize + j * 0x2000, 0);
+                self.game.clear_startup_block(j, i);
             }
             i = i.wrapping_sub(2);
             if i == stop {
                 break;
             }
         }
-        self.ram.write_u16(R16, i);
-        self.ram.write_u16(R18, i.wrapping_sub(0x400));
+        self.game.set_u16(at::SEQUENCE_COUNTER, i);
+        self.game.set_u16(at::SEQUENCE_TIMER, i.wrapping_sub(0x400));
     }
     pub fn intro_initialize_memory_darken(&mut self) {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
-        self.ram.write_u8(0xaa1, 35);
-        self.ram.write_u8(0xaa3, 125);
-        self.ram.write_u8(0xaa2, 81);
-        self.ram.write_u8(0xaa4, 8);
+        self.game.set_u8(at::MAIN_TILE_THEME_INDEX, 35);
+        self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, 125);
+        self.game.set_u8(at::AUX_TILE_THEME_INDEX, 81);
+        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
         self.external(EndingCall::LoadDefaultGraphics);
         self.external(EndingCall::InitializeTilesets);
         self.runtime
-            .decompress_animated_dungeon_tiles(self.ram, 0x5d);
-        self.ram.write_u16(0xc00d, 2);
-        self.ram.write_u8(0x8a, 0);
-        self.ram.write_u8(0xab6, 0);
-        self.ram.write_u8(0xab8, 0);
-        self.ram.write_u16(R16, 0);
-        self.ram.write_u16(R18, 0);
-        self.ram.write_u16(DARKENING, 2);
-        self.ram.write_u16(PALETTE_FILTER_COUNTDOWN, 31);
-        self.ram.write_u8(MOSAIC_TARGET, 0);
-        self.inc8(SUBMODULE);
+            .decompress_animated_dungeon_tiles(self.game, 0x5d);
+        self.game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
+        self.game.set_u8(at::OVERWORLD_SCREEN_INDEX, 0);
+        self.game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
+        self.game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
+        self.game.set_u16(at::SEQUENCE_COUNTER, 0);
+        self.game.set_u16(at::SEQUENCE_TIMER, 0);
+        self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
+        self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
+        self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
+        self.inc8(at::SUBMODULE_INDEX);
     }
     pub fn intro_zelda_fadein(&mut self) {
         self.intro_handle_all_triforce_animations();
-        if self.ram.read_u8(FRAME_COUNTER) & 1 == 0 {
+        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
             return;
         }
         self.external(EndingCall::PaletteFadeIntroOneStep);
-        let p = self.ram.read_u8(PALETTE_FILTER_COUNTDOWN);
+        let p = self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN);
         if p == 0 {
-            self.ram.write_u8(SUBSUBMODULE, 42);
-            self.inc8(SUBMODULE);
+            self.game.set_u8(at::SUBSUBMODULE_INDEX, 42);
+            self.inc8(at::SUBMODULE_INDEX);
             self.intro_setup_sword_and_intro_flash();
         } else if p == 13 {
-            self.ram.write_u8(TM, 0x15);
-            self.ram.write_u8(TS, 0)
+            self.game.set_u8(at::VISIBLE_LAYERS, 0x15);
+            self.game.set_u8(at::BLEND_LAYERS, 0)
         }
     }
     pub fn intro_fade_in_bg(&mut self, features: u32) {
         self.intro_periodic_sword_and_intro_flash(features);
         self.intro_handle_all_triforce_animations();
-        if self.ram.read_u8(PALETTE_FILTER_COUNTDOWN) != 0 {
-            if self.ram.read_u8(FRAME_COUNTER) & 1 != 0 {
+        if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
+            if self.game.get_u8(at::FRAME_COUNTER) & 1 != 0 {
                 self.external(EndingCall::PaletteFadeIntro2)
             }
         } else if self.joy_skip() {
-            self.fade_music_and_reset_sram_mirror()
-        } else if self.dec8(SUBSUBMODULE) == 0 {
-            self.inc8(SUBMODULE);
+            self.fade_music_and_reset_save_file_mirror()
+        } else if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
+            self.inc8(at::SUBMODULE_INDEX);
         }
     }
     pub fn intro_sword_coming_down(&mut self, features: u32) {
         self.intro_handle_all_triforce_animations();
-        self.ram.write_u8(INTRO_DID_RUN_STEP, 0);
-        self.ram.write_u8(NMI_THREAD_ACTIVE, 0);
+        self.game.set_u8(at::INTRO_DID_RUN_STEP, 0);
+        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
         self.intro_periodic_sword_and_intro_flash(features);
-        if self.dec8(SUBSUBMODULE) == 0 {
-            self.inc8(SUBMODULE);
-            self.ram.write_u8(CGWSEL, 2);
-            self.ram.write_u8(CGADSUB, 0x22);
-            self.ram.write_u16(PALETTE_FILTER_COUNTDOWN, 31);
-            self.ram.write_u8(TS, 2)
+        if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
+            self.inc8(at::SUBMODULE_INDEX);
+            self.game.set_u8(at::BLEND_CONTROL, 2);
+            self.game.set_u8(at::BLEND_MODE, 0x22);
+            self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
+            self.game.set_u8(at::BLEND_LAYERS, 2)
         }
     }
     pub fn intro_wait_player(&mut self, features: u32) {
         self.intro_handle_all_triforce_animations();
-        self.ram.write_u8(INTRO_DID_RUN_STEP, 0);
-        self.ram.write_u8(NMI_THREAD_ACTIVE, 0);
+        self.game.set_u8(at::INTRO_DID_RUN_STEP, 0);
+        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
         self.intro_periodic_sword_and_intro_flash(features);
-        if self.dec8(SUBSUBMODULE) == 0 {
-            self.inc8(SUBMODULE);
-            self.ram.write_u8(MAIN_MODULE, 20);
-            self.ram.write_u8(SUBMODULE, 0);
-            self.ram.write_u8(0x22, 0)
+        if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
+            self.inc8(at::SUBMODULE_INDEX);
+            self.game.set_u8(at::MAIN_MODULE_INDEX, 20);
+            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+            self.game.set_u8(at::LINK_X_COORD, 0)
         }
     }
-    pub fn fade_music_and_reset_sram_mirror(&mut self) {
-        self.ram.write_u8(IRQ_FLAG, 255);
-        self.ram.write_u8(TM, 0x15);
-        self.ram.write_u8(TS, 0);
-        self.ram.write_u8(0x1b, 0);
-        self.ram.write_u8(MUSIC_CONTROL, 0xf1);
+    pub fn fade_music_and_reset_save_file_mirror(&mut self) {
+        self.game.set_u8(at::SPLIT_LINE_FLAG, 255);
+        self.game.set_u8(at::VISIBLE_LAYERS, 0x15);
+        self.game.set_u8(at::BLEND_LAYERS, 0);
+        self.game.set_u8(at::PLAYER_IS_INDOORS, 0);
+        self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
         self.external(EndingCall::SetBackdropcolorBlack);
-        self.ram.slice_mut(0x20, 0x70).fill(0);
-        self.ram.slice_mut(0xf000, 1280).fill(0);
-        self.ram.write_u8(MAIN_MODULE, 1);
-        self.ram.write_u8(0x4aa, 1);
-        self.ram.write_u8(SUBMODULE, 0);
+        self.game.clear_hero_working_state();
+        self.game.bytes_mut().clear_save_block();
+        self.game.set_u8(at::MAIN_MODULE_INDEX, 1);
+        self.game.set_u8(at::DEATH_VAR4, 1);
+        self.game.set_u8(at::SUBMODULE_INDEX, 0);
     }
     pub fn intro_initialize_triforce_poly_thread(&mut self) {
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
         for k in 0..3 {
-            self.ram.write_u8(INTRO_INITED + k, 1);
-            self.ram.write_u8(INTRO_SUBTYPE + k, 0)
+            self.game.set_u8(at::INTRO_INITED + k, 1);
+            self.game.set_u8(at::INTRO_SUBTYPE + k, 0)
         }
-        self.ram.write_u8(INTRO_INITED + 4, 1);
-        self.ram.write_u8(INTRO_SUBTYPE + 4, 2);
-        self.ram.write_u8(INIDISP, 15);
-        self.inc8(SUBMODULE);
+        self.game.set_u8(at::INTRO_INITED + 4, 1);
+        self.game.set_u8(at::INTRO_SUBTYPE + 4, 2);
+        self.game.set_u8(at::BRIGHTNESS, 15);
+        self.inc8(at::SUBMODULE_INDEX);
     }
     pub fn intro_handle_all_triforce_animations(&mut self) {
-        self.inc8(INTRO_FRAME_CTR);
+        self.inc8(at::INTRO_FRAME_CTR);
         self.intro_animate_triforce();
         self.scene_animate_every_sprite();
     }
     pub fn scene_animate_every_sprite(&mut self) {
-        self.ram.write_u16(INTRO_SPRITE_ALLOC, 0x800);
+        self.game.set_u16(at::INTRO_SPRITE_ALLOC, 0x800);
         for k in (0..8).rev() {
             self.intro_anim_one_obj(k)
         }
     }
     pub fn intro_animate_triforce(&mut self) {
-        self.ram.write_u8(NMI_THREAD_ACTIVE, 1);
-        if self.ram.read_u8(INTRO_DID_RUN_STEP) == 0 {
+        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
+        if self.game.get_u8(at::INTRO_DID_RUN_STEP) == 0 {
             self.intro_run_step();
-            self.ram.write_u8(INTRO_DID_RUN_STEP, 1)
+            self.game.set_u8(at::INTRO_DID_RUN_STEP, 1)
         }
     }
     pub fn intro_run_step(&mut self) {
-        match self.ram.read_u8(INTRO_STEP_INDEX) {
+        match self.game.get_u8(at::INTRO_STEP_INDEX) {
             0 => {
-                if self.inc8(INTRO_STEP_TIMER) == 64 {
-                    self.inc8(INTRO_STEP_INDEX);
+                if self.inc8(at::INTRO_STEP_TIMER) == 64 {
+                    self.inc8(at::INTRO_STEP_INDEX);
                 }
-                self.add8(POLY_B, 5);
-                self.add8(POLY_A, 3)
+                self.add8(at::POLY_B, 5);
+                self.add8(at::POLY_A, 3)
             }
             1 => {
-                if self.ram.read_u8(POLY_CONFIG1) < 2 {
-                    self.ram.write_u8(POLY_CONFIG1, 0);
-                    self.inc8(INTRO_STEP_INDEX);
-                    self.ram.write_u8(INTRO_STEP_TIMER, 64);
+                if self.game.get_u8(at::POLY_CONFIG1) < 2 {
+                    self.game.set_u8(at::POLY_CONFIG1, 0);
+                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.game.set_u8(at::INTRO_STEP_TIMER, 64);
                     return;
                 }
-                self.add8(POLY_CONFIG1, 254);
-                self.add8(POLY_B, 5);
-                self.add8(POLY_A, 3);
-                let p = self.ram.read_u8(POLY_CONFIG1);
+                self.add8(at::POLY_CONFIG1, 254);
+                self.add8(at::POLY_B, 5);
+                self.add8(at::POLY_A, 3);
+                let p = self.game.get_u8(at::POLY_CONFIG1);
                 if p < 225 {
-                    self.ram.write_u8(SUBMODULE, 4)
+                    self.game.set_u8(at::SUBMODULE_INDEX, 4)
                 }
                 if p == 113 {
-                    self.ram.write_u8(MUSIC_CONTROL, 1)
+                    self.game.set_u8(at::MUSIC_CONTROL, 1)
                 }
             }
             2 => {
-                if self.dec8(INTRO_STEP_TIMER) == 0 {
-                    self.inc8(INTRO_STEP_INDEX);
+                if self.dec8(at::INTRO_STEP_TIMER) == 0 {
+                    self.inc8(at::INTRO_STEP_INDEX);
                 } else {
-                    self.add8(POLY_B, 5);
-                    self.add8(POLY_A, 3)
+                    self.add8(at::POLY_B, 5);
+                    self.add8(at::POLY_A, 3)
                 }
             }
             3 => {
-                if self.ram.read_u8(POLY_B) >= 250 && self.ram.read_u8(POLY_A) >= 252 {
-                    self.inc8(INTRO_STEP_INDEX);
-                    self.ram.write_u8(INTRO_STEP_TIMER, 32)
+                if self.game.get_u8(at::POLY_B) >= 250 && self.game.get_u8(at::POLY_A) >= 252 {
+                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.game.set_u8(at::INTRO_STEP_TIMER, 32)
                 } else {
-                    self.add8(POLY_B, 5);
-                    self.add8(POLY_A, 3)
+                    self.add8(at::POLY_B, 5);
+                    self.add8(at::POLY_A, 3)
                 }
             }
             4 => {
-                self.ram.write_u8(POLY_B, 0);
-                self.ram.write_u8(POLY_A, 0);
-                if self.dec8(INTRO_STEP_TIMER) == 0 {
-                    self.inc8(INTRO_STEP_INDEX);
-                    self.ram.write_u8(INTRO_INITED + 5, 1);
-                    self.ram.write_u8(INTRO_SUBTYPE + 5, 3);
-                    self.ram.write_u8(TM, 0x10);
-                    self.ram.write_u8(TS, 5);
-                    self.ram.write_u8(CGWSEL, 2);
-                    self.ram.write_u8(CGADSUB, 0x31);
-                    self.ram.write_u8(SUBSUBMODULE, 0);
-                    self.inc8(UPDATE_CGRAM);
-                    self.ram.write_u8(NMI_LOAD_BG, 3);
-                    self.inc8(SUBMODULE);
+                self.game.set_u8(at::POLY_B, 0);
+                self.game.set_u8(at::POLY_A, 0);
+                if self.dec8(at::INTRO_STEP_TIMER) == 0 {
+                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.game.set_u8(at::INTRO_INITED + 5, 1);
+                    self.game.set_u8(at::INTRO_SUBTYPE + 5, 3);
+                    self.game.set_u8(at::VISIBLE_LAYERS, 0x10);
+                    self.game.set_u8(at::BLEND_LAYERS, 5);
+                    self.game.set_u8(at::BLEND_CONTROL, 2);
+                    self.game.set_u8(at::BLEND_MODE, 0x31);
+                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                    self.inc8(at::COLORS_CHANGED);
+                    self.game.set_u8(at::PENDING_MAP_STRIPES, 3);
+                    self.inc8(at::SUBMODULE_INDEX);
                 }
             }
             _ => {}
@@ -1033,8 +966,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn intro_anim_one_obj(&mut self, k: usize) {
         match (
-            self.ram.read_u8(INTRO_INITED + k),
-            self.ram.read_u8(INTRO_SUBTYPE + k),
+            self.game.get_u8(at::INTRO_INITED + k),
+            self.game.get_u8(at::INTRO_SUBTYPE + k),
         ) {
             (1, 0) => self.intro_sprite_type_a_0(k),
             (1, 2) => self.initialize_scene_sprite_copyright(k),
@@ -1054,52 +987,52 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         const Y: [i16; 3] = [200, -67, 200];
         const XV: [i8; 3] = [1, 0, -1];
         const YV: [i8; 3] = [-1, 1, -1];
-        self.ram.write_u8(INTRO_X_LO + k, X[k] as u8);
-        self.ram.write_u8(INTRO_X_HI + k, (X[k] >> 8) as u8);
-        self.ram.write_u8(INTRO_Y_LO + k, Y[k] as u8);
-        self.ram.write_u8(INTRO_Y_HI + k, (Y[k] >> 8) as u8);
-        self.ram.write_i8(INTRO_X_VEL + k, XV[k]);
-        self.ram.write_i8(INTRO_Y_VEL + k, YV[k]);
-        self.inc8(INTRO_INITED + k);
+        self.game.set_u8(at::INTRO_X_LO + k, X[k] as u8);
+        self.game.set_u8(at::INTRO_X_HI + k, (X[k] >> 8) as u8);
+        self.game.set_u8(at::INTRO_Y_LO + k, Y[k] as u8);
+        self.game.set_u8(at::INTRO_Y_HI + k, (Y[k] >> 8) as u8);
+        self.game.set_i8(at::INTRO_X_VEL + k, XV[k]);
+        self.game.set_i8(at::INTRO_Y_VEL + k, YV[k]);
+        self.inc8(at::INTRO_INITED + k);
     }
     pub fn intro_sprite_type_b_0(&mut self, k: usize) {
         const XL: [u8; 3] = [75, 95, 117];
         const YL: [u8; 3] = [88, 48, 88];
         self.animate_scene_sprite_draw_triangle(k);
         self.animate_scene_sprite_move_triangle(k);
-        if self.ram.read_u8(INTRO_STEP_INDEX) != 5 {
-            if self.ram.read_u8(INTRO_FRAME_CTR) & 31 == 0 {
-                self.add8(INTRO_X_VEL + k, [1, 0, 255][k]);
-                self.add8(INTRO_Y_VEL + k, [255, 1, 255][k])
+        if self.game.get_u8(at::INTRO_STEP_INDEX) != 5 {
+            if self.game.get_u8(at::INTRO_FRAME_CTR) & 31 == 0 {
+                self.add8(at::INTRO_X_VEL + k, [1, 0, 255][k]);
+                self.add8(at::INTRO_Y_VEL + k, [255, 1, 255][k])
             }
-            if self.ram.read_u8(INTRO_X_LO + k) == XL[k] {
-                self.ram.write_u8(INTRO_X_VEL + k, 0)
+            if self.game.get_u8(at::INTRO_X_LO + k) == XL[k] {
+                self.game.set_u8(at::INTRO_X_VEL + k, 0)
             }
-            if self.ram.read_u8(INTRO_Y_LO + k) == YL[k] {
-                self.ram.write_u8(INTRO_Y_VEL + k, 0)
+            if self.game.get_u8(at::INTRO_Y_LO + k) == YL[k] {
+                self.game.set_u8(at::INTRO_Y_VEL + k, 0)
             }
         } else {
-            self.ram.write_u8(INTRO_X_VEL + k, 0);
-            self.ram.write_u8(INTRO_Y_VEL + k, 0)
+            self.game.set_u8(at::INTRO_X_VEL + k, 0);
+            self.game.set_u8(at::INTRO_Y_VEL + k, 0)
         }
     }
     pub fn animate_scene_sprite_draw_triangle(&mut self, k: usize) {
         self.draw_triangle(k, false)
     }
-    pub fn animate_scene_sprite_add_objects_to_oam_buffer(
+    pub fn animate_scene_sprite_add_objects_to_cel_buffer(
         &mut self,
         k: usize,
         entries: &[IntroSpriteEnt],
     ) {
-        let x = u16::from(self.ram.read_u8(INTRO_X_LO + k))
-            | u16::from(self.ram.read_u8(INTRO_X_HI + k)) << 8;
-        let y = u16::from(self.ram.read_u8(INTRO_Y_LO + k))
-            | u16::from(self.ram.read_u8(INTRO_Y_HI + k)) << 8;
-        let allocation = self.ram.read_u16(INTRO_SPRITE_ALLOC) as usize;
-        let base = (allocation - oam::OAM_BUFFER) / 4;
+        let x = u16::from(self.game.get_u8(at::INTRO_X_LO + k))
+            | u16::from(self.game.get_u8(at::INTRO_X_HI + k)) << 8;
+        let y = u16::from(self.game.get_u8(at::INTRO_Y_LO + k))
+            | u16::from(self.game.get_u8(at::INTRO_Y_HI + k)) << 8;
+        let allocation = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
+        let base = cel::index_of(allocation);
         for (i, e) in entries.iter().enumerate() {
-            oam::set_helper0(
-                self.ram,
+            cel::set_helper0(
+                self.game,
                 base + i,
                 x.wrapping_add_signed(e.x as i16),
                 y.wrapping_add_signed(e.y as i16),
@@ -1108,19 +1041,21 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 e.ext,
             );
         }
-        self.ram
-            .write_u16(INTRO_SPRITE_ALLOC, (allocation + entries.len() * 4) as u16);
+        self.game.set_u16(
+            at::INTRO_SPRITE_ALLOC,
+            allocation + entries.len() as u16 * 4,
+        );
     }
     pub fn exit_0cca90(&mut self, _k: usize) {}
-    pub fn intro_copy_sprite_type4_to_oam(&mut self, k: usize) {
+    pub fn intro_copy_sprite_type4_to_cel(&mut self, k: usize) {
         self.draw_triangle(k, true)
     }
     fn draw_triangle(&mut self, k: usize, pal4: bool) {
-        let base = self.ram.read_u16(INTRO_SPRITE_ALLOC) as usize;
-        let x = u16::from(self.ram.read_u8(INTRO_X_LO + k))
-            | u16::from(self.ram.read_u8(INTRO_X_HI + k)) << 8;
-        let y = u16::from(self.ram.read_u8(INTRO_Y_LO + k))
-            | u16::from(self.ram.read_u8(INTRO_Y_HI + k)) << 8;
+        let base = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
+        let x = u16::from(self.game.get_u8(at::INTRO_X_LO + k))
+            | u16::from(self.game.get_u8(at::INTRO_X_HI + k)) << 8;
+        let y = u16::from(self.game.get_u8(at::INTRO_Y_LO + k))
+            | u16::from(self.game.get_u8(at::INTRO_Y_HI + k)) << 8;
         for n in 0..16 {
             let col = if k == 2 { 3 - n % 4 } else { n % 4 };
             let row = n / 4;
@@ -1135,9 +1070,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             } else {
                 0x1b
             };
-            oam::set_helper0(
-                self.ram,
-                (base - oam::OAM_BUFFER) / 4 + n,
+            cel::set_helper0(
+                self.game,
+                cel::index_of(base) + n,
                 x.wrapping_add((col * 16) as u16),
                 y.wrapping_add((row * 16) as u16),
                 chr,
@@ -1145,26 +1080,26 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 2,
             )
         }
-        self.ram.write_u16(INTRO_SPRITE_ALLOC, (base + 64) as u16)
+        self.game.set_u16(at::INTRO_SPRITE_ALLOC, base + 64)
     }
     pub fn initialize_scene_sprite_copyright(&mut self, k: usize) {
-        self.ram.write_u8(INTRO_X_LO + k, 76);
-        self.ram.write_u8(INTRO_X_HI + k, 0);
-        self.ram.write_u8(INTRO_Y_LO + k, 184);
-        self.ram.write_u8(INTRO_Y_HI + k, 0);
-        self.inc8(INTRO_INITED + k);
+        self.game.set_u8(at::INTRO_X_LO + k, 76);
+        self.game.set_u8(at::INTRO_X_HI + k, 0);
+        self.game.set_u8(at::INTRO_Y_LO + k, 184);
+        self.game.set_u8(at::INTRO_Y_HI + k, 0);
+        self.inc8(at::INTRO_INITED + k);
     }
     pub fn animate_scene_sprite_copyright(&mut self, k: usize) {
         const C: [u8; 13] = [
             0x40, 0x41, 0x42, 0x68, 0x41, 0x42, 0x43, 0x44, 0x50, 0x51, 0x52, 0x53, 0x54,
         ];
-        let x = self.ram.read_u8(INTRO_X_LO + k);
-        let y = self.ram.read_u8(INTRO_Y_LO + k);
-        let allocation = self.ram.read_u16(INTRO_SPRITE_ALLOC) as usize;
-        let base = (allocation - oam::OAM_BUFFER) / 4;
+        let x = self.game.get_u8(at::INTRO_X_LO + k);
+        let y = self.game.get_u8(at::INTRO_Y_LO + k);
+        let allocation = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
+        let base = cel::index_of(allocation);
         for (n, &c) in C.iter().enumerate() {
-            oam::set_helper0(
-                self.ram,
+            cel::set_helper0(
+                self.game,
                 base + n,
                 x.wrapping_add((n * 8) as u8) as u16,
                 y as u16,
@@ -1173,88 +1108,97 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 0,
             )
         }
-        self.ram
-            .write_u16(INTRO_SPRITE_ALLOC, (allocation + 13 * 4) as u16)
+        self.game
+            .set_u16(at::INTRO_SPRITE_ALLOC, allocation + 13 * 4)
     }
     pub fn initialize_scene_sprite_sparkle(&mut self, k: usize) {
         const X: [u8; 4] = [0xc2, 0x98, 0x6f, 0x34];
         const Y: [u8; 4] = [0x7c, 0x54, 0x7c, 0x57];
-        let j = (self.ram.read_u8(INTRO_FRAME_CTR) >> 5 & 3) as usize;
-        self.ram.write_u8(INTRO_X_LO + k, X[j]);
-        self.ram.write_u8(INTRO_X_HI + k, 0);
-        self.ram.write_u8(INTRO_Y_LO + k, Y[j]);
-        self.ram.write_u8(INTRO_Y_HI + k, 0);
-        self.inc8(INTRO_INITED + k);
+        let j = (self.game.get_u8(at::INTRO_FRAME_CTR) >> 5 & 3) as usize;
+        self.game.set_u8(at::INTRO_X_LO + k, X[j]);
+        self.game.set_u8(at::INTRO_X_HI + k, 0);
+        self.game.set_u8(at::INTRO_Y_LO + k, Y[j]);
+        self.game.set_u8(at::INTRO_Y_HI + k, 0);
+        self.inc8(at::INTRO_INITED + k);
     }
     pub fn animate_scene_sprite_sparkle(&mut self, k: usize) {
         const ST: [u8; 8] = [0, 1, 2, 3, 2, 1, 255, 255];
-        let s = self.ram.read_u8(INTRO_STATE + k);
+        let s = self.game.get_u8(at::INTRO_STATE + k);
         if s < 4 {
             let d = [
                 (0, 0, 0x80, 0x34, 0),
                 (0, 0, 0xb7, 0x34, 0),
-                (-4, -3, 0x64, 0x38, 2),
+                (-4i8, -3i8, 0x64, 0x38, 2),
                 (-4, -3, 0x62, 0x34, 2),
             ][s as usize];
-            let allocation = self.ram.read_u16(INTRO_SPRITE_ALLOC) as usize;
-            let i = (allocation - oam::OAM_BUFFER) / 4;
-            oam::set_helper0(
-                self.ram,
+            let allocation = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
+            let i = cel::index_of(allocation);
+            cel::set_helper0(
+                self.game,
                 i,
-                self.ram.read_u8(INTRO_X_LO + k).wrapping_add(d.0 as u8) as u16,
-                self.ram.read_u8(INTRO_Y_LO + k).wrapping_add(d.1 as u8) as u16,
+                self.game.get_u8(at::INTRO_X_LO + k).wrapping_add(d.0 as u8) as u16,
+                self.game.get_u8(at::INTRO_Y_LO + k).wrapping_add(d.1 as u8) as u16,
                 d.2,
                 d.3,
                 d.4,
             );
-            self.ram
-                .write_u16(INTRO_SPRITE_ALLOC, (allocation + 4) as u16)
+            self.game.set_u16(at::INTRO_SPRITE_ALLOC, allocation + 4)
         }
-        let f = self.ram.read_u8(INTRO_FRAME_CTR);
-        self.ram
-            .write_u8(INTRO_STATE + k, ST[(f >> 2 & 7) as usize]);
+        let f = self.game.get_u8(at::INTRO_FRAME_CTR);
+        self.game
+            .set_u8(at::INTRO_STATE + k, ST[(f >> 2 & 7) as usize]);
         let j = (f >> 5 & 3) as usize;
-        self.ram
-            .write_u8(INTRO_X_LO + k, [0xc2, 0x98, 0x6f, 0x34][j]);
-        self.ram
-            .write_u8(INTRO_Y_LO + k, [0x7c, 0x54, 0x7c, 0x57][j]);
+        self.game
+            .set_u8(at::INTRO_X_LO + k, [0xc2, 0x98, 0x6f, 0x34][j]);
+        self.game
+            .set_u8(at::INTRO_Y_LO + k, [0x7c, 0x54, 0x7c, 0x57][j]);
     }
     pub fn animate_scene_sprite_move_triangle(&mut self, k: usize) {
         for (s, l, h, v) in [
-            (INTRO_X_SUB, INTRO_X_LO, INTRO_X_HI, INTRO_X_VEL),
-            (INTRO_Y_SUB, INTRO_Y_LO, INTRO_Y_HI, INTRO_Y_VEL),
+            (
+                at::INTRO_X_SUB,
+                at::INTRO_X_LO,
+                at::INTRO_X_HI,
+                at::INTRO_X_VEL,
+            ),
+            (
+                at::INTRO_Y_SUB,
+                at::INTRO_Y_LO,
+                at::INTRO_Y_HI,
+                at::INTRO_Y_VEL,
+            ),
         ] {
-            let vel = self.ram.read_i8(v + k);
+            let vel = self.game.get_i8(v + k);
             if vel != 0 {
-                let old = u32::from(self.ram.read_u8(s + k))
-                    | (u32::from(self.ram.read_u8(l + k)) << 8)
-                    | (u32::from(self.ram.read_u8(h + k)) << 16);
+                let old = u32::from(self.game.get_u8(s + k))
+                    | (u32::from(self.game.get_u8(l + k)) << 8)
+                    | (u32::from(self.game.get_u8(h + k)) << 16);
                 let t = old.wrapping_add(((vel as i32) << 4) as u32);
-                self.ram.write_u8(s + k, t as u8);
-                self.ram.write_u8(l + k, (t >> 8) as u8);
-                self.ram.write_u8(h + k, (t >> 16) as u8)
+                self.game.set_u8(s + k, t as u8);
+                self.game.set_u8(l + k, (t >> 8) as u8);
+                self.game.set_u8(h + k, (t >> 16) as u8)
             }
         }
     }
     pub fn initialize_scene_sprite_triforce_room_triangle(&mut self, k: usize) {
-        self.ram.write_u8(INTRO_X_LO + k, [0x4e, 0x5f, 0x72][k]);
-        self.ram.write_u8(INTRO_X_HI + k, 0);
-        self.ram.write_u8(INTRO_Y_LO + k, 0x9c);
-        self.ram.write_u8(INTRO_Y_HI + k, 0);
-        self.ram.write_i8(INTRO_X_VEL + k, [-2, 0, 2][k]);
-        self.ram.write_i8(INTRO_Y_VEL + k, [4, -4, 4][k]);
-        self.inc8(INTRO_INITED + k);
+        self.game.set_u8(at::INTRO_X_LO + k, [0x4e, 0x5f, 0x72][k]);
+        self.game.set_u8(at::INTRO_X_HI + k, 0);
+        self.game.set_u8(at::INTRO_Y_LO + k, 0x9c);
+        self.game.set_u8(at::INTRO_Y_HI + k, 0);
+        self.game.set_i8(at::INTRO_X_VEL + k, [-2, 0, 2][k]);
+        self.game.set_i8(at::INTRO_Y_VEL + k, [4, -4, 4][k]);
+        self.inc8(at::INTRO_INITED + k);
     }
     pub fn animate_triforce_room_triangle_handle_contracting(&mut self, k: usize) {
         for (v, p, t) in [
-            (INTRO_X_VEL, INTRO_X_LO, [0x59, 0x5f, 0x67][k]),
-            (INTRO_Y_VEL, INTRO_Y_LO, [0x74, 0x68, 0x74][k]),
+            (at::INTRO_X_VEL, at::INTRO_X_LO, [0x59, 0x5f, 0x67][k]),
+            (at::INTRO_Y_VEL, at::INTRO_Y_LO, [0x74, 0x68, 0x74][k]),
         ] {
             let nv = self
-                .ram
-                .read_u8(v + k)
-                .wrapping_add(if self.ram.read_u8(p + k) <= t { 1 } else { 255 });
-            self.ram.write_u8(
+                .game
+                .get_u8(v + k)
+                .wrapping_add(if self.game.get_u8(p + k) <= t { 1 } else { 255 });
+            self.game.set_u8(
                 v + k,
                 if nv == 0x11 {
                     0x10
@@ -1267,161 +1211,161 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn intro_sprite_type_b_456(&mut self, k: usize) {
-        self.intro_copy_sprite_type4_to_oam(k);
-        if self.ram.read_u8(INTRO_WANT_DOUBLE_RET) != 0 {
+        self.intro_copy_sprite_type4_to_cel(k);
+        if self.game.get_u8(at::INTRO_WANT_DOUBLE_RET) != 0 {
             return;
         }
         self.animate_scene_sprite_move_triangle(k);
-        match self.ram.read_u8(INTRO_STEP_INDEX) {
+        match self.game.get_u8(at::INTRO_STEP_INDEX) {
             0 => {
-                if self.ram.read_u8(INTRO_FRAME_CTR) & 7 == 0 {
-                    self.add8(INTRO_X_VEL + k, [255, 0, 1][k])
+                if self.game.get_u8(at::INTRO_FRAME_CTR) & 7 == 0 {
+                    self.add8(at::INTRO_X_VEL + k, [255, 0, 1][k])
                 }
-                if self.ram.read_u8(INTRO_FRAME_CTR) & 3 == 0 {
-                    self.add8(INTRO_Y_VEL + k, 255)
+                if self.game.get_u8(at::INTRO_FRAME_CTR) & 3 == 0 {
+                    self.add8(at::INTRO_Y_VEL + k, 255)
                 }
             }
             1 => {
-                self.ram.write_u8(INTRO_X_VEL + k, 0);
-                self.ram.write_u8(INTRO_Y_VEL + k, 0)
+                self.game.set_u8(at::INTRO_X_VEL + k, 0);
+                self.game.set_u8(at::INTRO_Y_VEL + k, 0)
             }
             2 => {
-                if self.ram.read_u8(INTRO_FRAME_CTR) & 3 == 0 {
+                if self.game.get_u8(at::INTRO_FRAME_CTR) & 3 == 0 {
                     self.animate_triforce_room_triangle_handle_contracting(k)
                 }
-                if self.ram.read_u8(INTRO_X_LO + k) == [0x59, 0x5f, 0x67][k] {
-                    self.ram.write_u8(INTRO_X_VEL + k, 0)
+                if self.game.get_u8(at::INTRO_X_LO + k) == [0x59, 0x5f, 0x67][k] {
+                    self.game.set_u8(at::INTRO_X_VEL + k, 0)
                 }
-                if self.ram.read_u8(INTRO_Y_LO + k) == [0x74, 0x68, 0x74][k] {
-                    self.ram.write_u8(INTRO_Y_VEL + k, 0)
+                if self.game.get_u8(at::INTRO_Y_LO + k) == [0x74, 0x68, 0x74][k] {
+                    self.game.set_u8(at::INTRO_Y_VEL + k, 0)
                 }
             }
             3 | 4 => {
-                let t = self.ram.read_u16(TRIFORCE_CTR);
+                let t = self.game.get_u16(at::TRIFORCE_CTR);
                 if t == 0 {
-                    self.ram.write_u8(INTRO_Y_LO + k, [0x72, 0x66, 0x72][k])
+                    self.game.set_u8(at::INTRO_Y_LO + k, [0x72, 0x66, 0x72][k])
                 } else {
-                    self.ram.write_u16(TRIFORCE_CTR, t - 1)
+                    self.game.set_u16(at::TRIFORCE_CTR, t - 1)
                 }
             }
             _ => {}
         }
     }
     pub fn initialize_scene_sprite_credits_triangle(&mut self, k: usize) {
-        self.ram.write_u8(INTRO_X_LO + k, [0x29, 0x5f, 0x97][k]);
-        self.ram.write_u8(INTRO_X_HI + k, 0);
-        self.ram.write_u8(INTRO_Y_LO + k, [0x70, 0x20, 0x70][k]);
-        self.ram.write_u8(INTRO_Y_HI + k, 0);
-        self.inc8(INTRO_INITED + k);
+        self.game.set_u8(at::INTRO_X_LO + k, [0x29, 0x5f, 0x97][k]);
+        self.game.set_u8(at::INTRO_X_HI + k, 0);
+        self.game.set_u8(at::INTRO_Y_LO + k, [0x70, 0x20, 0x70][k]);
+        self.game.set_u8(at::INTRO_Y_HI + k, 0);
+        self.inc8(at::INTRO_INITED + k);
     }
     pub fn animate_scene_sprite_credits_triangle(&mut self, k: usize) {
         self.load_triforce_sprite_palette();
-        self.intro_copy_sprite_type4_to_oam(k);
+        self.intro_copy_sprite_type4_to_cel(k);
         self.animate_scene_sprite_move_triangle(k);
-        if self.ram.read_u8(SUBMODULE) != 36 {
-            self.ram.write_u8(INTRO_STATE + k, 0)
-        } else if self.ram.read_u8(INTRO_STATE + k) != 80 {
-            self.inc8(INTRO_STATE + k);
-            self.add8(INTRO_X_VEL + k, [255, 0, 1][k]);
-            self.add8(INTRO_Y_VEL + k, [1, 255, 1][k])
+        if self.game.get_u8(at::SUBMODULE_INDEX) != 36 {
+            self.game.set_u8(at::INTRO_STATE + k, 0)
+        } else if self.game.get_u8(at::INTRO_STATE + k) != 80 {
+            self.inc8(at::INTRO_STATE + k);
+            self.add8(at::INTRO_X_VEL + k, [255, 0, 1][k]);
+            self.add8(at::INTRO_Y_VEL + k, [1, 255, 1][k])
         }
     }
     pub fn triforce_room_prep_gfx_slot_for_poly(&mut self) {
-        self.ram.write_u8(0xaa4, 8);
+        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
         for k in 0..3 {
-            self.ram.write_u8(INTRO_INITED + k, 1);
-            self.ram.write_u8(INTRO_SUBTYPE + k, (4 + k) as u8)
+            self.game.set_u8(at::INTRO_INITED + k, 1);
+            self.game.set_u8(at::INTRO_SUBTYPE + k, (4 + k) as u8)
         }
-        self.ram.write_u8(INIDISP, 15);
-        self.inc8(SUBMODULE);
+        self.game.set_u8(at::BRIGHTNESS, 15);
+        self.inc8(at::SUBMODULE_INDEX);
     }
     pub fn credits_initialize_polyhedral(&mut self) {
-        self.ram.write_u8(0xaa4, 8);
+        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
-        self.ram.write_u8(POLY_CONFIG1, 0);
+        self.game.set_u8(at::POLY_CONFIG1, 0);
         for k in 0..3 {
-            self.ram.write_u8(INTRO_INITED + k, 1);
-            self.ram.write_u8(INTRO_SUBTYPE + k, 7)
+            self.game.set_u8(at::INTRO_INITED + k, 1);
+            self.game.set_u8(at::INTRO_SUBTYPE + k, 7)
         }
-        self.ram.write_u8(INIDISP, 15);
-        self.inc8(SUBMODULE);
+        self.game.set_u8(at::BRIGHTNESS, 15);
+        self.inc8(at::SUBMODULE_INDEX);
     }
     pub fn advance_polyhedral(&mut self) {
         self.triforce_room_handle_poly();
         self.scene_animate_every_sprite()
     }
     pub fn triforce_room_handle_poly(&mut self) {
-        self.ram.write_u8(NMI_THREAD_ACTIVE, 1);
-        self.ram.write_u8(INTRO_WANT_DOUBLE_RET, 1);
-        if self.ram.read_u8(INTRO_DID_RUN_STEP) != 0 {
+        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
+        self.game.set_u8(at::INTRO_WANT_DOUBLE_RET, 1);
+        if self.game.get_u8(at::INTRO_DID_RUN_STEP) != 0 {
             return;
         }
-        match self.ram.read_u8(INTRO_STEP_INDEX) {
+        match self.game.get_u8(at::INTRO_STEP_INDEX) {
             0 => {
-                self.add8(POLY_CONFIG1, 254);
-                if self.ram.read_u8(POLY_CONFIG1) < 2 {
-                    self.ram.write_u8(POLY_CONFIG1, 0);
-                    self.inc8(INTRO_STEP_INDEX);
-                    self.inc8(SUBSUBMODULE);
+                self.add8(at::POLY_CONFIG1, 254);
+                if self.game.get_u8(at::POLY_CONFIG1) < 2 {
+                    self.game.set_u8(at::POLY_CONFIG1, 0);
+                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.inc8(at::SUBSUBMODULE_INDEX);
                 }
-                self.add8(POLY_B, 2);
-                self.add8(POLY_A, 1)
+                self.add8(at::POLY_B, 2);
+                self.add8(at::POLY_A, 1)
             }
             1 => {
-                if self.ram.read_u8(SUBSUBMODULE) >= 10 {
-                    self.inc8(INTRO_STEP_INDEX);
-                    self.ram.write_u8(INTRO_Y_VEL + 1, 5)
+                if self.game.get_u8(at::SUBSUBMODULE_INDEX) >= 10 {
+                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.game.set_u8(at::INTRO_Y_VEL + 1, 5)
                 }
-                self.add8(POLY_B, 2);
-                self.add8(POLY_A, 1)
+                self.add8(at::POLY_B, 2);
+                self.add8(at::POLY_A, 1)
             }
             2 => {
-                self.ram.write_u16(TRIFORCE_CTR, 0x1c0);
+                self.game.set_u16(at::TRIFORCE_CTR, 0x1c0);
                 let mut finished = false;
-                if self.ram.read_u8(POLY_CONFIG1) < 128 {
-                    self.inc8(POLY_CONFIG1);
-                } else if self.ram.read_u8(POLY_B).wrapping_sub(10) & 0x7f >= 92
-                    && self.ram.read_u8(POLY_A).wrapping_sub(11) >= 220
+                if self.game.get_u8(at::POLY_CONFIG1) < 128 {
+                    self.inc8(at::POLY_CONFIG1);
+                } else if self.game.get_u8(at::POLY_B).wrapping_sub(10) & 0x7f >= 92
+                    && self.game.get_u8(at::POLY_A).wrapping_sub(11) >= 220
                 {
-                    self.ram.write_u8(POLY_A, 0);
-                    self.ram.write_u8(POLY_B, 0);
-                    self.inc8(SUBSUBMODULE);
-                    self.inc8(INTRO_STEP_INDEX);
-                    self.ram.write_u8(SOUND_EFFECT_1, 44);
-                    self.ram.write_u16(MAIN_PALETTE + 0x1ae, 0x7fff);
-                    self.inc8(UPDATE_CGRAM);
-                    self.ram.write_u8(INTRO_STEP_TIMER, 6);
+                    self.game.set_u8(at::POLY_A, 0);
+                    self.game.set_u8(at::POLY_B, 0);
+                    self.inc8(at::SUBSUBMODULE_INDEX);
+                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.game.set_u8(at::SOUND_EFFECT_1, 44);
+                    self.game.set_u16(at::MAIN_PALETTE_BUFFER + 0x1ae, 0x7fff);
+                    self.inc8(at::COLORS_CHANGED);
+                    self.game.set_u8(at::INTRO_STEP_TIMER, 6);
                     finished = true;
                 }
                 if !finished {
-                    self.add8(POLY_B, 5);
-                    self.add8(POLY_A, 3);
+                    self.add8(at::POLY_B, 5);
+                    self.add8(at::POLY_A, 3);
                 }
             }
             3 => {
-                if self.dec8(INTRO_STEP_TIMER) == 0 {
-                    self.ram
-                        .write_u16(MAIN_PALETTE + 0x1ae, POLYHEDRAL_PALETTE[7]);
-                    self.inc8(UPDATE_CGRAM);
-                    self.inc8(INTRO_STEP_INDEX);
+                if self.dec8(at::INTRO_STEP_TIMER) == 0 {
+                    self.game
+                        .set_u16(at::MAIN_PALETTE_BUFFER + 0x1ae, POLYHEDRAL_PALETTE[7]);
+                    self.inc8(at::COLORS_CHANGED);
+                    self.inc8(at::INTRO_STEP_INDEX);
                 }
             }
             _ => {}
         }
-        self.ram.write_u8(INTRO_DID_RUN_STEP, 1);
-        self.ram.write_u8(INTRO_WANT_DOUBLE_RET, 0);
-        self.inc8(INTRO_FRAME_CTR);
+        self.game.set_u8(at::INTRO_DID_RUN_STEP, 1);
+        self.game.set_u8(at::INTRO_WANT_DOUBLE_RET, 0);
+        self.inc8(at::INTRO_FRAME_CTR);
     }
     pub fn credits_animate_the_triangles(&mut self) {
-        self.inc8(INTRO_FRAME_CTR);
-        self.ram.write_u8(NMI_THREAD_ACTIVE, 1);
-        if self.ram.read_u8(INTRO_DID_RUN_STEP) == 0 {
-            self.add8(POLY_B, 3);
-            self.add8(POLY_A, 1);
-            self.ram.write_u8(INTRO_DID_RUN_STEP, 1)
+        self.inc8(at::INTRO_FRAME_CTR);
+        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
+        if self.game.get_u8(at::INTRO_DID_RUN_STEP) == 0 {
+            self.add8(at::POLY_B, 3);
+            self.add8(at::POLY_A, 1);
+            self.game.set_u8(at::INTRO_DID_RUN_STEP, 1)
         }
         self.scene_animate_every_sprite()
     }
@@ -1431,42 +1375,43 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             .zip([0x69, 0x6b, 0x6d, 0x6e].iter())
             .enumerate()
         {
-            oam::set_plain(self.ram, i, x, 0x68, c, 0x32, 2)
+            cel::set_plain(self.game, i, x, 0x68, c, 0x32, 2)
         }
     }
     pub fn intro_setup_sword_and_intro_flash(&mut self) {
-        self.ram.write_u8(R18 + 1, 7);
-        self.ram.write_u8(INTRO_SWORD_20, 0);
-        self.ram.write_u8(INTRO_SWORD_21, 0);
-        self.ram.write_u16(R16, (-130i16) as u16);
+        self.game.set_u8(at::SEQUENCE_TIMER + 1, 7);
+        self.game.set_u8(at::INTRO_SWORD_20, 0);
+        self.game.set_u8(at::INTRO_SWORD_21, 0);
+        self.game.set_u16(at::SEQUENCE_COUNTER, (-130i16) as u16);
         self.intro_periodic_sword_and_intro_flash(0)
     }
     pub fn intro_periodic_sword_and_intro_flash(&mut self, features: u32) {
-        if self.ram.read_u8(R18) != 0 {
-            self.dec8(R18);
+        if self.game.get_u8(at::SEQUENCE_TIMER) != 0 {
+            self.dec8(at::SEQUENCE_TIMER);
         }
         self.external(EndingCall::SetBackdropcolorBlack);
-        let flashes = self.ram.read_u8(INTRO_FLASHES);
+        let flashes = self.game.get_u8(at::INTRO_TIMES_PAL_FLASH);
         if flashes != 0 {
             if flashes & 3 != 0 {
-                let i = self.ram.read_u8(INTRO_SWORD_24) as usize;
-                self.ram.write_u8(
-                    COLDATA0 + i,
-                    self.ram.read_u8(COLDATA0 + i) | if features & 65536 != 0 { 5 } else { 0x1f },
+                let i = self.game.get_u8(at::INTRO_SWORD_24) as usize;
+                self.game.set_u8(
+                    at::TINT_RED + i,
+                    self.game.get_u8(at::TINT_RED + i)
+                        | if features & 65536 != 0 { 5 } else { 0x1f },
                 );
-                self.ram
-                    .write_u8(INTRO_SWORD_24, if i == 2 { 0 } else { i as u8 + 1 })
+                self.game
+                    .set_u8(at::INTRO_SWORD_24, if i == 2 { 0 } else { i as u8 + 1 })
             }
-            self.dec8(INTRO_FLASHES);
+            self.dec8(at::INTRO_TIMES_PAL_FLASH);
         }
-        let yp = self.ram.read_u16(R16);
+        let yp = self.game.get_u16(at::SEQUENCE_COUNTER);
         const CH: [u8; 10] = [0, 2, 0x20, 0x22, 4, 6, 8, 0xa, 0xc, 0xe];
         const X: [u8; 10] = [0x40, 0x40, 0x30, 0x50, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40];
         const Y: [u16; 10] = [0x10, 0x20, 0x28, 0x28, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80];
         for j in (0..10).rev() {
             let y = yp.wrapping_add(Y[j]);
-            oam::set_plain(
-                self.ram,
+            cel::set_plain(
+                self.game,
                 0x52 + j,
                 X[j],
                 (if y & 0xff00 != 0 { 0xf8 } else { y as u8 }).wrapping_sub(8),
@@ -1477,52 +1422,54 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
         if yp != 30 {
             if yp == 0xffbe {
-                self.ram.write_u8(SOUND_EFFECT_1, 1)
+                self.game.set_u8(at::SOUND_EFFECT_1, 1)
             } else if yp == 14 {
-                self.ram.write_u16(INTRO_SWORD_24, 0);
-                self.ram.write_u8(INTRO_FLASHES, 0x20);
-                self.ram.write_u8(SOUND_EFFECT_1, 0x2c)
+                self.game.set_u16(at::INTRO_SWORD_24, 0);
+                self.game.set_u8(at::INTRO_TIMES_PAL_FLASH, 0x20);
+                self.game.set_u8(at::SOUND_EFFECT_1, 0x2c)
             }
-            self.ram.write_u16(R16, yp.wrapping_add(16))
+            self.game.set_u16(at::SEQUENCE_COUNTER, yp.wrapping_add(16))
         }
-        match self.ram.read_u8(INTRO_SWORD_20) >> 1 {
+        match self.game.get_u8(at::INTRO_SWORD_20) >> 1 {
             0 => {
-                if self.ram.read_u8(INTRO_FLASHES) == 0 && self.ram.read_u16(R16) == 30 {
-                    self.add8(INTRO_SWORD_20, 2);
+                if self.game.get_u8(at::INTRO_TIMES_PAL_FLASH) == 0
+                    && self.game.get_u16(at::SEQUENCE_COUNTER) == 30
+                {
+                    self.add8(at::INTRO_SWORD_20, 2);
                 }
             }
             1 => {
                 const WAIT: [u8; 7] = [4, 4, 6, 6, 6, 4, 4];
                 const TILE: [u8; 7] = [0x28, 0x37, 0x27, 0x36, 0x27, 0x37, 0x28];
-                if self.ram.read_u8(R18) == 0 {
-                    let k = self.ram.read_u8(R18 + 1).wrapping_sub(1);
-                    self.ram.write_u8(R18 + 1, k);
+                if self.game.get_u8(at::SEQUENCE_TIMER) == 0 {
+                    let k = self.game.get_u8(at::SEQUENCE_TIMER + 1).wrapping_sub(1);
+                    self.game.set_u8(at::SEQUENCE_TIMER + 1, k);
                     if (k as i8) < 0 {
-                        self.ram.write_u8(R18 + 1, 0);
-                        self.ram.write_u8(R18, 2);
-                        self.add8(INTRO_SWORD_20, 2);
+                        self.game.set_u8(at::SEQUENCE_TIMER + 1, 0);
+                        self.game.set_u8(at::SEQUENCE_TIMER, 2);
+                        self.add8(at::INTRO_SWORD_20, 2);
                         return;
                     }
-                    self.ram.write_u8(R18, WAIT[k as usize])
+                    self.game.set_u8(at::SEQUENCE_TIMER, WAIT[k as usize])
                 }
-                let k = self.ram.read_u8(R18 + 1) as usize;
-                oam::set_plain(self.ram, 0x50, 0x44, 0x43, TILE[k], 0x25, 0)
+                let k = self.game.get_u8(at::SEQUENCE_TIMER + 1) as usize;
+                cel::set_plain(self.game, 0x50, 0x44, 0x43, TILE[k], 0x25, 0)
             }
             2 => {
                 const TILE: [u8; 8] = [0x26, 0x20, 0x24, 0x34, 0x25, 0x20, 0x35, 0x20];
-                let k = self.ram.read_u8(R18 + 1) as usize;
+                let k = self.game.get_u8(at::SEQUENCE_TIMER + 1) as usize;
                 if k >= 7 {
                     return;
                 }
                 let y = self
-                    .ram
-                    .read_u8(INTRO_SWORD_21)
+                    .game
+                    .get_u8(at::INTRO_SWORD_21)
                     .min(0x4f)
-                    .wrapping_add(self.ram.read_u16(R16) as u8)
+                    .wrapping_add(self.game.get_u16(at::SEQUENCE_COUNTER) as u8)
                     .wrapping_add(0x31);
-                oam::set_plain(self.ram, 0x50, 0x42, y, TILE[k], 0x23, 0);
-                oam::set_plain(
-                    self.ram,
+                cel::set_plain(self.game, 0x50, 0x42, y, TILE[k], 0x23, 0);
+                cel::set_plain(
+                    self.game,
                     0x51,
                     0x42,
                     y.wrapping_add(8),
@@ -1530,11 +1477,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     0x23,
                     0,
                 );
-                if self.ram.read_u8(R18) == 0 {
-                    let p = self.ram.read_u8(INTRO_SWORD_21).wrapping_add(4);
-                    self.ram.write_u8(INTRO_SWORD_21, p);
+                if self.game.get_u8(at::SEQUENCE_TIMER) == 0 {
+                    let p = self.game.get_u8(at::INTRO_SWORD_21).wrapping_add(4);
+                    self.game.set_u8(at::INTRO_SWORD_21, p);
                     if matches!(p, 4 | 0x48 | 0x4c | 0x58) {
-                        self.add8(R18 + 1, 2);
+                        self.add8(at::SEQUENCE_TIMER + 1, 2);
                     }
                 }
             }
@@ -1544,139 +1491,141 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
 
     pub fn credits_prep_and_load_sprites(&mut self) {
         for k in (0..16).rev() {
-            self.runtime.sprite_reset(self.ram, k);
-            self.ram.set_sprite_state(k, 0);
-            self.ram.set_sprite_flags5(k, 0);
-            self.ram.set_sprite_deflection_bits(k, 0)
+            self.runtime.sprite_reset(self.game, k);
+            self.game.set_sprite_state(k, 0);
+            self.game.set_sprite_flags5(k, 0);
+            self.game.set_sprite_deflection_bits(k, 0)
         }
-        let scene = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
+        let scene = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
         let idx = ENDING_SPRITES_IDX[scene] as usize;
         let num = ENDING_SPRITES_IDX[scene + 1] as usize - idx;
         let dungeon = matches!(scene, 1 | 10 | 11);
         if dungeon {
-            let ri = self.ram.read_u16(DUNGEON_ROOM_INDEX2);
-            self.ram.write_u8(0xfb1, (ri >> 3 & 254) as u8);
-            self.ram.write_u8(0xfb0, ((ri & 15) << 1) as u8);
+            let ri = self.game.get_u16(at::DUNGEON_ROOM_INDEX2);
+            self.game
+                .set_u8(at::ROOM_ORIGIN_Y_HIGH, (ri >> 3 & 254) as u8);
+            self.game
+                .set_u8(at::ROOM_ORIGIN_X_HIGH, ((ri & 15) << 1) as u8);
         }
         for k in (0..num).rev() {
             let (x, y) = if dungeon {
-                let ri = self.ram.read_u16(DUNGEON_ROOM_INDEX2);
+                let ri = self.game.get_u16(at::DUNGEON_ROOM_INDEX2);
                 (
                     ((ri & 15) << 9).wrapping_add(ENDING_SPRITES_X[idx + k]),
                     ((ri >> 3 & 254) << 8).wrapping_add(ENDING_SPRITES_Y[idx + k]),
                 )
             } else {
-                let a = self.ram.read_u16(OVERWORLD_AREA_INDEX);
+                let a = self.game.get_u16(at::OVERWORLD_AREA_INDEX);
                 (
                     ((a << 1).swap_bytes() & 0xf00).wrapping_add(ENDING_SPRITES_X[idx + k]),
                     ((a >> 2).swap_bytes() & 0xe00).wrapping_add(ENDING_SPRITES_Y[idx + k]),
                 )
             };
-            self.runtime.sprite_set_x(self.ram, k, x);
-            self.runtime.sprite_set_y(self.ram, k, y)
+            self.runtime.sprite_set_x(self.game, k, x);
+            self.runtime.sprite_set_y(self.game, k, y)
         }
         match scene {
             2 => self
-                .ram
+                .game
                 .sprite_mut(6)
                 .set_signed_field(SpriteField::VelocityY, -16),
             3 => {
-                self.ram.set_sprite_scratch_a(5, 22);
-                self.ram
+                self.game.set_sprite_scratch_a(5, 22);
+                self.game
                     .sprite_mut(0)
                     .set_signed_field(SpriteField::VelocityY, -16);
-                self.ram
+                self.game
                     .sprite_mut(1)
                     .set_signed_field(SpriteField::VelocityY, 16);
-                self.ram.set_sprite_head_direction(1, 1);
+                self.game.set_sprite_head_direction(1, 1);
                 for j in 0..3 {
-                    self.ram.set_sprite_kind(2 + j, 0x57);
-                    self.ram.set_sprite_oam_flags(2 + j, 0x31)
+                    self.game.set_sprite_kind(2 + j, 0x57);
+                    self.game.set_sprite_cel_flags(2 + j, 0x31)
                 }
             }
             6 => {
                 for k in 0..3 {
-                    self.ram.set_sprite_main_delay(k, 255)
+                    self.game.set_sprite_main_delay(k, 255)
                 }
             }
-            7 => self.ram.set_sprite_main_delay(1, 255),
+            7 => self.game.set_sprite_main_delay(1, 255),
             9 => {
                 for j in 0..5 {
-                    self.ram.set_sprite_main_delay(j, (j * 19) as u8);
-                    self.ram.set_sprite_state(j, 0)
+                    self.game.set_sprite_main_delay(j, (j * 19) as u8);
+                    self.game.set_sprite_state(j, 0)
                 }
-                self.ram.set_sprite_kind(5, 0x2e);
+                self.game.set_sprite_kind(5, 0x2e);
                 for j in 0..2 {
-                    self.ram.set_sprite_kind(7 + j, 0x9f);
-                    self.ram.set_sprite_kind(9 + j, 0xa0);
-                    self.ram.set_sprite_flags2(7 + j, 1);
-                    self.ram.set_sprite_flags2(9 + j, 2);
-                    self.ram.set_sprite_flags3(7 + j, 0x10);
-                    self.ram.set_sprite_flags3(9 + j, 0x10)
+                    self.game.set_sprite_kind(7 + j, 0x9f);
+                    self.game.set_sprite_kind(9 + j, 0xa0);
+                    self.game.set_sprite_flags2(7 + j, 1);
+                    self.game.set_sprite_flags2(9 + j, 2);
+                    self.game.set_sprite_flags3(7 + j, 0x10);
+                    self.game.set_sprite_flags3(9 + j, 0x10)
                 }
             }
             10 => {
-                self.ram.set_sprite_main_delay(1, 0x10);
-                self.ram.set_sprite_main_delay(2, 0x20);
-                self.ram.set_sprite_oam_flags(3, 8);
-                self.ram.set_sprite_oam_flags(4, 8)
+                self.game.set_sprite_main_delay(1, 0x10);
+                self.game.set_sprite_main_delay(2, 0x20);
+                self.game.set_sprite_cel_flags(3, 8);
+                self.game.set_sprite_cel_flags(4, 8)
             }
             11 => {
-                self.ram.set_sprite_oam_flags(4, 0x79);
-                self.ram.set_sprite_oam_flags(5, 0x39);
-                self.ram.set_sprite_scratch_d(1, 1);
-                self.ram.set_sprite_scratch_a(1, 4)
+                self.game.set_sprite_cel_flags(4, 0x79);
+                self.game.set_sprite_cel_flags(5, 0x39);
+                self.game.set_sprite_scratch_d(1, 1);
+                self.game.set_sprite_scratch_a(1, 4)
             }
             12 => {
                 for j in 0..2 {
-                    self.ram.set_sprite_oam_flags(3 + j, 0x39);
-                    self.ram.set_sprite_kind(3 + j, 0xb);
-                    self.ram.set_sprite_flags3(3 + j, 0x10);
-                    self.ram.set_sprite_flags2(3 + j, 1)
+                    self.game.set_sprite_cel_flags(3 + j, 0x39);
+                    self.game.set_sprite_kind(3 + j, 0xb);
+                    self.game.set_sprite_flags3(3 + j, 0x10);
+                    self.game.set_sprite_flags2(3 + j, 1)
                 }
-                self.ram.set_sprite_kind(5, 0x2a);
-                self.ram.set_sprite_kind(6, 0x79);
-                self.ram.set_sprite_ai_state(6, 1);
-                self.ram.set_sprite_z(6, 5)
+                self.game.set_sprite_kind(5, 0x2a);
+                self.game.set_sprite_kind(6, 0x79);
+                self.game.set_sprite_ai_state(6, 1);
+                self.game.set_sprite_z(6, 5)
             }
             14 => {
-                self.ram
+                self.game
                     .sprite_mut(5)
                     .set_signed_field(SpriteField::VelocityY, -16);
-                self.ram
+                self.game
                     .sprite_mut(6)
                     .set_signed_field(SpriteField::VelocityY, 16);
-                self.ram.set_sprite_head_direction(6, 1);
-                self.ram.set_sprite_scratch_a(0, 8);
+                self.game.set_sprite_head_direction(6, 1);
+                self.game.set_sprite_scratch_a(0, 8);
                 for j in 0..4 {
-                    self.ram.set_sprite_velocity_y(1 + j, 4)
+                    self.game.set_sprite_velocity_y(1 + j, 4)
                 }
             }
             15 => {
-                self.ram.set_sprite_scratch_c(4, 2);
-                self.ram.set_sprite_velocity_y(5, 8);
-                self.ram.set_sprite_main_delay(1, 0x13);
-                self.ram.set_sprite_main_delay(4, 0x40)
+                self.game.set_sprite_scratch_c(4, 2);
+                self.game.set_sprite_velocity_y(5, 8);
+                self.game.set_sprite_main_delay(1, 0x13);
+                self.game.set_sprite_main_delay(4, 0x40)
             }
             _ => {}
         }
     }
     pub fn credits_scroll_scene_overworld(&mut self) {
         for k in (0..16).rev() {
-            if self.ram.sprite(k).main_delay() != 0 {
+            if self.game.sprite(k).main_delay() != 0 {
                 self.dec8_sprite(SpriteField::MainDelay, k);
             }
         }
-        let i = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
-        self.ram.write_u8(LINK_X_VEL, 0);
-        self.ram.write_u8(LINK_Y_VEL, 0);
-        let r = self.ram.read_u16(R16);
+        let i = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        self.game.set_u8(at::LINK_X_VEL, 0);
+        self.game.set_u8(at::LINK_Y_VEL, 0);
+        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= 0x40 && r & 1 == 0 {
-            if self.ram.read_u16(BG2_VOFS2) != ENDING_TARGET_Y[i] {
-                self.ram.write_i8(LINK_Y_VEL, ENDING_Y_VEL[i])
+            if self.game.get_u16(at::BACK_SCROLL_Y) != ENDING_TARGET_Y[i] {
+                self.game.set_i8(at::LINK_Y_VEL, ENDING_Y_VEL[i])
             }
-            if self.ram.read_u16(BG2_HOFS2) != ENDING_TARGET_X[i] {
-                self.ram.write_i8(LINK_X_VEL, ENDING_X_VEL[i])
+            if self.game.get_u16(at::BACK_SCROLL_X) != ENDING_TARGET_X[i] {
+                self.game.set_i8(at::LINK_X_VEL, ENDING_X_VEL[i])
             }
         }
         self.credits_operate_scrolling_and_tile_map();
@@ -1684,26 +1633,26 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn credits_scroll_scene_dungeon(&mut self) {
         for k in (0..16).rev() {
-            if self.ram.sprite(k).main_delay() != 0 {
+            if self.game.sprite(k).main_delay() != 0 {
                 self.dec8_sprite(SpriteField::MainDelay, k);
             }
         }
-        let i = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
-        let r = self.ram.read_u16(R16);
+        let i = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= 0x40 && r & 1 == 0 {
-            if self.ram.read_u16(BG2_VOFS2) != ENDING_TARGET_Y[i] {
-                self.ram.write_u16(
-                    BG2_VOFS2,
-                    self.ram
-                        .read_u16(BG2_VOFS2)
+            if self.game.get_u16(at::BACK_SCROLL_Y) != ENDING_TARGET_Y[i] {
+                self.game.set_u16(
+                    at::BACK_SCROLL_Y,
+                    self.game
+                        .get_u16(at::BACK_SCROLL_Y)
                         .wrapping_add_signed(ENDING_Y_VEL[i] as i16),
                 )
             }
-            if self.ram.read_u16(BG2_HOFS2) != ENDING_TARGET_X[i] {
-                self.ram.write_u16(
-                    BG2_HOFS2,
-                    self.ram
-                        .read_u16(BG2_HOFS2)
+            if self.game.get_u16(at::BACK_SCROLL_X) != ENDING_TARGET_X[i] {
+                self.game.set_u16(
+                    at::BACK_SCROLL_X,
+                    self.game
+                        .get_u16(at::BACK_SCROLL_X)
                         .wrapping_add_signed(ENDING_X_VEL[i] as i16),
                 )
             }
@@ -1716,26 +1665,26 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             0x480, 0x400, 0x250, 0x500,
         ];
         self.credits_draw_scene_sprites();
-        let k = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
-        let r = self.ram.read_u16(R16);
+        let k = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= LIMIT[k] {
-            if r & 1 == 0 && self.dec8(INIDISP) == 0 {
-                self.inc8(SUBMODULE);
+            if r & 1 == 0 && self.dec8(at::BRIGHTNESS) == 0 {
+                self.inc8(at::SUBMODULE_INDEX);
             } else {
-                self.ram.write_u16(R16, r.wrapping_add(1))
+                self.game.set_u16(at::SEQUENCE_COUNTER, r.wrapping_add(1))
             }
         } else {
-            if r & 1 == 0 && self.ram.read_u8(INIDISP) != 15 {
-                self.inc8(INIDISP);
+            if r & 1 == 0 && self.game.get_u8(at::BRIGHTNESS) != 15 {
+                self.inc8(at::BRIGHTNESS);
             }
-            self.ram.write_u16(R16, r.wrapping_add(1))
+            self.game.set_u16(at::SEQUENCE_COUNTER, r.wrapping_add(1))
         }
         self.copy_scroll()
     }
     fn credits_draw_scene_sprites(&mut self) {
-        let scene = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
-        let frame = self.ram.read_u8(FRAME_COUNTER);
-        let r = self.ram.read_u16(R16);
+        let scene = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         match scene {
             0 => {
                 const F: [u8; 12] = [
@@ -1746,7 +1695,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     0x1e, 0x20, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x16, 0x16, 0x16, 0x16,
                 ];
                 for k in (0..12).rev() {
-                    self.ram.set_sprite_oam_flags(
+                    self.game.set_sprite_cel_flags(
                         k,
                         F[k] | if (2..=7).contains(&k) {
                             frame << 2 & 0x40
@@ -1760,39 +1709,47 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             1 => {
                 self.credits_sprite_draw_single(0, 3, 12);
                 self.credits_sprite_draw_draw_shadow(0);
-                self.ram.set_sprite_kind(1, 0x73);
-                self.ram.set_sprite_oam_flags(1, 0x27);
-                self.ram.set_sprite_scratch_e(1, 2);
+                self.game.set_sprite_kind(1, 0x73);
+                self.game.set_sprite_cel_flags(1, 0x27);
+                self.game.set_sprite_scratch_e(1, 2);
                 self.credits_sprite_draw_preexisting_sprite_draw(1, 16)
             }
             2 => {
-                self.ram
-                    .write_u8(0xaf4, [0x20, 0x40][(frame >> 2 & 1) as usize]);
+                self.game.set_u8(
+                    at::FLAG_TRAVEL_BIRD,
+                    [0x20, 0x40][(frame >> 2 & 1) as usize],
+                );
                 let k = 6;
-                let j = (self.ram.sprite(k).velocity_x() >> 7) as usize;
-                self.ram.set_sprite_oam_flags(
+                let j = (self.game.sprite(k).velocity_x() >> 7) as usize;
+                self.game.set_sprite_cel_flags(
                     k,
-                    (self.ram.sprite(k).velocity_x().wrapping_add([16u8, 240][j]) >> 1 & 0x40)
+                    (self
+                        .game
+                        .sprite(k)
+                        .velocity_x()
+                        .wrapping_add([16u8, 240][j])
+                        >> 1
+                        & 0x40)
                         | 0x32,
                 );
                 self.credits_sprite_draw_single(k, 2, 0x24);
                 self.credits_sprite_draw_circling_birds(k);
                 let k = 5;
-                self.ram.set_sprite_oam_flags(k, 0x31);
-                if self.ram.sprite(k).main_delay() == 0 {
-                    let j = self.ram.sprite(k).scratch_a();
-                    self.ram.set_sprite_scratch_a(k, j ^ 1);
-                    self.ram.set_sprite_main_delay(k, [0x30, 0x10][j as usize]);
-                    self.ram
-                        .set_sprite_graphics(k, self.ram.sprite(k).graphics().wrapping_add(1) & 3)
+                self.game.set_sprite_cel_flags(k, 0x31);
+                if self.game.sprite(k).main_delay() == 0 {
+                    let j = self.game.sprite(k).scratch_a();
+                    self.game.set_sprite_scratch_a(k, j ^ 1);
+                    self.game.set_sprite_main_delay(k, [0x30, 0x10][j as usize]);
+                    self.game
+                        .set_sprite_graphics(k, self.game.sprite(k).graphics().wrapping_add(1) & 3)
                 }
                 self.credits_sprite_draw_single(k, 2, 0x26);
                 for k in (0..5).rev() {
                     if frame & 15 == 0 {
-                        self.ram
-                            .set_sprite_graphics(k, self.ram.sprite(k).graphics() ^ 1)
+                        self.game
+                            .set_sprite_graphics(k, self.game.sprite(k).graphics() ^ 1)
                     }
-                    self.ram.set_sprite_oam_flags(k, 0x31);
+                    self.game.set_sprite_cel_flags(k, 0x31);
                     self.credits_sprite_draw_single(k, 3, [0x28, 0x2a, 0x2c, 0x2e, 0x2c][k]);
                     self.end_sequence_draw_shadow2(k)
                 }
@@ -1801,11 +1758,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 const G: [u8; 4] = [1, 2, 3, 2];
                 for k in 0..5 {
                     if k < 2 {
-                        self.ram.set_sprite_kind(k, 1);
-                        self.ram.set_sprite_oam_flags(k, 0xb);
+                        self.game.set_sprite_kind(k, 1);
+                        self.game.set_sprite_cel_flags(k, 0xb);
                         self.credits_sprite_draw_set_shadow_prop(k, 2);
-                        self.ram.set_sprite_z(k, 48);
-                        self.ram.set_sprite_graphics(
+                        self.game.set_sprite_z(k, 48);
+                        self.game.set_sprite_graphics(
                             k,
                             G[((frame.wrapping_add(if k != 0 { 0x5f } else { 0x7d })) >> 2 & 3)
                                 as usize],
@@ -1826,54 +1783,54 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     0x3b, 0x14, 0x1e, 0x1d, 0x2c, 0x2b, 0x42, 0x20, 0x27, 0x28, 0x2e, 0x38, 0x3a,
                     0x4c, 0x32, 0x44, 0x2e, 0x2f, 0x1e, 0x28, 0x47, 0x35, 0x32, 0x30,
                 ];
-                self.ram.set_sprite_oam_flags(2, 0x35);
+                self.game.set_sprite_cel_flags(2, 0x35);
                 self.credits_sprite_draw_single(2, 1, 0x3c);
                 for k in (0..2).rev() {
-                    self.ram.set_sprite_oam_flags(
+                    self.game.set_sprite_cel_flags(
                         k,
-                        (self.ram.sprite(k).velocity_x().wrapping_sub(1) >> 1 & 0x40) ^ 0x71,
+                        (self.game.sprite(k).velocity_x().wrapping_sub(1) >> 1 & 0x40) ^ 0x71,
                     );
-                    self.ram.set_sprite_graphics(k, frame >> 3 & 1);
-                    if r >= [0x20, 0][k] && self.ram.sprite(k).main_delay() == 0 {
-                        let a = DV[self.ram.sprite(k).scratch_a() as usize];
-                        self.ram.set_sprite_main_delay(k, a & 0xf8);
-                        self.ram
+                    self.game.set_sprite_graphics(k, frame >> 3 & 1);
+                    if r >= [0x20, 0][k] && self.game.sprite(k).main_delay() == 0 {
+                        let a = DV[self.game.sprite(k).scratch_a() as usize];
+                        self.game.set_sprite_main_delay(k, a & 0xf8);
+                        self.game
                             .sprite_mut(k)
                             .set_signed_field(SpriteField::VelocityY, V[(a & 7) as usize + 2]);
-                        self.ram
+                        self.game
                             .sprite_mut(k)
                             .set_signed_field(SpriteField::VelocityX, V[(a & 7) as usize]);
                         self.inc8_sprite(SpriteField::ScratchA, k);
                     }
                     self.credits_sprite_draw_single(k, 2, [0x30, 0x32][k]);
                     self.end_sequence_draw_shadow2(k);
-                    self.runtime.sprite_move_xy(self.ram, k)
+                    self.runtime.sprite_move_xy(self.game, k)
                 }
             }
             5 => {
                 if r == 0x200 {
-                    self.ram.write_u8(SOUND_EFFECT_1, 1)
+                    self.game.set_u8(at::SOUND_EFFECT_1, 1)
                 } else if r == 0x208 {
-                    self.ram.write_u8(SOUND_EFFECT_1, 0x2c)
+                    self.game.set_u8(at::SOUND_EFFECT_1, 0x2c)
                 }
                 if r.wrapping_sub(0x208) < 0x30 {
                     self.credits_sprite_draw_add_sparkle(2, 10, r.wrapping_sub(0x208) as u8)
                 }
                 let j = if r >= 0x200 {
-                    self.ram.set_sprite_graphics(3, 1);
+                    self.game.set_sprite_graphics(3, 1);
                     1
                 } else {
-                    self.ram.sprite(3).graphics()
+                    self.game.sprite(3).graphics()
                 };
-                self.ram.set_sprite_oam_flags(3, 0x31);
+                self.game.set_sprite_cel_flags(3, 0x31);
                 self.credits_sprite_draw_single(3, 4, 8);
                 self.end_sequence_draw_shadow2(3);
-                self.ram.set_sprite_graphics(2, j);
-                self.ram.write_u8(0x107, 0);
-                self.ram.write_u8(0x108, [0, 4][j as usize]);
-                self.ram.set_sprite_oam_flags(2, 0x30);
-                self.ram
-                    .write_u16(LINK_DMA_GRAPHICS_INDEX, [0xa, 0x224][j as usize]);
+                self.game.set_sprite_graphics(2, j);
+                self.game.set_u8(at::LINK_TRANSFER_VAR3, 0);
+                self.game.set_u8(at::LINK_TRANSFER_VAR4, [0, 4][j as usize]);
+                self.game.set_sprite_cel_flags(2, 0x30);
+                self.game
+                    .set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, [0xa, 0x224][j as usize]);
                 self.credits_sprite_draw_single(2, 5, [10, 14][j as usize]);
                 self.end_sequence_draw_shadow2(2)
             }
@@ -1881,82 +1838,82 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 let idx = ENDING_SPRITES_IDX[scene] as usize;
                 let n = ENDING_SPRITES_IDX[scene + 1] as usize - idx;
                 for k in (0..n).rev() {
-                    self.ram.write_u8(0xfa0, k as u8);
-                    self.ram.set_sprite_kind(k, [0x52, 0x55, 0x55][k]);
+                    self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
+                    self.game.set_sprite_kind(k, [0x52, 0x55, 0x55][k]);
                     self.runtime
-                        .oam_allocate_region_a(self.ram, [0x20, 8, 8][k]);
-                    self.ram.set_sprite_ai_state(k, [3, 1, 1][k]);
+                        .cel_allocate_region_a(self.game, [0x20, 8, 8][k]);
+                    self.game.set_sprite_ai_state(k, [3, 1, 1][k]);
                     let j = if r >= 0x26f { k + 3 } else { k };
                     if r == 0x26f {
-                        self.ram.write_u8(SOUND_EFFECT_2, 0x21)
+                        self.game.set_u8(at::SOUND_EFFECT_2, 0x21)
                     }
-                    self.ram.set_sprite_graphics(k, [0, 5, 5, 1, 6, 6][j]);
-                    self.ram.set_sprite_oam_flags(k, 0x33);
-                    self.runtime.sprite_get_16_bit_coords(self.ram, k);
-                    self.runtime.sprite_active_main(self.ram, k)
+                    self.game.set_sprite_graphics(k, [0, 5, 5, 1, 6, 6][j]);
+                    self.game.set_sprite_cel_flags(k, 0x33);
+                    self.runtime.sprite_get_16_bit_coords(self.game, k);
+                    self.runtime.sprite_active_main(self.game, k)
                 }
             }
             7 => {
                 let k = 1;
                 self.credits_sprite_draw_set_shadow_prop(k, 2);
-                self.ram.set_sprite_kind(k, 0xe9);
-                self.runtime.oam_allocate_region_a(self.ram, 12);
-                self.ram.set_sprite_oam_flags(k, 0x37);
-                self.runtime.sprite_get_16_bit_coords(self.ram, k);
+                self.game.set_sprite_kind(k, 0xe9);
+                self.runtime.cel_allocate_region_a(self.game, 12);
+                self.game.set_sprite_cel_flags(k, 0x37);
+                self.runtime.sprite_get_16_bit_coords(self.game, k);
                 if frame & 15 == 0 {
-                    self.ram
-                        .set_sprite_graphics(k, self.ram.sprite(k).graphics() ^ 1)
+                    self.game
+                        .set_sprite_graphics(k, self.game.sprite(k).graphics() ^ 1)
                 }
-                self.runtime.sprite_active_main(self.ram, k);
+                self.runtime.sprite_active_main(self.game, k);
                 if r >= 0x180 {
-                    self.ram.set_sprite_velocity_y(k, 4);
-                    if self.ram.sprite(k).y_low() != 0x7c {
-                        self.runtime.sprite_move_xy(self.ram, k)
+                    self.game.set_sprite_velocity_y(k, 4);
+                    if self.game.sprite(k).y_low() != 0x7c {
+                        self.runtime.sprite_move_xy(self.game, k)
                     }
                 }
                 let k = 0;
-                self.ram.set_sprite_kind(k, 0x36);
-                self.runtime.oam_allocate_region_a(self.ram, 0x18);
-                self.ram.set_sprite_oam_flags(k, 0x39);
-                self.runtime.sprite_get_16_bit_coords(self.ram, k);
-                if self.ram.sprite(k).main_delay() == 0 {
-                    self.ram.set_sprite_main_delay(k, 4);
-                    self.ram.set_sprite_graphics(
+                self.game.set_sprite_kind(k, 0x36);
+                self.runtime.cel_allocate_region_a(self.game, 0x18);
+                self.game.set_sprite_cel_flags(k, 0x39);
+                self.runtime.sprite_get_16_bit_coords(self.game, k);
+                if self.game.sprite(k).main_delay() == 0 {
+                    self.game.set_sprite_main_delay(k, 4);
+                    self.game.set_sprite_graphics(
                         k,
-                        self.ram
+                        self.game
                             .sprite(k)
                             .graphics()
                             .wrapping_add(if r >> 9 & 1 != 0 { 255 } else { 1 })
                             & 7,
                     )
                 }
-                self.runtime.sprite_active_main(self.ram, k)
+                self.runtime.sprite_active_main(self.game, k)
             }
             8 => {
-                self.ram.set_sprite_kind(0, 0x2c);
-                self.runtime.oam_allocate_region_a(self.ram, 0x2c);
-                self.ram.set_sprite_oam_flags(0, 0x3b);
-                self.runtime.sprite_get_16_bit_coords(self.ram, 0);
-                self.ram
+                self.game.set_sprite_kind(0, 0x2c);
+                self.runtime.cel_allocate_region_a(self.game, 0x2c);
+                self.game.set_sprite_cel_flags(0, 0x3b);
+                self.runtime.sprite_get_16_bit_coords(self.game, 0);
+                self.game
                     .set_sprite_graphics(0, if r < 0x1c0 { (r >> 5 & 1) as u8 } else { 2 });
-                self.runtime.sprite_active_main(self.ram, 0)
+                self.runtime.sprite_active_main(self.game, 0)
             }
             9 => {
                 for k in 0..5 {
-                    if self.ram.sprite(k).main_delay() == 0 {
-                        self.ram.set_sprite_main_delay(k, 96);
-                        self.ram.set_sprite_state(k, 96);
-                        self.ram.set_sprite_velocity_x(k, 0);
-                        self.ram.set_sprite_x_low(k, 238);
-                        self.ram.set_sprite_x_high(k, 4);
-                        self.ram.set_sprite_y_low(k, 24);
-                        self.ram.set_sprite_y_high(k, 11)
+                    if self.game.sprite(k).main_delay() == 0 {
+                        self.game.set_sprite_main_delay(k, 96);
+                        self.game.set_sprite_state(k, 96);
+                        self.game.set_sprite_velocity_x(k, 0);
+                        self.game.set_sprite_x_low(k, 238);
+                        self.game.set_sprite_x_high(k, 4);
+                        self.game.set_sprite_y_low(k, 24);
+                        self.game.set_sprite_y_high(k, 11)
                     }
-                    if self.ram.sprite(k).state() != 0 {
-                        self.ram
+                    if self.game.sprite(k).state() != 0 {
+                        self.game
                             .sprite_mut(k)
                             .set_signed_field(SpriteField::VelocityY, -8);
-                        self.runtime.sprite_move_xy(self.ram, k);
+                        self.runtime.sprite_move_xy(self.game, k);
                         if frame & 1 == 0 {
                             self.add8_sprite(
                                 SpriteField::VelocityX,
@@ -1972,9 +1929,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     }
                 }
                 for k in 5..7 {
-                    if self.ram.sprite(k).main_delay() == 0 {
-                        let a = self.ram.sprite(k).scratch_a() as usize;
-                        self.ram.set_sprite_main_delay(
+                    if self.game.sprite(k).main_delay() == 0 {
+                        let a = self.game.sprite(k).scratch_a() as usize;
+                        self.game.set_sprite_main_delay(
                             k,
                             if k == 5 {
                                 [16, 14, 16, 18][a]
@@ -1982,53 +1939,53 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                                 [20, 48, 20, 20][a]
                             },
                         );
-                        self.ram.set_sprite_scratch_a(k, (a as u8 + 1) & 3);
-                        self.ram
-                            .set_sprite_graphics(k, self.ram.sprite(k).graphics() ^ 1)
+                        self.game.set_sprite_scratch_a(k, (a as u8 + 1) & 3);
+                        self.game
+                            .set_sprite_graphics(k, self.game.sprite(k).graphics() ^ 1)
                     }
                     if k == 5 {
-                        self.ram.set_sprite_oam_flags(k, 0x31);
+                        self.game.set_sprite_cel_flags(k, 0x31);
                         self.credits_sprite_draw_preexisting_sprite_draw(k, 16)
                     } else {
                         self.credits_sprite_draw_single(k, 2, 0x12)
                     }
                 }
                 for k in 7..11 {
-                    self.ram.set_sprite_oam_flags(k, [55, 55, 59, 61][k - 7]);
-                    self.ram.set_sprite_scratch_d(k, [0, 1, 0, 1][k - 7]);
+                    self.game.set_sprite_cel_flags(k, [55, 55, 59, 61][k - 7]);
+                    self.game.set_sprite_scratch_d(k, [0, 1, 0, 1][k - 7]);
                     self.credits_sprite_draw_activate_and_run_sprite(k, [8, 8, 12, 12][k - 7])
                 }
             }
             10 => {
                 let k = 5;
-                self.runtime.sprite_get_16_bit_coords(self.ram, k);
-                if self.ram.sprite(k).pause() == 0 {
-                    let rx = (self.runtime.random_number(self.ram) & 7) as usize;
-                    let ry = (self.runtime.random_number(self.ram) & 7) as usize;
+                self.runtime.sprite_get_16_bit_coords(self.game, k);
+                if self.game.sprite(k).pause() == 0 {
+                    let rx = (self.runtime.random_number(self.game) & 7) as usize;
+                    let ry = (self.runtime.random_number(self.game) & 7) as usize;
                     let xb = self
-                        .ram
+                        .game
                         .sprite(k)
                         .x_low()
                         .wrapping_add([0, 4, 8, 12, 16, 20, 24, 0][rx]);
                     let yb = self
-                        .ram
+                        .game
                         .sprite(k)
                         .y_low()
                         .wrapping_add([0, 8, 16, 24, 32, 40, 4, 36][ry]);
                     self.credits_sprite_draw_add_sparkle(3, xb, yb)
                 }
                 for k in 3..5 {
-                    if self.ram.sprite(k).aux1_delay() != 0 {
+                    if self.game.sprite(k).aux1_delay() != 0 {
                         self.dec8_sprite(SpriteField::Aux1Delay, k);
                     }
-                    self.ram.set_sprite_kind(k, 0xe3);
+                    self.game.set_sprite_kind(k, 0xe3);
                     self.credits_sprite_draw_set_shadow_prop(k, 1);
                     self.credits_sprite_draw_activate_and_run_sprite(k, 8)
                 }
-                self.ram.set_sprite_kind(5, 0x72);
-                self.ram.set_sprite_oam_flags(5, 0x3b);
-                self.ram.set_sprite_state(5, 9);
-                self.ram.set_sprite_scratch_b(5, 9);
+                self.game.set_sprite_kind(5, 0x72);
+                self.game.set_sprite_cel_flags(5, 0x3b);
+                self.game.set_sprite_state(5, 9);
+                self.game.set_sprite_scratch_b(5, 9);
                 self.credits_sprite_draw_preexisting_sprite_draw(5, 0x30)
             }
             11 => {
@@ -2036,31 +1993,31 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     for k in 4..6 {
                         self.credits_sprite_draw_single(k, 1, 0x3e)
                     }
-                    self.ram.set_sprite_oam_flags(0, 0x39);
+                    self.game.set_sprite_cel_flags(0, 0x39);
                     if r < 0x1c0 {
-                        self.ram.set_sprite_graphics(0, 2)
-                    } else if self.ram.sprite(0).main_delay() == 0 {
-                        self.ram.set_sprite_main_delay(0, 0x20);
-                        self.ram
-                            .set_sprite_graphics(0, (self.ram.sprite(0).graphics() ^ 1) & 1)
+                        self.game.set_sprite_graphics(0, 2)
+                    } else if self.game.sprite(0).main_delay() == 0 {
+                        self.game.set_sprite_main_delay(0, 0x20);
+                        self.game
+                            .set_sprite_graphics(0, (self.game.sprite(0).graphics() ^ 1) & 1)
                     }
                     self.credits_sprite_draw_single(0, 4, 6)
                 } else {
                     const G: [u8; 16] = [1, 1, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0];
                     for k in 0..2 {
-                        self.ram.set_sprite_kind(k, 0x1a);
-                        self.ram.set_sprite_oam_flags(k, 0x39);
+                        self.game.set_sprite_kind(k, 0x1a);
+                        self.game.set_sprite_cel_flags(k, 0x39);
                         self.credits_sprite_draw_set_shadow_prop(k, 2);
                         self.credits_sprite_draw_activate_and_run_sprite(k, 12);
-                        if self.ram.sprite(k).scratch_b() == 15
-                            && self.ram.sprite(k).scratch_a() == 4
+                        if self.game.sprite(k).scratch_b() == 15
+                            && self.game.sprite(k).scratch_a() == 4
                         {
-                            self.ram.set_sprite_main_delay(k + 2, 15)
+                            self.game.set_sprite_main_delay(k + 2, 15)
                         }
-                        let j = self.ram.sprite(k + 2).main_delay();
+                        let j = self.game.sprite(k + 2).main_delay();
                         if j != 0 {
-                            self.ram.set_sprite_oam_flags(k + 2, 2);
-                            self.ram.set_sprite_graphics(k + 2, G[j as usize]);
+                            self.game.set_sprite_cel_flags(k + 2, 2);
+                            self.game.set_sprite_graphics(k + 2, G[j as usize]);
                             self.credits_sprite_draw_single(k + 2, 2, 0x36)
                         }
                     }
@@ -2068,12 +2025,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             12 => {
                 let k = 6;
-                self.ram.set_sprite_graphics(k, frame & 1);
+                self.game.set_sprite_graphics(k, frame & 1);
                 if frame & 1 == 0 {
                     self.add8_sprite(
                         SpriteField::VelocityX,
                         k,
-                        if (self.ram.sprite(k).x_low().wrapping_sub(0x80) as i8) < 0 {
+                        if (self.game.sprite(k).x_low().wrapping_sub(0x80) as i8) < 0 {
                             1
                         } else {
                             255
@@ -2082,21 +2039,21 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.add8_sprite(
                         SpriteField::VelocityY,
                         k,
-                        if (self.ram.sprite(k).y_low().wrapping_sub(0xb0) as i8) < 0 {
+                        if (self.game.sprite(k).y_low().wrapping_sub(0xb0) as i8) < 0 {
                             1
                         } else {
                             255
                         },
                     );
-                    self.runtime.sprite_move_xy(self.ram, k)
+                    self.runtime.sprite_move_xy(self.game, k)
                 }
-                self.ram
-                    .set_sprite_oam_flags(k, (self.ram.sprite(k).velocity_x() >> 1 & 0x40) ^ 0x7e);
-                self.ram.set_sprite_flags2(k, 1);
-                self.ram.set_sprite_flags3(k, 0x30);
-                self.ram.set_sprite_z(k, 16);
+                self.game
+                    .set_sprite_cel_flags(k, (self.game.sprite(k).velocity_x() >> 1 & 0x40) ^ 0x7e);
+                self.game.set_sprite_flags2(k, 1);
+                self.game.set_sprite_flags3(k, 0x30);
+                self.game.set_sprite_z(k, 16);
                 self.credits_sprite_draw_preexisting_sprite_draw(k, 8);
-                self.ram.set_sprite_oam_flags(5, 0x37);
+                self.game.set_sprite_cel_flags(5, 0x37);
                 self.credits_sprite_draw_set_shadow_prop(5, 2);
                 for (k, a) in [(5, 12), (4, 8), (3, 8)] {
                     self.credits_sprite_draw_activate_and_run_sprite(k, a)
@@ -2106,76 +2063,76 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     if k == 0 {
                         self.ending_func2(k, 0x30)
                     } else if k == 2 {
-                        self.ram.set_sprite_graphics(k, frame >> 3 & 1)
+                        self.game.set_sprite_graphics(k, frame >> 3 & 1)
                     } else {
                         const Z: [u8; 15] = [2, 4, 5, 6, 6, 7, 7, 7, 7, 6, 6, 5, 4, 2, 0];
                         let j = (frame & 0x1f) as usize;
                         if j < 15 {
-                            self.ram.set_sprite_z(k, Z[j])
+                            self.game.set_sprite_z(k, Z[j])
                         }
-                        self.ram.set_sprite_graphics(k, if j < 15 { 1 } else { 0 });
+                        self.game.set_sprite_graphics(k, if j < 15 { 1 } else { 0 });
                         self.credits_sprite_draw_draw_shadow(k)
                     }
                 }
             }
             13 => {
                 if r == 0x200 {
-                    self.ram
+                    self.game
                         .sprite_mut(0)
                         .set_signed_field(SpriteField::VelocityX, -4)
                 }
-                self.ram.set_sprite_graphics(0, frame >> 4 & 1);
-                if self.ram.sprite(0).x_low() == 56 {
-                    self.ram.set_sprite_velocity_x(0, 0);
+                self.game.set_sprite_graphics(0, frame >> 4 & 1);
+                if self.game.sprite(0).x_low() == 56 {
+                    self.game.set_sprite_velocity_x(0, 0);
                     self.add8_sprite(SpriteField::Graphics, 0, 2)
                 }
                 self.credits_sprite_draw_single(0, 3, 0x34);
-                self.runtime.sprite_move_xy(self.ram, 0)
+                self.runtime.sprite_move_xy(self.game, 0)
             }
             14 => {
                 for k in (1..7).rev() {
                     if k >= 5 {
-                        self.ram.set_sprite_kind(k, 0);
+                        self.game.set_sprite_kind(k, 0);
                         self.credits_sprite_draw_set_shadow_prop(k, 1);
-                        self.ram
+                        self.game
                             .set_sprite_graphics(k, (frame.wrapping_add(0x4a) & 8) >> 3);
-                        self.ram.set_sprite_z(k, 32);
+                        self.game.set_sprite_z(k, 32);
                         self.credits_sprite_draw_circling_birds(k);
-                        self.ram.set_sprite_oam_flags(
+                        self.game.set_sprite_cel_flags(
                             k,
-                            (self.ram.sprite(k).velocity_x() >> 1 & 0x40) ^ 0xf,
+                            (self.game.sprite(k).velocity_x() >> 1 & 0x40) ^ 0xf,
                         );
                         self.credits_sprite_draw_preexisting_sprite_draw(k, 8)
                     } else {
-                        self.ram.set_sprite_kind(k, 0xd);
+                        self.game.set_sprite_kind(k, 0xd);
                         if k == 1 {
-                            self.ram.set_sprite_head_direction(k, 0xd)
+                            self.game.set_sprite_head_direction(k, 0xd)
                         }
                         self.credits_sprite_draw_set_shadow_prop(k, 3);
-                        self.ram.set_sprite_oam_flags(k, 0x2b);
-                        let mut a = self.ram.sprite(k).main_delay();
+                        self.game.set_sprite_cel_flags(k, 0x2b);
+                        let mut a = self.game.sprite(k).main_delay();
                         if a == 0 {
                             a = 0xc0;
-                            self.ram.set_sprite_main_delay(k, a)
+                            self.game.set_sprite_main_delay(k, a)
                         }
                         a >>= 1;
                         if a == 0 {
-                            self.ram.set_sprite_velocity_y(k, 0);
-                            self.ram.set_sprite_velocity_x(k, 0)
+                            self.game.set_sprite_velocity_y(k, 0);
+                            self.game.set_sprite_velocity_x(k, 0)
                         } else if a < [2, 8, 32, 32, 8][k] && frame & 3 == 0 {
-                            let mut v = self.ram.sprite(k).velocity_y();
+                            let mut v = self.game.sprite(k).velocity_y();
                             if v != 0 {
                                 v = v.wrapping_sub(1);
-                                self.ram.set_sprite_velocity_y(k, v);
+                                self.game.set_sprite_velocity_y(k, v);
                                 let mut x = v.wrapping_sub(4);
                                 if k < 3 {
                                     x = 0u8.wrapping_sub(x)
                                 }
-                                self.ram.set_sprite_velocity_x(k, x)
+                                self.game.set_sprite_velocity_x(k, x)
                             }
                         }
-                        self.runtime.sprite_move_xy(self.ram, k);
-                        self.ram
+                        self.runtime.sprite_move_xy(self.game, k);
+                        self.game
                             .set_sprite_graphics(k, [0, 1, 0, 2][(frame >> 3 & 3) as usize]);
                         self.credits_sprite_draw_preexisting_sprite_draw(k, 16)
                     }
@@ -2190,35 +2147,36 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     [0x76, 0x73, 0x71, 0x78][j],
                     [0x8b, 0x83, 0x8d, 0x85][j],
                 );
-                self.ram.set_sprite_kind(2, 0x62);
-                self.ram.set_sprite_oam_flags(2, 0x39);
+                self.game.set_sprite_kind(2, 0x62);
+                self.game.set_sprite_cel_flags(2, 0x39);
                 self.credits_sprite_draw_preexisting_sprite_draw(2, 0x18);
                 for (j, k) in [(1usize, 3usize), (0, 4)] {
-                    if self.ram.sprite(k).aux1_delay() != 0 {
+                    if self.game.sprite(k).aux1_delay() != 0 {
                         self.dec8_sprite(SpriteField::Aux1Delay, k);
                     }
-                    self.ram.set_sprite_oam_flags(
+                    self.game.set_sprite_cel_flags(
                         k,
-                        (self.ram.sprite(k).velocity_x() >> 1 & 0x40) ^ [0x61, 0x61, 0x3b, 0x39][j],
+                        (self.game.sprite(k).velocity_x() >> 1 & 0x40)
+                            ^ [0x61, 0x61, 0x3b, 0x39][j],
                     );
-                    if self.ram.sprite(k).main_delay() == 0 {
-                        self.ram.set_sprite_main_delay(k, 128);
-                        self.ram.set_sprite_scratch_a(k, 0)
+                    if self.game.sprite(k).main_delay() == 0 {
+                        self.game.set_sprite_main_delay(k, 128);
+                        self.game.set_sprite_scratch_a(k, 0)
                     }
-                    if self.ram.sprite(k).scratch_a() == 0 {
-                        self.ram.set_sprite_graphics(k, (frame >> 2 & 1) + 2);
+                    if self.game.sprite(k).scratch_a() == 0 {
+                        self.game.set_sprite_graphics(k, (frame >> 2 & 1) + 2);
                         self.credits_sprite_draw_move_squirrel(k)
-                    } else if self.ram.sprite(k).aux1_delay() == 0 {
-                        if self.ram.sprite(k).scratch_b() == 8 {
-                            self.ram.set_sprite_scratch_b(k, 0)
+                    } else if self.game.sprite(k).aux1_delay() == 0 {
+                        if self.game.sprite(k).scratch_b() == 8 {
+                            self.game.set_sprite_scratch_b(k, 0)
                         }
-                        self.ram.set_sprite_aux1_delay(
+                        self.game.set_sprite_aux1_delay(
                             k,
                             [6, 6, 6, 6, 6, 6, 10, 8]
-                                [(self.ram.sprite(k).scratch_b() & 7) as usize],
+                                [(self.game.sprite(k).scratch_b() & 7) as usize],
                         );
-                        self.ram
-                            .set_sprite_graphics(k, (self.ram.sprite(k).graphics() & 1) ^ 1);
+                        self.game
+                            .set_sprite_graphics(k, (self.game.sprite(k).graphics() & 1) ^ 1);
                         self.inc8_sprite(SpriteField::ScratchB, k);
                     }
                     self.credits_sprite_draw_single(k, 1, 20);
@@ -2231,94 +2189,109 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn credits_operate_scrolling_and_tile_map(&mut self) {
         self.credits_handle_camera_scroll_control();
-        if self.ram.read_u8(OW_TRANS_DIR) != 0 {
+        if self.game.get_u8(at::OVERWORLD_SCREEN_TRANS_DIR_BITS2) != 0 {
             self.external(EndingCall::OverworldHandleMapScroll)
         }
     }
     pub fn credits_handle_camera_scroll_control(&mut self) {
         self.scroll_axis(
-            LINK_Y_VEL,
-            BG2_VOFS2,
-            OW_UNK1,
-            OW_UNK1_NEG,
-            BG1_VOFS2,
-            BG1_VOFS_SUB,
+            at::LINK_Y_VEL,
+            at::BACK_SCROLL_Y,
+            at::OVERWORLD_UNK1,
+            at::OVERWORLD_UNK1_NEG,
+            at::FRONT_SCROLL_Y,
+            at::FRONT_SCROLL_Y_FRACTION,
             8,
             4,
             true,
         );
         self.scroll_axis(
-            LINK_X_VEL,
-            BG2_HOFS2,
-            OW_UNK3,
-            OW_UNK3_NEG,
-            BG1_HOFS2,
-            BG1_HOFS_SUB,
+            at::LINK_X_VEL,
+            at::BACK_SCROLL_X,
+            at::OVERWORLD_UNK3,
+            at::OVERWORLD_UNK3_NEG,
+            at::FRONT_SCROLL_X,
+            at::FRONT_SCROLL_X_FRACTION,
             2,
             1,
             false,
         );
-        let oi = self.ram.read_u8(OVERLAY_INDEX);
+        let oi = self.game.get_u8(at::OVERLAY_INDEX);
         if oi == 0x9c {
-            let t = (u32::from(self.ram.read_u16(BG1_VOFS2)) << 16
-                | u32::from(self.ram.read_u16(BG1_VOFS_SUB)))
+            let t = (u32::from(self.game.get_u16(at::FRONT_SCROLL_Y)) << 16
+                | u32::from(self.game.get_u16(at::FRONT_SCROLL_Y_FRACTION)))
             .wrapping_sub(0x2000);
-            self.ram.write_u16(BG1_VOFS_SUB, t as u16);
-            self.ram.write_u16(
-                BG1_VOFS2,
-                ((t >> 16) as u16).wrapping_add(self.ram.read_u16(0x69e)),
+            self.game.set_u16(at::FRONT_SCROLL_Y_FRACTION, t as u16);
+            self.game.set_u16(
+                at::FRONT_SCROLL_Y,
+                ((t >> 16) as u16).wrapping_add(self.game.get_u16(at::CAMERA_STEP)),
             );
-            self.ram.write_u16(BG1_HOFS2, self.ram.read_u16(BG2_HOFS2))
+            self.game
+                .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X))
         } else if oi == 0x97 || oi == 0x9d {
-            for (a, s) in [(BG1_VOFS2, BG1_VOFS_SUB), (BG1_HOFS2, BG1_HOFS_SUB)] {
-                let t = (u32::from(self.ram.read_u16(a)) << 16 | u32::from(self.ram.read_u16(s)))
+            for (a, s) in [
+                (at::FRONT_SCROLL_Y, at::FRONT_SCROLL_Y_FRACTION),
+                (at::FRONT_SCROLL_X, at::FRONT_SCROLL_X_FRACTION),
+            ] {
+                let t = (u32::from(self.game.get_u16(a)) << 16 | u32::from(self.game.get_u16(s)))
                     .wrapping_add(0x2000);
-                self.ram.write_u16(s, t as u16);
-                self.ram.write_u16(a, (t >> 16) as u16)
+                self.game.set_u16(s, t as u16);
+                self.game.set_u16(a, (t >> 16) as u16)
             }
         }
-        if self.ram.read_u16(DUNGEON_ROOM_INDEX) == 0x181 {
-            self.ram
-                .write_u16(BG1_VOFS2, self.ram.read_u16(BG2_VOFS2) | 0x100);
-            self.ram.write_u16(BG1_HOFS2, self.ram.read_u16(BG2_HOFS2))
+        if self.game.get_u16(at::DUNGEON_ROOM_INDEX) == 0x181 {
+            self.game.set_u16(
+                at::FRONT_SCROLL_Y,
+                self.game.get_u16(at::BACK_SCROLL_Y) | 0x100,
+            );
+            self.game
+                .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X))
         }
     }
-    // Kept scalar to mirror the two C branches and make each WRAM alias auditable.
+    // Kept scalar to mirror the two C branches and make each memory alias auditable.
     #[allow(clippy::too_many_arguments)]
     fn scroll_axis(
         &mut self,
-        vel_a: usize,
-        bg2: usize,
-        pos: usize,
-        neg: usize,
-        bg1: usize,
-        sub: usize,
+        vel_a: Field,
+        bg2: Field,
+        pos: Field,
+        neg: Field,
+        bg1: Field,
+        sub: Field,
         negbit: u16,
         posbit: u16,
         vertical: bool,
     ) {
-        let vel = self.ram.read_i8(vel_a);
+        let vel = self.game.get_i8(vel_a);
         if vel == 0 {
             return;
         }
-        self.ram
-            .write_u16(bg2, self.ram.read_u16(bg2).wrapping_add_signed(vel as i16));
+        self.game
+            .set_u16(bg2, self.game.get_u16(bg2).wrapping_add_signed(vel as i16));
         let (w, other) = if vel < 0 { (pos, neg) } else { (neg, pos) };
-        let n = self.ram.read_u16(w).wrapping_add(vel.unsigned_abs() as u16);
+        let n = self.game.get_u16(w).wrapping_add(vel.unsigned_abs() as u16);
         let n2 = if (n.wrapping_sub(0x10) as i16) >= 0 {
-            self.ram.write_u16(
-                OW_TRANS_DIR,
-                self.ram.read_u16(OW_TRANS_DIR) | (if vel < 0 { negbit } else { posbit }),
+            self.game.set_u16(
+                at::OVERWORLD_SCREEN_TRANS_DIR_BITS2,
+                self.game.get_u16(at::OVERWORLD_SCREEN_TRANS_DIR_BITS2)
+                    | (if vel < 0 { negbit } else { posbit }),
             );
             n - 0x10
         } else {
             n
         };
-        self.ram.write_u16(w, n2);
-        self.ram.write_u16(other, 0u16.wrapping_sub(n2));
+        self.game.set_u16(w, n2);
+        self.game.set_u16(other, 0u16.wrapping_sub(n2));
         let rv = vel as i16 as u16;
-        self.ram.write_u16(if vertical { 0x69e } else { 0x69f }, rv);
-        let oi = self.ram.read_u8(OVERLAY_INDEX);
+        self.game.set_u16(
+            if vertical {
+                at::CAMERA_STEP
+            } else {
+                at::CAMERA_STEP + 0x1
+            },
+            rv,
+        );
+        let oi = self.game.get_u8(at::OVERLAY_INDEX);
         if oi == 0x97 || oi == 0x9d {
             return;
         }
@@ -2333,10 +2306,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             (1, (rv & 1) << 15)
         };
         let hi = ((rv >> sh) | if rv >> (sh + 12) != 0 { 0xf000 } else { 0 }) as u32;
-        let t = (u32::from(self.ram.read_u16(bg1)) << 16 | u32::from(self.ram.read_u16(sub)))
+        let t = (u32::from(self.game.get_u16(bg1)) << 16 | u32::from(self.game.get_u16(sub)))
             .wrapping_add((hi << 16) | u32::from(sp));
-        self.ram.write_u16(sub, t as u16);
-        self.ram.write_u16(bg1, (t >> 16) as u16)
+        self.game.set_u16(sub, t as u16);
+        self.game.set_u16(bg1, (t >> 16) as u16)
     }
     pub fn ending_func2(&mut self, k: usize, ain: u8) {
         const D: [u8; 27] = [
@@ -2346,10 +2319,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         const G: [i8; 28] = [
             0, 0, 1, 0, 1, 0, 2, 3, 0, 2, 0, 1, 0, 1, 0, 1, 2, 3, 4, 5, 6, 3, 0, -1, -1, -1, 2, 3,
         ];
-        self.ram.set_sprite_oam_flags(k, ain);
+        self.game.set_sprite_cel_flags(k, ain);
         self.end_sequence_draw_shadow2(k);
-        let mut j = self.ram.sprite(k).scratch_a();
-        if self.ram.sprite(k).main_delay() == 0 {
+        let mut j = self.game.sprite(k).scratch_a();
+        if self.game.sprite(k).main_delay() == 0 {
             j = j.wrapping_add(1);
             if j == 8 {
                 j = 6
@@ -2358,51 +2331,51 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             } else if j == 28 {
                 j = 27
             }
-            self.ram.set_sprite_scratch_a(k, j);
-            self.ram.set_sprite_main_delay(k, D[j as usize - 1])
+            self.game.set_sprite_scratch_a(k, j);
+            self.game.set_sprite_main_delay(k, D[j as usize - 1])
         }
         let a = G[j as usize] as u8;
-        self.ram.set_sprite_graphics(
+        self.game.set_sprite_graphics(
             k,
             if a == 255 {
-                self.ram.read_u8(FRAME_COUNTER) >> 3 & 1
+                self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1
             } else {
                 a
             },
         );
-        if (j < 5 || (10..15).contains(&j)) && self.ram.read_u8(FRAME_COUNTER) & 1 == 0 {
+        if (j < 5 || (10..15).contains(&j)) && self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
             self.inc8_sprite(SpriteField::YLow, k);
         }
     }
     pub fn credits_sprite_draw_set_shadow_prop(&mut self, k: usize, a: u8) {
-        self.ram.set_sprite_flags2(k, a);
-        self.ram.set_sprite_flags3(k, 16)
+        self.game.set_sprite_flags2(k, a);
+        self.game.set_sprite_flags3(k, 16)
     }
     pub fn credits_sprite_draw_draw_shadow(&mut self, k: usize) {
-        self.ram.set_sprite_oam_flags(k, 0x30);
+        self.game.set_sprite_cel_flags(k, 0x30);
         self.credits_sprite_draw_set_shadow_prop(k, 0);
-        self.runtime.oam_allocate_region_a(self.ram, 4);
-        self.runtime.sprite_draw_shadow(self.ram, k)
+        self.runtime.cel_allocate_region_a(self.game, 4);
+        self.runtime.sprite_draw_shadow(self.game, k)
     }
     pub fn end_sequence_draw_shadow2(&mut self, k: usize) {
         self.credits_sprite_draw_set_shadow_prop(k, 0);
-        self.runtime.oam_allocate_region_a(self.ram, 4);
-        self.runtime.sprite_draw_shadow(self.ram, k)
+        self.runtime.cel_allocate_region_a(self.game, 4);
+        self.runtime.sprite_draw_shadow(self.game, k)
     }
     pub fn credits_sprite_draw_add_sparkle(&mut self, count: usize, xb: u8, yb: u8) {
         const D: [u8; 6] = [32, 4, 4, 4, 5, 6];
-        self.ram.set_sprite_scratch_c(0, count as u8);
+        self.game.set_sprite_scratch_c(0, count as u8);
         for k in 0..count {
-            let mut j = self.ram.sprite(k).graphics();
-            if self.ram.sprite(k).main_delay() == 0 {
+            let mut j = self.game.sprite(k).graphics();
+            if self.game.sprite(k).main_delay() == 0 {
                 j = j.wrapping_add(1);
                 if j >= 6 {
-                    self.ram.set_sprite_x_low(k, xb);
-                    self.ram.set_sprite_y_low(k, yb);
+                    self.game.set_sprite_x_low(k, xb);
+                    self.game.set_sprite_y_low(k, yb);
                     j = 0
                 }
-                self.ram.set_sprite_graphics(k, j);
-                self.ram.set_sprite_main_delay(k, D[j as usize])
+                self.game.set_sprite_graphics(k, j);
+                self.game.set_sprite_main_delay(k, D[j as usize])
             }
             if j != 0 {
                 self.credits_sprite_draw_single(k, 1, 0x1c)
@@ -2411,162 +2384,164 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn credits_sprite_draw_single(&mut self, k: usize, a: u8, j: u8) {
         self.runtime
-            .oam_allocate_region_a(self.ram, a.wrapping_mul(4));
-        self.runtime.sprite_get_16_bit_coords(self.ram, k);
+            .cel_allocate_region_a(self.game, a.wrapping_mul(4));
+        self.runtime.sprite_get_16_bit_coords(self.game, k);
         self.runtime.sprite_draw_multiple(
-            self.ram,
+            self.game,
             k,
-            draw_multiple_data(j >> 1, a, self.ram.sprite(k).graphics()),
+            draw_multiple_data(j >> 1, a, self.game.sprite(k).graphics()),
         )
     }
     pub fn credits_sprite_draw_move_squirrel(&mut self, k: usize) {
-        if self.ram.sprite(k).main_delay() < 64 {
-            self.ram
-                .set_sprite_scratch_c(k, self.ram.sprite(k).scratch_c().wrapping_add(1) & 3);
+        if self.game.sprite(k).main_delay() < 64 {
+            self.game
+                .set_sprite_scratch_c(k, self.game.sprite(k).scratch_c().wrapping_add(1) & 3);
             self.inc8_sprite(SpriteField::ScratchA, k);
         } else {
-            let j = (self.ram.sprite(k).scratch_c() & 3) as usize;
-            self.ram
+            let j = (self.game.sprite(k).scratch_c() & 3) as usize;
+            self.game
                 .sprite_mut(k)
                 .set_signed_field(SpriteField::VelocityX, [32, 24, -32, -24][j]);
-            self.ram
+            self.game
                 .sprite_mut(k)
                 .set_signed_field(SpriteField::VelocityY, [8, -8, -8, 8][j]);
-            self.runtime.sprite_move_xy(self.ram, k)
+            self.runtime.sprite_move_xy(self.game, k)
         }
     }
     pub fn credits_sprite_draw_circling_birds(&mut self, k: usize) {
-        let j = (self.ram.sprite(k).scratch_d() & 1) as usize;
+        let j = (self.game.sprite(k).scratch_d() & 1) as usize;
         self.add8_sprite(SpriteField::VelocityX, k, if j != 0 { 255 } else { 1 });
-        if self.ram.sprite(k).velocity_x() == [0x20, 0xe0][j] {
+        if self.game.sprite(k).velocity_x() == [0x20, 0xe0][j] {
             self.inc8_sprite(SpriteField::ScratchD, k);
         }
-        if self.ram.read_u8(FRAME_COUNTER) & 1 == 0 {
-            let j = (self.ram.sprite(k).head_direction() & 1) as usize;
+        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+            let j = (self.game.sprite(k).head_direction() & 1) as usize;
             self.add8_sprite(SpriteField::VelocityY, k, if j != 0 { 255 } else { 1 });
-            if self.ram.sprite(k).velocity_y() == [0x10, 0xf0][j] {
+            if self.game.sprite(k).velocity_y() == [0x10, 0xf0][j] {
                 self.inc8_sprite(SpriteField::HeadDirection, k);
             }
         }
-        self.runtime.sprite_move_xy(self.ram, k)
+        self.runtime.sprite_move_xy(self.game, k)
     }
     pub fn credits_sprite_draw_activate_and_run_sprite(&mut self, k: usize, bytes: u8) {
-        self.ram.write_u8(0xfa0, k as u8);
-        self.runtime.oam_allocate_region_a(self.ram, bytes);
-        self.runtime.sprite_get_16_bit_coords(self.ram, k);
-        let saved = self.ram.read_u8(SUBMODULE);
-        self.ram.write_u8(SUBMODULE, 0);
-        self.ram.set_sprite_state(k, 9);
-        self.runtime.sprite_active_main(self.ram, k);
-        self.ram.write_u8(SUBMODULE, saved);
+        self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
+        self.runtime.cel_allocate_region_a(self.game, bytes);
+        self.runtime.sprite_get_16_bit_coords(self.game, k);
+        let saved = self.game.get_u8(at::SUBMODULE_INDEX);
+        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.set_sprite_state(k, 9);
+        self.runtime.sprite_active_main(self.game, k);
+        self.game.set_u8(at::SUBMODULE_INDEX, saved);
     }
     pub fn credits_sprite_draw_preexisting_sprite_draw(&mut self, k: usize, bytes: u8) {
-        self.runtime.oam_allocate_region_a(self.ram, bytes);
-        self.ram.write_u8(0xfa0, k as u8);
-        self.runtime.sprite_get_16_bit_coords(self.ram, k);
-        self.runtime.sprite_active_main(self.ram, k);
+        self.runtime.cel_allocate_region_a(self.game, bytes);
+        self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
+        self.runtime.sprite_get_16_bit_coords(self.game, k);
+        self.runtime.sprite_active_main(self.game, k);
     }
     pub fn credits_sprite_draw_walk_link_away_from_pedestal(&mut self, k: usize) {
-        const DMA: [u16; 8] = [0x16c, 0x16e, 0x170, 0x172, 0x16c, 0x174, 0x176, 0x178];
-        if self.ram.sprite(k).main_delay() == 0 {
-            self.ram
-                .set_sprite_graphics(k, self.ram.sprite(k).graphics().wrapping_add(1) & 7);
-            self.ram.set_sprite_main_delay(k, 4);
+        const TRANSFER: [u16; 8] = [0x16c, 0x16e, 0x170, 0x172, 0x16c, 0x174, 0x176, 0x178];
+        if self.game.sprite(k).main_delay() == 0 {
+            self.game
+                .set_sprite_graphics(k, self.game.sprite(k).graphics().wrapping_add(1) & 7);
+            self.game.set_sprite_main_delay(k, 4);
         }
-        self.ram.write_u16(
-            LINK_DMA_GRAPHICS_INDEX,
-            DMA[self.ram.sprite(k).graphics() as usize],
+        self.game.set_u16(
+            at::LINK_TRANSFER_GRAPHICS_INDEX,
+            TRANSFER[self.game.sprite(k).graphics() as usize],
         );
-        self.ram.set_sprite_oam_flags(k, 32);
+        self.game.set_sprite_cel_flags(k, 32);
         self.credits_sprite_draw_single(k, 2, 26);
         self.end_sequence_draw_shadow2(k);
-        self.runtime.sprite_move_xy(self.ram, k);
+        self.runtime.sprite_move_xy(self.game, k);
     }
     pub fn end_sequence_32(&mut self) {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsTriforce);
-        self.external(EndingCall::TransferFontToVram);
+        self.external(EndingCall::TransferFontToCanvas);
         self.credits_load_cool_background();
         self.credits_initialize_polyhedral();
-        self.ram.write_u8(INIDISP, 128);
-        self.ram.write_u16(0xaa8, 0x200);
-        self.ram.write_u8(0xab2, 1);
+        self.game.set_u8(at::BRIGHTNESS, 128);
+        self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+        self.game.set_u8(at::HUD_PALETTE, 1);
         self.external(EndingCall::PaletteLoadHud);
-        self.inc8(UPDATE_CGRAM);
-        self.ram.write_u16(0xf3e7 + 4 * 2, 0);
-        let ds = self.ram.read_u16(0xf403);
-        self.ram.write_u16(
-            0xf3e7 + 13 * 2,
-            self.ram.read_u16(0xf3e7 + 13 * 2).wrapping_add(ds),
+        self.inc8(at::COLORS_CHANGED);
+        self.game.set_u16(at::DEATHS_PER_PALACE + 4 * 2, 0);
+        let ds = self.game.get_u16(at::DEATH_SAVE_COUNTER);
+        self.game.set_u16(
+            at::DEATHS_PER_PALACE + 13 * 2,
+            self.game
+                .get_u16(at::DEATHS_PER_PALACE + 13 * 2)
+                .wrapping_add(ds),
         );
         let mut sum = 0u16;
         for i in 0..14 {
-            sum = sum.wrapping_add(self.ram.read_u16(0xf3e7 + i * 2));
+            sum = sum.wrapping_add(self.game.get_u16(at::DEATHS_PER_PALACE + i * 2));
         }
-        self.ram.write_u16(0xf405, sum);
-        self.ram.write_u16(0xf403, 0);
-        let hp = self
-            .runtime
-            .health_after_death((self.ram.read_u8(0xf36c) >> 3) as usize);
-        self.ram.write_u8(0xf36d, hp);
-        self.ram.write_u8(0xf3ca, 0x40);
-        self.runtime.save_game_file(self.ram);
+        self.game.set_u16(at::DEATH_VAR2, sum);
+        self.game.set_u16(at::DEATH_SAVE_COUNTER, 0);
+        let health = self.runtime.health_after_death(self.game);
+        self.game.set_amount(Amount::Health, health);
+        self.game.world_state_mut().world = 0x40;
+        self.runtime.save_game_file(self.game);
         for a in [
-            AUX_PALETTE + 76,
-            MAIN_PALETTE + 76,
-            AUX_PALETTE,
-            MAIN_PALETTE,
+            at::AUX_PALETTE_BUFFER + 76,
+            at::MAIN_PALETTE_BUFFER + 76,
+            at::AUX_PALETTE_BUFFER,
+            at::MAIN_PALETTE_BUFFER,
         ] {
-            self.ram.write_u16(a, 0);
+            self.game.set_u16(a, 0);
         }
-        self.ram.write_u8(TM, 0x16);
-        self.ram.write_u8(TS, 0);
-        self.ram.write_u16(R16, 0x6800);
-        self.ram.write_u16(R18, 0);
-        self.ram.write_u16(0xcc, 0);
-        self.ram.write_u16(BG2_VOFS2, (-0x48i16) as u16);
-        self.ram.write_u16(BG2_HOFS2, 0x90);
-        self.ram.write_u16(BG3_VOFS2, 0);
-        self.ram.write_u16(BG3_HOFS2, 0);
+        self.game.set_u8(at::VISIBLE_LAYERS, 0x16);
+        self.game.set_u8(at::BLEND_LAYERS, 0);
+        self.game.set_u16(at::SEQUENCE_COUNTER, 0x6800);
+        self.game.set_u16(at::SEQUENCE_TIMER, 0);
+        self.game.set_u16(at::INTRO_SWORD_20, 0);
+        self.game.set_u16(at::BACK_SCROLL_Y, (-0x48i16) as u16);
+        self.game.set_u16(at::BACK_SCROLL_X, 0x90);
+        self.game.set_u16(at::TEXT_SCROLL_Y, 0);
+        self.game.set_u16(at::TEXT_SCROLL_X, 0);
         self.credits_add_next_attribution();
-        self.ram.write_u8(MUSIC_CONTROL, 0x22);
-        self.ram.write_u8(CGWSEL, 0);
-        self.ram.write_u8(CGADSUB, 162);
-        self.runtime.ppu_write(0x08, 0x13);
-        self.ram.write_u8(COLDATA0, 0x3f);
-        self.ram.write_u8(COLDATA0 + 1, 0x5f);
-        self.ram.write_u8(COLDATA0 + 2, 0x9f);
-        self.ram.write_u8(SUBSUBMODULE, 64);
-        self.ram.write_u8(INIDISP, 0);
-        self.runtime.credits_hdma_setup(self.ram);
-        self.ram.write_u8(HDMAEN, 0x80);
+        self.game.set_u8(at::MUSIC_CONTROL, 0x22);
+        self.game.set_u8(at::BLEND_CONTROL, 0);
+        self.game.set_u8(at::BLEND_MODE, 162);
+        self.runtime
+            .set_layer_map(Layer::Back, LayerMap::large(0x1000));
+        self.game.set_u8(at::TINT_RED, 0x3f);
+        self.game.set_u8(at::TINT_RED + 1, 0x5f);
+        self.game.set_u8(at::TINT_RED + 2, 0x9f);
+        self.game.set_u8(at::SUBSUBMODULE_INDEX, 64);
+        self.game.set_u8(at::BRIGHTNESS, 0);
+        self.runtime.credits_raster_setup(self.game);
+        self.game.set_u8(at::RASTER_EFFECTS, 0x80);
         self.copy_scroll();
     }
     pub fn credits_fade_color_and_begin_animating(&mut self) {
         self.credits_fade_out_fixed_col();
-        self.ram.write_u8(NMI_DISABLE_CORE, 1);
+        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
         self.credits_animate_the_triangles();
-        if self.ram.read_u8(FRAME_COUNTER) & 3 == 0 {
-            let x = self.ram.read_u16(BG2_HOFS2).wrapping_add(1);
-            self.ram.write_u16(BG2_HOFS2, x);
+        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+            let x = self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(1);
+            self.game.set_u16(at::BACK_SCROLL_X, x);
             if x == 0xc00 {
-                self.runtime.ppu_write(0x08, 0x13);
+                self.runtime
+                    .set_layer_map(Layer::Back, LayerMap::large(0x1000));
             }
             let a1 = x >> 1;
             let a0 = a1.wrapping_add(x);
-            self.ram.write_u16(0x604, a1);
-            self.ram.write_u16(0x600, a0);
-            self.ram.write_u16(0x602, a0 >> 1);
-            self.ram.write_u16(0x606, a1 >> 1);
-            let y = self.ram.read_u16(BG3_VOFS2);
+            self.game.set_u16(at::ROOM_BOUNDS_Y + 0x4, a1);
+            self.game.set_u16(at::ROOM_BOUNDS_Y, a0);
+            self.game.set_u16(at::ROOM_BOUNDS_Y + 0x2, a0 >> 1);
+            self.game.set_u16(at::ROOM_BOUNDS_Y + 0x6, a1 >> 1);
+            let y = self.game.get_u16(at::TEXT_SCROLL_Y);
             if y == 3288 {
-                self.ram.write_u16(R16, 0x80);
-                self.inc8(SUBMODULE);
+                self.game.set_u16(at::SEQUENCE_COUNTER, 0x80);
+                self.inc8(at::SUBMODULE_INDEX);
             } else {
                 let y = y.wrapping_add(1);
-                self.ram.write_u16(BG3_VOFS2, y);
+                self.game.set_u16(at::TEXT_SCROLL_Y, y);
                 if y & 7 == 0 {
-                    self.ram.write_u16(R18, y >> 3);
+                    self.game.set_u16(at::SEQUENCE_TIMER, y >> 3);
                     self.credits_add_next_attribution();
                 }
             }
@@ -2585,147 +2560,150 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         if map.len() <= 159 {
             return;
         }
-        let mut d = VRAM_UPLOAD_DATA + (self.ram.read_u16(VRAM_UPLOAD_OFFSET) as usize);
-        let r16 = self.ram.read_u16(R16);
-        let r18 = self.ram.read_u16(R18) as usize;
-        self.ram.write_u16(d, r16.swap_bytes());
-        self.ram.write_u16(d + 2, 0x3e40);
-        self.ram.write_u16(d + 4, map[159]);
+        let mut d = at::TILE_EDITS + (self.game.get_u16(at::TILE_EDITS_LENGTH) as usize);
+        let r16 = self.game.get_u16(at::SEQUENCE_COUNTER);
+        let r18 = self.game.get_u16(at::SEQUENCE_TIMER) as usize;
+        self.game.set_u16(d, r16.swap_bytes());
+        self.game.set_u16(d + 2, 0x3e40);
+        self.game.set_u16(d + 4, map[159]);
         d += 6;
         if r18 < 394 && r18 < offs.len() {
             let mut s = offs[r18] as usize;
             if s < text.len() && text[s] != 0xff {
-                self.ram
-                    .write_u16(d, r16.wrapping_add(text[s] as u16).swap_bytes());
+                self.game
+                    .set_u16(d, r16.wrapping_add(text[s] as u16).swap_bytes());
                 s += 1;
                 let n = text[s] as usize;
-                self.ram.write_u16(d + 2, (n as u16).swap_bytes());
+                self.game.set_u16(d + 2, (n as u16).swap_bytes());
                 s += 1;
                 d += 4;
                 for _ in 0..((n + 1) >> 1) {
-                    self.ram.write_u16(d, map[text[s] as usize]);
+                    self.game.set_u16(d, map[text[s] as usize]);
                     d += 2;
                     s += 1;
                 }
             }
-            let which = self.ram.read_u16(0xcc) as usize;
+            let which = self.game.get_u16(at::INTRO_SWORD_20) as usize;
             if which & 1 != 0 || which / 2 < SCROLL.len() && r18 as u16 * 2 == SCROLL[which / 2] {
                 let t = [0x3ce6, 0x3cf6][which & 1];
-                self.ram.write_u16(0xce, t);
-                self.ram.write_u16(d, r16.wrapping_add(0x19).swap_bytes());
-                self.ram.write_u16(d + 2, 0x500);
-                let mut deaths = self.ram.read_u16(0xf3e7 + DUNGEON[which / 2] * 2).min(999);
-                self.ram.write_u16(d + 8, t + deaths % 10);
+                self.game.set_u16(at::INTRO_SWORD_22, t);
+                self.game.set_u16(d, r16.wrapping_add(0x19).swap_bytes());
+                self.game.set_u16(d + 2, 0x500);
+                let mut deaths = self
+                    .game
+                    .get_u16(at::DEATHS_PER_PALACE + DUNGEON[which / 2] * 2)
+                    .min(999);
+                self.game.set_u16(d + 8, t + deaths % 10);
                 deaths /= 10;
-                self.ram.write_u16(d + 6, t + deaths % 10);
+                self.game.set_u16(d + 6, t + deaths % 10);
                 deaths /= 10;
-                self.ram.write_u16(d + 4, t + deaths);
+                self.game.set_u16(d + 4, t + deaths);
                 d += 10;
-                self.ram.write_u16(0xcc, (which + 1) as u16);
+                self.game.set_u16(at::INTRO_SWORD_20, (which + 1) as u16);
             }
         }
         let mut next = r16.wrapping_add(0x20);
         if next & 0x3ff == 0 {
             next = (next & 0x6800) ^ 0x800
         }
-        self.ram.write_u16(R16, next);
-        self.ram
-            .write_u16(VRAM_UPLOAD_OFFSET, (d - VRAM_UPLOAD_DATA) as u16);
-        self.ram.write_u8(d, 0xff);
-        self.ram.write_u8(NMI_LOAD_BG, 1);
+        self.game.set_u16(at::SEQUENCE_COUNTER, next);
+        self.game
+            .set_u16(at::TILE_EDITS_LENGTH, d.offset_from(at::TILE_EDITS) as u16);
+        self.game.set_u8(d, 0xff);
+        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
     }
     pub fn credits_add_ending_sequence_text(&mut self) {
         let map = self.runtime.ending_map_data().to_vec();
         let text = self.runtime.ending_scene_text().to_vec();
         let offs = self.runtime.ending_scene_offsets().to_vec();
-        let scene = (self.ram.read_u8(SUBMODULE) >> 1) as usize;
+        let scene = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
         if map.len() <= 159 || scene + 1 >= offs.len() {
             return;
         }
-        let mut d = VRAM_UPLOAD_DATA;
-        self.ram.write_u16(d, 0x60);
-        self.ram.write_u16(d + 2, 0xfe47);
-        self.ram.write_u16(d + 4, map[159]);
+        let mut d = at::TILE_EDITS;
+        self.game.set_u16(d, 0x60);
+        self.game.set_u16(d + 2, 0xfe47);
+        self.game.set_u16(d + 4, map[159]);
         d += 6;
         let mut s = offs[scene] as usize;
         let end = offs[scene + 1] as usize;
         while s < end {
-            self.ram
-                .write_u16(d, u16::from_le_bytes([text[s], text[s + 1]]));
-            self.ram
-                .write_u16(d + 2, u16::from_le_bytes([text[s + 2], text[s + 3]]));
-            let n = ((self.ram.read_u16(d + 2) >> 9) & 0x7f) as usize + 1;
+            self.game
+                .set_u16(d, u16::from_le_bytes([text[s], text[s + 1]]));
+            self.game
+                .set_u16(d + 2, u16::from_le_bytes([text[s + 2], text[s + 3]]));
+            let n = ((self.game.get_u16(d + 2) >> 9) & 0x7f) as usize + 1;
             d += 4;
             s += 4;
             for _ in 0..n {
-                self.ram.write_u16(d, map[text[s] as usize]);
+                self.game.set_u16(d, map[text[s] as usize]);
                 d += 2;
                 s += 1;
             }
         }
-        self.ram
-            .write_u16(VRAM_UPLOAD_OFFSET, (d - VRAM_UPLOAD_DATA) as u16);
-        self.ram.write_u8(d, 0xff);
-        self.ram.write_u8(NMI_LOAD_BG, 1);
+        self.game
+            .set_u16(at::TILE_EDITS_LENGTH, d.offset_from(at::TILE_EDITS) as u16);
+        self.game.set_u8(d, 0xff);
+        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
     }
     pub fn credits_fade_out_fixed_col(&mut self) {
-        if self.dec8(SUBSUBMODULE) == 0 {
-            self.ram.write_u8(SUBSUBMODULE, 16);
+        if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
+            self.game.set_u8(at::SUBSUBMODULE_INDEX, 16);
             for (i, target) in [32, 64, 128].iter().enumerate() {
-                if self.ram.read_u8(COLDATA0 + i) != *target {
-                    self.dec8(COLDATA0 + i);
+                if self.game.get_u8(at::TINT_RED + i) != *target {
+                    self.dec8(at::TINT_RED + i);
                     break;
                 }
             }
         }
     }
     pub fn credits_brighten_triangles(&mut self) {
-        if self.ram.read_u8(FRAME_COUNTER) & 15 == 0 && self.inc8(INIDISP) == 15 {
-            self.inc8(SUBMODULE);
+        if self.game.get_u8(at::FRAME_COUNTER) & 15 == 0 && self.inc8(at::BRIGHTNESS) == 15 {
+            self.inc8(at::SUBMODULE_INDEX);
         }
         self.credits_animate_the_triangles()
     }
     pub fn credits_stop_credits_scroll(&mut self) {
-        if self.dec8(R16) == 0 {
-            self.ram.write_u16(DARKENING, 0);
-            self.ram.write_u16(PALETTE_FILTER_COUNTDOWN, 0);
-            self.ram.write_u16(MOSAIC_TARGET, 0x1f);
-            self.inc8(SUBMODULE);
-            self.ram.write_u16(R16, 0xc0);
-            self.ram.write_u16(R18, 0)
+        if self.dec8(at::SEQUENCE_COUNTER) == 0 {
+            self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
+            self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
+            self.game.set_u16(at::MOSAIC_TARGET_LEVEL, 0x1f);
+            self.inc8(at::SUBMODULE_INDEX);
+            self.game.set_u16(at::SEQUENCE_COUNTER, 0xc0);
+            self.game.set_u16(at::SEQUENCE_TIMER, 0)
         }
         self.credits_animate_the_triangles()
     }
     pub fn credits_fade_and_disperse_triangles(&mut self) {
-        self.dec8(R16);
-        if self.ram.read_u8(R18) == 0 {
+        self.dec8(at::SEQUENCE_COUNTER);
+        if self.game.get_u8(at::SEQUENCE_TIMER) == 0 {
             self.external(EndingCall::ApplyPaletteFilterBounce);
-            if self.ram.read_u8(PALETTE_FILTER_COUNTDOWN) != 0 {
+            if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
                 self.credits_animate_the_triangles();
                 return;
             }
-            self.inc8(R18);
+            self.inc8(at::SEQUENCE_TIMER);
         }
-        if self.ram.read_u8(R16) != 0 {
+        if self.game.get_u8(at::SEQUENCE_COUNTER) != 0 {
             self.credits_animate_the_triangles();
             return;
         }
-        self.inc8(SUBMODULE);
+        self.inc8(at::SUBMODULE_INDEX);
         self.external(EndingCall::PaletteFilterWishPondsInner)
     }
     pub fn credits_fade_in_the_end(&mut self) {
-        if self.ram.read_u8(FRAME_COUNTER) & 7 == 0 {
+        if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
             self.external(EndingCall::PaletteFilterSp5F);
-            if self.ram.read_u8(PALETTE_FILTER_COUNTDOWN) == 0 {
-                self.inc8(SUBMODULE);
+            if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 0 {
+                self.inc8(at::SUBMODULE_INDEX);
             }
         }
         self.credits_hang_forever()
     }
     pub fn credits_hang_forever(&mut self) {
         for (i, &c) in [0, 2, 4, 6].iter().enumerate() {
-            oam::set_plain(
-                self.ram,
+            cel::set_plain(
+                self.game,
                 i,
                 (-96i8).wrapping_add((i * 16) as i8) as u8,
                 -72i8 as u8,
@@ -2736,17 +2714,17 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn crystal_cutscene_initialize_polyhedral(&mut self) {
-        self.ram.write_u8(POLY_CONFIG1, 156);
-        self.ram.write_u8(POLY_COLOR_MODE, 1);
-        self.ram.write_u8(NMI_THREAD_ACTIVE, 1);
-        self.ram.write_u8(INTRO_DID_RUN_STEP, 1);
-        self.ram.write_u8(POLY_BASE_X, 32);
-        self.ram.write_u8(POLY_BASE_Y, 32);
-        self.ram.write_u8(POLY_VAR1, 32);
-        self.ram.write_u8(POLY_MODEL, 0);
-        self.ram.write_u8(POLY_A, 16);
-        self.ram.write_u8(TS, 0);
-        self.ram.write_u8(TM, 0x16)
+        self.game.set_u8(at::POLY_CONFIG1, 156);
+        self.game.set_u8(at::POLY_CONFIG_COLOR_MODE, 1);
+        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
+        self.game.set_u8(at::INTRO_DID_RUN_STEP, 1);
+        self.game.set_u8(at::POLY_BASE_X, 32);
+        self.game.set_u8(at::POLY_BASE_Y, 32);
+        self.game.set_u8(at::POLY_VAR1, 32);
+        self.game.set_u8(at::POLY_WHICH_MODEL, 0);
+        self.game.set_u8(at::POLY_A, 16);
+        self.game.set_u8(at::BLEND_LAYERS, 0);
+        self.game.set_u8(at::VISIBLE_LAYERS, 0x16)
     }
 }
 
@@ -2986,30 +2964,33 @@ fn draw_multiple_data(set: u8, count: u8, frame: u8) -> &'static [DrawMultipleDa
     &DMD[start..start + count as usize]
 }
 
-#[cfg(test)]
+// Only where arithmetic is checked: without that, the frozen code cannot tell
+// that a random picture position is before the picture list, and writes to a
+// place that means nothing.
+#[cfg(all(test, debug_assertions))]
 mod frozen;
-#[cfg(test)]
+#[cfg(all(test, debug_assertions))]
 mod frozen_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_core::WRAM_SIZE;
+
     struct Rt;
     impl EndingRuntime for Rt {}
     #[test]
     fn typed_overworld_scene_calls_preserve_order_and_immediate_ram_effects() {
         struct Spy(Vec<(EndingCall, u8)>);
         impl EndingRuntime for Spy {
-            fn call(&mut self, call: EndingCall, ram: &mut Ram<'_>) {
-                self.0.push((call, ram.read_u8(CGWSEL)));
+            fn call(&mut self, call: EndingCall, game: &mut Game<'_>) {
+                self.0.push((call, game.get_u8(at::BLEND_CONTROL)));
                 if matches!(
                     call,
                     EndingCall::LoadOverworldFromDungeon | EndingCall::OverworldEnterSpecialArea
                 ) {
                     // Later palette routing must observe the area loaded by
                     // this call in the same scene, before it advances.
-                    ram.write_u8(0x8a, 128);
+                    game.set_u8(at::OVERWORLD_SCREEN_INDEX, 128);
                 }
             }
         }
@@ -3018,12 +2999,12 @@ mod tests {
             (12, EndingCall::OverworldEnterSpecialArea),
             (30, EndingCall::OverworldEnterSpecialArea),
         ] {
-            let mut bytes = [0; WRAM_SIZE];
-            let mut ram = Ram::new(&mut bytes);
-            ram.write_u8(SUBMODULE, submodule);
+            let mut bytes = crate::new_memory();
+            let mut game = Game::new(&mut bytes);
+            game.set_u8(at::SUBMODULE_INDEX, submodule);
             let mut spy = Spy(Vec::new());
             Ending {
-                ram: &mut ram,
+                game: &mut game,
                 runtime: &mut spy,
             }
             .credits_load_scene_overworld_prep_gfx();
@@ -3036,7 +3017,7 @@ mod tests {
                 (EndingCall::PaletteLoadHud, 0x82),
             ];
             if submodule == 0 {
-                expected.push((EndingCall::TransferFontToVram, 0x82));
+                expected.push((EndingCall::TransferFontToCanvas, 0x82));
             }
             expected.extend([
                 (EndingCall::OverworldLoadPalettesInner, 0x82),
@@ -3044,130 +3025,130 @@ mod tests {
                 (EndingCall::PaletteSetOwBgColor, 0x82),
             ]);
             assert_eq!(spy.0, expected);
-            assert_eq!(ram.read_u8(SUBSUBMODULE), 1);
+            assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
         }
     }
 
     #[test]
     fn credits_dungeon_scene_sets_which_entrance_word() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBMODULE, 2);
-        ram.write_u16(0x106, 0x1234);
+        game.set_u8(at::SUBMODULE_INDEX, 2);
+        game.set_u16(at::LINK_TRANSFER_VAR2 + 0x2, 0x1234);
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_load_scene_dungeon();
-        assert_eq!(ram.read_u16(0x10e), ENDING_TAB1[1]);
-        assert_eq!(ram.read_u16(0x106), 0x1234);
+        assert_eq!(game.get_u16(at::WHICH_ENTRANCE), ENDING_TAB1[1]);
+        assert_eq!(game.get_u16(at::LINK_TRANSFER_VAR2 + 0x2), 0x1234);
     }
     #[test]
     fn credits_dungeon_sprites_leave_room_origin_scratch() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBMODULE, 2);
-        ram.write_u16(DUNGEON_ROOM_INDEX2, 0x12);
+        game.set_u8(at::SUBMODULE_INDEX, 2);
+        game.set_u16(at::DUNGEON_ROOM_INDEX2, 0x12);
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_prep_and_load_sprites();
-        assert_eq!(ram.read_u8(0xfb0), 4);
-        assert_eq!(ram.read_u8(0xfb1), 2);
+        assert_eq!(game.get_u8(at::ROOM_ORIGIN_X_HIGH), 4);
+        assert_eq!(game.get_u8(at::ROOM_ORIGIN_Y_HIGH), 2);
     }
     #[test]
     fn credits_preexisting_sprite_sets_current_object_index() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_sprite_draw_preexisting_sprite_draw(1, 16);
-        assert_eq!(ram.read_u8(0xfa0), 1);
+        assert_eq!(game.get_u8(at::CUR_OBJECT_INDEX), 1);
     }
     #[test]
-    fn credits_birds_request_vram_dma_at_flag_travel_bird() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+    fn credits_birds_request_canvas_transfer_at_flag_travel_bird() {
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBMODULE, 5);
+        game.set_u8(at::SUBMODULE_INDEX, 5);
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(ram.read_u8(0xaf4), 0x20);
-        assert_eq!(ram.read_u8(0x3ca), 0);
+        assert_eq!(game.get_u8(at::FLAG_TRAVEL_BIRD), 0x20);
+        assert_eq!(game.get_u8(at::ANCILLA_FLOOR2), 0);
     }
     #[test]
-    fn credits_blacksmith_scene_sets_link_dma_controls() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+    fn credits_blacksmith_scene_sets_link_transfer_controls() {
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBMODULE, 11);
-        ram.write_u8(0x107, 3);
-        ram.write_u8(0x108, 2);
+        game.set_u8(at::SUBMODULE_INDEX, 11);
+        game.set_u8(at::LINK_TRANSFER_VAR3, 3);
+        game.set_u8(at::LINK_TRANSFER_VAR4, 2);
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(ram.read_u8(0x107), 0);
-        assert_eq!(ram.read_u8(0x108), 0);
+        assert_eq!(game.get_u8(at::LINK_TRANSFER_VAR3), 0);
+        assert_eq!(game.get_u8(at::LINK_TRANSFER_VAR4), 0);
     }
     #[test]
     fn credits_overworld_overlay_clears_ambient_sound() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBMODULE, 12);
-        ram.write_u8(0x12d, 0x15);
+        game.set_u8(at::SUBMODULE_INDEX, 12);
+        game.set_u8(at::SOUND_EFFECT_AMBIENT, 0x15);
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_load_scene_overworld_overlay();
-        assert_eq!(ram.read_u8(0x12d), 0);
+        assert_eq!(game.get_u8(at::SOUND_EFFECT_AMBIENT), 0);
     }
     #[test]
     fn credits_scene_six_updates_current_object_for_each_sprite() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBMODULE, 13);
-        ram.write_u8(0xfa0, 4);
+        game.set_u8(at::SUBMODULE_INDEX, 13);
+        game.set_u8(at::CUR_OBJECT_INDEX, 4);
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(ram.read_u8(0xfa0), 0);
+        assert_eq!(game.get_u8(at::CUR_OBJECT_INDEX), 0);
     }
     #[test]
     fn credits_scene_seven_allocates_and_prepares_both_sprites() {
         struct Spy(Vec<(u8, usize)>);
         impl EndingRuntime for Spy {
-            fn oam_allocate_region_a(&mut self, _: &mut Ram<'_>, bytes: u8) {
+            fn cel_allocate_region_a(&mut self, _: &mut Game<'_>, bytes: u8) {
                 self.0.push((0, usize::from(bytes)));
             }
-            fn sprite_get_16_bit_coords(&mut self, _: &mut Ram<'_>, k: usize) {
+            fn sprite_get_16_bit_coords(&mut self, _: &mut Game<'_>, k: usize) {
                 self.0.push((1, k));
             }
-            fn sprite_active_main(&mut self, _: &mut Ram<'_>, k: usize) {
+            fn sprite_active_main(&mut self, _: &mut Game<'_>, k: usize) {
                 self.0.push((2, k));
             }
         }
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
-        ram.write_u8(SUBMODULE, 15);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
+        game.set_u8(at::SUBMODULE_INDEX, 15);
         let mut spy = Spy(Vec::new());
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut spy,
         }
         .credits_draw_scene_sprites();
@@ -3175,98 +3156,102 @@ mod tests {
     }
     #[test]
     fn credits_scene_twelve_sets_sixth_sprite_shadow_flags() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBMODULE, 25);
+        game.set_u8(at::SUBMODULE_INDEX, 25);
         Ending {
-            ram: &mut ram,
+            game: &mut game,
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(ram.sprite(5).flags2(), 2);
-        assert_eq!(ram.sprite(6).flags3(), 0x30);
-        assert_eq!(ram.sprite(5).oam_flags(), 0x37);
+        assert_eq!(game.sprite(5).flags2(), 2);
+        assert_eq!(game.sprite(6).flags3(), 0x30);
+        assert_eq!(game.sprite(5).cel_flags(), 0x37);
     }
     #[test]
     fn triangle_motion_sign_extends_nibbles() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(INTRO_X_LO, 0);
-        ram.write_u8(INTRO_X_VEL, 0xff);
+        game.set_u8(at::INTRO_X_LO, 0);
+        game.set_u8(at::INTRO_X_VEL, 0xff);
         {
             let mut e = Ending {
-                ram: &mut ram,
+                game: &mut game,
                 runtime: &mut rt,
             };
             e.animate_scene_sprite_move_triangle(0)
         }
-        assert_eq!(ram.read_u8(INTRO_X_LO), 0xff);
-        assert_eq!(ram.read_u8(INTRO_X_SUB), 0xf0);
-        assert_eq!(ram.read_u8(INTRO_X_HI), 0xff)
+        assert_eq!(game.get_u8(at::INTRO_X_LO), 0xff);
+        assert_eq!(game.get_u8(at::INTRO_X_SUB), 0xf0);
+        assert_eq!(game.get_u8(at::INTRO_X_HI), 0xff)
     }
     #[test]
     fn contraction_clamps_at_signed_nibble_limits() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(INTRO_X_LO, 0);
-        ram.write_u8(INTRO_X_VEL, 0x10);
+        game.set_u8(at::INTRO_X_LO, 0);
+        game.set_u8(at::INTRO_X_VEL, 0x10);
         {
             let mut e = Ending {
-                ram: &mut ram,
+                game: &mut game,
                 runtime: &mut rt,
             };
             e.animate_triforce_room_triangle_handle_contracting(0)
         }
-        assert_eq!(ram.read_u8(INTRO_X_VEL), 0x10);
-        ram.write_u8(INTRO_X_LO, 0xff);
-        ram.write_u8(INTRO_X_VEL, 0xf0);
+        assert_eq!(game.get_u8(at::INTRO_X_VEL), 0x10);
+        game.set_u8(at::INTRO_X_LO, 0xff);
+        game.set_u8(at::INTRO_X_VEL, 0xf0);
         {
             let mut e = Ending {
-                ram: &mut ram,
+                game: &mut game,
                 runtime: &mut rt,
             };
             e.animate_triforce_room_triangle_handle_contracting(0)
         }
-        assert_eq!(ram.read_u8(INTRO_X_VEL), 0xf0)
+        assert_eq!(game.get_u8(at::INTRO_X_VEL), 0xf0)
     }
     #[test]
-    fn poly_thread_init_matches_wram_image() {
-        let mut b = [0xaa; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+    fn poly_thread_init_matches_memory_image() {
+        let mut b = crate::filled_memory(0xaa);
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
         {
             let mut e = Ending {
-                ram: &mut ram,
+                game: &mut game,
                 runtime: &mut rt,
             };
             e.polyhedral_initialize_thread()
         }
-        assert_eq!(ram.read_u16(THREAD_OTHER_STACK), 0x1f31);
+        assert_eq!(game.get_u16(at::POLYHEDRAL_RESUME_POINT), 0x1f31);
         assert_eq!(
-            ram.slice(0x1f32, 13),
+            game.bytes_at(at::POLYHEDRAL_CHANGED + 0x26, 13),
             &[9, 0, 0x1f, 0, 0, 0, 0, 0, 0, 0x30, 0x1d, 0xf8, 9]
         );
-        assert!(ram.slice(0x1f00, 10).iter().all(|&x| x == 0))
+        assert!(
+            game.bytes_at(at::INTRO_DID_RUN_STEP, 10)
+                .iter()
+                .all(|&x| x == 0)
+        )
     }
     #[test]
     fn fade_uses_wrapping_countdown() {
-        let mut b = [0; WRAM_SIZE];
-        let mut ram = Ram::new(&mut b);
+        let mut b = crate::new_memory();
+        let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        ram.write_u8(SUBSUBMODULE, 1);
-        ram.write_u8(COLDATA0, 0x3f);
+        game.set_u8(at::SUBSUBMODULE_INDEX, 1);
+        game.set_u8(at::TINT_RED, 0x3f);
         {
             let mut e = Ending {
-                ram: &mut ram,
+                game: &mut game,
                 runtime: &mut rt,
             };
             e.credits_fade_out_fixed_col()
         }
-        assert_eq!(ram.read_u8(SUBSUBMODULE), 16);
-        assert_eq!(ram.read_u8(COLDATA0), 0x3e)
+        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 16);
+        assert_eq!(game.get_u8(at::TINT_RED), 0x3e)
     }
     #[test]
     fn all_credit_draw_tables_have_exact_c_lengths() {

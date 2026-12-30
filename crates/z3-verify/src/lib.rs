@@ -1,11 +1,18 @@
 //! Differential comparison support for the pinned C oracle and Rust port.
 
 pub mod c_oracle;
+pub mod image_session;
 pub mod legacy_replay;
 pub mod legacy_snapshot;
+pub mod rule_answers;
+pub mod rule_domain;
+pub mod rule_hijack;
+pub mod rule_probe;
+pub mod rule_run;
+pub mod rule_table;
 pub mod schema;
 
-use z3_core::{CanonicalState, SRAM_SIZE, VRAM_WORDS, WRAM_SIZE};
+use z3_core::{CanonicalState, SAVE_FILE_SIZE, VRAM_WORDS, WRAM_SIZE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Region {
@@ -59,7 +66,7 @@ fn compare_bytes(region: Region, reference: &[u8], rust: &[u8]) -> Option<Differ
         })
 }
 
-const _: () = assert!(CanonicalState::BYTE_LEN == WRAM_SIZE + SRAM_SIZE + VRAM_WORDS * 2);
+const _: () = assert!(CanonicalState::BYTE_LEN == WRAM_SIZE + SAVE_FILE_SIZE + VRAM_WORDS * 2);
 
 #[cfg(test)]
 mod tests {

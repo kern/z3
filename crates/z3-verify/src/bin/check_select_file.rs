@@ -1,9 +1,10 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::CanonicalState;
-use z3_game::{ram::Ram, select_file};
+use z3_game::select_file;
 use z3_verify::first_difference;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -36,8 +37,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut actual = CanonicalState::from_bytes(initial).ok_or("invalid initial oracle state")?;
     let expected = CanonicalState::from_bytes(expected).ok_or("invalid final oracle state")?;
     {
-        let mut ram = Ram::new(&mut actual.wram);
-        select_file::validate_sram(&mut ram, &mut actual.sram[..]);
+        let mut session = ImageSession::new(&mut actual.wram);
+        let mut ram = session.ram();
+        select_file::validate_save_file(&mut ram, &mut actual.sram[..]);
     }
     if let Some(difference) = first_difference(&expected, &actual) {
         return Err(format!("file-select SRAM validation mismatch: {difference:?}").into());

@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex};
 use z3_core::config::{ConfigState, FEATURE_DIM_FLASHES, OutputMethod, parse_config_file};
 use z3_game::assets::RuntimeAssets;
 use z3_game::host::{HostAction, HostCommand, InputState, SaveLoadKind, normalize_host_config};
-use z3_game::integration::{NativeGameServices, NativeRuntimeIntegratedExt};
-use z3_game::runtime::NativeRuntime;
+use z3_game::integration::NativeGameServices;
+use z3_parity::driver::NativeRuntimeIntegratedExt;
+use z3_parity::runtime::NativeRuntime;
 use z3_sdl::{Event, Renderer, Sdl, Window};
 
 use crate::{
@@ -138,8 +139,8 @@ fn execute_action(
     Ok(())
 }
 
-fn load_pcm(prefix: &Path, track: u8) -> Option<z3_game::audio::PcmTrack> {
-    z3_game::audio::PcmTrack::open(z3_game::audio::msu_track_path(prefix, track, false)).ok()
+fn load_pcm(prefix: &Path, track: u8) -> Option<z3_parity::audio::PcmTrack> {
+    z3_parity::audio::PcmTrack::open(z3_parity::audio::msu_track_path(prefix, track, false)).ok()
 }
 
 fn asset_range(
@@ -282,7 +283,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         | (u8::from(config.enhanced_mode7) * z3_snes::ppu::RENDER_MODE7_4X)
         | (u8::from(config.extend_y) * z3_snes::ppu::RENDER_HEIGHT_240)
         | (u8::from(config.no_sprite_limits) * z3_snes::ppu::RENDER_NO_SPRITE_LIMITS);
-    let mut native = NativeRuntime::new();
+    let mut native = NativeRuntime::for_quest(z3_game::ORIGINAL);
     native.ppu.extra_left_right = config
         .extended_aspect_ratio
         .min(z3_snes::ppu::EXTRA_LEFT_RIGHT as u8);
@@ -302,7 +303,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .audio
         .configure_msu_files(msu_prefix.clone(), config.resume_msu);
     std::fs::create_dir_all("saves")?;
-    z3_game::host::read_sram(Path::new("saves/sram.dat"), &mut native.sram)?;
+    z3_game::host::read_save_file(Path::new("saves/sram.dat"), &mut native.sram)?;
     let runtime = Arc::new(Mutex::new(native));
 
     let audio_buffer: Arc<Mutex<Option<AudioCallbackBuffer>>> = Arc::new(Mutex::new(None));
@@ -468,7 +469,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let replay = native
                 .run_integrated_frame(
                     buttons,
-                    assets.nmi_assets(),
+                    z3_parity::driver::screen_assets(&assets),
                     assets.bytes(0),
                     &assets,
                     &messaging_assets,
@@ -544,7 +545,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         zelda_apu_unlock(native);
     }
     let native = zelda_apu_lock(&runtime);
-    z3_game::host::write_sram(Path::new("saves/sram.dat"), &native.sram)?;
+    z3_game::host::write_save_file(Path::new("saves/sram.dat"), &native.sram)?;
     zelda_apu_unlock(native);
     Ok(())
 }
