@@ -1,5 +1,6 @@
 //! What the example quests have in common.
 
+use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use z3_engine::artwork::{Depth, Image, Origin, Placed};
@@ -19,7 +20,7 @@ use z3_engine::sprite::Sprite;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
 use crate::art::{self, Color};
-use crate::sheet::{self, Hero};
+use crate::sheet::{self, FLASHES, Hero};
 use crate::sounds;
 
 pub type Host<'a, S> = NativeGameServices<'a, S>;
@@ -116,6 +117,27 @@ pub fn stand(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace) {
     show(state, image, corner, Depth::Characters);
 }
 
+/// Someone's pictures, each in all the colors that they have when hit.
+pub type Body = Vec<[Arc<Image>; FLASHES]>;
+
+/// Shows a character on their shadow. Who is hit flashes.
+pub fn stand_hit(
+    game: &mut Game<'_>,
+    slot: usize,
+    pictures: &[Arc<Image>; FLASHES],
+    (x, y): WidePlace,
+) {
+    let flash = usize::from(game.sprite(slot).object_priority() >> 1) % FLASHES;
+    let state = game.bytes_mut();
+    show(
+        state,
+        &sheet::picture("shadow"),
+        (x - 8, y - 6),
+        Depth::Characters,
+    );
+    stand(state, &pictures[flash], (x, y));
+}
+
 /// Shows a picture at a place on the screen.
 pub fn show_on_screen(state: &mut GameState, image: &Arc<Image>, x: i64, y: i64) {
     state.place_artwork(Placed {
@@ -178,6 +200,7 @@ pub fn end_turn(game: &mut Game<'_>, beginning: &Beginning) {
     let module = state.get_u8(at::MAIN_MODULE_INDEX);
     if module == LAND || module == MESSAGE_MODULE {
         show_hero(state);
+        show_effects(state);
         show_hearts(state);
     }
     if module == MESSAGE_MODULE {
@@ -210,9 +233,6 @@ fn show_hero(state: &mut GameState) {
     let facing = usize::from(state.get_u8(at::LINK_DIRECTION_FACING) >> 1) & 3;
     let swims = state.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0;
     if let Some(hero) = &sheet::chosen().hero {
-        if !swims {
-            show(state, &art::SHADOW, (x + 1, y + 18), Depth::Characters);
-        }
         show_posed_hero(state, hero);
         return;
     }
@@ -264,9 +284,47 @@ pub(crate) fn show_chosen_hero(state: &mut GameState) {
     if let Some(hero) = &sheet::chosen().hero
         && matches!(state.get_u8(at::MAIN_MODULE_INDEX), 7 | MESSAGE_MODULE)
     {
-        let (x, y) = state.hero_place();
-        show(state, &art::SHADOW, (x + 1, y + 18), Depth::Characters);
         show_posed_hero(state, hero);
+    }
+}
+
+/// So many small pictures belong to the hero: their body, sword and shadow.
+const HERO_PIECES: usize = 12;
+
+fn first_hero_piece(state: &GameState) -> usize {
+    usize::from(state.get_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER)) / 4
+}
+
+/// Shows what the engine's own rules made this turn: flying leaves, splashes,
+/// sparks and the puff that someone defeated leaves behind.
+fn show_effects(state: &mut GameState) {
+    /// Before these are the hero's poses, and after them each quest's own.
+    const OWN: Range<u16> = 0x20..0x100;
+    const TILE: usize = 8;
+    let hero = first_hero_piece(state);
+    let hero = hero..hero + HERO_PIECES;
+    let effects = sheet::picture("effects");
+    let (left, top) = state.camera_place();
+    let cels = state.drawn_cels().into_iter().rev();
+    let cels = cels.filter(|cel| !hero.contains(&cel.index) && OWN.contains(&cel.number));
+    // The first is in front, so it comes last.
+    for cel in cels.collect::<Vec<_>>() {
+        let size = if cel.large { 2 * TILE } else { TILE };
+        let number = usize::from(cel.number);
+        let corner = (number % 16 * TILE, number / 16 * TILE);
+        let turned = |at: usize, turned: bool| if turned { size - 1 - at } else { at };
+        let dots = (0..size * size).map(|dot| {
+            let x = corner.0 + turned(dot % size, cel.flipped.0);
+            let y = corner.1 + turned(dot / size, cel.flipped.1);
+            // A large one at the edge goes on at the other side.
+            effects.row(y % effects.height())[x % effects.width()]
+        });
+        let image = Arc::new(Image::new(size, dots.collect()));
+        let place = (
+            left + i64::from(cel.place.0),
+            top + i64::from(cel.place.1) + 1,
+        );
+        show(state, &image, place, Depth::Characters);
     }
 }
 
@@ -275,16 +333,16 @@ pub(crate) fn show_chosen_hero(state: &mut GameState) {
 fn show_posed_hero(state: &mut GameState, hero: &Hero) {
     /// The hero is never larger, with the sword and all.
     const SIZE: i64 = 64;
-    const PIECES: usize = 12;
     const TILE: i64 = 8;
     let (x, y) = state.hero_place();
     let (left, top) = state.camera_place();
     let corner = (x + 8 - SIZE / 2, y + 12 - SIZE / 2);
     let mut dots = vec![[0; 4]; (SIZE * SIZE) as usize];
-    let first = usize::from(state.get_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER)) / 4;
+    let first = first_hero_piece(state);
+    let effects = sheet::picture("effects");
     let game = Game::new(state);
     // The first piece is in front.
-    for index in (first..first + PIECES).rev() {
+    for index in (first..first + HERO_PIECES).rev() {
         let piece = CelCursor::from_index(index).read(&game);
         let beyond = game.get_u8(at::BYTEWISE_EXTENDED_CEL + index);
         if piece.y >= 0xf0 {
@@ -298,7 +356,8 @@ fn show_posed_hero(state: &mut GameState, hero: &Hero) {
         let parts: i64 = if beyond & 2 != 0 { 2 } else { 1 };
         for (part_x, part_y) in (0..parts).flat_map(|y| (0..parts).map(move |x| (x, y))) {
             let number = i64::from(piece.charnum) + part_x + part_y * 16;
-            let Some((sheet, tile_x, tile_y)) = hero_tile_source(&game, hero, number) else {
+            let Some((sheet, tile_x, tile_y)) = hero_tile_source(&game, (hero, &effects), number)
+            else {
                 continue;
             };
             let turned = |part: i64, turned: bool| {
@@ -325,7 +384,7 @@ fn show_posed_hero(state: &mut GameState, hero: &Hero) {
 /// under a number: the column and the row.
 fn hero_tile_source<'a>(
     game: &Game<'_>,
-    hero: &'a Hero,
+    (hero, effects): (&'a Hero, &'a Image),
     number: i64,
 ) -> Option<(&'a Image, usize, usize)> {
     const TILE: usize = 32;
@@ -338,6 +397,12 @@ fn hero_tile_source<'a>(
         0x14 => (at::TRANSFER_SOURCE_ADDR_2, 0x14, &hero.poses),
         0x05..=0x06 => (at::TRANSFER_SOURCE_ADDR_6, 0x05, &hero.sword),
         0x15..=0x16 => (at::TRANSFER_SOURCE_ADDR_11, 0x15, &hero.sword),
+        // Shadows, ripples and grass around the feet.
+        0x20.. => {
+            let number = number as usize;
+            let (column, row) = (number % 16, number / 16);
+            return (row * 8 < effects.height()).then_some((effects, column, row));
+        }
         _ => return None,
     };
     let bank = if start & 15 == 5 { 0x9000 } else { 0x8000 };
@@ -465,6 +530,38 @@ pub fn prowl<S: QuestScenes>(
         }
     }
     Sprite::new(game.bytes_mut(), host).sprite_move_xy(slot);
+}
+
+/// Lets someone run like the original's crabs: fast to the sides, slowly up
+/// and down, and another way at every wall.
+pub fn scuttle<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, slot: usize) {
+    use z3_engine::sprite::SpriteHooks as _;
+    use z3_engine::sprite_state::SpriteField;
+    const ACROSS: [i8; 4] = [28, -28, 0, 0];
+    const DOWN: [i8; 4] = [0, 0, 12, -12];
+    let hit = game.sprite(slot).hit_timer();
+    let mut body = Sprite::new(game.bytes_mut(), host);
+    if body.sprite_return_if_inactive(slot) || body.sprite_return_if_recoiling(slot) {
+        return;
+    }
+    if body.sprite_check_damage_from_link(slot) != 0 && hit == 0 {
+        play(game.bytes_mut(), sounds::HIT);
+    }
+    let mut body = Sprite::new(game.bytes_mut(), host);
+    body.sprite_check_damage_to_link(slot);
+    body.sprite_move_xy(slot);
+    let blocked = body.sprite_check_tile_collision(slot) != 0;
+    if blocked || game.sprite(slot).main_delay() == 0 {
+        let delay = (host.random_u8(game) & 63) + 32;
+        game.set_sprite_main_delay(slot, delay);
+        game.set_sprite_scratch_d(slot, delay & 3);
+    }
+    let way = usize::from(game.sprite(slot).scratch_d() & 3);
+    game.set_sprite_signed_field(slot, SpriteField::VelocityX, ACROSS[way]);
+    game.set_sprite_signed_field(slot, SpriteField::VelocityY, DOWN[way]);
+    let step = game.sprite(slot).subtype2().wrapping_add(1);
+    game.set_sprite_subtype2(slot, step);
+    game.set_sprite_graphics(slot, step >> if way < 2 { 1 } else { 3 } & 1);
 }
 
 /// Whether the hero's feet stand on a tile.

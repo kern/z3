@@ -17,9 +17,10 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite::{Sprite, SpriteSpawnInfo};
 use z3_engine::sprite_state::SpriteInitialProperties;
 
-use crate::art;
+use crate::art::{self, scatter};
 use crate::kit::{self, Beginning, Host, facts, standing_on};
-use crate::sheet::{picture, pictures};
+use crate::sheet::{flashing, picture};
+use crate::terrain::{ALL, Looks, Piece, corners};
 use crate::{pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&SlimeGarden);
@@ -40,63 +41,61 @@ const HEART: u8 = 3;
 /// Raises the number of hearts.
 const BIG_HEART: u8 = 4;
 
-/// `#` hedge, `.` grass, `,` flowers, `o` bush, `~` pond, `G` gate, `@` hero,
-/// `s` and `r` slimes, `h` big heart, `Q` queen.
-const MAP: [&str; 45] = [
-    "##############################",
-    "##############################",
-    "##..........................##",
-    "##..o....................o..##",
-    "##..........................##",
-    "##.........,......,.........##",
-    "##..........................##",
-    "##............Q.............##",
-    "##..........................##",
-    "##.........,......,.........##",
-    "##..........................##",
-    "##..o....................o..##",
-    "##..........................##",
-    "##..........................##",
-    "##############GG##############",
-    "##############..##############",
-    "##.........................,##",
-    "##.oo....r..........r...oo..##",
-    "##.oh..............,....ho..##",
-    "##.oo......~~~~~~~......oo..##",
-    "##....,....~~~~~~~..........##",
-    "##.........~~~~~~~....,.....##",
-    "##..s......~~~~~~~.......s..##",
-    "##..........................##",
-    "##.......r..........r.......##",
-    "##..,.......................##",
-    "##############GG##############",
-    "##############..##############",
-    "##..........................##",
-    "##.oo...............,...oo..##",
-    "##.oo..s............s...oo..##",
-    "##......,...................##",
-    "##..........oooooo..........##",
-    "##...s......o....o......s...##",
-    "##..........o....o..........##",
-    "##..........oo..oo...,......##",
-    "##...,......................##",
-    "##..........................##",
-    "##.oo.......................##",
-    "##.oo.........@.........oo..##",
-    "##......................oo..##",
-    "##...........,..............##",
-    "##..........................##",
-    "##############################",
-    "##############################",
+/// `#` hedge, `T` the corner of a large tree and `t` the rest of it, `P` and
+/// `p` the same of a small one, `.` grass, `,` flowers, `:` bare ground, `o`
+/// bush, `"` tall grass, `~` pond, `S` and `s` a statue, `G` gate, `@` hero,
+/// `1` and `2` slimes, `h` big heart, `Q` queen.
+const MAP: [&str; 49] = [
+    "TtttTtttTtttTtttTtttTtttTtttTtttTttt",
+    "tttttttttttttttttttttttttttttttttttt",
+    "tttttttttttttttttttttttttttttttttttt",
+    "tttttttttttttttttttttttttttttttttttt",
+    "tttttttttttttttttttttttttttttttttttt",
+    "Tttt############################Tttt",
+    "tttt############################tttt",
+    "tttt#..,,..................,,..#tttt",
+    "tttt#..,Pp......::::......Pp,..#tttt",
+    "tttt#...pp....::::::::....pp...#tttt",
+    "Tttt#........::::::::::........#Tttt",
+    "tttt#..Ss....:::::Q::::....Ss..#tttt",
+    "tttt#..ss....::::::::::....ss..#tttt",
+    "tttt#..ss.....::::::::.....ss..#tttt",
+    "tttt#...........::::...........#tttt",
+    "Tttt#..Pp........::........Pp..#Tttt",
+    "tttt#..pp..,,....::....,,..pp..#tttt",
+    "tttt#.,,.........::.........,,.#tttt",
+    "tttt#############GG#############tttt",
+    "tttt#############::#############tttt",
+    "Tttt#..,,........::.........,,.#Tttt",
+    "tttt#.oo....2....::....2....oo.#tttt",
+    "tttt#.oh.........::.........ho.#tttt",
+    "tttt#.oo...~~~~..::..~~~~...oo.#tttt",
+    "tttt#.....~~~~~..::..~~~~~.....#tttt",
+    "Tttt#..,,.~~~~~..::..~~~~~.,,..#Tttt",
+    "tttt#...1..~~~...::...~~~..1...#tttt",
+    "tttt#..........................#tttt",
+    "tttt#.Pp....2....::....2....Pp.#tttt",
+    "tttt#.pp.........::.........pp.#tttt",
+    "Tttt#############GG#############Tttt",
+    "tttt#############::#############tttt",
+    "tttt#............::............#tttt",
+    "tttt#.oo..\"\"\"....::....\"\"\"..oo.#tttt",
+    "tttt#.oo..\"1\"....::....\"1\"..oo.#tttt",
+    "Tttt#.....\"\"\"....::....\"\"\".....#Tttt",
+    "tttt#...........oooo...........#tttt",
+    "tttt#...1......oo..oo......1...#tttt",
+    "tttt#..........oo..oo..........#tttt",
+    "tttt#..,,.......oooo.......,,..#tttt",
+    "Tttt#..,.........::.........,..#Tttt",
+    "tttt#............::............#tttt",
+    "tttt#.Pp........::::........Pp.#tttt",
+    "tttt#.pp.......:::@::.......pp.#tttt",
+    "tttt#...........::::...........#tttt",
+    "Tttt#..,.........::.........,..#Tttt",
+    "tttt#..,,..................,,..#tttt",
+    "tttt############################tttt",
+    "tttt############################tttt",
 ];
-
-const HEDGE: Tile = 0;
-const GRASS: Tile = 1;
-const FLOWERS: Tile = 2;
-const BUSH: Tile = 3;
-const POND: Tile = 4;
-const GATE: Tile = 5;
-const STUBBLE: Tile = 6;
 
 #[must_use]
 pub fn content() -> Vec<u8> {
@@ -114,66 +113,165 @@ fn find(letters: &str) -> Vec<(char, TilePlace)> {
     .collect()
 }
 
+/// The numbers of the tiles.
+#[derive(Debug)]
+struct Tiles {
+    grass: [Tile; 4],
+    flowers: [Tile; 4],
+    dirt: [Tile; 4],
+    water: [Tile; 4],
+    bank: [Tile; ALL + 1],
+    path: [Tile; ALL + 1],
+    hedge: [Tile; 11],
+    tall: Tile,
+    bush: Tile,
+    gate: Tile,
+    large: [(u8, u8, Piece); 3],
+}
+
 #[derive(Debug)]
 struct Garden {
-    looks: Vec<TileLook>,
+    looks: Looks,
+    tiles: Tiles,
     inhabitants: Vec<Inhabitant>,
 }
 
-static GARDEN: LazyLock<Garden> = LazyLock::new(|| Garden {
-    looks: (HEDGE..=STUBBLE).map(look).collect(),
-    inhabitants: (0..)
-        .zip(find("srhQ"))
+static GARDEN: LazyLock<Garden> = LazyLock::new(|| {
+    let mut looks = Looks::default();
+    let tiles = tiles(&mut looks);
+    Garden {
+        looks,
+        tiles,
+        inhabitants: inhabitants(),
+    }
+});
+
+fn inhabitants() -> Vec<Inhabitant> {
+    (0..)
+        .zip(find("12hQ"))
         .map(|(number, (letter, (column, row)))| Inhabitant {
             number,
             kind: match letter {
-                's' => SLIME,
-                'r' => RED_SLIME,
+                '1' => SLIME,
+                '2' => RED_SLIME,
                 'Q' => QUEEN,
                 _ => BIG_HEART,
             },
             place: (column * TILE_SIZE, row * TILE_SIZE),
             returns: false,
         })
-        .collect(),
-});
+        .collect()
+}
 
-fn look(tile: Tile) -> TileLook {
-    let one = |name| vec![picture(name)];
-    let (ground, images) = match tile {
-        HEDGE => (Ground::Wall, one("hedge")),
-        FLOWERS => (Ground::Open, one("flowers-1")),
-        BUSH => (Ground::Bush, one("bush")),
-        POND => (Ground::Wall, pictures("pond")),
-        GATE => (Ground::Wall, one("gate")),
-        STUBBLE => (Ground::Open, one("stubble")),
-        _ => (Ground::Open, one("grass-1")),
+fn tiles(looks: &mut Looks) -> Tiles {
+    let grass = picture("grass-1");
+    let stubble = looks.still(Ground::Open, picture("stubble"));
+    let mown = looks.still(Ground::Open, picture("mown"));
+    let mut cut = |ground: Ground, name: &str, becomes: Tile| {
+        looks.add(TileLook {
+            ground,
+            images: vec![picture(name)],
+            becomes: Some(becomes),
+            ..TileLook::default()
+        })
     };
-    TileLook {
-        ground,
-        images,
-        becomes: (tile == BUSH).then_some(STUBBLE),
-        ..TileLook::default()
+    let bush = cut(Ground::Bush, "bush", stubble);
+    let tall = cut(Ground::TallGrass, "tall", mown);
+    // Nobody swims here, so all of the pond is in the way.
+    Tiles {
+        grass: looks.each(Ground::Open, "grass"),
+        flowers: looks.each(Ground::Open, "flowers"),
+        dirt: looks.each(Ground::Open, "sand"),
+        water: looks.each(Ground::Wall, "shallow"),
+        bank: looks.border("bank", 0, [1; 2]),
+        path: looks.border("path", 0, [0; 2]),
+        hedge: looks.each(Ground::Wall, "hedge"),
+        tall,
+        bush,
+        gate: looks.still(Ground::Wall, picture("gate")),
+        large: [
+            (b'T', b't', looks.piece("big-tree", &grass, &["####"; 5])),
+            (b'P', b'p', looks.piece("round-tree", &grass, &["##"; 2])),
+            (b'S', b's', looks.piece("statue", &grass, &["##"; 3])),
+        ],
+    }
+}
+
+fn letter((column, row): TilePlace) -> u8 {
+    let line = usize::try_from(row).ok().and_then(|row| MAP.get(row));
+    let column = usize::try_from(column).ok();
+    let letter = column.and_then(|column| line?.as_bytes().get(column));
+    letter.copied().unwrap_or(b't')
+}
+
+/// Which part of a hedge is at a place, in the order of the pictures. Hedges
+/// along the rows are two tiles high, and those along the columns one wide.
+fn hedge_part((column, row): TilePlace) -> usize {
+    let is = |across: i64, down: i64| letter((column + across, row + down)) == b'#';
+    let level = |down: i64| is(0, down) && (is(-1, down) || is(1, down));
+    let (left, right) = (is(-1, 0), is(1, 0));
+    if !level(0) {
+        return 8;
+    }
+    let upper = !level(-1);
+    match (upper, left, right) {
+        (true, false, _) => [0, 9][usize::from(is(0, -1))],
+        (true, _, false) => [2, 10][usize::from(is(0, -1))],
+        (true, ..) => 1,
+        (false, false, _) => [3, 6][usize::from(is(0, 1))],
+        (false, _, false) => [5, 7][usize::from(is(0, 1))],
+        (false, ..) => 4,
     }
 }
 
 impl Land for Garden {
-    fn tile(&self, (column, row): TilePlace) -> Tile {
-        let line = usize::try_from(row).ok().and_then(|row| MAP.get(row));
-        let letter = usize::try_from(column)
-            .ok()
-            .and_then(|column| line?.as_bytes().get(column));
-        match letter {
-            None | Some(b'#') => HEDGE,
-            Some(b',') => FLOWERS,
-            Some(b'o') => BUSH,
-            Some(b'~') => POND,
-            Some(b'G') => GATE,
-            _ => GRASS,
+    fn tile(&self, place: TilePlace) -> Tile {
+        let tiles = &self.tiles;
+        let (column, row) = place;
+        let own = letter(place);
+        let chance = scatter(column, row);
+        let detail = (chance / 128 % 4) as usize;
+        for (corner, rest, piece) in tiles.large {
+            if own != corner && own != rest {
+                continue;
+            }
+            // Beyond the map, trees go on in the same rows.
+            let (across, down) = (column.rem_euclid(piece.columns), row.rem_euclid(piece.rows));
+            if corner == b'T' {
+                return piece.tile((across, down)).unwrap_or(tiles.grass[0]);
+            }
+            let parts = (0..piece.rows)
+                .flat_map(|down| (0..piece.columns).map(move |across| (across, down)));
+            let mut parts = parts.filter(|part| letter((column - part.0, row - part.1)) == corner);
+            let part = parts.next().and_then(|part| piece.tile(part));
+            return part.unwrap_or(tiles.grass[0]);
+        }
+        // The pond's bank is inside its tiles, and that of bare ground around.
+        let around = |(column, row): TilePlace| {
+            [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+                .map(|(across, down)| letter((column + across, row + down)))
+        };
+        let water = corners(place, |corner| around(corner) == [b'~'; 4]);
+        let dirt = corners(place, |corner| around(corner).contains(&b':'));
+        let in_tall = own == b'"' || own == b'1' && letter((column - 1, row)) == b'"';
+        match own {
+            b'#' => tiles.hedge[hedge_part(place)],
+            b'G' => tiles.gate,
+            b'o' => tiles.bush,
+            _ if in_tall => tiles.tall,
+            b',' => tiles.flowers[detail],
+            b'~' if water == ALL => tiles.water[detail],
+            b'~' => tiles.bank[water],
+            _ => match dirt {
+                0 if chance % 100 < 14 => tiles.grass[detail],
+                0 => tiles.grass[0],
+                ALL => tiles.dirt[if chance.is_multiple_of(3) { detail } else { 0 }],
+                dirt => tiles.path[dirt],
+            },
         }
     }
     fn look(&self, tile: Tile) -> &TileLook {
-        &self.looks[tile as usize]
+        self.looks.get(tile)
     }
     fn bounds(&self) -> Option<[Range<i64>; 2]> {
         Some([0..MAP[0].len() as i64, 0..MAP.len() as i64])
@@ -233,15 +331,15 @@ impl Quest for SlimeGarden {
 }
 
 struct Pictures {
-    slimes: [Vec<Arc<Image>>; 2],
-    queen: Vec<Arc<Image>>,
+    slimes: [kit::Body; 2],
+    queen: kit::Body,
     heart: Arc<Image>,
     big_heart: Arc<Image>,
 }
 
 static PICTURES: LazyLock<Pictures> = LazyLock::new(|| Pictures {
-    slimes: [pictures("slime"), pictures("red-slime")],
-    queen: pictures("queen"),
+    slimes: [flashing("slime"), flashing("red-slime")],
+    queen: flashing("queen"),
     heart: picture("heart"),
     big_heart: picture("big-heart"),
 });
@@ -264,15 +362,15 @@ impl QuestScenes for Scenes {
         let (x, y) = game.memory().character_place(slot);
         let pictures = &*PICTURES;
         let moment = usize::from(game.get_u8(at::FRAME_COUNTER) / 12 % 2);
-        let blinks = game.sprite(slot).hit_timer() & 2 != 0;
-        let (image, feet) = match kind {
-            SLIME | RED_SLIME => (&pictures.slimes[usize::from(kind)][moment], 16),
-            QUEEN => (&pictures.queen[moment], 24),
-            HEART => (&pictures.heart, 12),
-            _ => (&pictures.big_heart, 15),
-        };
-        if !blinks {
-            kit::stand(game.bytes_mut(), image, (x + 8, y + feet));
+        let feet = (x + 8, y + 16);
+        match kind {
+            SLIME | RED_SLIME => {
+                let body = &pictures.slimes[usize::from(kind)][moment];
+                kit::stand_hit(game, slot, body, feet);
+            }
+            QUEEN => kit::stand_hit(game, slot, &pictures.queen[moment], (x + 8, y + 24)),
+            HEART => kit::stand(game.bytes_mut(), &pictures.heart, (x + 8, y + 12)),
+            _ => kit::stand(game.bytes_mut(), &pictures.big_heart, (x + 8, y + 15)),
         }
         match kind {
             SLIME => kit::prowl(host, game, slot, (8, 72)),
@@ -368,19 +466,29 @@ fn run_queen(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize) {
 /// The gate below each row opens once everyone below it is gone.
 fn open_gates(state: &mut GameState) {
     for (_, place) in find("G") {
-        if state.land_tile(place) != Some(GATE) {
+        if state.land_tile(place) != Some(GARDEN.tiles.gate) {
             continue;
         }
         let mut below = GARDEN.inhabitants.iter().filter(|someone| {
             matches!(someone.kind, SLIME | RED_SLIME) && someone.place.1 > place.1 * TILE_SIZE
         });
         if below.all(|someone| state.is_gone(0, someone.number)) {
-            state.set_land_tile(0, place, GRASS);
+            state.set_land_tile(0, place, GARDEN.tiles.dirt[0]);
             kit::play(state, sounds::OPENED);
             state.set_return_place(standing_on((place.0, place.1 + 2)));
             state.set_flag(facts::SAVE, true);
         }
     }
+}
+
+/// Which of the three gardens a place is in, from the top.
+fn garden_of((_, y): (i64, i64)) -> usize {
+    let mut gates: Vec<_> = find("G").into_iter().map(|(_, (_, row))| row).collect();
+    gates.dedup();
+    gates
+        .into_iter()
+        .filter(|gate| y > gate * TILE_SIZE)
+        .count()
 }
 
 fn queen_slot(state: &GameState) -> Option<usize> {
@@ -448,7 +556,7 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
         .inhabitants
         .iter()
         .filter(|someone| foe(&someone.kind) && !state.is_gone(0, someone.number));
-    let next = left.max_by_key(|someone| (someone.place.1 / 224, -far(someone.place)));
+    let next = left.max_by_key(|someone| (garden_of(someone.place), -far(someone.place)));
     next.map_or(0, |someone| {
         let (x, y) = someone.place;
         pilot::walk_to(state, (x / 16, y / 16), turn)

@@ -54,23 +54,47 @@ impl Places {
     /// The places of a list, given in the picture chip's words. `None` means
     /// that the words tell the place, or that the picture is hidden.
     pub(crate) fn spots(&self, words: &[u16; 0x110]) -> Vec<Option<Spot>> {
-        const HIDDEN: u16 = 0xf0;
-        let places = self.0.iter().enumerate();
+        let places = 0..self.0.len();
         places
-            .map(|(index, place)| {
+            .map(|index| {
                 let low = words[index * 2];
                 let ninth = words[0x100 + index / 8] >> (index % 8 * 2) & 1;
-                let (x, y) = (i32::from(low & 0xff | ninth << 8), i32::from(low >> 8));
-                match *place {
-                    Place::Exact(spot) => Some(spot),
-                    Place::Near((near_x, near_y)) if low >> 8 != HIDDEN => {
-                        Some((nearest(x, near_x, 0x200), nearest(y, near_y, 0x100)))
-                    }
-                    _ => None,
-                }
+                self.spot(index, (low & 0xff | ninth << 8, low >> 8))
             })
             .collect()
     }
+
+    fn spot(&self, index: usize, (x, y): (u16, u16)) -> Option<Spot> {
+        match *self.0.get(index)? {
+            Place::Exact(spot) => Some(spot),
+            Place::Near((near_x, near_y)) if y != HIDDEN => Some((
+                nearest(i32::from(x), near_x, 0x200),
+                nearest(i32::from(y), near_y, 0x100),
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// A character's row on the screen that means it is not shown.
+const HIDDEN: u16 = 0xf0;
+
+/// One small picture that the engine's own rules drew: part of the hero, of a
+/// splash, of flying leaves and so on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DrawnCel {
+    /// Its number this turn. The hero's follow each other.
+    pub index: usize,
+    /// Which picture it is, from the original's 512 for characters.
+    pub number: u16,
+    /// Which of the eight rows of colors it is shown with.
+    pub colors: u8,
+    /// Turned around, across and down.
+    pub flipped: (bool, bool),
+    /// 16 by 16 dots instead of 8 by 8.
+    pub large: bool,
+    /// On the screen.
+    pub place: Spot,
 }
 
 /// The number nearest to `near` that differs from `value` by whole `steps`.
@@ -97,6 +121,49 @@ impl GameState {
     #[must_use]
     pub const fn reach(&self) -> Option<Reach> {
         self.reach
+    }
+
+    /// What the engine's own rules drew this turn, the nearest first. Quests
+    /// with pictures of their own show it with those.
+    #[must_use]
+    pub fn drawn_cels(&self) -> Vec<DrawnCel> {
+        const MOST_RIGHT: i32 = 0x100 + ORIGINAL_MOST.right as i32;
+        let own = (
+            self.bytes_at(at::CEL_BUF, CEL_ENTRY_COUNT * 4),
+            self.bytes_at(at::BYTEWISE_EXTENDED_CEL, CEL_ENTRY_COUNT),
+        );
+        let groups = self.other_groups().iter();
+        let groups = groups.map(|group| (group.cel_bytes(), group.places()));
+        let lists = std::iter::once((own, &self.cel_places)).chain(groups);
+        let entries = lists.flat_map(|((entries, more), places)| {
+            let entries = entries.as_chunks::<4>().0.iter().zip(more);
+            entries
+                .enumerate()
+                .map(move |(entry, cel)| (places, entry, cel))
+        });
+        type Listed<'a> = (&'a Places, usize, (&'a [u8; 4], &'a u8));
+        let cel = |(index, listed): (usize, Listed<'_>)| {
+            let (places, entry, (&[x, y, number, flags], &more)) = listed;
+            let x = u16::from(x) | u16::from(more & 1) << 8;
+            let place = places.spot(entry, (x, u16::from(y)));
+            if place.is_none() && u16::from(y) == HIDDEN {
+                return None;
+            }
+            let place = place.unwrap_or_else(|| {
+                let (x, y) = (i32::from(x), i32::from(y));
+                let left = i32::from(x >= MOST_RIGHT) * 0x200;
+                (x - left, y - i32::from(y > i32::from(HIDDEN)) * 0x100)
+            });
+            Some(DrawnCel {
+                index,
+                number: u16::from(number) | u16::from(flags & 1) << 8,
+                colors: flags >> 1 & 7,
+                flipped: (flags & 0x40 != 0, flags & 0x80 != 0),
+                large: more & 2 != 0,
+                place,
+            })
+        };
+        entries.enumerate().filter_map(cel).collect()
     }
 
     /// The places of all characters' pictures, a list for each list of cels.

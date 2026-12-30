@@ -871,6 +871,12 @@ fn keep_changed_tiles(game: &mut Game<'_>) {
     }
 }
 
+/// Whether an inhabitant is still in their slot of the entered group.
+fn character_is(game: &Game<'_>, present: &Present) -> bool {
+    let character = game.sprite(present.slot);
+    character.state() != 0 && character.kind() == present.kind
+}
+
 fn keep_missing_inhabitants(game: &mut Game<'_>) {
     let awake = picture_area(game, FAR);
     let visit = game.memory().lands.visit.as_ref();
@@ -883,10 +889,14 @@ fn keep_missing_inhabitants(game: &mut Game<'_>) {
     let id = game.memory().current_land().expect("a land");
     for (number, mut present) in present {
         let group = game.enter_group(present.group);
-        let character = game.sprite(present.slot);
-        let here = character.state() != 0 && character.kind() == present.kind;
+        let here = character_is(game, &present);
         if here {
             present.place = game.memory().character_place(present.slot);
+        }
+        // Whoever is left far behind makes room for those ahead.
+        let here = here && contains(&awake, present.place);
+        if !here && character_is(game, &present) {
+            game.set_sprite_state(present.slot, 0);
         }
         game.leave_group(group);
         let state = game.bytes_mut();

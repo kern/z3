@@ -16,7 +16,11 @@ use crate::original::{Original, poses, recipe};
 pub const POSES: (usize, usize) = (128, 448);
 /// The sword's part: two rows of twelve tiles.
 pub const SWORD: (usize, usize) = (96, 16);
-const SHEET_WIDTH: usize = 416;
+/// Small pictures of eight dots that effects are made of, sixteen in a row.
+pub const EFFECTS: (usize, usize) = (128, 128);
+/// How many colors someone who is hit goes through, with their own first.
+pub const FLASHES: usize = 8;
+const SHEET_WIDTH: usize = 1080;
 const POSES_NAME: &str = "hero";
 const SWORD_NAME: &str = "sword";
 
@@ -43,24 +47,34 @@ const fn group(name: &'static str, count: usize, size: (usize, usize), draw: Dra
     }
 }
 
-static GROUPS: [Group; 35] = [
+static GROUPS: [Group; 50] = [
     group("grass", 4, TILE, art::grass),
     group("flowers", 4, TILE, art::flowers),
     group("sand", 4, TILE, art::sand),
-    group("deep", 4, TILE, || art::waters([28, 88, 168])),
-    group("ripples", 4, TILE, || art::waters([28, 88, 168])),
-    group("shallow", 4, TILE, || art::waters([76, 160, 200])),
-    group("pond", 4, TILE, || art::waters([60, 130, 190])),
+    group("deep", 1, TILE, || vec![art::flat(art::DEEP)]),
+    group("ripples", 6, TILE, || art::waters(art::DEEP, 6)),
+    group("shallow", 4, TILE, || {
+        std::iter::repeat_n(art::flat(art::SHALLOW), 4).collect()
+    }),
+    group("bank", 14, TILE, || borders(&Artwork::plain(), 0)),
+    group("path", 28, TILE, || {
+        let once = borders(&Artwork::plain(), 1);
+        [once.clone(), once].concat()
+    }),
+    group("shoal", 14, TILE, || borders(&Artwork::plain(), 2)),
+    group("tall", 1, TILE, art::tall_grass),
+    group("tuft", 4, TILE, art::tufts),
+    group("mown", 1, TILE, || art::plant([116, 164, 70], 5)),
     group("bush", 1, TILE, || art::plant([36, 112, 48], 7)),
     group("stubble", 1, TILE, || art::plant([110, 150, 60], 4)),
-    group("tree", 1, TILE, || art::plant([110, 72, 44], 4)),
-    group("treetop", 1, TILE, art::treetop),
     group("rock", 1, TILE, art::rock),
-    group("hedge", 1, TILE, art::hedge),
+    group("hedge", 11, TILE, art::hedge),
     group("gate", 1, TILE, art::gate),
     group("floor", 1, TILE, art::floor),
-    group("wall", 1, TILE, art::wall),
+    group("wall", 18, TILE, art::walls),
+    group("trim", 4, TILE, art::trims),
     group("pit", 1, TILE, art::pit),
+    group("pit-edge", 1, TILE, art::pit_edge),
     group("bridge", 1, TILE, art::bridge),
     group("door", 1, TILE, art::door),
     group("clock", 1, TILE, art::clock),
@@ -68,6 +82,26 @@ static GROUPS: [Group; 35] = [
     group("plate-down", 1, TILE, || art::plate([120, 60, 60], -30)),
     group("boards", 1, TILE, art::boards),
     group("timber", 1, TILE, art::timber),
+    group("big-tree", 1, (64, 80), || {
+        art::tree((64, 80), [44, 120, 56])
+    }),
+    group("round-tree", 1, (32, 32), || {
+        art::tree((32, 32), [206, 120, 150])
+    }),
+    group("statue", 1, (32, 48), || {
+        art::stone((32, 48), [150, 200, 176])
+    }),
+    group("stone", 1, (32, 32), || {
+        art::stone((32, 32), [140, 190, 166])
+    }),
+    group("boulder", 1, (64, 48), || {
+        art::stone((64, 48), [130, 180, 156])
+    }),
+    group("pillar", 1, (16, 32), || {
+        art::stone((16, 32), [170, 166, 180])
+    }),
+    group("isle", 3, (192, 176), || art::isle((192, 176))),
+    group("cape", 3, (304, 288), || art::isle((304, 288))),
     group("heart", 1, (8, 8), || vec![art::heart(true)]),
     group("no-heart", 1, (8, 8), || vec![art::heart(false)]),
     group("big-heart", 1, TILE, art::big_heart),
@@ -79,7 +113,23 @@ static GROUPS: [Group; 35] = [
     group("queen", 2, (48, 48), art::queen),
     group("keeper", 1, (16, 24), || vec![z3_demo::art::keeper()]),
     group("onlooker", 1, (16, 24), || vec![z3_demo::art::onlooker()]),
+    group("shadow", 1, (16, 8), art::shadow),
+    group("effects", 1, EFFECTS, art::effects),
 ];
+
+/// Two kinds of ground that meet: the group with their border, both kinds, and
+/// a color between them.
+const BORDERS: [(&str, &str, &str, Option<art::Color>); 3] = [
+    ("bank", "grass-1", "shallow-1", Some([36, 74, 44])),
+    ("path", "grass-1", "sand-1", Some([54, 116, 50])),
+    ("shoal", "deep", "shallow-1", None),
+];
+
+/// Draws a border between tiles that are there already.
+fn borders(pictures: &HashMap<String, Arc<Image>>, border: usize) -> Vec<Arc<Image>> {
+    let (_, low, high, rim) = BORDERS[border];
+    art::borders(&pictures[low], &pictures[high], rim)
+}
 
 /// The hero as the engine poses them.
 #[derive(Clone, Debug)]
@@ -92,6 +142,8 @@ pub struct Hero {
 #[derive(Clone, Debug)]
 pub struct Artwork {
     pictures: HashMap<String, Arc<Image>>,
+    /// The original's characters in the colors it shows them hit with.
+    flashes: HashMap<String, Vec<Arc<Image>>>,
     /// Without it, quests show the program's own drawing of the hero.
     pub hero: Option<Hero>,
 }
@@ -144,6 +196,41 @@ pub fn picture(name: &str) -> Arc<Image> {
 pub fn pictures(name: &str) -> Vec<Arc<Image>> {
     let numbered = (1..).map_while(|number| chosen().get(&format!("{name}-{number}")));
     numbered.collect()
+}
+
+/// The pictures of a group, each in all the colors it has when hit.
+#[must_use]
+pub fn flashing(name: &str) -> Vec<[Arc<Image>; FLASHES]> {
+    let step = |(number, own): (usize, Arc<Image>)| {
+        let hit = chosen().flashes.get(&format!("{name}-{}", number + 1));
+        std::array::from_fn(|flash| match (flash, hit) {
+            (0, _) => own.clone(),
+            (_, Some(hit)) => hit[flash - 1].clone(),
+            _ => tinted(&own, flash),
+        })
+    };
+    pictures(name).into_iter().enumerate().map(step).collect()
+}
+
+/// A picture in other colors, as light and dark as before.
+fn tinted(image: &Image, flash: usize) -> Arc<Image> {
+    const TINTS: [[u32; 3]; FLASHES - 1] = [
+        [255, 255, 255],
+        [255, 150, 90],
+        [120, 160, 255],
+        [255, 240, 140],
+        [255, 110, 110],
+        [150, 255, 170],
+        [220, 150, 255],
+    ];
+    let tint = |&[red, green, blue, alpha]: &[u8; 4]| {
+        let light = (u32::from(red) * 3 + u32::from(green) * 5 + u32::from(blue) * 2) / 10;
+        let light = (light * 4 / 3).min(255);
+        let [red, green, blue] = TINTS[flash - 1].map(|part| (part * light / 255) as u8);
+        [red, green, blue, alpha]
+    };
+    let rows = (0..image.height()).flat_map(|row| image.row(row).iter().map(tint));
+    Arc::new(Image::new(image.width(), rows.collect()))
 }
 
 /// Colors in the original's format: five bits each, blue highest.
@@ -217,6 +304,28 @@ fn resized(image: &Image, (width, height): (usize, usize)) -> Image {
 }
 
 impl Artwork {
+    /// The program's own drawings of the ground that borders are made from.
+    fn plain() -> HashMap<String, Arc<Image>> {
+        HashMap::from([
+            ("grass-1".to_owned(), art::grass()[0].clone()),
+            ("sand-1".to_owned(), art::sand()[0].clone()),
+            ("deep".to_owned(), art::flat(art::DEEP)),
+            ("shallow-1".to_owned(), art::flat(art::SHALLOW)),
+        ])
+    }
+
+    /// Draws one of the [`BORDERS`] from the tiles as they are now.
+    fn draw_border(&mut self, border: usize) {
+        let images = borders(&self.pictures, border);
+        let name = BORDERS[border].0;
+        let count = GROUPS.iter().find(|group| group.name == name);
+        let count = count.map_or(0, |group| group.count);
+        for (number, image) in (1..=count).zip(images.iter().cycle()) {
+            self.pictures
+                .insert(format!("{name}-{number}"), image.clone());
+        }
+    }
+
     /// Only the program's own drawings.
     #[must_use]
     pub fn drawn() -> Self {
@@ -233,6 +342,7 @@ impl Artwork {
         }
         Self {
             pictures,
+            flashes: HashMap::new(),
             hero: None,
         }
     }
@@ -248,17 +358,20 @@ impl Artwork {
         let hero = original.hero();
         artwork.hero = Some(hero.ok_or("this file is not from the original")?);
         for (name, _) in places() {
-            if let Some(recipe) = recipe(name) {
+            if let Some(image) = original.outdoors(name) {
+                artwork.pictures.insert(name.clone(), image);
+            } else if let Some(recipe) = recipe(name) {
                 artwork
                     .pictures
                     .insert(name.clone(), original.picture(recipe));
+                let hit = (1..FLASHES).map(|flash| original.picture(recipe.flashing(flash)));
+                artwork.flashes.insert(name.clone(), hit.collect());
             }
         }
-        // The original's small trees have no top of their own.
-        let nothing = Image::new(TILE.0, vec![[0; 4]; TILE.0 * TILE.1]);
-        artwork
-            .pictures
-            .insert("treetop".to_owned(), Arc::new(nothing));
+        let effects = Arc::new(original.effects());
+        artwork.pictures.insert("effects".to_owned(), effects);
+        // The original has this border only for some corners.
+        artwork.draw_border(2);
         Ok(artwork)
     }
 
@@ -283,6 +396,7 @@ impl Artwork {
             }
             None => places(),
         };
+        let mut changed = Vec::new();
         for (name, place) in places {
             let [left, top, width, height] = *place;
             if left + width > sheet.width() || top + height > sheet.height() {
@@ -304,9 +418,27 @@ impl Artwork {
                 }
                 _ => {
                     let tile = GROUPS[..TILES].iter().any(|group| group.is(name));
-                    let image = if tile { resized(&image, TILE) } else { image };
+                    let image = if tile {
+                        resized(&image, TILE)
+                    } else if name == "effects" {
+                        resized(&image, EFFECTS)
+                    } else {
+                        image
+                    };
+                    if self.get(name).is_none_or(|before| *before != image) {
+                        self.flashes.remove(name);
+                        changed.push(name.as_str());
+                    }
                     self.pictures.insert(name.clone(), Arc::new(image));
                 }
+            }
+        }
+        // New ground gets new borders, unless the sheet has its own.
+        for (number, (name, low, high, _)) in BORDERS.into_iter().enumerate() {
+            let own = GROUPS.iter().find(|group| group.name == name);
+            let own = own.is_some_and(|own| changed.iter().any(|name| own.is(name)));
+            if !own && (changed.contains(&low) || changed.contains(&high)) {
+                self.draw_border(number);
             }
         }
         Ok(())
@@ -370,7 +502,7 @@ impl Artwork {
 }
 
 /// So many of the groups are tiles, which always have the same size.
-const TILES: usize = 24;
+const TILES: usize = 29;
 
 impl Group {
     fn is(&self, name: &str) -> bool {

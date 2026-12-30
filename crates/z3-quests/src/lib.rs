@@ -20,3 +20,4 @@ pub mod sheet;
 pub mod shelf;
 pub mod shores;
 pub mod sounds;
+pub mod terrain;

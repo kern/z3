@@ -101,6 +101,12 @@ impl CharacterGroup {
         self.read(crate::sprite_state::layout::SPRITE_STATE + slot)
     }
 
+    /// This group's pictures, four bytes each, and the size bytes.
+    pub(crate) fn cel_bytes(&self) -> (&[u8], &[u8]) {
+        let (pictures, sizes) = self.pictures.split_at(EXTENDED);
+        (&pictures[..CEL_ENTRY_COUNT * 4], sizes)
+    }
+
     pub(crate) const fn places(&self) -> &Places {
         &self.places
     }
