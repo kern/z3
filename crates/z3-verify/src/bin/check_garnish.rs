@@ -2,18 +2,23 @@
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use z3_core::WRAM_SIZE;
+use z3_game::garnish_scenes::GarnishScenes;
 use z3_game::{
-    ram::Ram,
     sprite::{Sprite, SpriteHooks},
     sprite_main_bank0::{SpriteMainBank0, SpriteMainBank0Runtime},
     sprite_main_bank1::SpriteMainBank1Runtime,
     sprite_main_bank2a::SpriteMainBank2aRuntime,
     sprite_main_bank2b::SpriteMainBank2bRuntime,
 };
+use z3_verify::image_session::ImageSession;
 
 type Error = Box<dyn std::error::Error>;
 struct Hooks;
-impl SpriteHooks for Hooks {}
+impl SpriteHooks for Hooks {
+    fn run_scene_garnish(&mut self, ram: &mut z3_game::game::Game<'_>, slot: usize, effect: u8) {
+        Sprite::new(ram.bytes_mut(), self).run_scene(slot, effect);
+    }
+}
 impl SpriteMainBank0Runtime for Hooks {}
 impl SpriteMainBank1Runtime for Hooks {}
 impl SpriteMainBank2aRuntime for Hooks {}
@@ -56,10 +61,11 @@ impl Checker {
         let expected_result = i32::from_le_bytes(result);
         self.actual.copy_from_slice(initial);
         let mut hooks = Hooks;
-        let mut ram = Ram::new(&mut self.actual);
+        let mut session = ImageSession::new(&mut self.actual);
+        let mut ram = session.ram();
         let actual_result = if case.op < 8 {
             let mut bank = SpriteMainBank0 {
-                ram: &mut ram,
+                game: &mut ram,
                 runtime: &mut hooks,
             };
             match case.op {
@@ -80,7 +86,7 @@ impl Checker {
                 _ => unreachable!(),
             }
         } else {
-            let mut sprite = Sprite::new(&mut self.actual, &mut hooks);
+            let mut sprite = Sprite::new(ram.bytes_mut(), &mut hooks);
             match case.op {
                 8 => sprite.garnish_execute_single(usize::from(case.slot)),
                 9 => sprite.garnish_execute_upper_slots(),
@@ -90,6 +96,7 @@ impl Checker {
             }
             0
         };
+        drop(session);
         if self.expected[..] != self.actual[..] {
             let at = self
                 .expected
@@ -516,15 +523,17 @@ mod tests {
     fn undefined_c_negative_limits_retain_prior_rust_fallback() {
         let mut bytes = patterned();
         let original = bytes.clone();
-        let mut ram = Ram::new(&mut bytes);
+        let mut session = ImageSession::new(&mut bytes);
+        let mut ram = session.ram();
         let mut hooks = Hooks;
         let bank = SpriteMainBank0 {
-            ram: &mut ram,
+            game: &mut ram,
             runtime: &mut hooks,
         };
         for limit in [i32::MIN, -0x1f801] {
             assert_eq!(bank.garnish_alloc_limit(limit), -1);
         }
+        drop(session);
         assert_eq!(bytes, original);
     }
 
@@ -532,10 +541,11 @@ mod tests {
     #[should_panic(expected = "index out of bounds")]
     fn undefined_c_positive_limit_retains_rust_bounds_panic() {
         let mut bytes = patterned();
-        let mut ram = Ram::new(&mut bytes);
+        let mut session = ImageSession::new(&mut bytes);
+        let mut ram = session.ram();
         let mut hooks = Hooks;
         let _ = SpriteMainBank0 {
-            ram: &mut ram,
+            game: &mut ram,
             runtime: &mut hooks,
         }
         .garnish_alloc_limit(0x800);

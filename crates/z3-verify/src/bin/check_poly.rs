@@ -1,9 +1,10 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::{LegacyMemory, WRAM_SIZE};
-use z3_game::{poly, ram::Ram};
+use z3_game::poly;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let oracle = std::env::args_os()
@@ -15,7 +16,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut memory = LegacyMemory::default();
     memory.wram_mut().fill(0xaa);
     {
-        let mut ram = Ram::new(memory.wram_mut());
+        let mut session = ImageSession::new(memory.wram_mut());
+        let mut ram = session.ram();
         ram.write_u8(0x1f02, 0);
         ram.write_u8(0x1f03, 0);
         ram.write_u8(0x1f04, 0);

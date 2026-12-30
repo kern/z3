@@ -2,6 +2,7 @@
 # Closed live-schema comparison against unchanged C WRAM aliases. Boss rows
 # are explicit base+index interpretations, not independent storage regions.
 require 'digest'
+require_relative 'field_table'
 ROOT = File.expand_path('..', __dir__)
 CONTROLLERS = {
   'kind' => 'overlord_type', 'x_low' => 'overlord_x_lo',
@@ -68,7 +69,7 @@ def compare(variables, c_overlord, c_sprite, c_boss, rust)
     raise "missing original word alias #{name}[#{index}]" unless (c_overlord + c_boss).include?("WORD(#{name}[#{index}])")
   end
   address = c_address(variables, 'overlord_offset_sprite_pos', 'uint16')
-  source_words = rust.scan(/let address = (0x[\da-fA-F]+) \+ self\.index \* (\d+);/)
+  source_words = rust.scan(/[gs]et_u16\((0x[\da-fA-F]+)\.unbounded\(\) \+ self\.index \* (\d+)/)
   raise 'controller source-position address/word stride changed' unless source_words == [[format('0x%x', address), '2']] * 2
   bound = c_overlord[/void Overlord_ExecuteAll\(\).*?for \(int i = (\d+); i >= 0; i--\)/m, 1]
   slots = rust[/pub const SLOT_COUNT: usize = (\d+);/, 1]
@@ -78,15 +79,20 @@ def compare(variables, c_overlord, c_sprite, c_boss, rust)
   raise 'Rust room-clear predicate changed' unless rust.include?('!matches!(self.slot(i).kind(), 20 | 24)')
 end
 
-sources = ['src/variables.h', 'src/overlord.c', 'src/sprite.c', 'src/sprite_main.c',
-           'crates/z3-game/src/overlord_state.rs'].map { |path| File.read(File.join(ROOT, path)) }
+sources = ['src/variables.h', 'src/overlord.c', 'src/sprite.c', 'src/sprite_main.c'].map { |path| File.read(File.join(ROOT, path)) }
+# The engine owns the controller lanes; the original quest names the boss fields.
+engine = FieldTable.resolve(File.read(File.join(ROOT, 'crates/z3-engine/src/overlord_state.rs')))
+# The quest numbers its fields from the start of the area it may lay out.
+area = FieldTable.addresses.fetch('CONTROLLER_SCRATCH')
+boss = File.read(File.join(ROOT, 'crates/z3-game/src/boss_state.rs')).gsub(/=> (0x\h+);/) { format('=> 0x%x;', area + $1.hex) }
+sources << [engine, boss].join("\n")
 begin
   compare(*sources)
   probes = [
     [0, 'overlord_type ((uint8*', 'overlord_type ((uint16*'],
     [4, '=> 0xb00;', '=> 0xb01;'],
     [4, 'SLOT_COUNT: usize = 8', 'SLOT_COUNT: usize = 16'],
-    [4, '0xb48 + self.index * 2', '0xb48 + self.index * 1'],
+    [4, '0xb48.unbounded() + self.index * 2', '0xb48.unbounded() + self.index * 1'],
     [4, 'set_boss_helmasaur_phase => 0xb2d', 'set_boss_helmasaur_phase => 0xb2e'],
     [4, '20 | 24', '20 | 23']
   ]
@@ -110,7 +116,7 @@ puts 'Controller/boss schemas: 10 controller lanes, source words, 38 live boss a
 # Independently compared verbatim with the accepted dc325d5 bank2a functions,
 # including all static local lookup bytes. Keep the reference raw and separate
 # from the new domain, including when mutable callback fixtures use it.
-frozen = File.read(File.join(ROOT, 'crates/z3-game/src/overlord_state/frozen_boss.rs'))
+frozen = File.read(File.join(ROOT, 'crates/z3-game/src/overlord_tests/frozen_boss.rs'))
 names = %w[helmasaur_king_initialize helmasaur_king_reinitialize helmasaur_king_swing_tail trinexx_wag_tail]
 abort 'frozen boss helper set/order changed' unless frozen.scan(/pub fn (\w+)\(/).flatten == names
 abort 'frozen boss imports new workspace' if frozen.match?(/boss_workspace|boss_helmasaur|boss_trinexx|controller_mut/)

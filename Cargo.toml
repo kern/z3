@@ -1,12 +1,18 @@
 [workspace]
 members = [
   "crates/z3-core",
+  "crates/z3-demo",
+  "crates/z3-engine",
+  "crates/z3-mapping",
   "crates/z3-game",
   "crates/z3-opus",
   "crates/z3-sdl",
   "crates/z3-native",
+  "crates/z3-parity",
+  "crates/z3-play",
+  "crates/z3-quests",
   "crates/z3-snes",
-    "crates/z3-verify",
+  "crates/z3-verify",
 ]
 resolver = "3"
 
@@ -15,5 +21,15 @@ edition = "2024"
 license = "MIT"
 rust-version = "1.94"
 
+[workspace.lints.clippy]
+# Code translated from C counts through the original's tables by hand, so that
+# it can be read beside the C.
+explicit_counter_loop = "allow"
+
 [workspace.lints.rust]
 unsafe_code = "deny"
+
+# Every check of a development build, at nearly the speed of a release.
+[profile.parity]
+inherits = "dev"
+opt-level = 2

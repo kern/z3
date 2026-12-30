@@ -5,7 +5,7 @@
 
 root = File.expand_path('..', __dir__)
 c_source = File.read(File.join(root, 'src/spc_player.c'))
-rust_source = File.read(File.join(root, 'crates/z3-game/src/spc_player/ram_mapping.rs'))
+rust_source = File.read(File.join(root, 'crates/z3-parity/src/spc_player/ram_mapping.rs'))
 
 def c_rows(source, table, owner, sized:)
   body = source[/static const \w+ #{table}\[\] = \{(.*?)\};/m, 1]

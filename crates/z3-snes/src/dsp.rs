@@ -334,10 +334,10 @@ impl Dsp {
                 }
             }
             0x5c => {
-                for i in 0..8 {
-                    self.channels[i].key_off = v & (1 << i) != 0;
-                    if self.channels[i].key_off {
-                        self.channels[i].adsr_state = 4
+                for (i, channel) in self.channels.iter_mut().enumerate() {
+                    channel.key_off = v & (1 << i) != 0;
+                    if channel.key_off {
+                        channel.adsr_state = 4
                     }
                 }
             }
@@ -350,18 +350,18 @@ impl Dsp {
             0x7c => v = 0,
             0x0d => self.feedback_volume = v as i8,
             0x2d => {
-                for i in 0..8 {
-                    self.channels[i].pitch_modulation = v & (1 << i) != 0
+                for (i, channel) in self.channels.iter_mut().enumerate() {
+                    channel.pitch_modulation = v & (1 << i) != 0
                 }
             }
             0x3d => {
-                for i in 0..8 {
-                    self.channels[i].use_noise = v & (1 << i) != 0
+                for (i, channel) in self.channels.iter_mut().enumerate() {
+                    channel.use_noise = v & (1 << i) != 0
                 }
             }
             0x4d => {
-                for i in 0..8 {
-                    self.channels[i].echo_enable = v & (1 << i) != 0
+                for (i, channel) in self.channels.iter_mut().enumerate() {
+                    channel.echo_enable = v & (1 << i) != 0
                 }
             }
             0x5d => self.dir_page = (v as u16) << 8,

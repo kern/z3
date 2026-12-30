@@ -25,6 +25,10 @@ pub const ASSET_SIGNATURE: [u8; 48] = [
     57, 131, 174, 101, 51, 207,
 ];
 
+/// Signature of a quest's own container. After the original's entries it may
+/// hold any number of others, which the quest finds by their names.
+pub const QUEST_SIGNATURE: [u8; 48] = *b"Quest_v1      \n\0A quest's own content.         \0";
+
 /// A validated view of an asset container.
 #[derive(Debug)]
 pub struct AssetFile<'a> {
@@ -54,17 +58,27 @@ impl<'a> AssetFile<'a> {
                 actual: bytes.len(),
             });
         }
-        if bytes.get(..ASSET_SIGNATURE.len()) != Some(ASSET_SIGNATURE.as_slice()) {
+        let signed = |signature: &[u8]| bytes.starts_with(signature);
+        let own = signed(&QUEST_SIGNATURE);
+        if !own && !signed(&ASSET_SIGNATURE) {
             return Err(AssetError::InvalidSignature);
         }
 
         let count = read_u32(bytes, 80).ok_or(AssetError::OffsetOverflow)? as usize;
-        if count != ASSET_COUNT {
+        if count < ASSET_COUNT || !own && count > ASSET_COUNT {
             return Err(AssetError::WrongAssetCount {
                 expected: ASSET_COUNT,
                 actual: count,
             });
         }
+        let size_table_end = count
+            .checked_mul(4)
+            .and_then(|size| size.checked_add(HEADER_SIZE))
+            .filter(|&end| end <= bytes.len())
+            .ok_or(AssetError::TooShort {
+                minimum: count.saturating_mul(4).saturating_add(HEADER_SIZE),
+                actual: bytes.len(),
+            })?;
 
         let keys_len = read_u32(bytes, 84).ok_or(AssetError::OffsetOverflow)? as usize;
         let keys_end = size_table_end
@@ -78,9 +92,9 @@ impl<'a> AssetFile<'a> {
                 file_size: bytes.len(),
             })?;
 
-        let mut assets = Vec::with_capacity(ASSET_COUNT);
+        let mut assets = Vec::with_capacity(count);
         let mut offset = keys_end;
-        for index in 0..ASSET_COUNT {
+        for index in 0..count {
             offset = align_four(offset).ok_or(AssetError::OffsetOverflow)?;
             let size_offset = HEADER_SIZE + index * 4;
             let size = read_u32(bytes, size_offset).ok_or(AssetError::OffsetOverflow)? as usize;
@@ -132,6 +146,13 @@ impl<'a> AssetFile<'a> {
         self.source_range(index).map(|range| &self.bytes[range])
     }
 
+    /// The entry with this name.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<&'a [u8]> {
+        let mut names = self.keys.split(|&byte| byte == 0);
+        self.get(names.position(|key| key == name.as_bytes())?)
+    }
+
     /// Returns the payload's validated byte range in the original container.
     ///
     /// Empty payloads retain their aligned source position. Alignment padding
@@ -156,6 +177,86 @@ impl<'a> AssetFile<'a> {
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &'a [u8]> + '_ {
         self.assets.iter().map(|range| &self.bytes[range.clone()])
     }
+}
+
+/// Builds a new container from `base` with some payloads replaced.
+///
+/// # Panics
+/// Panics if a replacement names an asset outside the table.
+#[must_use]
+pub fn rebuild(base: &AssetFile<'_>, replacements: &[(usize, Vec<u8>)]) -> Vec<u8> {
+    let mut payloads: Vec<&[u8]> = base.iter().collect();
+    for (index, payload) in replacements {
+        payloads[*index] = payload;
+    }
+    let mut bytes = base.bytes()[..HEADER_SIZE].to_vec();
+    for payload in &payloads {
+        let size = u32::try_from(payload.len()).expect("asset fits its size field");
+        bytes.extend(size.to_le_bytes());
+    }
+    bytes.extend(base.key_table());
+    for payload in payloads {
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        bytes.extend(payload);
+    }
+    bytes
+}
+
+/// Builds a quest's own container, whose names are those of the entries.
+///
+/// # Panics
+/// Panics if there are fewer entries than the original has.
+#[must_use]
+pub fn build_named<T: AsRef<[u8]>>(entries: &[(String, T)]) -> Vec<u8> {
+    assert!(
+        entries.len() >= ASSET_COUNT,
+        "the engine's own entries come first"
+    );
+    let size = |length: usize| u32::try_from(length).expect("the container's sizes take 32 bits");
+    let names: Vec<u8> = entries
+        .iter()
+        .flat_map(|(name, _)| name.bytes().chain([0]))
+        .collect();
+    let mut bytes = QUEST_SIGNATURE.to_vec();
+    bytes.resize(80, 0);
+    bytes.extend(size(entries.len()).to_le_bytes());
+    bytes.extend(size(names.len()).to_le_bytes());
+    for (_, payload) in entries {
+        bytes.extend(size(payload.as_ref().len()).to_le_bytes());
+    }
+    bytes.extend(names);
+    for (_, payload) in entries {
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        bytes.extend(payload.as_ref());
+    }
+    bytes
+}
+
+/// Writes the representation read by [`packed_array_entry`].
+///
+/// # Panics
+/// Panics if there are no entries or more than the format can index.
+#[must_use]
+pub fn pack_array<T: AsRef<[u8]>>(entries: &[T]) -> Vec<u8> {
+    let last = entries.len().checked_sub(1).expect("at least one entry");
+    assert!(last < 8192, "too many entries");
+    let size: usize = entries.iter().map(|entry| entry.as_ref().len()).sum();
+    let wide = u16::try_from(size).is_err();
+    let mut bytes = Vec::with_capacity(size + last * 4 + 2);
+    let mut end = 0;
+    for entry in &entries[..last] {
+        end += entry.as_ref().len();
+        let end = u32::try_from(end)
+            .expect("array fits its offsets")
+            .to_le_bytes();
+        bytes.extend(&end[..if wide { 4 } else { 2 }]);
+    }
+    for entry in entries {
+        bytes.extend(entry.as_ref());
+    }
+    let marker = last + if wide { 8192 } else { 0 };
+    bytes.extend((marker as u16).to_le_bytes());
+    bytes
 }
 
 /// A structural error in a `zelda3_assets.dat` container.

@@ -3,13 +3,13 @@ use std::io::{BufReader, Read, Write};
 use std::process::{Command, Stdio};
 use z3_core::WRAM_SIZE;
 use z3_game::{
-    ram::Ram,
     sprite::{Sprite, SpriteHooks},
     sprite_main_bank0::SpriteMainBank0Runtime,
     sprite_main_bank1::SpriteMainBank1Runtime,
     sprite_main_bank2a::SpriteMainBank2aRuntime,
     sprite_main_bank2b::SpriteMainBank2bRuntime,
 };
+use z3_verify::image_session::ImageSession;
 
 struct Hooks;
 impl SpriteHooks for Hooks {}
@@ -99,7 +99,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let slot = usize::from(request[1]);
             {
-                let mut ram = Ram::new(&mut actual);
+                let mut session = ImageSession::new(&mut actual);
+                let mut ram = session.ram();
                 ram.set_sprite_velocity_x(slot, request[2]);
                 ram.set_sprite_velocity_y(slot, request[2].wrapping_neg());
                 ram.set_sprite_wall_collision(slot, request[7]);
@@ -117,7 +118,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             input.write_all(request)?;
             input.write_all(actual.as_slice())?;
             input.flush()?;
-            let mut sprite = Sprite::new(&mut actual, &mut hooks);
+            let mut session = ImageSession::new(&mut actual);
+            let mut ram = session.ram();
+            let mut sprite = Sprite::new(ram.bytes_mut(), &mut hooks);
             match request[0] {
                 0 => sprite.sprite_invert_xy_speeds(slot),
                 1 => sprite.sprite_halve_speed_xy(slot),
@@ -132,12 +135,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut index = 0;
                     for current in 0..=u8::MAX {
                         for target in 0..=u8::MAX {
-                            sprite.ram.set_sprite_velocity_x(slot, current);
-                            sprite.ram.set_sprite_velocity_y(slot, target);
+                            sprite.game.set_sprite_velocity_x(slot, current);
+                            sprite.game.set_sprite_velocity_y(slot, target);
                             sprite.sprite_approach_target_speed(slot, target, current);
                             let pair = [
-                                sprite.ram.sprite(slot).velocity_x(),
-                                sprite.ram.sprite(slot).velocity_y(),
+                                sprite.game.sprite(slot).velocity_x(),
+                                sprite.game.sprite(slot).velocity_y(),
                             ];
                             if pair != values[index..index + 2] {
                                 return Err(format!(
@@ -173,6 +176,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 _ => unreachable!(),
             }
+            drop(session);
             output.read_exact(expected.as_mut_slice())?;
             if let Some(offset) = expected.iter().zip(actual.iter()).position(|(c, r)| c != r) {
                 return Err(format!("sprite case {case} request={request:?}, WRAM {offset:#07x}: C={:02x} Rust={:02x}", expected[offset], actual[offset]).into());

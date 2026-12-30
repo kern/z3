@@ -1,20 +1,21 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::{LegacyMemory, WRAM_SIZE};
-use z3_game::player_oam::{
-    SwordResult, calculate_sword_hit_box, find_most_significant_bit, set_equipment_vram_offsets,
-    set_weapon_vram_offsets, want_invoke_sword,
+use z3_game::game::Game;
+use z3_game::player_cel::{
+    SwordResult, calculate_sword_hit_box, find_most_significant_bit, set_equipment_canvas_offsets,
+    set_weapon_canvas_offsets, want_invoke_sword,
 };
-use z3_game::ram::Ram;
 
-fn push_offsets(actual: &mut Vec<u8>, ram: &Ram<'_>) {
+fn push_offsets(actual: &mut Vec<u8>, ram: &Game<'_>) {
     actual.push(ram.read_u8(0x45));
     actual.push(ram.read_u8(0x44));
 }
 
-fn push_vram_result(actual: &mut Vec<u8>, done: bool, result: SwordResult, ram: &Ram<'_>) {
+fn push_vram_result(actual: &mut Vec<u8>, done: bool, result: SwordResult, ram: &Game<'_>) {
     actual.extend_from_slice(&[
         u8::from(done),
         result.r6,
@@ -49,7 +50,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for direction in (0..8_u8).step_by(2) {
             for frame in 0..21_u8 {
                 memory.wram_mut().fill(0);
-                let mut ram = Ram::new(memory.wram_mut());
+                let mut session = ImageSession::new(memory.wram_mut());
+                let mut ram = session.ram();
                 ram.write_u8(0xf359, sword);
                 ram.write_u8(0x2f, direction);
                 ram.write_u8(0x3c, frame);
@@ -64,7 +66,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for item in [0_u8, 5] {
         for index in 0..511 {
             memory.wram_mut().fill(0);
-            let mut ram = Ram::new(memory.wram_mut());
+            let mut session = ImageSession::new(memory.wram_mut());
+            let mut ram = session.ram();
             ram.write_u8(0x301, item);
             ram.write_u8(0x107, 0x31);
             ram.write_u8(0x108, 0x42);
@@ -74,7 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 r12: 0x5a,
             };
             if item == 0 {
-                let done = set_weapon_vram_offsets(&mut ram, index, &mut result);
+                let done = set_weapon_canvas_offsets(&mut ram, index, &mut result);
                 push_vram_result(&mut actual, done, result, &ram);
             }
 
@@ -85,14 +88,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 r6: 0xa5,
                 r12: 0x5a,
             };
-            let done = set_equipment_vram_offsets(&mut ram, index, &mut result);
+            let done = set_equipment_canvas_offsets(&mut ram, index, &mut result);
             push_vram_result(&mut actual, done, result, &ram);
         }
     }
 
     for scenario in 0..1024_u16 {
         memory.wram_mut().fill(0);
-        let mut ram = Ram::new(memory.wram_mut());
+        let mut session = ImageSession::new(memory.wram_mut());
+        let mut ram = session.ram();
         ram.write_u8(0x5d, (scenario & 7) as u8);
         ram.write_u8(0x301, ((scenario >> 1) & 0xff) as u8);
         ram.write_u8(0x37a, ((scenario >> 3) & 0x3f) as u8);

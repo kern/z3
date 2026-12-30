@@ -5,7 +5,7 @@ pub mod native_app;
 use std::time::{Duration, Instant};
 use z3_core::config::{ConfigState, GamepadButton, SdlKeyConstants, find_command_for_sdl_key};
 use z3_game::host::{HostAction, HostCommand, InputState, render_number};
-use z3_game::runtime::{NativeRuntime, StateRecorder, apply_patch_command};
+use z3_parity::runtime::{NativeRuntime, StateRecorder, apply_patch_command};
 use z3_sdl::{GameController, Rect, Renderer, Sdl, TextureLock, WgpuRenderer, Window};
 
 pub const WINDOW_TITLE: &str = "The Legend of Zelda: A Link to the Past";
@@ -264,7 +264,8 @@ pub fn save_load_slot(
     kind: z3_game::host::SaveLoadKind,
     slot: u16,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let path = z3_game::host::save_slot_path(kind, slot).ok_or("reference saves are read-only")?;
+    let path = z3_game::host::save_slot_path(&z3_game::original_quest::OriginalQuest, kind, slot)
+        .ok_or("reference saves are read-only")?;
     match kind {
         z3_game::host::SaveLoadKind::Save => {
             let snapshot = runtime.save_snes_state()?;
@@ -294,7 +295,7 @@ pub fn apply_runtime_command(
     if let Some(patch) = command.patch_key() {
         let snapshot = runtime.save_snes_state()?;
         apply_patch_command(
-            &mut z3_game::ram::Ram::new(&mut runtime.wram),
+            &mut z3_game::game::Game::new(&mut runtime.memory),
             &mut runtime.recorder,
             patch,
             &snapshot,
@@ -483,7 +484,7 @@ impl AudioCallbackBuffer {
     pub fn render_game_audio(
         &mut self,
         output: &mut [i16],
-        audio: &mut z3_game::audio::AudioRuntime,
+        audio: &mut z3_parity::audio::AudioRuntime,
     ) {
         self.audio_callback(
             output,

@@ -5,6 +5,7 @@ use std::process::{Child, Command, Stdio};
 
 use z3_core::WRAM_SIZE;
 use z3_game::dungeon::{Dungeon, DungeonHooks};
+use z3_verify::image_session::ImageSession;
 
 type Error = Box<dyn std::error::Error>;
 
@@ -22,8 +23,8 @@ fn check(child: &mut Child) -> Result<usize, Error> {
     for position in 0..=u16::MAX {
         let offset = usize::from(position) * 4;
         let actual = [
-            Dungeon::<Hooks>::dungeon_map_vram_addr_no_swap(position),
-            Dungeon::<Hooks>::dungeon_map_vram_addr(position),
+            Dungeon::<Hooks>::dungeon_map_canvas_addr_no_swap(position),
+            Dungeon::<Hooks>::dungeon_map_canvas_addr(position),
         ];
         for (variant, actual) in actual.into_iter().enumerate() {
             let start = offset + variant * 2;
@@ -63,7 +64,8 @@ fn check(child: &mut Child) -> Result<usize, Error> {
                 input.write_all(initial.as_slice())?;
                 input.flush()?;
                 output.read_exact(reference.as_mut_slice())?;
-                Dungeon::new(&mut actual, &mut Hooks).dungeon_store_2x2(position, tiles, attribute);
+                Dungeon::new(ImageSession::new(&mut actual).ram().bytes_mut(), &mut Hooks)
+                    .dungeon_store_2x2(position, tiles, attribute);
                 if let Some(address) = actual
                     .iter()
                     .zip(reference.iter())

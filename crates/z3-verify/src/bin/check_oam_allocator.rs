@@ -5,13 +5,14 @@ use std::process::{Child, Command, Stdio};
 
 use z3_core::WRAM_SIZE;
 use z3_game::{
-    oam::{REGION_INITIAL_BASES, REGION_LIMITS},
+    cel::{REGION_INITIAL_BASES, REGION_LIMITS},
     sprite::{Sprite, SpriteHooks},
     sprite_main_bank0::SpriteMainBank0Runtime,
     sprite_main_bank1::SpriteMainBank1Runtime,
     sprite_main_bank2a::SpriteMainBank2aRuntime,
     sprite_main_bank2b::SpriteMainBank2bRuntime,
 };
+use z3_verify::image_session::ImageSession;
 
 type Error = Box<dyn std::error::Error>;
 
@@ -127,24 +128,27 @@ fn check(child: &mut Child) -> Result<usize, Error> {
         output.read_exact(&mut expected_result)?;
         output.read_exact(reference.as_mut_slice())?;
         let mut hooks = Hooks;
-        let mut sprites = Sprite::new(&mut actual, &mut hooks);
+        let mut session = ImageSession::new(&mut actual);
+        let mut ram = session.ram();
+        let mut sprites = Sprite::new(ram.bytes_mut(), &mut hooks);
         let result = match case.operation {
-            0 => sprites.oam_get_buffer_position(case.count, case.selector),
+            0 => sprites.cel_get_buffer_position(case.count, case.selector),
             1 => match case.selector {
-                0 => sprites.oam_allocate_from_region_a(case.count),
-                1 => sprites.oam_allocate_from_region_b(case.count),
-                2 => sprites.oam_allocate_from_region_c(case.count),
-                3 => sprites.oam_allocate_from_region_d(case.count),
-                4 => sprites.oam_allocate_from_region_e(case.count),
-                5 => sprites.oam_allocate_from_region_f(case.count),
+                0 => sprites.cel_allocate_from_region_a(case.count),
+                1 => sprites.cel_allocate_from_region_b(case.count),
+                2 => sprites.cel_allocate_from_region_c(case.count),
+                3 => sprites.cel_allocate_from_region_d(case.count),
+                4 => sprites.cel_allocate_from_region_e(case.count),
+                5 => sprites.cel_allocate_from_region_f(case.count),
                 _ => unreachable!(),
             },
             2 => {
-                sprites.oam_reset_region_bases();
+                sprites.cel_reset_region_bases();
                 0
             }
             _ => unreachable!(),
         };
+        drop(session);
         if result != expected_result[0] {
             return Err(format!(
                 "OAM allocation return mismatch case {index} {case:?}: C={:02x}, Rust={result:02x}",

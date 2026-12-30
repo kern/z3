@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 
 static uint32_t first_difference(const uint8_t *left, const uint8_t *right, size_t length) {
@@ -64,11 +65,18 @@ static uint8_t *read_file(const char *path, size_t *length) {
   return data;
 }
 
+// Where answers go. The game itself prints to stdout, which would mix with them.
+static FILE *answers;
+
 int main(int argc, char **argv) {
   if (argc != 2) {
     fprintf(stderr, "usage: %s zelda3_assets.dat\n", argv[0]);
     return 2;
   }
+
+  answers = fdopen(dup(STDOUT_FILENO), "wb");
+  if (answers == NULL || dup2(STDERR_FILENO, STDOUT_FILENO) < 0)
+    return 1;
 
   size_t assets_size;
   uint8_t *assets = read_file(argv[1], &assets_size);
@@ -107,7 +115,9 @@ int main(int argc, char **argv) {
   // These values are not ZeldaRunFrameInternal modes, so ordinary three-byte
   // frame commands remain backwards compatible.
   uint8_t command[3];
-  while (fread(command, sizeof(command), 1, stdin) == 1) {
+  while (alarm(0), fread(command, sizeof(command), 1, stdin) == 1) {
+    // A state made up by a test can send the game into an endless loop.
+    alarm(1);
     if (command[2] == 0xfb) {
       int chapter = (int)command[0] | (int)command[1] << 8;
       if (!z3c_load_reference_replay(chapter)) {
@@ -117,7 +127,7 @@ int main(int argc, char **argv) {
     } else if (command[2] == 0xf3) {
       uint8_t audio_state[65536 + 3024];
       z3c_export_audio_state_passive(audio_state);
-      if (fwrite(audio_state, sizeof(audio_state), 1, stdout) != 1 || fflush(stdout) != 0) {
+      if (fwrite(audio_state, sizeof(audio_state), 1, answers) != 1 || fflush(answers) != 0) {
         fprintf(stderr, "oracle passive audio state export failed\n");
         return 1;
       }
@@ -125,7 +135,7 @@ int main(int argc, char **argv) {
     } else if (command[2] == 0xf4) {
       uint8_t queue[75];
       z3c_export_audio_queue(queue);
-      if (fwrite(queue, sizeof(queue), 1, stdout) != 1 || fflush(stdout) != 0) {
+      if (fwrite(queue, sizeof(queue), 1, answers) != 1 || fflush(answers) != 0) {
         fprintf(stderr, "oracle audio queue export failed\n");
         return 1;
       }
@@ -133,7 +143,7 @@ int main(int argc, char **argv) {
     } else if (command[2] == 0xf5) {
       uint8_t audio_state[65536 + 3024];
       z3c_export_audio_state(audio_state);
-      if (fwrite(audio_state, sizeof(audio_state), 1, stdout) != 1 || fflush(stdout) != 0) {
+      if (fwrite(audio_state, sizeof(audio_state), 1, answers) != 1 || fflush(answers) != 0) {
         fprintf(stderr, "oracle audio state export failed\n");
         return 1;
       }
@@ -157,7 +167,7 @@ int main(int argc, char **argv) {
       write_u32_le(result, first_difference(state, expected_state, state_size));
       compare_replay_audio(expected_audio, result + 4);
       write_u32_le(result + 12, (uint32_t)replaying);
-      if (fwrite(result, sizeof(result), 1, stdout) != 1 || fflush(stdout) != 0) {
+      if (fwrite(result, sizeof(result), 1, answers) != 1 || fflush(answers) != 0) {
         fprintf(stderr, "oracle replay state/audio comparison write failed\n");
         return 1;
       }
@@ -173,7 +183,7 @@ int main(int argc, char **argv) {
         return 1;
       }
       compare_replay_audio(expected, result);
-      if (fwrite(result, sizeof(result), 1, stdout) != 1 || fflush(stdout) != 0) {
+      if (fwrite(result, sizeof(result), 1, answers) != 1 || fflush(answers) != 0) {
         fprintf(stderr, "oracle replay audio comparison write failed\n");
         return 1;
       }
@@ -219,7 +229,7 @@ int main(int argc, char **argv) {
       write_u32_le(result, first_difference(state, expected_state, state_size));
       write_u32_le(result + 4, first_difference(pixels, expected_pixels, pixel_bytes));
       write_u32_le(result + 8, (uint32_t)replaying);
-      if (fwrite(result, sizeof(result), 1, stdout) != 1 || fflush(stdout) != 0) {
+      if (fwrite(result, sizeof(result), 1, answers) != 1 || fflush(answers) != 0) {
         fprintf(stderr, "oracle replay comparison write failed\n");
         return 1;
       }
@@ -227,7 +237,7 @@ int main(int argc, char **argv) {
     } else if (command[2] == 0xf7) {
       uint8_t cgram[512];
       z3c_export_cgram(cgram);
-      if (fwrite(cgram, sizeof(cgram), 1, stdout) != 1 || fflush(stdout) != 0)
+      if (fwrite(cgram, sizeof(cgram), 1, answers) != 1 || fflush(answers) != 0)
         return 1;
       continue;
     } else if (command[2] == 0xf8) {
@@ -290,7 +300,7 @@ int main(int argc, char **argv) {
         return 1;
       }
       z3c_render(pixels, width * scale * 4, flags);
-      int failed = fwrite(pixels, pixel_bytes, 1, stdout) != 1 || fflush(stdout) != 0;
+      int failed = fwrite(pixels, pixel_bytes, 1, answers) != 1 || fflush(answers) != 0;
       free(pixels);
       if (failed) {
         fprintf(stderr, "oracle stream render I/O failed\n");
@@ -303,7 +313,7 @@ int main(int argc, char **argv) {
       z3c_step_raw(input, command[2]);
     }
     if (!z3c_export_core_state(state, state_size) ||
-        fwrite(state, state_size, 1, stdout) != 1 || fflush(stdout) != 0) {
+        fwrite(state, state_size, 1, answers) != 1 || fflush(answers) != 0) {
       fprintf(stderr, "oracle stream I/O failed\n");
       free(state);
       return 1;

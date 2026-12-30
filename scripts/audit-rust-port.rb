@@ -6,38 +6,38 @@
 ROOT = File.expand_path("..", __dir__)
 
 PAIRS = {
-  "src/ancilla.c" => %w[crates/z3-game/src/ancilla.rs crates/z3-game/src/ancilla_handlers_0.rs],
+  "src/ancilla.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-game/src/ancilla_scenes.rs crates/z3-game/src/pond_scenes.rs crates/z3-engine/src/ancilla.rs crates/z3-engine/src/ancilla_handlers_0.rs],
   "src/attract.c" => %w[crates/z3-game/src/attract.rs],
-  "src/audio.c" => %w[crates/z3-game/src/audio.rs],
+  "src/audio.c" => %w[crates/z3-parity/src/audio.rs],
   "src/config.c" => %w[crates/z3-core/src/config.rs],
-  "src/dungeon.c" => %w[crates/z3-game/src/dungeon.rs],
+  "src/dungeon.c" => %w[crates/z3-game/src/dungeon_scenes.rs crates/z3-engine/src/dungeon.rs],
   "src/ending.c" => %w[crates/z3-game/src/ending.rs],
-  "src/hud.c" => %w[crates/z3-game/src/hud.rs],
-  "src/load_gfx.c" => %w[crates/z3-game/src/load_gfx.rs],
+  "src/hud.c" => %w[crates/z3-engine/src/numbers.rs crates/z3-game/src/original_quest.rs crates/z3-engine/src/hud.rs],
+  "src/load_gfx.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-game/src/palette_scenes.rs crates/z3-engine/src/load_gfx.rs],
   "src/main.c" => %w[
-    crates/z3-game/src/host.rs
-    crates/z3-game/src/runtime.rs
-    crates/z3-game/src/assets.rs
-    crates/z3-game/src/audio.rs
+    crates/z3-engine/src/host.rs
+    crates/z3-parity/src/runtime.rs
+    crates/z3-engine/src/assets.rs
+    crates/z3-parity/src/audio.rs
     crates/z3-core/src/config.rs
     crates/z3-snes/src/system.rs
     crates/z3-native/src/lib.rs
     crates/z3-sdl/src/lib.rs
   ],
-  "src/messaging.c" => %w[crates/z3-game/src/messaging.rs],
-  "src/misc.c" => %w[crates/z3-game/src/misc.rs crates/z3-game/src/inventory_receipt.rs crates/z3-game/src/inventory_receipt/target_schema.rs],
-  "src/nmi.c" => %w[crates/z3-game/src/nmi.rs],
-  "src/overlord.c" => %w[crates/z3-game/src/overlord.rs crates/z3-game/src/overlord_state.rs],
-  "src/overworld.c" => %w[crates/z3-game/src/overworld.rs],
-  "src/player.c" => %w[crates/z3-game/src/player.rs crates/z3-game/src/swim_state.rs],
-  "src/player_oam.c" => %w[crates/z3-game/src/player_oam.rs],
-  "src/poly.c" => %w[crates/z3-game/src/poly.rs],
+  "src/messaging.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-engine/src/messaging.rs],
+  "src/misc.c" => %w[crates/z3-game/src/misc.rs crates/z3-engine/src/misc.rs crates/z3-engine/src/integration.rs crates/z3-engine/src/frame_support.rs crates/z3-engine/src/inventory_receipt.rs crates/z3-engine/src/inventory_receipt/target_schema.rs],
+  "src/nmi.c" => %w[crates/z3-engine/src/publish.rs crates/z3-parity/src/console_screen.rs],
+  "src/overlord.c" => %w[crates/z3-game/src/overlord.rs crates/z3-game/src/boss_state.rs crates/z3-engine/src/overlord_state.rs],
+  "src/overworld.c" => %w[crates/z3-engine/src/native_services.rs crates/z3-game/src/overworld_scenes.rs crates/z3-game/src/original_quest.rs crates/z3-engine/src/overworld.rs],
+  "src/player.c" => %w[crates/z3-game/src/digging_game.rs crates/z3-game/src/ancilla_scenes.rs crates/z3-engine/src/player.rs crates/z3-engine/src/swim_state.rs],
+  "src/player_oam.c" => %w[crates/z3-engine/src/player_cel.rs],
+  "src/poly.c" => %w[crates/z3-engine/src/poly.rs],
   "src/select_file.c" => %w[crates/z3-game/src/select_file.rs],
-  "src/spc_player.c" => %w[crates/z3-game/src/spc_player.rs crates/z3-game/src/spc_player/sfx.rs crates/z3-game/src/spc_player/sfx_cursor.rs crates/z3-game/src/spc_player/ram_mapping.rs crates/z3-game/src/spc_player/phrase_cursor.rs crates/z3-game/src/spc_player/pattern_cursor.rs crates/z3-game/src/spc_player/data.rs crates/z3-game/src/spc_player/upload.rs],
-  "src/sprite.c" => %w[crates/z3-game/src/sprite.rs crates/z3-game/src/garnish_state.rs],
-  "src/sprite_main.c" => %w[crates/z3-game/src/sprite_main_bank0.rs crates/z3-game/src/sprite_main_bank1.rs crates/z3-game/src/sprite_main_bank2a.rs crates/z3-game/src/sprite_main_bank2b.rs crates/z3-game/src/garnish_state.rs],
+  "src/spc_player.c" => %w[crates/z3-parity/src/spc_player.rs crates/z3-parity/src/spc_player/sfx.rs crates/z3-parity/src/spc_player/sfx_cursor.rs crates/z3-parity/src/spc_player/ram_mapping.rs crates/z3-parity/src/spc_player/phrase_cursor.rs crates/z3-parity/src/spc_player/pattern_cursor.rs crates/z3-parity/src/spc_player/data.rs crates/z3-parity/src/spc_player/upload.rs],
+  "src/sprite.c" => %w[crates/z3-game/src/garnish_scenes.rs crates/z3-engine/src/sprite.rs crates/z3-engine/src/garnish_state.rs],
+  "src/sprite_main.c" => %w[crates/z3-engine/src/sprite_effects.rs crates/z3-game/src/sprite_main_bank0.rs crates/z3-game/src/sprite_main_bank1.rs crates/z3-game/src/sprite_main_bank2a.rs crates/z3-game/src/sprite_main_bank2b.rs crates/z3-engine/src/garnish_state.rs],
   "src/tagalong.c" => %w[crates/z3-game/src/tagalong.rs],
-  "src/tile_detect.c" => %w[crates/z3-game/src/tile_detect.rs],
+  "src/tile_detect.c" => %w[crates/z3-engine/src/tile_detect.rs],
   "src/util.c" => %w[crates/z3-core/src/util.rs],
   "src/zelda_cpu_infra.c" => %w[
     crates/z3-verify/src/c_oracle.rs
@@ -46,10 +46,10 @@ PAIRS = {
     crates/z3-verify/src/legacy_snapshot.rs
     crates/z3-verify/src/bin/check_cpu.rs
     crates/z3-verify/src/bin/check_integrated_frame.rs
-    crates/z3-game/src/runtime.rs
+    crates/z3-parity/src/runtime.rs
     crates/z3-snes/src/cpu.rs
   ],
-  "src/zelda_rtl.c" => %w[crates/z3-game/src/runtime.rs crates/z3-game/src/runtime/recorder.rs crates/z3-game/src/runtime/recorder/recording_file.rs crates/z3-game/src/runtime/recorder/replay_log.rs crates/z3-game/src/host.rs crates/z3-game/src/assets.rs crates/z3-snes/src/ppu.rs crates/z3-verify/src/c_oracle.rs],
+  "src/zelda_rtl.c" => %w[crates/z3-engine/src/turn.rs crates/z3-parity/src/driver.rs crates/z3-engine/src/cel.rs crates/z3-parity/src/runtime.rs crates/z3-parity/src/runtime/recorder.rs crates/z3-parity/src/runtime/recorder/recording_file.rs crates/z3-parity/src/runtime/recorder/replay_log.rs crates/z3-engine/src/host.rs crates/z3-engine/src/assets.rs crates/z3-snes/src/ppu.rs crates/z3-verify/src/c_oracle.rs],
   "snes/apu.c" => %w[crates/z3-snes/src/apu.rs],
   "snes/cart.c" => %w[crates/z3-snes/src/cart.rs],
   "snes/cpu.c" => %w[crates/z3-snes/src/cpu.rs],
@@ -66,6 +66,62 @@ PAIRS = {
 # same implementation. Keep this list explicit: the audit must not silently
 # accept arbitrary fuzzy renames.
 EQUIVALENT_NAMES = {
+  "ThievesAttic_DrawLightenedHole" => "draw_lightened_hole",
+  "WriteTo4BPPBuffer_at_7F4000" => "write_unpacked_pictures",
+  "WriteTo4BPPBuffer_at_7F4000_item" => "write_unpacked_pictures",
+  "TransferMode7Characters" => "transfer_map_characters",
+  "Attract_TriggerBGDMA" => "trigger_bg_transfer",
+  "ClearOamBuffer" => "clear_sprite_list",
+  "HapinessPondRupees_ExecuteRupee" => "happiness_pond_execute_rupee",
+  "HapinessPondRupees_GetState" => "happiness_pond_get_state",
+  "HapinessPondRupees_SaveState" => "happiness_pond_save_state",
+  "Intro_Clear1kbBlocksOfWRAM" => "intro_clear_startup_blocks",
+  # The turn, its publishing and the amounts, which the engine now does for any
+  # screen, sound player and quest.
+  "ZeldaIsPlayingMusicTrackWithBug" => "keeps_song",
+  "MaxRupees" => "money_limit",
+  "HandleStripes14" => "apply_stripes",
+  "Interrupt_NMI" => "finish_turn",
+  "NMI_DoUpdates" => "do_updates",
+  "NMI_ReadJoypads" => "read_buttons",
+  "NMI_UpdateIRQGFX" => "publish_solids",
+  "NMI_UpdateOWScroll" => "update_ow_scroll",
+  "NMI_UploadTilemap" => "upload_tilemap",
+  "WritePpuRegisters" => "show",
+  "Startup_InitializeMemory" => "start_up",
+  "ZeldaInitializationCode" => "initialize",
+  "ZeldaRunFrameInternal" => "run_steps",
+  "ZeldaRunPolyLoop" => "turn_solids",
+  # Engine/quest split: story checks became answers from the quest, and the
+  # original's scenes got plain names in z3-game.
+  "Ancilla_CheckForEntranceTrigger" => "spell_opens_entrance",
+  "AncillaAdd_GTCutscene" => "add_ganons_tower_cutscene",
+  "AncillaAdd_MSCutscene" => "add_master_sword_cutscene",
+  "AncillaDraw_GTCutsceneCrystal" => "gt_cutscene_draw_crystal",
+  "AncillaDraw_WeathervaneExplosionWoodDebris" => "draw_weathervane_debris",
+  "AncillaAdd_DugUpFlute" => "ancilla_add_dug_up_flute",
+  "Hud_DrawProgressIcons_Crystals" => "progress_panel",
+  "Hud_DrawProgressIcons_Pendants" => "progress_panel",
+  "OverworldMap_CheckForCrystal" => "map_icon",
+  "OverworldMap_CheckForPendant" => "map_icon",
+  "Palette_LoadAgahnim" => "apparition_palettes",
+  "SetTargetOverworldWarpToPyramid" => "load_warp_destination",
+  "Dungeon_FloodSwampWater_PrepTileMap" => "dungeon_flood_prep_tile_map",
+  "Module07_0B_DrainSwampPool" => "module07_0b_drain_pool",
+  "Module07_0C_FloodSwampWater" => "module07_0c_flood_room",
+  "CleanUpAndPrepDesertPrayerHDMA" => "clean_up_and_prep_prayer_hdma",
+  "DesertHDMA_CalculateIrisShapeLine" => "prayer_calculate_iris_shape_line",
+  "Module0E_05_DesertPrayer" => "module0e_05_prayer",
+  "Module13_BossVictory_Pendant" => "module13_boss_victory_first_prize",
+  "Module16_BossVictory_Crystal" => "module16_boss_victory_second_prize",
+  "Overworld_DwDeathMountainPaletteAnimation" => "highland_palette_animation",
+  "Link_PerformDesertPrayer" => "link_perform_prayer",
+  "LinkState_ReadingDesertTablet" => "link_state_praying",
+  "Garnish06_ZoroTrail" => "garnish06_crawler_trail",
+  "Garnish07_BabasuFlash" => "garnish07_wall_flash",
+  "Garnish14_KakKidDashDust" => "garnish14_dash_dust",
+  "Sprite_MiniMoldorm_Recoil" => "sprite_segment_recoil",
+
   # audio.c: reviewed type/method translations. The Rust runtime splits the
   # C tagged MsuPlayer into PCM and OPUZ playback objects; both use the shared
   # `mix`, while OPUZ owns the exact file open/close lifecycle.
@@ -182,10 +238,10 @@ EQUIVALENT_NAMES = {
   "ParseGamepadButtonName" => "parse_gamepad_button",
   "ParseOneConfigFile" => "parse_config_file",
   "RegisterDefaultKeys" => "register_defaults",
-  "CopyToVram" => "write_vram_bytes",
+  "CopyToVram" => "write_bytes",
   "CopyToVramLow" => "write_low",
   "CopyToVramVertical" => "write_vertical",
-  "Interrupt_NMI_AudioParts_Locked" => "update_audio",
+  "Interrupt_NMI_AudioParts_Locked" => "publish_sound",
   "NMI_HandleArbitraryTileMap" => "arbitrary",
   "NMI_RunTileMapUpdateDMA" => "copy_and_enable",
   "NMI_TileMapNothing" => "dispatch_update",
@@ -352,7 +408,7 @@ EQUIVALENT_NAMES = {
   "ByteArray_AppendVl" => "variable_length",
   "EmuSyncMemoryRegion" => "import_canonical_state",
   "EmuSynchronizeWholeState" => "canonical_state",
-  "IncrementCrystalCountdown" => "determine_run_what",
+  "IncrementCrystalCountdown" => "next",
   "InputStateReadFromFile" => "read_next_replay_state",
   "ReadFromFile" => "decode_state_file",
   "SaveLoadSlot" => "save_slot_path",
@@ -365,8 +421,8 @@ EQUIVALENT_NAMES = {
   "StateRecorder_RecordPatchByte" => "record_patch",
   "StateRecorder_Save" => "encode_state_file",
   "ZeldaReadSram" => "read_sram",
-  "ZeldaRunGameLoop" => "run_frame_internal",
-  "ZeldaSetupEmuCallbacks" => "run_core_frame",
+  "ZeldaRunGameLoop" => "run_steps",
+  "ZeldaSetupEmuCallbacks" => "step_integrated_raw",
   "ZeldaWriteSram" => "write_sram",
   "loadFunc" => "decode_state_file",
   "saveFunc" => "encode_state_file",
@@ -408,11 +464,27 @@ def normalized(name)
   name.downcase.delete("_")
 end
 
-def translated_name?(c_name, rust_names)
-  c = normalized(c_name)
-  reviewed = EQUIVALENT_NAMES[c_name]
-  return true if reviewed && rust_names.include?(reviewed)
+# The engine and quests do not use the console's vocabulary. Each hardware word
+# has one fixed replacement, so a renamed function still pairs with its C name.
+PLAIN_WORDS = {
+  "oam" => "cel", "vram" => "canvas", "hdma" => "raster", "dma" => "transfer",
+  "nmi" => "refresh", "wram" => "memory", "sram" => "save_file", "cgram" => "palette",
+  "ppu" => "display"
+}.freeze
 
+def plain(name)
+  words = name.scan(/[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+|[A-Z]|_/)
+  words.map { |word| PLAIN_WORDS.fetch(word.downcase, word) }.join
+end
+
+def translated_name?(c_name, rust_names)
+  reviewed = EQUIVALENT_NAMES[c_name]
+  return true if reviewed && (rust_names & [reviewed, plain(reviewed)]).any?
+
+  [c_name, plain(c_name)].uniq.any? { |name| paired_name?(normalized(name), rust_names) }
+end
+
+def paired_name?(c, rust_names)
   rust_names.any? do |rust_name|
     r = normalized(rust_name)
     # The C SNES core uses a translation-unit prefix for methods whose Rust

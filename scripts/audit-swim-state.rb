@@ -3,10 +3,11 @@
 # pointer aliases. Behavioral tests separately cover stride, byte aliases and
 # reset/publication order; a schema audit alone cannot establish those.
 require 'digest'
+require_relative 'field_table'
 
 root = File.expand_path('..', __dir__)
 c_source = File.read(File.join(root, 'src/variables.h'))
-rust_source = File.read(File.join(root, 'crates/z3-game/src/swim_state.rs'))
+rust_source = FieldTable.resolve(File.read(File.join(root, 'crates/z3-engine/src/swim_state.rs')))
 
 FAMILIES = {
   'acceleration_latch' => 'swimcoll_var1',
@@ -77,7 +78,7 @@ puts 'Swimming schema matches all six original C uint16 pointer aliases; drift p
 # Pin the test reference without depending on Git history at test time. These
 # particular methods contain no brace-bearing strings; only comments and
 # whitespace are normalized, never expressions, types or function names.
-frozen = File.read(File.join(root, 'crates/z3-game/src/swim_state/frozen.rs'))
+frozen = File.read(File.join(root, 'crates/z3-engine/src/swim_state/frozen.rs'))
 names = %w[
   link_flag_max_accels link_set_ice_max_accel link_set_momentum
   link_set_the_max_accel link_handle_swim_accels handle_swim_stroke_and_subpixels

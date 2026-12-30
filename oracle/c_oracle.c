@@ -98,6 +98,12 @@ static int load_assets(const uint8 *source, size_t length) {
     }
     g_asset_sizes[i] = (uint32)size;
     g_asset_ptrs[i] = copy + offset;
+#ifdef Z3_STRICT_ASSETS
+    // An allocation of its own, so that reading past its end is noticed.
+    uint8 *separate = (uint8 *)malloc(size);
+    memcpy(separate, copy + offset, size);
+    g_asset_ptrs[i] = separate;
+#endif
     offset += size;
   }
 

@@ -30,7 +30,9 @@ fn generated_rgba(frame: u8) -> Vec<u8> {
 
 fn bgra(pixels: &[u8]) -> Vec<u8> {
     pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]])
         .collect()
 }
@@ -140,7 +142,9 @@ fn read_rgba(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
     receiver.recv().unwrap().unwrap();
     let mapped = slice.get_mapped_range();
     let pixels = mapped
-        .chunks_exact(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize)
+        .as_chunks::<{ wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize }>()
+        .0
+        .iter()
         .flat_map(|row| row[..WIDTH as usize * 4].iter().copied())
         .collect();
     drop(mapped);
@@ -152,12 +156,17 @@ fn read_rgba(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
 #[ignore = "requires a working GPU adapter; run explicitly for presentation readback"]
 fn gpu_blit_and_multipass_history_readback_matches_generated_pixels() {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+    let found = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::LowPower,
         force_fallback_adapter: false,
         compatible_surface: None,
-    }))
-    .expect("GPU readback requires an available adapter");
+    }));
+    // scripts/test-gpu.sh reports this as skipped. Run by hand, it fails.
+    if found.is_err() && std::env::var_os("Z3_GPU_OPTIONAL").is_some() {
+        println!("this machine has no graphics card to test");
+        return;
+    }
+    let adapter = found.expect("GPU readback requires an available adapter");
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
 
     // Match the renderer's group-0 binding contract without changing its
@@ -362,8 +371,10 @@ struct Parameters { values: array<vec4<f32>, 64>, }
     queue.submit([encoder.finish()]);
     assert_eq!(read_rgba(&device, &blit_readback), current_rgba);
     let expected_history = previous_rgba
-        .chunks_exact(4)
-        .zip(current_rgba.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(current_rgba.as_chunks::<4>().0.iter())
         .enumerate()
         .flat_map(|(index, (previous, current))| {
             if index as u32 % WIDTH < WIDTH / 2 {
@@ -394,7 +405,9 @@ struct Parameters { values: array<vec4<f32>, 64>, }
     assert_eq!(read_rgba(&device, &reused_readback), current_rgba);
 
     let resized = previous_rgba
-        .chunks_exact(WIDTH as usize * 4)
+        .as_chunks::<{ WIDTH as usize * 4 }>()
+        .0
+        .iter()
         .take(HEIGHT as usize / 2)
         .flat_map(|row| row[..WIDTH as usize * 2].iter().copied())
         .collect::<Vec<_>>();
@@ -411,7 +424,9 @@ struct Parameters { values: array<vec4<f32>, 64>, }
     let resized_readback = copy_readback(&device, &mut encoder, &output);
     queue.submit([encoder.finish()]);
     let expected = current_rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
         .flat_map(|(index, current)| {
             let (x, y) = (index as u32 % WIDTH, index as u32 / WIDTH);

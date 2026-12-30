@@ -1,22 +1,23 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::CanonicalState;
 use z3_game::{
+    game::Game,
     hud::{Hud, HudRenderOp, HudRuntime},
-    ram::Ram,
 };
 use z3_verify::first_difference;
 
 struct NoExternalCalls;
 
 impl HudRuntime for NoExternalCalls {
-    fn render(&mut self, _operation: HudRenderOp, _ram: &mut Ram<'_>) {
+    fn render(&mut self, _operation: HudRenderOp, _ram: &mut Game<'_>) {
         panic!("Hud_Rebuild unexpectedly requested a VRAM upload");
     }
 
-    fn display_select_menu(&mut self, _ram: &mut Ram<'_>) {
+    fn display_select_menu(&mut self, _ram: &mut Game<'_>) {
         panic!("Hud_Rebuild unexpectedly opened the select menu");
     }
 }
@@ -52,9 +53,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let expected = CanonicalState::from_bytes(expected).ok_or("invalid final HUD state")?;
     let mut runtime = NoExternalCalls;
     {
-        let mut ram = Ram::new(&mut actual.wram);
+        let mut session = ImageSession::new(&mut actual.wram);
+        let mut ram = session.ram();
         Hud {
-            ram: &mut ram,
+            game: &mut ram,
             runtime: &mut runtime,
         }
         .rebuild();

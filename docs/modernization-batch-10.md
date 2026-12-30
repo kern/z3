@@ -88,9 +88,11 @@ their allocation/immobilization prefix and late lookup panic.
 Actual unchanged C validated palace bytes 0–63. Its promoted 32-bit mask shifts
 16–31 yield zero; the previous Rust word-width shift panicked first at palace
 32 in the debug red test. The explicit correction computes the promoted mask
-for counts below 32, while retaining the old Rust expression for counts 32 and
-above, where the C expression is not portable defined behavior. Keep target
-word read/OR/write after mask computation. The retained Rust domain passed 576
+for counts below 32. For counts 32 and above the C expression is not portable
+defined behavior; Rust originally kept its old expression there. The rule check
+later found that this differs from the compiled C reference, which uses the
+lowest five bits of the count (0xff, outside every palace, gives no bit), so
+Rust now does the same. Keep target word read/OR/write after mask computation. The retained Rust domain passed 576
 frozen-reference cases in each of debug and release; the release check is also
 registered in the permanent full gate.
 

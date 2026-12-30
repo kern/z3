@@ -4,11 +4,11 @@
 
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::WRAM_SIZE;
 use z3_game::{
     ancilla::{Ancilla, AncillaRuntime},
-    ram::Ram,
     sprite::{Sprite, SpriteHooks},
     sprite_main_bank0::SpriteMainBank0Runtime,
     sprite_main_bank1::SpriteMainBank1Runtime,
@@ -66,10 +66,11 @@ impl Case {
     fn run_rust(self, bytes: &mut [u8; WRAM_SIZE]) {
         let slot = usize::from(self.slot);
         let mut hooks = Hooks;
+        let mut session = ImageSession::new(bytes);
+        let mut ram = session.ram();
         if self.operation < 3 {
-            let mut ram = Ram::new(bytes);
             let mut ancilla = Ancilla {
-                ram: &mut ram,
+                game: &mut ram,
                 runtime: &mut hooks,
             };
             match self.operation {
@@ -79,7 +80,7 @@ impl Case {
                 _ => unreachable!(),
             }
         } else {
-            let mut sprites = Sprite::new(bytes, &mut hooks);
+            let mut sprites = Sprite::new(ram.bytes_mut(), &mut hooks);
             match self.operation {
                 3 => sprites.sprite_move_x(slot),
                 4 => sprites.sprite_move_y(slot),

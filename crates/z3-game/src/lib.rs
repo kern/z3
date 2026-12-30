@@ -1,48 +1,72 @@
-//! Native Zelda runtime translated from `src/`.
+//! The original adventure, running on [`z3_engine`]: its characters, bosses,
+//! scenes, items, location rules and story state.
 
-pub mod ancilla;
-pub mod ancilla_state;
-pub mod assets;
+pub use z3_engine::{
+    ancilla, ancilla_state, assets, cel, characters, dungeon, frame_support, game, game_state,
+    garnish_state, host, hud, inventory_receipt, load_gfx, messaging, overlord_state, overworld,
+    player, player_cel, player_state, poly, position, quest, screen, sound, sprite, sprite_state,
+    swim_state, tile_detect, tile_map, velocity, world_state,
+};
+
+pub mod ancilla_scenes;
 pub mod attract;
-pub mod audio;
-pub mod dungeon;
+pub mod boss_state;
+mod character_rules;
+mod digging_game;
+pub mod dungeon_scenes;
 pub mod ending;
-pub mod garnish_state;
-pub mod graphics_upload;
-pub mod host;
-pub mod hud;
+pub mod fields;
+pub mod garnish_scenes;
 pub mod integration;
-pub mod inventory_receipt;
-pub mod load_gfx;
-pub mod messaging;
 pub mod misc;
 mod native_gameplay_services;
-pub mod native_messaging_services;
 mod native_services;
-pub mod nmi;
-pub mod oam;
+pub mod original_quest;
+#[cfg(test)]
+mod original_rules_tests;
 pub mod overlord;
-pub mod overlord_state;
-pub mod overworld;
-pub mod player;
-pub mod player_oam;
-pub mod player_state;
-pub mod poly;
-pub mod position;
-pub mod ram;
-pub mod runtime;
+#[cfg(test)]
+mod overlord_tests;
+pub mod overworld_scenes;
+pub mod palette_scenes;
+pub mod pond_scenes;
+#[cfg(test)]
+mod receipt_oracle_tests;
+pub mod scenes;
 pub mod select_file;
-pub mod snapshot;
-pub mod sound;
-pub mod spc_player;
-pub mod sprite;
 pub mod sprite_main_bank0;
 pub mod sprite_main_bank1;
 pub mod sprite_main_bank2a;
 pub mod sprite_main_bank2b;
-pub mod sprite_state;
-pub mod swim_state;
+pub mod story_state;
 pub mod tagalong;
-pub mod tile_detect;
-pub mod tile_map;
-pub mod velocity;
+pub mod world_data;
+
+use game_state::GameState;
+use quest::ActiveQuest;
+
+/// The original adventure's rules.
+pub const ORIGINAL: ActiveQuest = ActiveQuest::new(&original_quest::OriginalQuest);
+
+/// Cleared memory for the original adventure.
+#[must_use]
+pub fn new_memory() -> GameState {
+    filled_memory(0)
+}
+
+/// Memory whose complete legacy image has every byte set to `value`.
+#[must_use]
+pub fn filled_memory(value: u8) -> GameState {
+    GameState::filled_for(ORIGINAL, value)
+}
+
+#[cfg(test)]
+fn memory_from_image(image: &[u8; z3_core::WRAM_SIZE]) -> GameState {
+    GameState::from_image_for(ORIGINAL, image)
+}
+
+/// A runtime set up for the original adventure.
+#[cfg(test)]
+fn new_runtime() -> z3_parity::runtime::NativeRuntime {
+    z3_parity::runtime::NativeRuntime::for_quest(ORIGINAL)
+}

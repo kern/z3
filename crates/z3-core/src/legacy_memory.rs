@@ -3,7 +3,7 @@
 /// SNES work RAM size compared by `VerifySnapshotsEq` in the C reference.
 pub const WRAM_SIZE: usize = 0x20_000;
 /// Cartridge save RAM span used by the C reference snapshot verifier.
-pub const SRAM_SIZE: usize = 0x2_000;
+pub const SAVE_FILE_SIZE: usize = 0x2_000;
 /// Number of 16-bit VRAM words used by the C reference snapshot verifier.
 pub const VRAM_WORDS: usize = 0x8_000;
 
@@ -11,7 +11,7 @@ pub const VRAM_WORDS: usize = 0x8_000;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LegacyMemory {
     wram: Box<[u8; WRAM_SIZE]>,
-    sram: Box<[u8; SRAM_SIZE]>,
+    sram: Box<[u8; SAVE_FILE_SIZE]>,
     vram: Box<[u16; VRAM_WORDS]>,
 }
 
@@ -19,7 +19,7 @@ impl Default for LegacyMemory {
     fn default() -> Self {
         Self {
             wram: Box::new([0; WRAM_SIZE]),
-            sram: Box::new([0; SRAM_SIZE]),
+            sram: Box::new([0; SAVE_FILE_SIZE]),
             vram: Box::new([0; VRAM_WORDS]),
         }
     }
@@ -36,11 +36,11 @@ impl LegacyMemory {
     }
 
     #[must_use]
-    pub fn sram(&self) -> &[u8; SRAM_SIZE] {
+    pub fn sram(&self) -> &[u8; SAVE_FILE_SIZE] {
         &self.sram
     }
 
-    pub fn sram_mut(&mut self) -> &mut [u8; SRAM_SIZE] {
+    pub fn sram_mut(&mut self) -> &mut [u8; SAVE_FILE_SIZE] {
         &mut self.sram
     }
 
@@ -78,12 +78,12 @@ impl LegacyMemory {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CanonicalState {
     pub wram: Box<[u8; WRAM_SIZE]>,
-    pub sram: Box<[u8; SRAM_SIZE]>,
+    pub sram: Box<[u8; SAVE_FILE_SIZE]>,
     pub vram: Box<[u16; VRAM_WORDS]>,
 }
 
 impl CanonicalState {
-    pub const BYTE_LEN: usize = WRAM_SIZE + SRAM_SIZE + VRAM_WORDS * 2;
+    pub const BYTE_LEN: usize = WRAM_SIZE + SAVE_FILE_SIZE + VRAM_WORDS * 2;
 
     /// Serializes integers explicitly as little-endian bytes. Rust struct
     /// padding, pointers, and allocator layout never enter the comparison.
@@ -106,14 +106,14 @@ impl CanonicalState {
         }
 
         let (wram_bytes, rest) = bytes.split_at(WRAM_SIZE);
-        let (sram_bytes, vram_bytes) = rest.split_at(SRAM_SIZE);
+        let (sram_bytes, vram_bytes) = rest.split_at(SAVE_FILE_SIZE);
         let mut wram = Box::new([0; WRAM_SIZE]);
-        let mut sram = Box::new([0; SRAM_SIZE]);
+        let mut sram = Box::new([0; SAVE_FILE_SIZE]);
         let mut vram = Box::new([0; VRAM_WORDS]);
         wram.copy_from_slice(wram_bytes);
         sram.copy_from_slice(sram_bytes);
-        for (word, pair) in vram.iter_mut().zip(vram_bytes.chunks_exact(2)) {
-            *word = u16::from_le_bytes([pair[0], pair[1]]);
+        for (word, pair) in vram.iter_mut().zip(vram_bytes.as_chunks().0) {
+            *word = u16::from_le_bytes(*pair);
         }
         Some(Self { wram, sram, vram })
     }
@@ -142,7 +142,7 @@ mod tests {
         assert_eq!(bytes.len(), CanonicalState::BYTE_LEN);
         assert_eq!(bytes[0], 0x11);
         assert_eq!(bytes[WRAM_SIZE], 0x22);
-        assert_eq!(&bytes[WRAM_SIZE + SRAM_SIZE..][..2], &[0x33, 0x44]);
+        assert_eq!(&bytes[WRAM_SIZE + SAVE_FILE_SIZE..][..2], &[0x33, 0x44]);
         assert_eq!(
             CanonicalState::from_bytes(&bytes).unwrap(),
             memory.canonical_state()

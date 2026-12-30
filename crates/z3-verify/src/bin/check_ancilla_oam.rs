@@ -2,12 +2,10 @@
 
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
+use z3_verify::image_session::ImageSession;
 
 use z3_core::WRAM_SIZE;
-use z3_game::{
-    ancilla::{Ancilla, AncillaRuntime},
-    ram::Ram,
-};
+use z3_game::ancilla::{Ancilla, AncillaRuntime};
 
 type Error = Box<dyn std::error::Error>;
 struct Runtime;
@@ -115,14 +113,15 @@ fn check(child: &mut Child) -> Result<usize, Error> {
         output.read_exact(&mut returned)?;
         output.read_exact(reference.as_mut_slice())?;
         let expected = usize::from(u16::from_le_bytes(returned));
-        let mut ram = Ram::new(&mut actual);
+        let mut session = ImageSession::new(&mut actual);
+        let mut ram = session.ram();
         let mut ancilla = Ancilla {
-            ram: &mut ram,
+            game: &mut ram,
             runtime: &mut Runtime,
         };
         let result = match case.operation {
-            0 => ancilla.allocate_oam_from_custom_region(usize::from(case.index)),
-            1 => ancilla.hit_stars_update_oam_buffer_position(usize::from(case.index)),
+            0 => ancilla.allocate_cel_from_custom_region(usize::from(case.index)),
+            1 => ancilla.hit_stars_update_cel_buffer_position(usize::from(case.index)),
             2 => {
                 ancilla.draw_quake_initial_bolts(usize::from(case.slot));
                 0
@@ -133,6 +132,7 @@ fn check(child: &mut Child) -> Result<usize, Error> {
             }
             _ => unreachable!(),
         };
+        drop(session);
         if result != expected {
             return Err(format!(
                 "ancilla OAM return mismatch: {case:?}, C={expected}, Rust={result}"

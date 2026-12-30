@@ -1,0 +1,16 @@
+[package]
+name = "z3-demo"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+# A second quest for the engine. It must never depend on z3-game,
+# nor on anything of the original console.
+[dependencies]
+z3-core = { path = "../z3-core" }
+z3-engine = { path = "../z3-engine" }
+z3-play = { path = "../z3-play" }
+
+[lints]
+workspace = true
