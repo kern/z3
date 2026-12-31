@@ -1474,10 +1474,12 @@ typedef struct OwScrollVars {
 
 #define ow_scroll_vars0_exit (*(OwScrollVars*)(g_ram+0xC154))
 
-extern const uint8 kLayoutQuadrantFlags[];
+// The tables have their sizes, so that the strict build of the parity check
+// notices when something reads past an end.
+extern const uint8 kLayoutQuadrantFlags[32];
 extern const uint8 kVariousPacks[16];
-extern const uint8 kMaxBombsForLevel[];
-extern const uint8 kMaxArrowsForLevel[];
+extern const uint8 kMaxBombsForLevel[8];
+extern const uint8 kMaxArrowsForLevel[8];
 extern const uint8 kReceiveItem_Tab1[76];
 extern const uint8 kHealthAfterDeath[21];
 extern const uint8 kReceiveItemGfx[76];
@@ -1520,11 +1522,11 @@ typedef struct UploadVram_3 {
 #define uvram (*(UploadVram_3*)(&g_ram[0x1000]))
 
 extern uint8 g_ram[131072];
-extern const uint16 kUpperBitmasks[];
-extern const uint8 kLitTorchesColorPlus[];
-extern const uint8 kDungeonCrystalPendantBit[];
-extern const int8 kGetBestActionToPerformOnTile_x[];
-extern const int8 kGetBestActionToPerformOnTile_y[];
+extern const uint16 kUpperBitmasks[16];
+extern const uint8 kLitTorchesColorPlus[4];
+extern const uint8 kDungeonCrystalPendantBit[13];
+extern const int8 kGetBestActionToPerformOnTile_x[4];
+extern const int8 kGetBestActionToPerformOnTile_y[4];
 
 
 #endif  // ZELDA3_VARIABLES_H_
