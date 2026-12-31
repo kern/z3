@@ -2,13 +2,13 @@
 
 use std::{env, error::Error, fs, path::Path};
 
+use z3_console::driver::run_integrated_core_frame;
+use z3_console::runtime::{NativeRuntime, StateRecorder};
 use z3_game::{
     assets::RuntimeAssets,
     host::{SaveLoadKind, save_slot_path},
     integration::NativeGameServices,
 };
-use z3_parity::driver::run_integrated_core_frame;
-use z3_parity::runtime::{NativeRuntime, StateRecorder};
 use z3_snes::{
     dsp::{DSP_SAVE_BLOCK_LEN, Dsp},
     ppu::{RENDER_MODE7_4X, RENDER_NEW},

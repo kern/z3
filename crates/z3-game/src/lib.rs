@@ -67,6 +67,6 @@ fn memory_from_image(image: &[u8; z3_core::WRAM_SIZE]) -> GameState {
 
 /// A runtime set up for the original adventure.
 #[cfg(test)]
-fn new_runtime() -> z3_parity::runtime::NativeRuntime {
-    z3_parity::runtime::NativeRuntime::for_quest(ORIGINAL)
+fn new_runtime() -> z3_console::runtime::NativeRuntime {
+    z3_console::runtime::NativeRuntime::for_quest(ORIGINAL)
 }

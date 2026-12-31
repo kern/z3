@@ -4,14 +4,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use z3_console::driver::NativeRuntimeIntegratedExt;
+use z3_console::runtime::NativeRuntime;
 use z3_core::config::{
     ConfigState, DEFAULT_SETTINGS, FEATURE_DIM_FLASHES, OutputMethod, parse_config_file,
 };
 use z3_game::assets::RuntimeAssets;
 use z3_game::host::{HostAction, HostCommand, InputState, SaveLoadKind, normalize_host_config};
 use z3_game::integration::NativeGameServices;
-use z3_parity::driver::NativeRuntimeIntegratedExt;
-use z3_parity::runtime::NativeRuntime;
 use z3_sdl::{Event, Renderer, Sdl, Window};
 
 use crate::{
@@ -158,8 +158,8 @@ fn execute_action(
     Ok(())
 }
 
-fn load_pcm(prefix: &Path, track: u8) -> Option<z3_parity::audio::PcmTrack> {
-    z3_parity::audio::PcmTrack::open(z3_parity::audio::msu_track_path(prefix, track, false)).ok()
+fn load_pcm(prefix: &Path, track: u8) -> Option<z3_console::audio::PcmTrack> {
+    z3_console::audio::PcmTrack::open(z3_console::audio::msu_track_path(prefix, track, false)).ok()
 }
 
 fn asset_range(
@@ -490,7 +490,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let replay = native
                 .run_integrated_frame(
                     buttons,
-                    z3_parity::driver::screen_assets(&assets),
+                    z3_console::driver::screen_assets(&assets),
                     assets.bytes(0),
                     &assets,
                     &messaging_assets,

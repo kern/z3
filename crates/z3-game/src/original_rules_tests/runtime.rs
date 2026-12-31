@@ -1,4 +1,4 @@
-use z3_parity::runtime::*;
+use z3_console::runtime::*;
 
 #[test]
 fn every_reference_snapshot_decodes_and_reencodes_byte_identically() {

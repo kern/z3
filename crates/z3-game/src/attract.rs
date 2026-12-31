@@ -1228,7 +1228,7 @@ const LEGEND_3: [u8; 266] = [
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_parity::console_screen::ConsoleScreen;
+    use z3_console::console_screen::ConsoleScreen;
     use z3_snes::{dma::Dma, ppu::Ppu};
 
     struct Rt;

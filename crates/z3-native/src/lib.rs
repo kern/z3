@@ -3,9 +3,9 @@
 pub mod native_app;
 
 use std::time::{Duration, Instant};
+use z3_console::runtime::{NativeRuntime, StateRecorder, apply_patch_command};
 use z3_core::config::{ConfigState, GamepadButton, SdlKeyConstants, find_command_for_sdl_key};
 use z3_game::host::{HostAction, HostCommand, InputState, render_number};
-use z3_parity::runtime::{NativeRuntime, StateRecorder, apply_patch_command};
 use z3_sdl::{GameController, Rect, Renderer, Sdl, TextureLock, WgpuRenderer, Window};
 
 pub const WINDOW_TITLE: &str = "The Legend of Zelda: A Link to the Past";
@@ -484,7 +484,7 @@ impl AudioCallbackBuffer {
     pub fn render_game_audio(
         &mut self,
         output: &mut [i16],
-        audio: &mut z3_parity::audio::AudioRuntime,
+        audio: &mut z3_console::audio::AudioRuntime,
     ) {
         self.audio_callback(
             output,

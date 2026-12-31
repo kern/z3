@@ -8,7 +8,7 @@ Parent baseline: [batch 14](modernization-batch-14.md).
 | Crate | Holds |
 | --- | --- |
 | `z3-engine` | Movement, combat, items, rooms, map, menus, text, graphics |
-| `z3-parity` | Picture and sound chips, saves, recordings, the frame loop |
+| `z3-console` | Picture and sound chips, saves, recordings, the frame loop |
 | `z3-game` | The original quest: characters, bosses, followers, cutscenes, title, file select, credits, story state, story tables |
 | `z3-demo` | "The Lamp Keeper", a tiny second quest that proves the boundary |
 

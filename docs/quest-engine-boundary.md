@@ -15,19 +15,19 @@ console, had leaked into the engine, and what stands there now.
 | `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, the original's creatures, bosses, guards, room traps, companions and way of asking yes or no (`natives`), weapons, a shop, a panel, a choice of three games, credits, an autopilot | Any one adventure; addresses; the console |
 | `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
 | `z3-quests` | Four more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
-| `z3-parity` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
+| `z3-console` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
 | `z3-verify` | How to compare all of this with the C version | |
 
 Dependencies point one way: quest → kit → player → engine → mapping. A quest is a
 small composition of those: what a second quest could use belongs in the engine,
-as a rule with a neutral default, or in `z3-kit`. `z3-parity` sits
+as a rule with a neutral default, or in `z3-kit`. `z3-console` sits
 beside the player on top of the engine. Only the original adventure's window
 program and the comparison with C use it, with `z3-snes` and `z3-opus`.
 `cargo tree -p z3-quests` shows none of the three.
 
 ## What the engine says instead of hardware
 
-| The engine asks for | The console's version, in `z3-parity` | Without a console, in `z3-play` |
+| The engine asks for | The console's version, in `z3-console` | Without a console, in `z3-play` |
 | --- | --- | --- |
 | `Screen` (`screen.rs`): a picture store, where each layer's map is, and one of nine named `LineEffect`s | `console_screen.rs`: VRAM, PPU registers, HDMA channels and their tables | `picture.rs`, `lines.rs` |
 | `SoundOutput` (`sound.rs`): load a song bank, which soundtrack is audible | `audio.rs`, `spc_player.rs`: sound chip, its driver, MSU and Opus playback | `sound.rs`, `sound_files.rs` |
@@ -311,7 +311,7 @@ from them sounds alike but is not compared with C.
   most eight dots a turn.
 - Lands are outdoors only. Rooms keep the original's size and kinds of tile.
 - Some fields keep C's unexplained names (`..._VAR3`, `..._UNK1`).
-- The original adventure's window program still runs on `z3-parity`. `z3-play`
+- The original adventure's window program still runs on `z3-console`. `z3-play`
   the program offers only the quests in `z3-quests` and `z3-demo`.
 
 ## Playing and making quests

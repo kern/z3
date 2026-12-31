@@ -12,7 +12,7 @@ z3-kit = { path = "../z3-kit" }
 
 [dev-dependencies]
 z3-engine = { path = "../z3-engine", features = ["test-support"] }
-z3-parity = { path = "../z3-parity", features = ["test-support"] }
+z3-console = { path = "../z3-console", features = ["test-support"] }
 z3-snes = { path = "../z3-snes" }
 
 [lints]
