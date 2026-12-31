@@ -2,22 +2,43 @@
 
 use z3_engine::artwork::Depth;
 use z3_engine::game::Game;
-use z3_engine::game_state::GameState;
 use z3_engine::land::TilePlace;
+use z3_engine::scenes::QuestScenes;
+use z3_engine::sprite::Sprite;
 
 use crate::sheet::{picture, pictures};
-use crate::stage;
+use crate::stage::{self, Host};
 
-/// Shows someone who stands in a place, and whether the hero talks to them.
-pub fn stand(state: &mut GameState, slot: usize, name: &str) -> bool {
+/// How far around someone the hero can talk to them.
+const REACH: u8 = 13;
+const HARMLESS: u8 = 0x80;
+
+/// Shows someone who stands in a place. True once the hero talks to them.
+pub fn stand<S: QuestScenes>(
+    host: &mut Host<'_, S>,
+    game: &mut Game<'_>,
+    slot: usize,
+    name: &str,
+) -> bool {
+    let state = game.bytes_mut();
     let (x, y) = state.character_place(slot);
     let bodies = pictures(name);
     let step = (stage::turns(state) / 40) as usize % bodies.len();
     stage::show(state, &picture("shadow"), (x, y + 11), Depth::Characters);
     stage::stand(state, &bodies[step], (x + 8, y + 17));
-    let hero = stage::middle(state);
-    let near = (hero.0 - x - 8).abs() < 22 && (hero.1 - y - 8).abs() < 26;
-    near && stage::is_playing(state) && stage::presses(state, stage::TALK)
+    if !stage::is_playing(state) {
+        return false;
+    }
+    game.set_sprite_flags2(slot, HARMLESS);
+    game.set_sprite_flags4(slot, REACH);
+    let is_asked = Sprite::new(game.bytes_mut(), host)
+        .sprite_is_asked(slot)
+        .is_some();
+    if is_asked {
+        // They do not start over with the button that ends their words.
+        game.set_sprite_aux4_delay(slot, 64);
+    }
+    is_asked
 }
 
 /// Lets the hero read the sign in front of them. Returns whether they did.

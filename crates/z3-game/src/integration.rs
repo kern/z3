@@ -1074,9 +1074,6 @@ mod tests {
         fn queue_sfx2_with_pan(&mut self, _game: &mut Game<'_>, _sprite: usize, _sfx: u8) {}
         fn queue_sfx3_with_pan(&mut self, _game: &mut Game<'_>, _sprite: usize, _sfx: u8) {}
         fn transmute_to_bomb(&mut self, _game: &mut Game<'_>, _sprite: usize) {}
-        fn sinus_lookup(&self, _angle: u8) -> u16 {
-            0
-        }
     }
 
     impl SpotlightServices for Services {

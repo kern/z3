@@ -4,7 +4,6 @@ use z3_engine::artwork::Depth;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::{TILE_SIZE, Tile, TilePlace};
-use z3_engine::numbers::Amount;
 
 use crate::art;
 use crate::gear::Gear;
@@ -65,15 +64,41 @@ pub struct Shop {
     pub words: Words,
 }
 
+/// What became of a wish to buy something.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Deal {
+    Sold,
+    /// The hero has too few coins.
+    Poor,
+    /// The hero has no room for it.
+    Full,
+}
+
+/// Takes the price from the hero for something they want, if they have room
+/// for it and enough coins.
+pub fn deal(state: &mut GameState, price: impl Into<i64>, has_room: bool) -> Deal {
+    if !has_room {
+        Deal::Full
+    } else if state.pay(price) {
+        Deal::Sold
+    } else {
+        Deal::Poor
+    }
+}
+
 /// Takes coins from the hero, if they have enough.
 pub fn pay(state: &mut GameState, price: i64) -> bool {
-    if state.amount(Amount::Money) < price {
-        return false;
+    let paid = deal(state, price, true) == Deal::Sold;
+    if paid {
+        rejoice(state);
     }
-    state.add_amount(Amount::Money, -price);
+    paid
+}
+
+/// Something was bought: it is kept, and heard.
+fn rejoice(state: &mut GameState) {
     state.set_flag(facts::SAVE, true);
     stage::play(state, sounds::WON);
-    true
 }
 
 impl Shop {
@@ -124,13 +149,12 @@ impl Shop {
 
     fn sell(&self, state: &mut GameState, offer: &Offer) -> u16 {
         let potions = self.gear.numbers.potions;
-        if state.amount(Amount::Money) < offer.price {
-            return self.words.poor;
+        let has_room = !matches!(offer.goods, Goods::Potion(most) if state.number(potions) >= most);
+        match deal(state, offer.price, has_room) {
+            Deal::Sold => rejoice(state),
+            Deal::Poor => return self.words.poor,
+            Deal::Full => return self.words.full,
         }
-        if matches!(offer.goods, Goods::Potion(most) if state.number(potions) >= most) {
-            return self.words.full;
-        }
-        pay(state, offer.price);
         match offer.goods {
             Goods::Potion(_) => {
                 state.add_number(potions, 1);

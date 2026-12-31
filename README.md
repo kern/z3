@@ -122,7 +122,7 @@ flowchart LR
     quests["z3-quests, z3-demo<br/>new adventures"] --> kit["z3-kit<br/>parts for adventures"]
     kit --> play["z3-play<br/>picture and sound"]
     play --> engine["z3-engine<br/>the rules of play"]
-    game["z3-game<br/>the original adventure"] --> engine
+    game["z3-game<br/>the original adventure"] --> kit
     parity["z3-parity<br/>the console"] --> engine
     engine --> mapping["z3-mapping<br/>names of stored fields"]
     verify["z3-verify<br/>the comparison"] --> game
@@ -134,9 +134,9 @@ flowchart LR
 | --- | --- |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus and text |
 | `z3-play` | Plays any quest: paints pictures of any size and mixes sound |
-| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, an autopilot |
+| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, an autopilot. The original's creatures live here too, so every quest can use them |
 | `z3-quests`, `z3-demo` | The example quests, and the window program `z3-play` |
-| `z3-game` | The original adventure as a quest |
+| `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-native` | The original adventure's window program, `z3` |
 | `z3-mapping` | Names of all stored fields, and where the original kept each |
 | `z3-parity`, `z3-snes` | The console: its memory, picture and sound chips, and processor |

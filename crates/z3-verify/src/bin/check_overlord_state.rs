@@ -98,11 +98,11 @@ impl Checker<'_> {
                 0
             }
             11 => {
-                overlord::armos_coordinator_rotate(&mut ram, &hooks, slot);
+                overlord::armos_coordinator_rotate(&mut ram, slot);
                 0
             }
             12 => {
-                overlord::armos_coordinator_rotate_knights(&mut ram, &hooks, slot);
+                overlord::armos_coordinator_rotate_knights(&mut ram, slot);
                 0
             }
             13 => u32::from(overlord::armos_coordinator_check_knights(&ram)),
@@ -111,7 +111,7 @@ impl Checker<'_> {
                 0
             }
             15 => {
-                overlord::armos_coordinator_bounce(&mut ram, &mut hooks, slot);
+                overlord::armos_coordinator_bounce(&mut ram, slot);
                 0
             }
             16 => overlord::tile_room_spawn_tile(&mut ram, &mut hooks, slot)

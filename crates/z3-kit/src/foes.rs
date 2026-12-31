@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use z3_engine::artwork::{Depth, Image};
-use z3_engine::bodies::Gait;
+use z3_engine::bodies::{Facing, Gait};
 use z3_engine::characters::CharacterRules;
 use z3_engine::fields as at;
 use z3_engine::game::Game;
@@ -20,29 +20,68 @@ use z3_engine::sprite_state::{SpriteField, SpriteInitialProperties};
 use crate::art;
 use crate::dungeon::{Dungeons, ROOM, Room, corner};
 use crate::gear::{self, Gear};
-use crate::habits::{self, Area, Nature, STAGE, chance, fights, haunt_shows, haunts_now, throw};
+use crate::habits::{self, Area, STAGE, chance, live, speed_of, throw_ahead, throw_in_line};
+use crate::natives::orbit::swing;
 use crate::sheet::{FLASHES, flashing, picture};
 use crate::sounds;
 use crate::stage::{self, Body, Host, middle_of_character as middle, tile_of, toward, turns};
 use crate::things::{self, What};
 
-/// What someone does all day.
+/// What someone does all day: as one of the [natives](crate::natives) does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Act {
-    /// Walks around and after the hero, and throws something when in line.
-    Walk(Option<What>),
+    /// Walks about, stops and spits.
+    Spit(What),
+    /// Marches, and throws when it stands before the hero.
+    March(What),
+    /// Walks to and fro, and jumps away from the sword.
+    Dodge,
+    /// Turns slowly to the hero and walks straight on.
+    Shamble,
+    /// Runs at the hero, up to a speed.
+    Charge(u8),
     /// Runs like a crab.
     Scuttle,
-    Hop,
-    Fly(Option<What>),
-    /// Slides across the floor when in line.
+    /// Leaps about on long legs.
+    Leap,
+    /// Wakes when the hero comes near and flutters in circles.
+    Flutter(Option<What>),
+    /// Runs at the hero and slides until it hits a wall.
     Slide,
     /// Shoots out of its corner when in line. Nothing hurts it.
     Trap,
     /// Comes and goes, and casts spells.
     Phantom,
-    /// What the quest makes of the moves in [`rulers`](crate::rulers).
+    /// What the quest makes of the natives and the moves in
+    /// [`rulers`](crate::rulers).
     Own,
+}
+
+/// How someone is to see now.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Look {
+    /// The number of the picture.
+    pub pose: u8,
+    pub turned: bool,
+    /// Not there at all: nothing is seen, and nothing is hit.
+    pub hidden: bool,
+}
+
+impl Look {
+    pub const HIDDEN: Self = Self {
+        pose: 0,
+        turned: false,
+        hidden: true,
+    };
+
+    #[must_use]
+    pub const fn pose(pose: u8) -> Self {
+        Self {
+            pose,
+            turned: false,
+            hidden: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -86,20 +125,15 @@ impl Size {
     }
 }
 
-/// How high above its shadow someone is, in dots.
+/// How high above its shadow someone is, in dots, besides their leaps.
 #[derive(Clone, Copy, Debug)]
 pub enum Lift {
     Ground,
-    /// Up and down by `sway` around `high`, faster the lower `pace` is.
+    /// Up and down by `sway` around `high`, so many of 512 steps each turn.
     Hover {
         high: i64,
-        sway: f64,
-        pace: f64,
-    },
-    /// So high in the middle of a leap of so many turns.
-    Leap {
-        turns: f64,
-        high: f64,
+        sway: u8,
+        pace: i64,
     },
 }
 
@@ -127,9 +161,6 @@ pub struct Kind {
     pub health: i64,
     /// How hard its touch is, a class of the engine's.
     pub touch: u8,
-    pub speed: u8,
-    /// From how close it comes after the hero.
-    pub sees: i64,
     pub act: Act,
     /// The name above its health, for all but common ones.
     pub title: &'static str,
@@ -149,7 +180,6 @@ pub const fn kind(
     pictures: &'static str,
     bottom: i64,
     (health, touch): (i64, u8),
-    (speed, sees): (u8, i64),
     act: Act,
 ) -> Kind {
     Kind {
@@ -158,21 +188,15 @@ pub const fn kind(
         bottom,
         health,
         touch,
-        speed,
-        sees,
         act,
         title: "",
         rank: Rank::Common,
         size: Size::Small,
         lift: match act {
-            Act::Fly(_) => Lift::Hover {
+            Act::Flutter(_) => Lift::Hover {
                 high: 10,
-                sway: 3.0,
-                pace: 7.0,
-            },
-            Act::Hop => Lift::Leap {
-                turns: 32.0,
-                high: 14.0,
+                sway: 3,
+                pace: 12,
             },
             _ => Lift::Ground,
         },
@@ -191,13 +215,6 @@ impl Kind {
     fn counts(&self) -> bool {
         self.act != Act::Trap
     }
-    #[must_use]
-    pub const fn nature(&self) -> Nature {
-        Nature {
-            speed: self.speed,
-            sees: self.sees,
-        }
-    }
     /// The order of the pictures of those who walk about.
     #[must_use]
     pub fn gait(&self) -> Option<&'static Gait> {
@@ -210,17 +227,66 @@ impl Kind {
     }
 }
 
-// What the fields of a character mean here. The engine leaves the first ones
-// alone.
-const POWER: SpriteField = SpriteField::HeadDirection;
-/// Turns, in twos, that someone stays frozen.
-const FROZEN: SpriteField = SpriteField::AnimationClock;
-/// 1 for whoever looks to the left.
-pub(crate) const FACING: SpriteField = SpriteField::ScratchD;
-/// Cracks in a mask, and other things to count.
-pub(crate) const COUNT: SpriteField = SpriteField::ScratchB;
-/// The room where someone belongs, counted from 1.
-const HOME: SpriteField = SpriteField::Unknown2;
+/// What is noted about each character. Their own fields belong to what they do.
+#[derive(Clone, Copy, Debug)]
+enum Note {
+    /// What a hit takes, as worked out when it hit.
+    Power,
+    /// Turns, in twos, that someone stays frozen.
+    Frozen,
+    /// Cracks in a mask.
+    Cracks,
+    /// The room where someone belongs, counted from 1.
+    Home,
+    Pose,
+    Turned,
+    Hidden,
+}
+
+impl Note {
+    /// The quest's numbers from here on are for notes.
+    const FIRST: u64 = 1 << 21;
+    const COUNT: u64 = 8;
+    const ALL: [Self; 7] = [
+        Self::Power,
+        Self::Frozen,
+        Self::Cracks,
+        Self::Home,
+        Self::Pose,
+        Self::Turned,
+        Self::Hidden,
+    ];
+
+    const fn place(self, slot: usize) -> u64 {
+        Self::FIRST + slot as u64 * Self::COUNT + self as u64
+    }
+
+    fn read(self, state: &GameState, slot: usize) -> i64 {
+        state.number(self.place(slot))
+    }
+
+    fn write(self, state: &mut GameState, slot: usize, value: i64) {
+        state.set_number(self.place(slot), value);
+    }
+}
+
+/// The fields that the natives keep their plans in.
+const PLANS: [SpriteField; 12] = [
+    STAGE,
+    SpriteField::ScratchA,
+    SpriteField::ScratchB,
+    SpriteField::ScratchC,
+    SpriteField::ScratchD,
+    SpriteField::ScratchE,
+    SpriteField::ScratchG,
+    SpriteField::HeadDirection,
+    SpriteField::Subtype2,
+    SpriteField::Graphics,
+    SpriteField::Z,
+    SpriteField::VelocityZ,
+];
+/// The stage of a phantom who can be hit.
+const THERE: u8 = 2;
 
 /// Someone's pictures: as they are, turned around, and frozen.
 type Forms = [Body; 3];
@@ -248,8 +314,8 @@ impl Foe {
     /// The room where they belong.
     fn home(&self, game: &Game<'_>) -> Option<&'static Room> {
         let (_, works) = self.foes.dungeons.current(game.memory())?;
-        let number = usize::from(game.sprite(self.slot).field(HOME)).checked_sub(1)?;
-        works.plan.rooms.get(number)
+        let number = Note::Home.read(game.memory(), self.slot).checked_sub(1)?;
+        works.plan.rooms.get(usize::try_from(number).ok()?)
     }
 
     fn area(&self, game: &Game<'_>) -> Option<Area> {
@@ -295,16 +361,42 @@ impl Foe {
     }
 
     fn lift(&self, game: &Game<'_>) -> i64 {
-        match self.kind.lift {
+        let leap = i64::from(game.sprite(self.slot).z().cast_signed());
+        leap + match self.kind.lift {
             Lift::Ground => 0,
             Lift::Hover { high, sway, pace } => {
                 let turn = turns(game.memory()) + self.slot as i64 * 9;
-                high + ((turn as f64 / pace).sin() * sway) as i64
+                high + i64::from(swing((turn * pace) as u16, sway))
             }
-            Lift::Leap { turns, high } => {
-                let left = f64::from(game.sprite(self.slot).aux2_delay());
-                ((left / turns * std::f64::consts::PI).sin() * high).max(0.0) as i64
-            }
+        }
+    }
+
+    fn look(&self, state: &GameState) -> Look {
+        let read = |note: Note| note.read(state, self.slot);
+        Look {
+            pose: read(Note::Pose) as u8,
+            turned: read(Note::Turned) != 0,
+            hidden: read(Note::Hidden) != 0,
+        }
+    }
+
+    fn set_look(&self, state: &mut GameState, look: Look) {
+        Note::Pose.write(state, self.slot, i64::from(look.pose));
+        Note::Turned.write(state, self.slot, i64::from(look.turned));
+        Note::Hidden.write(state, self.slot, i64::from(look.hidden));
+    }
+
+    /// How someone looks who goes where they go. Whoever stands still goes on
+    /// looking the same way.
+    fn strides(&self, game: &Game<'_>) -> Look {
+        let way = Facing::of(speed_of(game, self.slot));
+        match (self.kind.gait(), way) {
+            (Some(gait), Some(way)) => Look {
+                turned: gait.turns == Some(way),
+                ..Look::pose(gait.pose(way, turns(game.memory()) as u8))
+            },
+            (Some(_), None) => self.look(game.memory()),
+            (None, _) => Look::pose(game.sprite(self.slot).graphics()),
         }
     }
 
@@ -322,17 +414,17 @@ impl Foe {
     }
 
     fn draw(&self, game: &mut Game<'_>, (x, y): WidePlace) {
-        let is_hidden = self.kind.act == Act::Phantom && !haunt_shows(game, self.slot);
-        if is_hidden {
+        let look = self.look(game.memory());
+        if look.hidden {
             return;
         }
         let sprite = game.sprite(self.slot);
-        let form = match sprite.field(FROZEN) {
-            1.. => 2,
-            0 => usize::from(game.memory().is_turned(self.slot)),
+        let form = match Note::Frozen.read(game.memory(), self.slot) {
+            0 => usize::from(look.turned),
+            _ => 2,
         };
         let body = &self.foes.forms(self.kind)[form];
-        let pose = usize::from(sprite.graphics()) % body.len();
+        let pose = usize::from(look.pose) % body.len();
         let flash = usize::from(sprite.object_priority() >> 1) % FLASHES;
         let up = self.lift(game);
         let state = game.bytes_mut();
@@ -343,23 +435,120 @@ impl Foe {
         stage::stand(state, image, (x + 8, y + self.kind.bottom - up));
     }
 
+    /// Lets one of the natives live here.
+    fn lives<S: QuestScenes>(
+        &self,
+        host: &mut Host<'_, S>,
+        game: &mut Game<'_>,
+        act: Act,
+    ) -> Option<Look> {
+        let slot = self.slot;
+        match act {
+            Act::Spit(what) => live(host, game, slot, |mind| {
+                mind.spitter(slot, false, &mut |mind, slot| {
+                    throw_ahead(mind.game, slot, what)
+                });
+            }),
+            Act::March(what) => live(host, game, slot, |mind| {
+                mind.spearman(slot, &mut |mind, slot| throw_ahead(mind.game, slot, what));
+            }),
+            Act::Dodge => live(host, game, slot, |mind| {
+                mind.skeleton_dodges(slot);
+                if mind.game.sprite(slot).z() == 0 {
+                    mind.patrol(slot, false, &mut |_, _| {});
+                } else {
+                    mind.skeleton_in_air(slot);
+                }
+            }),
+            Act::Shamble => live(host, game, slot, |mind| mind.mummy(slot)),
+            Act::Charge(speed) => {
+                game.set_sprite_scratch_a(slot, speed);
+                live(host, game, slot, |mind| mind.beetle(slot));
+            }
+            Act::Scuttle => {
+                live(host, game, slot, |mind| mind.crab(slot));
+                let sprite = game.sprite(slot);
+                return Some(Look {
+                    turned: Facing::from_number(sprite.scratch_d() & 3) == Facing::Left,
+                    ..Look::pose(sprite.graphics())
+                });
+            }
+            Act::Leap => {
+                live(host, game, slot, |mind| mind.strider(slot));
+                return Some(Look::pose(u8::from(game.sprite(slot).z() != 0)));
+            }
+            Act::Flutter(throws) => {
+                live(host, game, slot, |mind| mind.bat(slot));
+                if let Some(what) = throws {
+                    throw_in_line(game, slot, what, 170);
+                }
+            }
+            Act::Slide => {
+                const SLIDES: u8 = 3;
+                const BELLY: u8 = 6;
+                live(host, game, slot, |mind| mind.penguin(slot));
+                let look = self.strides(game);
+                let slides = game.sprite(slot).field(STAGE) == SLIDES;
+                return Some(if slides {
+                    Look {
+                        pose: BELLY,
+                        ..look
+                    }
+                } else {
+                    look
+                });
+            }
+            Act::Trap => live(host, game, slot, |mind| mind.spike(slot)),
+            Act::Phantom => return Some(self.haunts(host, game)),
+            Act::Own => {}
+        }
+        None
+    }
+
+    /// Appears beside the hero, casts a spell and vanishes again.
+    fn haunts<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>) -> Look {
+        /// The picture for each way of looking.
+        const POSES: [u8; 4] = [4, 3, 0, 1];
+        let slot = self.slot;
+        let sprite = game.sprite(slot);
+        if sprite.field(STAGE) == 0 && sprite.main_delay() == 0 {
+            let foes = self.foes;
+            if !habits::appear(game, slot, |state, place| foes.is_free(state, place)) {
+                game.set_sprite_main_delay(slot, 2);
+                return Look::HIDDEN;
+            }
+        }
+        live(host, game, slot, |mind| {
+            mind.wizard(slot, &mut |mind, slot| {
+                throw_ahead(mind.game, slot, What::Spell)
+            });
+        });
+        let sprite = game.sprite(slot);
+        let stage = sprite.field(STAGE);
+        let flickers = stage != THERE && sprite.main_delay() & 1 != 0;
+        Look {
+            hidden: stage == 0 || flickers,
+            ..Look::pose(POSES[usize::from(sprite.scratch_d() & 3)])
+        }
+    }
+
     /// Lets weapons hit, and works out how much each hit takes.
     fn take_blows<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>) {
         let Self { foes, kind, slot } = *self;
         let sprite = game.sprite(slot);
         let is_out_of_reach = match kind.act {
             Act::Trap => true,
-            Act::Phantom => !haunts_now(game, slot),
-            _ => false,
+            Act::Phantom => sprite.field(STAGE) != THERE,
+            _ => self.look(game.memory()).hidden,
         };
         if sprite.hit_timer() != 0 || is_out_of_reach {
             return;
         }
-        let cold = sprite.field(FROZEN) > 0;
+        let cold = foes.is_frozen(game.memory(), slot);
         let place = middle(game.memory().character_place(slot));
         let up = self.lift(game);
         let sword = self.soften(game, foes.gear.sword(game.memory()), cold);
-        game.set_sprite_field(slot, POWER, sword.clamp(0, 250) as u8);
+        Note::Power.write(game.bytes_mut(), slot, sword.max(0));
         let place = (place.0, place.1 - up / 2);
         let blow = foes
             .gear
@@ -368,9 +557,10 @@ impl Foe {
             return;
         };
         if blow.what == What::Quake && foes.is_masked(game.memory(), slot) {
-            let cracks = game.sprite(slot).field(COUNT);
-            game.set_sprite_field(slot, COUNT, cracks + 1);
-            things::add(game.bytes_mut(), What::Puff, place, (0, 0));
+            let state = game.bytes_mut();
+            let cracks = Note::Cracks.read(state, slot);
+            Note::Cracks.write(state, slot, cracks + 1);
+            things::add(state, What::Puff, place, (0, 0));
         }
         let damage = self.soften(game, blow.damage, cold);
         let chills = if blow.what == What::Frost {
@@ -379,11 +569,11 @@ impl Foe {
             0
         };
         if chills > 0 && !cold {
-            game.set_sprite_field(slot, FROZEN, chills);
+            Note::Frozen.write(game.bytes_mut(), slot, i64::from(chills));
             game.set_sprite_velocity_x(slot, 0);
             game.set_sprite_velocity_y(slot, 0);
         }
-        game.set_sprite_field(slot, POWER, damage.clamp(0, 250) as u8);
+        Note::Power.write(game.bytes_mut(), slot, damage.max(0));
         let back = toward(blow.from, place, 32);
         let mut body = Sprite::new(game.bytes_mut(), host);
         body.sprite_give_damage(slot, 1, 0x20);
@@ -474,7 +664,7 @@ impl Foes {
     /// What a hit takes, as worked out when it hit.
     #[must_use]
     pub fn hit_strength(&self, state: &GameState, slot: usize) -> i64 {
-        i64::from(state.get_u8(at::SPRITE_HEAD_DIR + slot))
+        Note::Power.read(state, slot)
     }
 }
 
@@ -507,14 +697,14 @@ impl Foes {
     pub fn is_masked(&self, state: &GameState, slot: usize) -> bool {
         let kind = self.get(state.get_u8(at::SPRITE_TYPE + slot));
         kind.is_some_and(|kind| match kind.guard {
-            Guard::Mask(cracks) => state.get_u8(at::SPRITE_B + slot) < cracks,
+            Guard::Mask(cracks) => Note::Cracks.read(state, slot) < i64::from(cracks),
             _ => false,
         })
     }
 
     #[must_use]
     pub fn is_frozen(&self, state: &GameState, slot: usize) -> bool {
-        state.get_u8(at::SPRITE_ANIM_CLOCK + slot) > 0
+        Note::Frozen.read(state, slot) > 0
     }
 
     /// Everyone awake whom the hero could fight, with their kind and place.
@@ -544,28 +734,42 @@ impl Foes {
 
     /// Clears what the one before in this slot left.
     pub fn prepare(&self, game: &mut Game<'_>, slot: usize) {
-        for field in [POWER, FROZEN, HOME, FACING, STAGE, COUNT] {
+        for note in Note::ALL {
+            note.write(game.bytes_mut(), slot, 0);
+        }
+        for field in PLANS {
             game.set_sprite_field(slot, field, 0);
         }
-        game.set_sprite_graphics(slot, 0);
+        // Traps go back to where they started.
+        let sprite = game.sprite(slot);
+        let (x, y) = (sprite.x_low(), sprite.y_low());
+        if self
+            .get(sprite.kind())
+            .is_some_and(|kind| kind.act == Act::Trap)
+        {
+            game.set_sprite_scratch_a(slot, x);
+            game.set_sprite_scratch_c(slot, y);
+        }
         let state = game.memory();
         let tile = tile_of(middle(state.character_place(slot)));
         let room = self.dungeons.current(state).and_then(|(_, works)| {
             let own = works.plan.room_at(tile)?;
             works.plan.rooms.iter().position(|room| room.at == own.at)
         });
-        game.set_sprite_field(slot, HOME, room.map_or(0, |room| room as u8 + 1));
+        let home = room.map_or(0, |room| room as i64 + 1);
+        Note::Home.write(game.bytes_mut(), slot, home);
         let first = 40 + (chance(game.memory(), slot) % 50) as u8;
         game.set_sprite_main_delay(slot, first);
     }
 
-    /// Runs someone for a turn. `own` does what is the quest's own.
+    /// Runs someone for a turn. `own` does what is the quest's own, and says how
+    /// they look, if not just the way they go.
     pub fn run<S: QuestScenes>(
         &'static self,
         host: &mut Host<'_, S>,
         game: &mut Game<'_>,
         (slot, number): (usize, u8),
-        own: impl FnOnce(&mut Host<'_, S>, &mut Game<'_>, &Foe),
+        own: impl FnOnce(&mut Host<'_, S>, &mut Game<'_>, &Foe) -> Option<Look>,
     ) {
         let Some(kind) = self.get(number) else {
             return;
@@ -588,10 +792,10 @@ impl Foes {
             return;
         }
         foe.take_blows(host, game);
-        let cold = game.sprite(slot).field(FROZEN);
+        let cold = Note::Frozen.read(game.memory(), slot);
         if cold > 0 {
             if turns(game.memory()) % 2 == 0 {
-                game.set_sprite_field(slot, FROZEN, cold - 1);
+                Note::Frozen.write(game.bytes_mut(), slot, cold - 1);
             }
             let mut body = Sprite::new(game.bytes_mut(), host);
             if !body.sprite_return_if_recoiling(slot) {
@@ -599,37 +803,12 @@ impl Foes {
             }
             return;
         }
-        let nature = kind.nature();
-        let area = foe.area(game);
-        let area = area.as_ref();
-        match kind.act {
-            Act::Walk(throws) => {
-                habits::prowl(host, game, slot, nature);
-                if let Some(what) = throws {
-                    throw(game, slot, what, 100);
-                }
-            }
-            Act::Scuttle => {
-                habits::scuttle(host, game, slot);
-                let step = (turns(game.memory()) / 6 % 2) as u8;
-                game.set_sprite_graphics(slot, step);
-            }
-            Act::Hop => habits::hop(host, game, slot, nature),
-            Act::Fly(throws) => {
-                if fights(host, game, slot) {
-                    habits::fly(host, game, slot, (nature, area));
-                    if let Some(what) = throws {
-                        throw(game, slot, what, 170);
-                    }
-                }
-            }
-            Act::Slide => habits::slide(host, game, slot, nature),
-            Act::Trap => habits::dart(host, game, slot, (nature, area)),
-            Act::Phantom => {
-                habits::haunt(host, game, slot, |state, place| self.is_free(state, place));
-            }
+        let look = match kind.act {
             Act::Own => own(host, game, &foe),
-        }
+            act => foe.lives(host, game, act),
+        };
+        let look = look.unwrap_or_else(|| foe.strides(game));
+        foe.set_look(game.bytes_mut(), look);
         // Nobody follows the hero out of their room.
         foe.stay_in_room(game, 0);
     }

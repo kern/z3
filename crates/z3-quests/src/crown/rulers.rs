@@ -1,75 +1,116 @@
-//! What the rulers of the dungeons and their captains do, from the moves of
-//! [`rulers`](z3_kit::rulers).
+//! What the rulers of the dungeons and their captains do: like some of the
+//! [`natives`](z3_kit::natives), or with the moves of [`rulers`](z3_kit::rulers).
 
 use z3_engine::game::Game;
-use z3_kit::foes::Foe;
-use z3_kit::habits::fights;
+use z3_kit::foes::{Foe, Look};
+use z3_kit::habits::{STAGE, fights, live};
 use z3_kit::rulers::{
-    bounce, chase, crash, heap, is_time, leap, loom, place_of, shoot, spit, spray, swoop, vanish,
-    walk_and_stand, watch,
+    chase, comes_round, crash, is_time, loom, place_of, shoot, spit, spray, vanish, watch,
 };
 use z3_kit::stage::{Host, turns};
 use z3_kit::things::What;
 
 use super::Scenes;
 
-pub fn run(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) {
+/// The warden's stage while its eye is shut.
+pub const ASLEEP: u8 = 0;
+/// The captain's stage while its bones lie in a heap.
+pub const HEAP: u8 = 6;
+
+pub fn run(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) -> Option<Look> {
     match foe.kind.pictures {
-        "cyclops" => cyclops(host, game, foe),
-        "bonelord" => bonelord(host, game, foe),
+        "cyclops" => return cyclops(host, game, foe),
+        "bonelord" => return Some(bonelord(host, game, foe)),
         "moth" => moth(host, game, foe),
-        "eye" => eye(host, game, foe),
+        "eye" => return Some(eye(host, game, foe)),
         "beast" => beast(host, game, foe),
         _ => king(host, game, foe),
     }
+    None
 }
 
-/// Stands still now and then, opens its eye and stares.
-fn cyclops(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) {
-    const CLOSED: u8 = 6;
-    let Some(left) = walk_and_stand(host, game, foe, [110, 90]) else {
-        return;
-    };
-    let pose = match left {
-        70.. | 0..8 => CLOSED,
-        60.. | 8..16 => CLOSED + 1,
-        _ => CLOSED + 2,
-    };
-    game.set_sprite_graphics(foe.slot, pose);
-    if matches!(left, 50 | 30) {
+/// Opens its eye when the hero comes near, stares, and goes after them.
+fn cyclops(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) -> Option<Look> {
+    const WALKS: u8 = 2;
+    const SHUT: u8 = 6;
+    let slot = foe.slot;
+    live(host, game, slot, |mind| mind.cyclops(slot, false));
+    let sprite = game.sprite(slot);
+    if sprite.field(STAGE) != WALKS {
+        return Some(Look::pose(SHUT + sprite.graphics()));
+    }
+    if matches!(sprite.main_delay(), 80 | 50) {
         shoot(game, foe, What::Spell, 36);
     }
+    None
 }
 
-fn bonelord(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) {
-    if !heap(host, game, foe, (3, 2)) && leap(host, game, foe, (30, 40, 130)) {
+/// Drops from the ceiling onto the hero, and leaps at them. A hit breaks it
+/// into a heap, which every weapon hurts more. Out of that it leaps at once.
+fn bonelord(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) -> Look {
+    const WAITS: u8 = 0;
+    const LEAPS: u8 = 5;
+    const LIES: u8 = 120;
+    const POSES: [u8; 5] = [0, 1, 0, 2, 1];
+    let slot = foe.slot;
+    let before = game.sprite(slot);
+    let (stage, left, was_up) = (before.field(STAGE), before.main_delay(), before.z() != 0);
+    if stage == WAITS && left == 0 {
+        // It drops once the hero is right below.
+        let state = game.bytes_mut();
+        let (x, y) = state.hero_place();
+        state.place_character(slot, (x, y + 8));
+    }
+    live(host, game, slot, |mind| {
+        if stage == HEAP {
+            mind.check_damage_from_link(slot);
+        }
+        mind.bone_knight(slot);
+    });
+    let now = game.sprite(slot).field(STAGE);
+    if now == WAITS {
+        return Look::HIDDEN;
+    }
+    if now == HEAP {
+        // Another hit does not keep it down.
+        let left = if stage == HEAP { left } else { LIES };
+        let next = game.sprite(slot).main_delay().min(left);
+        game.set_sprite_main_delay(slot, next);
+    } else if stage == HEAP {
+        game.set_sprite_field(slot, STAGE, LEAPS);
+        game.set_sprite_main_delay(slot, 255);
+        game.set_sprite_aux1_delay(slot, 2);
+    } else if was_up && game.sprite(slot).z() == 0 {
         crash(game, foe, What::Star, 30);
     }
+    let pose = usize::from(game.sprite(slot).graphics());
+    Look::pose(POSES[pose % POSES.len()])
 }
 
 fn moth(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) {
-    fights(host, game, foe.slot);
-    let (hurry, count, wait) = if foe.left(game) < 50 {
-        (1.4, 8, 100)
-    } else {
-        (1.0, 5, 130)
-    };
-    swoop(host, game, foe, (26, hurry));
-    let pose = [0, 1, 2, 1][(turns(game.memory()) / 6 % 4) as usize];
-    game.set_sprite_graphics(foe.slot, pose);
-    if is_time(game, foe, wait) {
-        spray(game, foe, What::Fire, count, 26);
-    }
+    let slot = foe.slot;
+    let count = if foe.left(game) < 50 { 8 } else { 5 };
+    live(host, game, slot, |mind| {
+        mind.moth(slot, &mut |mind, _| {
+            spray(mind.game, foe, What::Fire, count, 26)
+        });
+    });
 }
 
-fn eye(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) {
-    fights(host, game, foe.slot);
-    let (more, count) = if foe.left(game) < 50 { (12, 6) } else { (0, 3) };
-    bounce(host, game, foe, i64::from(foe.kind.speed) + more);
-    watch(game, foe);
-    if is_time(game, foe, 110) {
+fn eye(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) -> Look {
+    let slot = foe.slot;
+    let (count, wait) = if foe.left(game) < 50 {
+        (6, 90)
+    } else {
+        (3, 120)
+    };
+    live(host, game, slot, |mind| {
+        mind.ice_eye(slot, &mut |_, _| {}, &mut |_, _| {});
+    });
+    if comes_round(game, foe, wait) {
         spray(game, foe, What::Star, count, 30);
     }
+    watch(game, foe)
 }
 
 /// Twice as fast once its mask is broken.
@@ -79,7 +120,7 @@ fn beast(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, foe: &Foe) {
     let (x, y) = place_of(game, foe);
     let step = (turns(game.memory()) / 14 % 2) as u8;
     let (times, pose, wait) = if bare { (2, 2, 90) } else { (1, step, 140) };
-    loom(host, game, foe, i64::from(foe.kind.speed) * times);
+    loom(host, game, foe, 8 * times);
     game.set_sprite_graphics(foe.slot, pose);
     if is_time(game, foe, wait) {
         spit(game, (x, y + 20), What::Fire, 30);

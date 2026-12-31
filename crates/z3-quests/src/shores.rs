@@ -18,11 +18,12 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
 use z3_kit::art::{self, scatter};
+use z3_kit::habits::live;
 use z3_kit::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near};
 use z3_kit::sheet::{flashing, picture};
 use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
-use z3_kit::{habits, panel, pilot, sounds};
+use z3_kit::{panel, pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&FarShores);
 pub const PEARLS: u64 = 7;
@@ -524,7 +525,7 @@ impl QuestScenes for Scenes {
         }
         let image = usize::from(game.sprite(slot).graphics() & 1);
         stage::stand_hit(game, slot, &pictures.crab[image], (x + 8, y + 16));
-        habits::scuttle(host, game, slot);
+        live(host, game, slot, |mind| mind.crab(slot));
     }
 
     fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {

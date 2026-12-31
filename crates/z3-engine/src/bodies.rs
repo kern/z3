@@ -36,7 +36,19 @@ impl Facing {
         }
     }
 
-    const fn from_number(number: u8) -> Self {
+    /// One step that way: across and down.
+    #[must_use]
+    pub const fn step(self) -> (i64, i64) {
+        match self {
+            Self::Right => (1, 0),
+            Self::Left => (-1, 0),
+            Self::Down => (0, 1),
+            Self::Up => (0, -1),
+        }
+    }
+
+    #[must_use]
+    pub const fn from_number(number: u8) -> Self {
         match number {
             1 => Self::Left,
             2 => Self::Down,
@@ -82,13 +94,17 @@ impl Gait {
         ..Self::LOOKS_RIGHT
     };
 
-    const fn steps(&self, facing: Facing) -> [u8; 2] {
-        match facing {
+    /// The picture of someone who goes some way, at a turn.
+    #[must_use]
+    pub const fn pose(&self, facing: Facing, turn: u8) -> u8 {
+        let steps = match facing {
             Facing::Right => self.right,
             Facing::Left => self.left,
             Facing::Down => self.down,
             Facing::Up => self.up,
-        }
+        };
+        let pace = if self.pace == 0 { 1 } else { self.pace };
+        steps[(turn / pace % 2) as usize]
     }
 }
 
@@ -105,8 +121,8 @@ impl Game<'_> {
         let Some(facing) = Facing::of(way) else {
             return;
         };
-        let step = usize::from(self.get_u8(at::FRAME_COUNTER) / gait.pace.max(1) % 2);
-        self.set_sprite_graphics(slot, gait.steps(facing)[step]);
+        let pose = gait.pose(facing, self.get_u8(at::FRAME_COUNTER));
+        self.set_sprite_graphics(slot, pose);
         self.set_sprite_scratch_d(slot, facing as u8);
     }
 }

@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::TilePlace;
+use z3_engine::scenes::QuestScenes;
 
 use super::foes::{FOES, FOLK};
 use super::hero::GEAR;
@@ -14,7 +15,7 @@ use super::{fact, hero, words};
 use z3_kit::adventure::Door;
 use z3_kit::island::{Building, Chart, Island, Villager, Wild};
 use z3_kit::shop::{self, Errand, Goods, Offer, Shop, Words};
-use z3_kit::stage::{self, facts};
+use z3_kit::stage::{self, Host, facts};
 
 /// `~` sea, `T` a tree, `f` woods, `.` meadow, `s` sand, `V` village.
 const MAP: &[&str] = &[
@@ -193,8 +194,12 @@ const EDGE_PRICE: i64 = 40;
 const MOST_EDGE: i64 = 1;
 
 /// Runs one of the village.
-pub fn run_folk(game: &mut Game<'_>, slot: usize, kind: u8) {
-    if ISLAND.run_villager(game, slot, kind) {
+pub fn run_folk<S: QuestScenes>(
+    host: &mut Host<'_, S>,
+    game: &mut Game<'_>,
+    (slot, kind): (usize, u8),
+) {
+    if ISLAND.run_villager(host, game, (slot, kind)) {
         let said = say(game.bytes_mut(), kind);
         stage::say(game, said);
     }

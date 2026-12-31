@@ -10,7 +10,6 @@ use crate::dungeon_scenes::DungeonScenes;
 use crate::fields as at;
 use crate::palette_scenes::PaletteScenes;
 use crate::pond_scenes::PondScenes;
-use crate::swim_state::SwimAxis;
 use crate::{
     game::Game,
     integration::NativeGameServices,
@@ -37,18 +36,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     }
     fn sfx2_with_pan(&mut self, game: &mut Game<'_>, k: usize, sound: u8) {
         crate::misc::sprite_sfx2_with_pan(game, self, k, sound);
-    }
-    fn link_cancel_dash(&mut self, game: &mut Game<'_>) {
-        crate::sprite_main_bank2a::SpriteMainBank2aRuntime::link_cancel_dash(self, game);
-    }
-    fn link_receive_item(&mut self, game: &mut Game<'_>, item: u8, method: i32) {
-        game.set_u8(at::ITEM_RECEIPT_METHOD, method as u8);
-        crate::player::Player {
-            game,
-            runtime: self,
-            applied_movement_to_camera: false,
-        }
-        .link_receive_item(item, -1);
     }
     fn prep_cel(&mut self, game: &mut Game<'_>, k: usize) -> Option<(u8, u8)> {
         let mut v = PrepCelCoordsRet::default();
@@ -1554,20 +1541,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             .sprite_garnish_spawn_sparkle(k, x as u16, y as u16)
             .max(0) as usize
     }
-    fn link_cancel_dash(&mut self, game: &mut Game<'_>) {
-        if game.get_u8(at::LINK_IS_RUNNING) != 0 {
-            for slot in 0..5 {
-                if game.get_u8(at::ANCILLA_TYPE + slot) == 0x1e {
-                    game.set_u8(at::ANCILLA_TYPE + slot, 0);
-                }
-            }
-            game.set_u8(at::LINK_COUNTDOWN_FOR_DASH, 0);
-            game.set_u8(at::LINK_SPEED_SETTING, 0);
-            game.set_u8(at::LINK_IS_RUNNING, 0);
-            game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
-            game.set_swim_acceleration_mode(SwimAxis::Vertical, 0);
-        }
-    }
     fn force_prize_drop(&mut self, game: &mut Game<'_>, k: usize, a: u8, b: u8) {
         Sprite::new(game.bytes_mut(), self).force_prize_drop(k, a, usize::from(b));
     }
@@ -1597,15 +1570,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             runtime: self,
         }
         .sprite_draw_water_ripple_with_cel_adjust(k);
-    }
-    fn link_receive_item(&mut self, game: &mut Game<'_>, item: u8, method: u8) {
-        game.set_u8(at::ITEM_RECEIPT_METHOD, method);
-        crate::player::Player {
-            game,
-            runtime: self,
-            applied_movement_to_camera: false,
-        }
-        .link_receive_item(item, -1);
     }
     fn behave_as_barrier(&mut self, game: &mut Game<'_>, k: usize) {
         Sprite::new(game.bytes_mut(), self).sprite_behave_as_barrier(k);
@@ -1811,14 +1775,8 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
             sprite.sprite_draw_distress_custom(info.x, info.y, frame);
         }
     }
-    fn guruguru_bar_sin(&mut self, angle: u16, radius: u8) -> i8 {
-        crate::sprite_main_bank0::SpriteMainBank0::<Self>::guruguru_bar_sin(angle, radius)
-    }
     fn convert_velocity_to_angle(&mut self, x: i8, y: i8) -> u8 {
         Sprite::<Self>::sprite_convert_velocity_to_angle(x as u8, y as u8)
-    }
-    fn arrgi_sin(&mut self, angle: u16, radius: u8) -> i8 {
-        crate::sprite_main_bank0::SpriteMainBank0::<Self>::arrgi_sin(angle, radius)
     }
     fn draw_large_shadow2(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank2a::SpriteMainBank2a {
@@ -1840,7 +1798,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
     fn queue_sfx3(&mut self, game: &mut Game<'_>, k: usize, sfx: u8) {
         crate::misc::sprite_sfx3_with_pan(game, self, k, sfx);
     }
-    fn link_receive_item(&mut self, game: &mut Game<'_>, item: u8) {
+    fn link_receive_item_same_way(&mut self, game: &mut Game<'_>, item: u8) {
         crate::player::Player {
             game,
             runtime: self,
@@ -1870,14 +1828,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
             applied_movement_to_camera: false,
         }
         .link_handle_moving_animation_full_long_entry();
-    }
-    fn handle_indoor_camera_and_doors(&mut self, game: &mut Game<'_>) {
-        crate::player::Player {
-            game,
-            runtime: self,
-            applied_movement_to_camera: false,
-        }
-        .handle_indoor_camera_and_doors();
     }
     fn link_reset_properties_a(&mut self, game: &mut Game<'_>) {
         crate::player::Player {
@@ -1962,9 +1912,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
     }
     fn approach_target_speed(&mut self, game: &mut Game<'_>, k: usize, x: i8, y: i8) {
         Sprite::new(game.bytes_mut(), self).sprite_approach_target_speed(k, x as u8, y as u8);
-    }
-    fn link_cancel_dash(&mut self, game: &mut Game<'_>) {
-        crate::sprite_main_bank2a::SpriteMainBank2aRuntime::link_cancel_dash(self, game);
     }
     fn link_reset_swimming(&mut self, game: &mut Game<'_>) {
         crate::player::Player {
@@ -2595,10 +2542,6 @@ impl crate::overlord::OverlordHooks for NativeGameServices<'_> {
         game.set_u8(at::SPRITE_CEL_FLAGS + sprite, 8);
         game.set_u8(at::SPRITE_HEALTH + sprite, 0);
     }
-
-    fn sinus_lookup(&self, angle: u8) -> u16 {
-        crate::sprite_main_bank0::SINUS_LOOKUP_TABLE[usize::from(angle)]
-    }
 }
 
 impl SpriteMainBank0Runtime for NativeGameServices<'_> {
@@ -2694,15 +2637,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
     }
     fn palette_filter_restore_sp5f(&mut self, game: &mut Game<'_>) {
         with_gfx(self, game, |g| g.palette_filter_restore_sp5f());
-    }
-    fn link_receive_item(&mut self, game: &mut Game<'_>, item: u8, arg: u8) {
-        game.set_u8(at::ITEM_RECEIPT_METHOD, arg);
-        crate::player::Player {
-            game,
-            runtime: self,
-            applied_movement_to_camera: false,
-        }
-        .link_receive_item(item, -1);
     }
     fn queue_sfx1_with_pan(&mut self, game: &mut Game<'_>, slot: usize, sound: u8) {
         crate::misc::sprite_sfx1_with_pan(game, self, slot, sound);
@@ -2858,9 +2792,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
             runtime: self,
         }
         .archery_game_guy_draw(slot);
-    }
-    fn link_cancel_dash(&mut self, game: &mut Game<'_>) {
-        crate::sprite_main_bank2a::SpriteMainBank2aRuntime::link_cancel_dash(self, game);
     }
     fn sprite_show_message_minimal(&mut self, game: &mut Game<'_>) {
         Sprite::new(game.bytes_mut(), self).sprite_show_message_minimal();

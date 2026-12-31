@@ -18,10 +18,12 @@ use crate::sprite_state::SpriteField;
 use crate::story_state::StoryAccess;
 use crate::{cel, game::Game};
 use z3_engine::numbers::Amount;
+use z3_kit::natives::{Mind, orbit::swing};
+use z3_kit::shop::{Deal, deal};
 
 pub type DrawPiece = (i8, i8, u16, u8);
 
-pub trait SpriteMainBank2bRuntime {
+pub trait SpriteMainBank2bRuntime: z3_engine::sprite::SpriteHooks {
     fn return_if_inactive(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
         false
     }
@@ -121,13 +123,7 @@ pub trait SpriteMainBank2bRuntime {
     fn draw_single_large(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn draw_single_small(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn draw_distress(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn guruguru_bar_sin(&mut self, _angle: u16, _radius: u8) -> i8 {
-        0
-    }
     fn convert_velocity_to_angle(&mut self, _x: i8, _y: i8) -> u8 {
-        0
-    }
-    fn arrgi_sin(&mut self, _angle: u16, _radius: u8) -> i8 {
         0
     }
     fn attempt_damage_to_link_plus_recoil(&mut self, _game: &mut Game<'_>, _k: usize) {}
@@ -148,11 +144,10 @@ pub trait SpriteMainBank2bRuntime {
     }
     fn queue_sfx2(&mut self, _game: &mut Game<'_>, _k: usize, _sfx: u8) {}
     fn queue_sfx3(&mut self, _game: &mut Game<'_>, _k: usize, _sfx: u8) {}
-    fn link_receive_item(&mut self, _game: &mut Game<'_>, _item: u8) {}
+    fn link_receive_item_same_way(&mut self, _game: &mut Game<'_>, _item: u8) {}
     fn rapid_terminate_receive_item(&mut self, _game: &mut Game<'_>) {}
     fn link_handle_velocity(&mut self, _game: &mut Game<'_>) {}
     fn link_handle_moving_animation(&mut self, _game: &mut Game<'_>) {}
-    fn handle_indoor_camera_and_doors(&mut self, _game: &mut Game<'_>) {}
     fn spawn_superficial_bomb_blast(&mut self, _game: &mut Game<'_>, _k: usize) -> Option<usize> {
         None
     }
@@ -206,7 +201,6 @@ pub trait SpriteMainBank2bRuntime {
     ) -> (i8, i8) {
         (0, 0)
     }
-    fn link_cancel_dash(&mut self, _game: &mut Game<'_>) {}
     fn link_reset_swimming(&mut self, _game: &mut Game<'_>) {}
     fn agahnim_warp_shadow_filter(&mut self, _game: &mut Game<'_>, _index: usize) {}
     fn agahnim_apply_motion_blur(&mut self, _game: &mut Game<'_>, _k: usize) -> Option<usize> {
@@ -256,9 +250,40 @@ pub trait SpriteMainBank2bRuntime {
     fn spawn_small_splash(&mut self, _game: &mut Game<'_>, _k: usize) {}
 }
 
+/// What lies in shops.
+#[derive(Clone, Copy)]
+enum Ware {
+    Potion,
+    FighterShield,
+    FireShield,
+    Heart,
+    Arrows,
+    Bombs,
+    Bee,
+}
+
+/// How a shop turns the hero away, always with a beep.
+#[derive(Clone, Copy)]
+enum Refusal {
+    Says(u16),
+    /// The same, but only if the hero is still asking.
+    Answers(u16),
+    Beeps,
+}
+
 pub struct SpriteMainBank2b<'a, 'r, R: SpriteMainBank2bRuntime> {
     pub game: &'a mut Game<'r>,
     pub runtime: &'a mut R,
+}
+
+impl<'a, 'r, R: SpriteMainBank2bRuntime> SpriteMainBank2b<'a, 'r, R> {
+    /// The original's own part of what the kit's routines do.
+    const fn of(mind: &'a mut Mind<'_, 'r, R>) -> Self {
+        Self {
+            game: mind.game,
+            runtime: mind.host,
+        }
+    }
 }
 
 impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
@@ -366,51 +391,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
 
     pub fn stalfos_skellington(&mut self, k: usize) {
         const ANIM: [u8; 4] = [8, 9, 10, 11];
-        const CHECK_DIR: [u8; 4] = [3, 2, 1, 0];
-        let near = self.game.sprite(k).state() == 9
-            && self
-                .game
-                .get_u16(at::LINK_X_COORD)
-                .wrapping_sub(self.sprite_x(k))
-                .wrapping_add(40)
-                < 80
-            && self
-                .game
-                .get_u16(at::LINK_Y_COORD)
-                .wrapping_sub(self.sprite_y(k))
-                .wrapping_add(48)
-                < 80
-            && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
-            && (self.game.sprite(k).z() | self.game.sprite(k).pause()) == 0
-            && self.game.sprite(k).floor() == self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL);
-        if near {
-            let dir = self.runtime.direction_to_face_link(self.game, k);
-            let b = self.game.get_u8(at::BUTTON_B_FRAMES);
-            let jump = if self.game.get_u8(at::LINK_IS_RUNNING) == 0 {
-                if b >= 0x90 {
-                    true
-                } else if (b.wrapping_sub(9) as i8) >= 0 {
-                    false
-                } else {
-                    dir != CHECK_DIR[(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1) as usize]
-                }
-            } else {
-                dir != CHECK_DIR[(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1) as usize]
-            };
-            if jump {
-                self.game.set_sprite_scratch_d(k, dir);
-                let (yv, xv) = self.runtime.project_speed_towards_link(self.game, k, 32);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, xv.wrapping_neg());
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, yv.wrapping_neg());
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityZ, 32);
-                self.runtime.queue_sfx3(self.game, k, 0x13);
-                self.game
-                    .set_sprite_z(k, self.game.sprite(k).z().wrapping_add(1));
-            }
-        }
+        Mind::new(self.game, self.runtime).skeleton_dodges(k);
         if self.game.sprite(k).z() == 0 {
             self.sprite_zazak_main(k);
             return;
@@ -418,55 +399,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game
             .set_sprite_graphics(k, ANIM[self.game.sprite(k).scratch_d() as usize]);
         self.runtime.bank2b_stalfos_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.sprite(k).scratch_f() != 0 {
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-        }
-        if self.runtime.return_if_recoiling(self.game, k) {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        let t = self.runtime.check_tile_collision(self.game, k);
-        if t & 3 != 0 {
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-        }
-        if t & 12 != 0 {
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-        }
-        self.runtime.move_xyz(self.game, k);
-        self.game.set_sprite_signed_field(
-            k,
-            SpriteField::VelocityZ,
-            self.game
-                .sprite(k)
-                .signed_field(SpriteField::VelocityZ)
-                .wrapping_sub(2),
-        );
-        if (self.game.sprite(k).z().wrapping_sub(1) as i8) < 0 {
-            self.game.set_sprite_z(k, 0);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-            self.runtime.queue_sfx2(self.game, k, 0x21);
-            if self.game.sprite(k).subtype() != 0 {
-                self.game.set_sprite_aux3_delay(k, 16);
-                self.game.set_sprite_subtype2(k, 0);
-            }
-        }
+        Mind::new(self.game, self.runtime).skeleton_in_air(k);
     }
 
     pub fn sprite_zazak_main(&mut self, k: usize) {
         const ANIM: [u8; 8] = [6, 4, 0, 2, 7, 5, 1, 3];
-        const DELAY: [u8; 4] = [16, 32, 64, 32];
-        const XV: [i8; 4] = [16, -16, 0, 0];
-        const YV: [i8; 4] = [0, 0, 16, -16];
-        const DIR2: [u8; 8] = [2, 3, 2, 3, 0, 1, 0, 1];
         if self.game.sprite(k).scratch_b() != 0 {
             self.fire_phlegm_draw(k);
             if self.runtime.return_if_inactive(self.game, k) {
@@ -505,82 +442,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         } else {
             self.runtime.bank2b_zazak_draw(self.game, k);
         }
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        self.runtime.move_xy(self.game, k);
-        self.runtime.check_tile_collision(self.game, k);
-        match self.game.sprite(k).ai_state() {
-            0 if self.game.sprite(k).main_delay() == 0 => {
-                let r = self.runtime.random(self.game);
-                self.game.set_sprite_main_delay(k, DELAY[(r & 3) as usize]);
-                self.game.set_sprite_ai_state(k, 1);
-                let j = self.game.sprite(k).head_direction() as usize;
-                self.game.set_sprite_scratch_d(k, j as u8);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, XV[j]);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, YV[j]);
-            }
-            1 => {
-                if self.game.sprite(k).wall_collision() != 0 {
-                    self.game.set_sprite_main_delay(k, 16);
-                } else if self.game.sprite(k).main_delay() != 0 {
-                    let g = self.game.sprite(k).scratch_g().wrapping_sub(1);
-                    self.game.set_sprite_scratch_g(k, g);
-                    if (g as i8) < 0 {
-                        self.game.set_sprite_scratch_g(k, 11);
-                        self.game
-                            .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-                    }
-                    return;
-                } else if self.game.sprite(k).kind() == 0xa6
-                    && self.game.sprite(k).scratch_d()
-                        == self.runtime.direction_to_face_link(self.game, k)
-                    && self.game.sprite(k).floor() == self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL)
-                {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_main_delay(k, 48);
-                    self.game.set_sprite_aux1_delay(k, 48);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-                    return;
-                } else {
-                    self.game.set_sprite_main_delay(k, 32);
-                }
-                let d = self.game.sprite(k).scratch_d() as usize;
-                let r = self.runtime.random(self.game);
-                self.game
-                    .set_sprite_head_direction(k, DIR2[d * 2 + (r & 1) as usize]);
-                self.game.set_sprite_ai_state(k, 0);
-                let c = self.game.sprite(k).scratch_c().wrapping_add(1);
-                self.game.set_sprite_scratch_c(k, c);
-                if c == 4 {
-                    self.game.set_sprite_scratch_c(k, 0);
-                    let h = self.runtime.direction_to_face_link(self.game, k);
-                    self.game.set_sprite_head_direction(k, h);
-                    self.game.set_sprite_main_delay(k, 24);
-                }
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-            }
-            2 => {
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                } else if d == 24 {
-                    self.sprite_spawn_fire_phlegm(k);
-                }
-            }
-            _ => {}
-        }
+        let is_zazak = self.game.sprite(k).kind() == 0xa6;
+        Mind::new(self.game, self.runtime).patrol(k, is_zazak, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).sprite_spawn_fire_phlegm(k);
+        });
     }
 
     pub fn sprite_8f_blob(&mut self, k: usize) {
@@ -601,131 +466,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             self.game.set_sprite_object_priority(k, 0x30);
         }
         self.zol_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.sprite(k).ai_state() >= 2 {
-            self.runtime.check_damage_from_link(self.game, k);
-        }
-        if self.runtime.return_if_recoiling(self.game, k) {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                let bak = self.game.sprite(k).flags4();
-                self.game.set_sprite_flags4(k, bak | 9);
-                self.game
-                    .set_sprite_flags2(k, self.game.sprite(k).flags2() | 0x80);
-                let hit = self.runtime.check_damage_to_link(self.game, k);
-                self.game.set_sprite_flags4(k, bak);
-                if hit {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_main_delay(k, 127);
-                    self.game
-                        .set_sprite_flags2(k, self.game.sprite(k).flags2() & !0x80);
-                    self.set_sprite_x(k, self.game.get_u16(at::LINK_X_COORD));
-                    self.set_sprite_y(k, self.game.get_u16(at::LINK_Y_COORD).wrapping_add(8));
-                    self.game.set_sprite_aux4_delay(k, 48);
-                    self.game.set_sprite_ignore_projectile(k, 0);
-                }
-            }
-            1 => {
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityZ, 32);
-                    self.runtime.apply_speed_towards_link(self.game, k, 16);
-                    self.runtime.queue_sfx3(self.game, k, 0x30);
-                } else {
-                    const G: [u8; 16] = [0, 1, 7, 7, 6, 6, 5, 5, 6, 6, 5, 5, 4, 4, 4, 4];
-                    self.game.set_sprite_graphics(k, G[(d >> 3) as usize]);
-                }
-            }
-            2 => {
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.runtime.check_damage_from_link(self.game, k);
-                    self.runtime.move_xy(self.game, k);
-                    self.runtime.check_tile_collision(self.game, k);
-                    let old = self.game.sprite(k).z();
-                    self.runtime.move_z(self.game, k);
-                    let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                    if zv >= -64 {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityZ,
-                            zv.wrapping_sub(2),
-                        );
-                    }
-                    let z = self.game.sprite(k).z();
-                    if ((z ^ old) as i8) < 0 && (z as i8) < 0 {
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                        self.game.set_sprite_z(k, 0);
-                        self.game.set_sprite_scratch_c(k, 0);
-                        self.game.set_sprite_main_delay(k, 31);
-                        self.game.set_sprite_head_direction(k, 8);
-                    }
-                } else if d == 1 {
-                    self.game.set_sprite_main_delay(k, 32);
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_graphics(k, 0);
-                } else {
-                    self.game
-                        .set_sprite_graphics(k, if (d - 1) >> 4 == 0 { 0 } else { 1 });
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityX,
-                        if self.game.get_u8(at::FRAME_COUNTER) >> 1 & 1 == 0 {
-                            -8
-                        } else {
-                            8
-                        },
-                    );
-                    self.runtime.move_x(self.game, k);
-                }
-            }
-            3 => {
-                self.runtime.check_damage_to_link(self.game, k);
-                if self.game.sprite(k).aux1_delay() == 0 {
-                    self.runtime.apply_speed_towards_link(self.game, k, 48);
-                    let r = self.runtime.random(self.game);
-                    self.game.set_sprite_aux1_delay(k, r & 63 | 96);
-                    let f = self.game.sprite(k).cel_flags() & 0x3f
-                        | if self.game.sprite(k).signed_field(SpriteField::VelocityX) < 0 {
-                            0x40
-                        } else {
-                            0
-                        };
-                    self.game.set_sprite_cel_flags(k, f);
-                }
-                if self.game.sprite(k).aux2_delay() == 0 {
-                    let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                    self.game.set_sprite_subtype2(k, s);
-                    if (s & 14) == 0 && self.game.sprite(k).wall_collision() == 0 {
-                        self.runtime.move_xy(self.game, k);
-                        let g = self.game.sprite(k).scratch_g().wrapping_add(1);
-                        self.game.set_sprite_scratch_g(k, g);
-                        if g == self.game.sprite(k).head_direction() {
-                            self.game.set_sprite_scratch_g(k, 0);
-                            let r = self.runtime.random(self.game);
-                            self.game.set_sprite_aux2_delay(k, (r & 31) + 64);
-                            let r = self.runtime.random(self.game);
-                            self.game.set_sprite_head_direction(k, r & 31 | 16);
-                        }
-                    }
-                    self.runtime.check_tile_collision(self.game, k);
-                    self.game.set_sprite_graphics(k, (s & 8) >> 3);
-                } else {
-                    self.game.set_sprite_graphics(
-                        k,
-                        u8::from(self.game.sprite(k).aux2_delay() & 0x10 != 0),
-                    );
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).slime(k, 48);
     }
 
     pub fn sprite_91_stalfos_knight(&mut self, k: usize) {
@@ -734,202 +475,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         } else {
             self.stalfos_knight_draw(k);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.sprite(k).hit_timer() & 127 == 1 {
-            self.game.set_sprite_hit_timer(k, 0);
-            self.game.set_sprite_ai_state(k, 6);
-            self.game.set_sprite_main_delay(k, 255);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-            self.runtime.set_enemy_damage(self.game, 0x918, 2);
-        }
-        if self.runtime.return_if_recoiling(self.game, k) {
-            return;
-        }
-        let ground = |this: &mut Self| {
-            this.game.set_sprite_ai_state(k, 2);
-            this.game.set_sprite_ignore_projectile(k, 0);
-            this.game.set_sprite_z(k, 0);
-            this.game
-                .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-            this.game.set_sprite_main_delay(k, 63);
-        };
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.game.set_sprite_flags4(k, 9);
-                self.game.set_sprite_ignore_projectile(k, 9);
-                let old = self.game.sprite(k).flags2();
-                self.game.set_sprite_flags2(k, old | 128);
-                let hit = self.runtime.check_damage_to_link(self.game, k);
-                self.game.set_sprite_flags2(k, old);
-                if hit {
-                    self.game.set_sprite_z(k, 144);
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_head_direction(k, 2);
-                    self.game.set_sprite_graphics(k, 2);
-                    self.runtime.queue_sfx2(self.game, k, 0x20);
-                }
-            }
-            1 => {
-                let old = self.game.sprite(k).z();
-                self.runtime.move_z(self.game, k);
-                let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                if zv >= -64 {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityZ,
-                        zv.wrapping_sub(3),
-                    );
-                }
-                let z = self.game.sprite(k).z();
-                if ((old ^ z) as i8) < 0 && (z as i8) < 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_ignore_projectile(k, 0);
-                    self.game.set_sprite_z(k, 0);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                    self.game.set_sprite_main_delay(k, 63);
-                }
-            }
-            2 => {
-                self.runtime.set_enemy_damage(self.game, 0x918, 0);
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    let r = self.runtime.random(self.game);
-                    self.game.set_sprite_scratch_b(k, r & 63);
-                    self.game.set_sprite_main_delay(k, 127);
-                } else {
-                    self.game
-                        .set_sprite_scratch_c(k, if d >> 5 == 0 { 0 } else { 1 });
-                    self.game
-                        .set_sprite_graphics(k, if d >> 5 == 0 { 0 } else { 1 });
-                    self.game.set_sprite_head_direction(k, 2);
-                }
-            }
-            3 => {
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                let d = self.game.sprite(k).main_delay();
-                if d == self.game.sprite(k).scratch_b() {
-                    let h = self.runtime.is_right_of_link(self.game, k);
-                    self.game.set_sprite_head_direction(k, h);
-                    self.game.set_sprite_ai_state(k, 4);
-                    self.game.set_sprite_main_delay(k, 32);
-                } else {
-                    const DIR: [u8; 16] = [0, 0, 0, 2, 1, 1, 1, 2, 0, 0, 0, 2, 1, 1, 1, 2];
-                    self.game
-                        .set_sprite_head_direction(k, DIR[(d >> 3) as usize]);
-                    self.game.set_sprite_scratch_c(k, 0);
-                    self.game.set_sprite_graphics(k, 0);
-                }
-            }
-            4 => {
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 5);
-                    self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_sprite_aux1_delay(k, 32);
-                }
-                self.game.set_sprite_scratch_c(k, 1);
-                self.game.set_sprite_graphics(k, 1);
-            }
-            5 => {
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                if self.game.sprite(k).aux1_delay() == 0 {
-                    self.runtime.move_xyz(self.game, k);
-                    self.runtime.check_tile_collision(self.game, k);
-                    let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                    if zv >= -64 {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityZ,
-                            zv.wrapping_sub(2),
-                        );
-                    }
-                    if (self.game.sprite(k).z().wrapping_sub(1) as i8) < 0 {
-                        self.game.set_sprite_z(k, 0);
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                        if self.game.sprite(k).main_delay() == 0 {
-                            ground(self);
-                            return;
-                        }
-                        self.game.set_sprite_aux1_delay(k, 16);
-                    }
-                    self.game.set_sprite_graphics(
-                        k,
-                        if self.game.sprite(k).signed_field(SpriteField::VelocityZ) < 24 {
-                            2
-                        } else {
-                            0
-                        },
-                    );
-                } else {
-                    if self.game.sprite(k).aux1_delay() == 1 {
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::VelocityZ, 48);
-                        self.runtime.apply_speed_towards_link(self.game, k, 16);
-                        let h = self.runtime.is_right_of_link(self.game, k);
-                        self.game.set_sprite_head_direction(k, h);
-                        self.runtime.queue_sfx3(self.game, k, 0x13);
-                    }
-                    self.game.set_sprite_scratch_c(k, 1);
-                    self.game.set_sprite_graphics(k, 1);
-                }
-            }
-            6 => {
-                self.runtime.move_xyz(self.game, k);
-                self.runtime.check_tile_collision(self.game, k);
-                let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                if zv >= -64 {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityZ,
-                        zv.wrapping_sub(2),
-                    );
-                }
-                if (self.game.sprite(k).z().wrapping_sub(1) as i8) < 0 {
-                    self.game.set_sprite_z(k, 0);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                }
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    if self.runtime.random(self.game) & 1 != 0 {
-                        ground(self);
-                    } else {
-                        self.game.set_sprite_ai_state(k, 7);
-                        self.game.set_sprite_main_delay(k, 80);
-                    }
-                } else {
-                    if j >= 224 && j & 3 == 0 {
-                        self.runtime.queue_sfx3(self.game, k, 0x14);
-                    }
-                    const C: [u8; 32] = [
-                        0, 4, 8, 12, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14,
-                        14, 14, 14, 14, 14, 14, 14, 15, 14, 12, 8, 4, 0,
-                    ];
-                    self.game.set_sprite_scratch_c(k, C[(j >> 3) as usize]);
-                    self.game.set_sprite_graphics(k, 3);
-                    self.game.set_sprite_head_direction(k, 2);
-                }
-            }
-            7 => {
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    ground(self);
-                } else {
-                    self.game
-                        .set_sprite_graphics(k, if d >> 2 & 1 == 0 { 1 } else { 4 });
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).bone_knight(k);
     }
     pub fn sprite_8c_arrghus(&mut self, k: usize) {
         const GFX: [u8; 9] = [1, 1, 1, 2, 2, 1, 1, 0, 0];
@@ -1126,20 +672,6 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
     pub fn sprite_85_yellow_stalfos(&mut self, k: usize) {
         const PRIO: [u8; 6] = [0x30, 0, 0, 0, 0x30, 0];
-        const GFX: [u8; 32] = [
-            8, 5, 1, 1, 8, 5, 1, 1, 8, 5, 1, 1, 7, 4, 2, 2, 7, 4, 2, 2, 7, 4, 2, 2, 7, 4, 2, 2, 7,
-            4, 2, 2,
-        ];
-        const HX: [i8; 32] = [
-            -128, -128, -128, -128, -128, -128, -128, -128, -128, -128, -128, -128, 0, 0, 0, 0, 0,
-            0, 0, 0, -1, 0, 1, 0, -1, 0, 1, 0, 0, 0, 0, 0,
-        ];
-        const HY: [u8; 32] = [
-            13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 12, 11, 10, 10, 10,
-            10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
-        ];
-        const NGFX: [u8; 16] = [1, 1, 1, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9];
-        const NHY: [u8; 16] = [10, 10, 10, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7];
         if self.game.sprite(k).scratch_a() == 0 {
             self.game
                 .set_sprite_signed_field(k, SpriteField::VelocityX, 1);
@@ -1159,114 +691,15 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game
             .set_sprite_object_priority(k, self.game.sprite(k).object_priority() | PRIO[ai]);
         self.yellow_stalfos_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.get_u8(at::LINK_SWORD_TYPE) >= 3 {
-            if self.runtime.return_if_recoiling(self.game, k) {
-                return;
-            }
-        } else if ai != 5 && self.game.sprite(k).hit_timer() != 0 {
-            self.game.set_sprite_hit_timer(k, 0);
-            self.game.set_sprite_ai_state(k, 5);
-            self.game.set_sprite_main_delay(k, 255);
-        }
-        self.game.set_sprite_ignore_projectile(k, 1);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.game.set_sprite_head_direction(k, 2);
-                let old = self.game.sprite(k).z();
-                self.runtime.move_z(self.game, k);
-                let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                if zv >= -64 {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityZ,
-                        zv.wrapping_sub(3),
-                    );
-                }
-                if old as i8 >= 0 && self.game.sprite(k).signed_field(SpriteField::Z) < 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_z(k, 0);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                    self.game.set_sprite_main_delay(k, 64);
-                    self.yellow_stalfos_animate(k);
-                }
-            }
-            1 => {
-                self.game.set_sprite_ignore_projectile(k, 0);
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                let d = self.runtime.direction_to_face_link(self.game, k);
-                self.game.set_sprite_head_direction(k, d);
-                self.game.set_sprite_scratch_d(k, d);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_main_delay(k, 127);
-                }
-                self.game
-                    .set_sprite_flags3(k, self.game.sprite(k).flags3() & !0x40);
-            }
-            2 => {
-                self.game.set_sprite_ignore_projectile(k, 0);
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_main_delay(k, 64);
-                    return;
-                }
-                if j == 48 {
-                    self.yellow_stalfos_emancipate_head(k);
-                }
-                self.game.set_sprite_graphics(
-                    k,
-                    GFX[((j >> 2 & !3) | self.game.sprite(k).scratch_d()) as usize],
-                );
-                let q = (j >> 2) as usize;
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::ScratchB, HX[q]);
-                self.game.set_sprite_scratch_c(k, HY[q]);
-                self.game
-                    .set_sprite_flags3(k, self.game.sprite(k).flags3() & !0x40);
-            }
-            3 => {
-                self.game.set_sprite_ignore_projectile(k, 0);
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 4);
-                }
-                self.yellow_stalfos_animate(k);
-            }
-            4 => {
-                self.game.set_sprite_graphics(k, 0);
-                self.game.set_sprite_head_direction(k, 2);
-                let old = self.game.sprite(k).z();
-                self.runtime.move_z(self.game, k);
-                let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                if zv < 64 {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityZ,
-                        zv.wrapping_add(2),
-                    );
-                }
-                if (old as i8) < 0 && self.game.sprite(k).signed_field(SpriteField::Z) >= 0 {
-                    self.game.set_sprite_state(k, 0);
-                }
-            }
-            5 => {
-                self.game.set_sprite_ignore_projectile(k, 0);
-                self.runtime.check_damage_from_link(self.game, k);
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_ai_state(k, 4);
-                }
-                self.game.set_sprite_graphics(k, NGFX[(j >> 4) as usize]);
-                self.game.set_sprite_scratch_c(k, NHY[(j >> 4) as usize]);
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).head_thrower(
+            k,
+            &mut |mind, k| {
+                SpriteMainBank2b::of(mind).yellow_stalfos_animate(k);
+            },
+            &mut |mind, k| {
+                SpriteMainBank2b::of(mind).yellow_stalfos_emancipate_head(k);
+            },
+        );
     }
     pub fn sprite_7a_agahnim(&mut self, k: usize) {
         const START: [u8; 2] = [1, 6];
@@ -1797,7 +1230,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     0 => {
                         self.game.set_sprite_ai_state(k, 1);
                         self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
-                        self.runtime.link_receive_item(self.game, 0x1a);
+                        self.runtime.link_receive_item_same_way(self.game, 0x1a);
                         self.game.world_state_mut().starting_point = 1;
                         self.old_man_enable_cutscene();
                         self.game.set_sprite_main_delay(k, 48);
@@ -2226,94 +1659,9 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             self.game.set_sprite_state(k, 9);
             self.game.set_sprite_hit_timer(k, 0);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.sprite(k).ai_state() != 3 && self.runtime.return_if_recoiling(self.game, k) {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.game.set_sprite_ignore_projectile(
-                    k,
-                    self.game.sprite(k).ignore_projectile().wrapping_add(1),
-                );
-                let dx = self
-                    .game
-                    .get_u8(at::LINK_X_COORD)
-                    .wrapping_sub(self.game.sprite(k).x_low());
-                if dx.wrapping_add(16) < 32 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_main_delay(k, 32);
-                }
-            }
-            1 => {
-                let t = self.game.sprite(k).main_delay();
-                self.game.set_sprite_ignore_projectile(k, t);
-                if t == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.runtime.update_common_tile(
-                        self.game,
-                        self.sprite_x(k).wrapping_sub(5),
-                        self.sprite_y(k),
-                        8,
-                    );
-                    self.game.set_sprite_aux1_delay(k, 96);
-                    self.game.set_sprite_scratch_d(k, 2);
-                    self.game.set_sprite_main_delay(k, 80);
-                } else {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityX,
-                        if t & 1 != 0 { -16 } else { 16 },
-                    );
-                    self.runtime.move_x(self.game, k);
-                }
-            }
-            2 => {
-                const X: [i8; 4] = [8, -8, 0, 0];
-                const Y: [i8; 4] = [0, 0, 18, -18];
-                const G: [u8; 4] = [1, 2, 1, 3];
-                const SX: [i8; 8] = [-4, -2, 0, 2, 4, 6, 8, 10];
-                self.runtime.check_damage_to_link(self.game, k);
-                if self.runtime.check_damage_from_link(self.game, k) != 0 {
-                    self.game.set_sprite_hit_timer(k, 0);
-                }
-                if self.game.sprite(k).aux1_delay() != 0
-                    && ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 7 == 0
-                {
-                    let i = self.runtime.random(self.game) as usize & 7;
-                    self.runtime.spawn_sparkle(self.game, k, SX[i], -4);
-                }
-                if self.game.sprite(k).main_delay() == 0 {
-                    let d = self.runtime.direction_to_face_link(self.game, k);
-                    self.game.set_sprite_scratch_d(k, d);
-                }
-                let d = self.game.sprite(k).scratch_d() as usize;
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, X[d]);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, Y[d]);
-                if self.game.sprite(k).wall_collision() & 15 == 0 {
-                    self.runtime.move_xy(self.game, k);
-                }
-                self.runtime.check_tile_collision(self.game, k);
-                self.game.set_sprite_graphics(
-                    k,
-                    G[(((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) >> 2 & 3) as usize],
-                );
-            }
-            3 => {
-                let t = self.game.sprite(k).main_delay();
-                if t == 0 {
-                    self.runtime.manually_set_death_flag_uw(self.game, k);
-                    self.game.set_sprite_state(k, 0);
-                }
-                self.game
-                    .set_sprite_graphics(k, [6, 5, 4, 7][(t >> 3) as usize]);
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).ice_man(k, &mut |mind, x, y, tile| {
+            SpriteMainBank2bRuntime::update_common_tile(mind.host, mind.game, x, y, tile)
+        });
     }
     pub fn sprite_a0_haunted_grove_bird(&mut self, k: usize) {
         if self.game.sprite(k).graphics() == 3 {
@@ -2598,110 +1946,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
 
     pub fn sprite_bully(&mut self, k: usize) {
         self.bully_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.bully_handle_message(k);
-        self.runtime.move_xyz(self.game, k);
-        let t = self.runtime.check_tile_collision(self.game, k);
-        if t != 0 {
-            if t & 3 == 0 {
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityY,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityY)
-                        .wrapping_neg(),
-                );
-            } else {
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityX,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityX)
-                        .wrapping_neg(),
-                );
-            }
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.game.set_sprite_graphics(
-                    k,
-                    ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) >> 3 & 1,
-                );
-                let j = self.game.sprite(k).head_direction() as usize;
-                if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 0x1f == 0 {
-                    let (y, x) = self.runtime.project_speed(
-                        self.game,
-                        k,
-                        self.sprite_x(j),
-                        self.sprite_y(j),
-                        14,
-                    );
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, y);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, x);
-                    if x != 0 {
-                        self.game.set_sprite_scratch_d(k, (x as u8) >> 7);
-                    }
-                }
-                if self.game.sprite(j).z() == 0
-                    && self
-                        .game
-                        .sprite(k)
-                        .x_low()
-                        .wrapping_sub(self.game.sprite(j).x_low())
-                        .wrapping_add(8)
-                        < 16
-                    && self
-                        .game
-                        .sprite(k)
-                        .y_low()
-                        .wrapping_sub(self.game.sprite(j).y_low())
-                        .wrapping_add(8)
-                        < 16
-                {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.ball_guy_play_bounce_noise(k);
-                }
-            }
-            1 => {
-                self.game.set_sprite_ai_state(k, 2);
-                let j = self.game.sprite(k).head_direction() as usize;
-                self.game.set_sprite_signed_field(
-                    j,
-                    SpriteField::VelocityX,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityX)
-                        .wrapping_mul(2),
-                );
-                self.game.set_sprite_signed_field(
-                    j,
-                    SpriteField::VelocityY,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityY)
-                        .wrapping_mul(2),
-                );
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-                let z = self.runtime.random(self.game) & 31;
-                self.game.set_sprite_velocity_z(j, z);
-                self.game.set_sprite_main_delay(k, 96);
-                self.game.set_sprite_graphics(k, 1);
-                self.game.set_sprite_scratch_e(j, 1);
-            }
-            2 if self.game.sprite(k).main_delay() == 0 => {
-                self.game.set_sprite_ai_state(k, 0);
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).bully(
+            k,
+            &mut |mind, k| SpriteMainBank2b::of(mind).bully_handle_message(k),
+            &mut |mind, k| SpriteMainBank2b::of(mind).ball_guy_play_bounce_noise(k),
+        );
     }
 
     pub fn bomb_shop_entity_draw(&mut self, k: usize) {
@@ -3140,63 +2389,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_7d_big_spike(&mut self, k: usize) {
-        const XV: [i8; 4] = [32, -32, 0, 0];
-        const YV: [i8; 4] = [0, 0, 32, -32];
-        const RX: [i8; 4] = [-16, 16, 0, 0];
-        const RY: [i8; 4] = [0, 0, -16, 16];
-        const DELAY: [u8; 4] = [0x40, 0x40, 0x38, 0x38];
         self.runtime.spike_trap_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                let d = self.runtime.direction_to_face_link(self.game, k) as usize;
-                self.game.set_sprite_scratch_d(k, d as u8);
-                let dx = self
-                    .game
-                    .get_u8(at::LINK_X_COORD)
-                    .wrapping_sub(self.game.sprite(k).x_low());
-                let dy = self
-                    .game
-                    .get_u8(at::LINK_Y_COORD)
-                    .wrapping_add(8)
-                    .wrapping_add(self.game.sprite(k).z())
-                    .wrapping_sub(self.game.sprite(k).y_low());
-                if dx.wrapping_add(16) < 32 || dy.wrapping_add(16) < 32 {
-                    self.game.set_sprite_main_delay(k, DELAY[d]);
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, XV[d]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, YV[d]);
-                }
-            }
-            1 => {
-                let collided = self.runtime.check_tile_collision(self.game, k) != 0;
-                if collided || self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_main_delay(k, 96);
-                }
-                self.runtime.move_xy(self.game, k);
-            }
-            _ => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    let d = self.game.sprite(k).scratch_d() as usize;
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, RX[d]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, RY[d]);
-                    self.runtime.move_xy(self.game, k);
-                    if self.game.sprite(k).x_low() == self.game.sprite(k).scratch_a()
-                        && self.game.sprite(k).y_low() == self.game.sprite(k).scratch_c()
-                    {
-                        self.game.set_sprite_ai_state(k, 0);
-                    }
-                }
-            }
-        }
+        Mind::new(self.game, self.runtime).spike(k);
     }
 
     pub fn old_man_revert_to_sprite(&mut self, k: usize) {
@@ -3545,136 +2739,15 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_82_antifairy_circle(&mut self, k: usize) {
-        const STEP: [i8; 2] = [1, -1];
-        const TARGET: [u8; 2] = [18, (-18i8) as u8];
         self.runtime.draw_antifairy(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        let a = (self.game.sprite(k).scratch_a() & 1) as usize;
-        let xv = self
-            .game
-            .sprite(k)
-            .signed_field(SpriteField::VelocityX)
-            .wrapping_add(STEP[a]);
-        self.game
-            .set_sprite_signed_field(k, SpriteField::VelocityX, xv);
-        if xv as u8 == TARGET[a] {
-            self.game
-                .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_add(1));
-        }
-        let b = (self.game.sprite(k).scratch_b() & 1) as usize;
-        let yv = self
-            .game
-            .sprite(k)
-            .signed_field(SpriteField::VelocityY)
-            .wrapping_add(STEP[b]);
-        self.game
-            .set_sprite_signed_field(k, SpriteField::VelocityY, yv);
-        if yv as u8 == TARGET[b] {
-            self.game
-                .set_sprite_scratch_b(k, self.game.sprite(k).scratch_b().wrapping_add(1));
-        }
-        self.runtime.move_xy(self.game, k);
-        if xv != 0 && yv != 0 && self.runtime.check_if_room_is_clear(self.game) {
-            self.game.set_sprite_kind(k, 0x15);
-            self.game.set_sprite_signed_field(
-                k,
-                SpriteField::VelocityX,
-                if xv < 0 { -16 } else { 16 },
-            );
-            self.game.set_sprite_signed_field(
-                k,
-                SpriteField::VelocityY,
-                if yv < 0 { -16 } else { 16 },
-            );
-        }
-        self.runtime.check_damage_to_link(self.game, k);
+        Mind::new(self.game, self.runtime).circler(k);
     }
 
     pub fn sprite_81_hover(&mut self, k: usize) {
-        const FLAGS: [u8; 4] = [0x40, 0, 0x40, 0];
         self.game
             .set_sprite_object_priority(k, self.game.sprite(k).object_priority() | 48);
         self.runtime.draw_single_large(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.sprite(k).scratch_f() != 0 {
-            self.game.set_sprite_ai_state(k, 0);
-        }
-        if self.runtime.return_if_recoiling(self.game, k) {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        if self.game.sprite(k).wall_collision() == 0 {
-            self.runtime.move_xy(self.game, k);
-        }
-        self.runtime.check_tile_collision(self.game, k);
-        let clock = self.game.sprite(k).subtype2().wrapping_add(1);
-        self.game.set_sprite_subtype2(k, clock);
-        self.game.set_sprite_graphics(k, clock >> 3 & 2);
-        if self.game.sprite(k).ai_state() == 0 {
-            if self.game.sprite(k).main_delay() == 0 {
-                self.game.set_sprite_ai_state(k, 1);
-                let d = self.runtime.is_right_of_link(self.game, k)
-                    + self.runtime.is_below_link(self.game, k) * 2;
-                self.game.set_sprite_scratch_d(k, d);
-                let f = self.game.sprite(k).cel_flags();
-                self.game
-                    .set_sprite_cel_flags(k, f & !0x40 | FLAGS[d as usize]);
-                let delay = (self.runtime.random(self.game) & 15) + 12;
-                self.game.set_sprite_main_delay(k, delay);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-            }
-        } else if self.game.sprite(k).ai_state() == 1 {
-            const AX0: [i8; 4] = [1, -1, 1, -1];
-            const AY0: [i8; 4] = [1, 1, -1, -1];
-            const AX1: [i8; 4] = [-1, 1, -1, 1];
-            const AY1: [i8; 4] = [-1, -1, 1, 1];
-            let d = self.game.sprite(k).scratch_d() as usize;
-            if self.game.sprite(k).main_delay() != 0 {
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityX,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityX)
-                        .wrapping_add(AX0[d]),
-                );
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityY,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityY)
-                        .wrapping_add(AY0[d]),
-                );
-                self.game.set_sprite_graphics(k, clock >> 3 & 1);
-            } else {
-                let xv = self
-                    .game
-                    .sprite(k)
-                    .signed_field(SpriteField::VelocityX)
-                    .wrapping_add(AX1[d]);
-                let yv = self
-                    .game
-                    .sprite(k)
-                    .signed_field(SpriteField::VelocityY)
-                    .wrapping_add(AY1[d]);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, xv);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, yv);
-                if yv == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.game.set_sprite_main_delay(k, 64);
-                }
-            }
-        }
+        Mind::new(self.game, self.runtime).skater(k);
     }
 
     pub fn crystal_maiden_run_cutscene(&mut self, k: usize) {
@@ -3804,19 +2877,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
 
     pub fn sprite_stalfos_bone(&mut self, k: usize) {
         self.stalfos_bone_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.check_damage_to_link(self.game, k);
-        self.game
-            .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-        self.runtime.move_xy(self.game, k);
-        if self.game.sprite(k).main_delay() == 0
-            && self.runtime.check_tile_collision(self.game, k) != 0
-        {
-            self.game.set_sprite_state(k, 0);
-            self.runtime.place_weapon_tink(self.game, k);
-        }
+        Mind::new(self.game, self.runtime).bone(k);
     }
 
     pub fn fire_phlegm_draw(&mut self, k: usize) {
@@ -3910,57 +2971,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_9e_haunted_grove_ostritch(&mut self, k: usize) {
-        const GFX: [u8; 4] = [0, 1, 0, 2];
         self.runtime.flute_boy_ostrich_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.game.set_sprite_graphics(
-                    k,
-                    if self.game.get_u8(at::FRAME_COUNTER) & 0x18 != 0 {
-                        3
-                    } else {
-                        0
-                    },
-                );
-                if self.game.get_u8(at::ANIMALS_LEAVING) != 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, -8);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, -16);
-                }
-            }
-            1 => {
-                self.runtime.move_xyz(self.game, k);
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityZ,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityZ)
-                        .wrapping_sub(2),
-                );
-                if self.game.sprite(k).signed_field(SpriteField::Z) < 0 {
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityZ, 32);
-                    self.game.set_sprite_z(k, 0);
-                    self.game.set_sprite_subtype2(k, 0);
-                    self.game.set_sprite_scratch_a(k, 0);
-                }
-                let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                self.game.set_sprite_subtype2(k, s);
-                let a = self.game.sprite(k).scratch_a();
-                if s & 7 == 0 && a != 3 {
-                    self.game.set_sprite_scratch_a(k, a + 1);
-                }
-                self.game
-                    .set_sprite_graphics(k, GFX[self.game.sprite(k).scratch_a() as usize]);
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).ostrich(k);
     }
 
     pub fn sprite_9f_haunted_grove_rabbit(&mut self, k: usize) {
@@ -4042,8 +3054,6 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_9b_wizzrobe(&mut self, k: usize) {
-        const CLOAK_GFX: [u8; 4] = [4, 2, 0, 6];
-        const ATTACK_GFX: [u8; 8] = [0, 1, 1, 1, 1, 1, 1, 0];
         if self.game.sprite(k).scratch_c() != 0 {
             self.runtime.wizzbeam(self.game, k);
             return;
@@ -4055,71 +3065,16 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         } else {
             self.runtime.wizzrobe_draw(self.game, k);
         }
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.game.set_sprite_ignore_projectile(k, 1);
-        match state {
-            0 if delay == 0 => {
-                self.game.set_sprite_velocity_x(k, 1);
-                self.game.set_sprite_velocity_y(k, 1);
-                if self.runtime.check_tile_collision(self.game, k) == 0 {
-                    let d = self.runtime.direction_to_face_link(self.game, k);
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_main_delay(k, 63);
-                    self.game.set_sprite_scratch_d(k, d);
-                    self.game.set_sprite_graphics(k, CLOAK_GFX[d as usize]);
-                } else {
-                    self.game.set_sprite_state(k, 0);
-                }
-            }
-            1 if delay == 0 => {
-                self.game.set_sprite_ai_state(k, 2);
-                self.game.set_sprite_main_delay(k, 63);
-            }
-            2 => {
-                self.game.set_sprite_ignore_projectile(k, 0);
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                if delay == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_main_delay(k, 63);
-                    return;
-                }
-                if delay == 32 {
-                    self.wizzrobe_fire_beam(k);
-                }
-                let d = self.game.sprite(k).scratch_d() as usize;
-                self.game
-                    .set_sprite_graphics(k, ATTACK_GFX[(delay >> 3) as usize] + CLOAK_GFX[d]);
-            }
-            3 if delay == 0 => {
-                if self.game.sprite(k).scratch_b() != 0 {
-                    self.game.set_sprite_state(k, 0);
-                }
-                self.game.set_sprite_ai_state(k, 0);
-                let d = (self.runtime.random(self.game) & 31) + 32;
-                self.game.set_sprite_main_delay(k, d);
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).wizard(k, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).wizzrobe_fire_beam(k)
+        });
     }
 
     pub fn sprite_laser_beam(&mut self, k: usize) {
         self.runtime.draw_single_small(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.laser_beam_build_up_garnish(self.game, k);
-        self.runtime.move_xy(self.game, k);
-        self.runtime.check_damage_same_layer(self.game, k);
-        if self.game.sprite(k).main_delay() == 0
-            && self.runtime.check_tile_collision(self.game, k) != 0
-        {
-            self.game.set_sprite_state(k, 0);
-            self.runtime.queue_sfx3(self.game, k, 0x26);
-        }
+        Mind::new(self.game, self.runtime).laser(k, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).laser_beam_build_up_garnish(k)
+        });
     }
 
     pub fn laser_eye_fire_beam(&mut self, k: usize) {
@@ -4147,50 +3102,14 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
     }
     pub fn sprite_95_laser_eye_left(&mut self, k: usize) {
-        const DIRS: [u8; 4] = [2, 3, 0, 1];
         if self.game.sprite(k).scratch_a() != 0 {
             self.sprite_laser_beam(k);
             return;
         }
         self.laser_eye_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                let d = self.game.sprite(k).scratch_d();
-                if self.game.sprite(k).head_direction() == 0
-                    && d != DIRS[(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1) as usize]
-                {
-                    self.game.set_sprite_graphics(k, 0)
-                } else {
-                    let delta = if d < 2 {
-                        self.game
-                            .get_u16(at::LINK_Y_COORD)
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                    } else {
-                        self.game
-                            .get_u16(at::LINK_X_COORD)
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                    };
-                    if delta.wrapping_add(16) < 32 {
-                        self.game.set_sprite_main_delay(k, 32);
-                        self.game.set_sprite_ai_state(k, 1)
-                    } else {
-                        self.game.set_sprite_graphics(k, 0)
-                    }
-                }
-            }
-            1 => {
-                self.game.set_sprite_graphics(k, 1);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.laser_eye_fire_beam(k);
-                    self.game.set_sprite_aux4_delay(k, 12)
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).laser_eye(k, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).laser_eye_fire_beam(k);
+        });
     }
 
     pub fn laser_eye_draw(&mut self, k: usize) {
@@ -4253,89 +3172,15 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
             self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.sprite(k).scratch_a() != 0 {
-            let y = self
-                .sprite_y(k)
-                .wrapping_sub(self.game.sprite(k).z() as u16)
-                .wrapping_add(3);
-            self.game.set_u16(at::LINK_X_COORD, self.sprite_x(k));
-            self.game.set_u16(at::LINK_Y_COORD, y);
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-            self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 1);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_X, 0);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, 0);
-            self.game.set_u8(at::LINK_Y_VEL, 0);
-            self.game.set_u8(at::LINK_X_VEL, 0);
-            if y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
-                .wrapping_sub(16)
-                >= 0x100
-            {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
-                self.runtime
-                    .wallmaster_send_player_to_last_entrance(self.game);
-                self.runtime.link_initialize(self.game);
-                return;
-            }
-        } else {
-            self.runtime.check_damage_from_link(self.game, k);
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                let old = self.game.sprite(k).z();
-                self.runtime.move_z(self.game, k);
-                let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                if zv >= -64 {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityZ,
-                        zv.wrapping_sub(3),
-                    );
-                }
-                let z = self.game.sprite(k).z();
-                if ((old ^ z) as i8) < 0 && (z as i8) < 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_z(k, 0);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                    self.game.set_sprite_main_delay(k, 63);
-                }
-            }
-            1 => {
-                let t = self.game.sprite(k).main_delay();
-                if t == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                }
-                self.game
-                    .set_sprite_graphics(k, if t & 0x20 != 0 { 0 } else { 1 });
-                if self.runtime.check_damage_to_link(self.game, k) {
-                    self.game.set_sprite_scratch_a(k, 1);
-                    self.game.set_sprite_flags3(k, 64);
-                    self.runtime.queue_sfx3(self.game, k, 0x2a);
-                }
-            }
-            2 => {
-                let old = self.game.sprite(k).z();
-                self.runtime.move_z(self.game, k);
-                let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                if zv < 64 {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityZ,
-                        zv.wrapping_add(2),
-                    );
-                }
-                let z = self.game.sprite(k).z();
-                if ((old ^ z) as i8) < 0 && (z as i8) >= 0 {
-                    self.game.set_sprite_state(k, 0);
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).hand(
+            k,
+            &mut |mind| {
+                SpriteMainBank2bRuntime::wallmaster_send_player_to_last_entrance(
+                    mind.host, mind.game,
+                )
+            },
+            &mut |mind| SpriteMainBank2bRuntime::link_initialize(mind.host, mind.game),
+        );
     }
     pub fn wall_master_draw(&mut self, k: usize) {
         const D: [DrawPiece; 8] = [
@@ -4407,109 +3252,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_8e_terrorpin(&mut self, k: usize) {
-        const X: [i8; 8] = [8, -8, 0, 0, 12, -12, 0, 0];
-        const Y: [i8; 8] = [0, 0, 8, -8, 0, 0, 12, -12];
         self.runtime.draw_single_large(self.game, k);
         self.runtime.check_tile_collision(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        if self.game.sprite(k).aux2_delay() == 0 {
-            self.runtime.check_damage_from_link(self.game, k);
-        }
-        self.terrorpin_check_for_hammer(k);
-        self.runtime.move_xyz(self.game, k);
-        if self.game.sprite(k).scratch_b() == 0 {
-            if self.game.sprite(k).aux4_delay() == 0 {
-                let t = (self.runtime.random(self.game) & 31) + 32;
-                self.game.set_sprite_aux4_delay(k, t);
-                let d = self.runtime.direction_to_face_link(self.game, k);
-                self.game.set_sprite_scratch_d(k, d);
-            }
-            let j = (self.game.sprite(k).scratch_d() + self.game.sprite(k).scratch_g()) as usize;
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityX, X[j]);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityY, Y[j]);
-            let z = self
-                .game
-                .sprite(k)
-                .signed_field(SpriteField::VelocityZ)
-                .wrapping_sub(2);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityZ, z);
-            if self.game.sprite(k).signed_field(SpriteField::Z) < 0 {
-                self.game.set_sprite_z(k, 0);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-            }
-            let shift = if self.game.sprite(k).scratch_g() != 0 {
-                2
-            } else {
-                3
-            };
-            self.game
-                .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> shift & 1);
-            self.game
-                .set_sprite_flags3(k, self.game.sprite(k).flags3() | 64);
-            self.game.set_sprite_deflection_bits(k, 4);
-            self.runtime.check_damage_to_link(self.game, k);
-        } else if self.game.sprite(k).scratch_b() == 1 {
-            self.game
-                .set_sprite_flags3(k, self.game.sprite(k).flags3() & 191);
-            self.game.set_sprite_deflection_bits(k, 0);
-            let t = self.game.sprite(k).aux4_delay();
-            if t == 0 {
-                self.game.set_sprite_scratch_b(k, 0);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityZ, 32);
-                self.game.set_sprite_aux4_delay(k, 64);
-                return;
-            }
-            let zv = self
-                .game
-                .sprite(k)
-                .signed_field(SpriteField::VelocityZ)
-                .wrapping_sub(2);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityZ, zv);
-            if self.game.sprite(k).signed_field(SpriteField::Z) < 0 {
-                self.game.set_sprite_z(k, 0);
-                let q = (zv.wrapping_neg() as u8) >> 1;
-                self.game
-                    .set_sprite_velocity_z(k, if q < 9 { 0 } else { q });
-                let x = self.game.sprite(k).signed_field(SpriteField::VelocityX) >> 1;
-                let y = self.game.sprite(k).signed_field(SpriteField::VelocityY) >> 1;
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityX,
-                    if x == -1 { 0 } else { x },
-                );
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityY,
-                    if y == -1 { 0 } else { y },
-                );
-            }
-            if t < 64 {
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityX,
-                    [8, -8][(t >> 1 & 1) as usize],
-                );
-                self.game
-                    .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-            }
-            self.game.set_sprite_graphics(k, 2);
-            let s = self.game.sprite(k).subtype2().wrapping_add(1);
-            self.game.set_sprite_subtype2(k, s);
-            self.game.set_sprite_cel_flags(
-                k,
-                self.game.sprite(k).cel_flags() & !0x40 | [0, 0x40][(s >> 3 & 1) as usize],
-            );
-        }
+        Mind::new(self.game, self.runtime).turtle(k, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).terrorpin_check_for_hammer(k);
+        });
     }
     pub fn terrorpin_check_for_hammer(&mut self, k: usize) {
         if self.game.sprite(k).z() == 0
@@ -4582,11 +3329,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         for i in 0..13 {
             let r = (angle.wrapping_add(T0[i])) ^ T1[i];
             let radius = self.game.boss_orbit_radius().wrapping_add(T2[i]);
-            let sv = self.runtime.arrgi_sin(
+            let sv = swing(
                 r,
                 radius.wrapping_add_signed(T3[self.game.sprite(k).scratch_a() as usize + i]),
             );
-            let cv = self.runtime.arrgi_sin(
+            let cv = swing(
                 r.wrapping_add(0x80),
                 radius.wrapping_add_signed(T3[self.game.sprite(k).scratch_b() as usize + i]),
             );
@@ -4691,68 +3438,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
     pub fn sprite_8b_gibdo(&mut self, k: usize) {
         self.gibdo_draw(k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                const T: [u8; 4] = [2, 6, 4, 0];
-                const G: [u8; 8] = [4, 8, 11, 10, 0, 6, 3, 7];
-                let d = self.game.sprite(k).scratch_d();
-                self.game.set_sprite_graphics(k, G[d as usize]);
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
-                    let target = T[self.game.sprite(k).scratch_a() as usize];
-                    if d != target {
-                        self.game.set_sprite_scratch_d(
-                            k,
-                            d.wrapping_add(if (d.wrapping_sub(target) as i8) < 0 {
-                                1
-                            } else {
-                                u8::MAX
-                            }),
-                        );
-                    } else {
-                        let t = (self.runtime.random(self.game) & 31) + 48;
-                        self.game.set_sprite_main_delay(k, t);
-                        self.game.set_sprite_ai_state(k, 1);
-                    }
-                }
-            }
-            1 => {
-                const V: [i8; 10] = [-16, 0, 0, 0, 16, 0, 0, 0, -16, 0];
-                const G: [u8; 8] = [9, 2, 0, 4, 11, 3, 1, 5];
-                let d = self.game.sprite(k).scratch_d() as usize;
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, V[d + 2]);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, V[d]);
-                self.runtime.move_xy(self.game, k);
-                self.runtime.check_tile_collision(self.game, k);
-                let must_retarget = self.game.sprite(k).main_delay() == 0
-                    || self.game.sprite(k).wall_collision() != 0;
-                let face = must_retarget.then(|| self.runtime.direction_to_face_link(self.game, k));
-                if face.is_some_and(|face| face != self.game.sprite(k).scratch_a()) {
-                    let face = face.unwrap();
-                    self.game.set_sprite_scratch_a(k, face);
-                    self.game.set_sprite_ai_state(k, 0);
-                } else {
-                    let b = self.game.sprite(k).scratch_b().wrapping_sub(1);
-                    self.game.set_sprite_scratch_b(k, b);
-                    if (b as i8) < 0 {
-                        self.game.set_sprite_scratch_b(k, 14);
-                        self.game
-                            .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-                    }
-                    let i = ((self.game.sprite(k).subtype2() & 1) << 2
-                        | self.game.sprite(k).scratch_a()) as usize;
-                    self.game.set_sprite_graphics(k, G[i]);
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).mummy(k);
     }
     pub fn gibdo_draw(&mut self, k: usize) {
         const D: [DrawPiece; 24] = [
@@ -4834,76 +3520,16 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_86_kodongo(&mut self, k: usize) {
-        const X: [i8; 4] = [1, -1, 0, 0];
-        const Y: [i8; 4] = [0, 0, 1, -1];
-        const G: [u8; 8] = [2, 2, 0, 5, 3, 3, 0, 5];
-        const F: [u8; 8] = [0x40, 0, 0, 0, 0x40, 0, 0x40, 0x40];
-        const FG: [u8; 8] = [2, 2, 0, 5, 4, 4, 1, 6];
         self.runtime.draw_single_large(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        self.game.set_sprite_flags(k, 0);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.game.set_sprite_ai_state(k, 1);
-                let d = self.runtime.random(self.game) & 3;
-                self.game.set_sprite_scratch_d(k, d);
-                self.game.set_sprite_flags(k, 176);
-                loop {
-                    let j = self.game.sprite(k).scratch_d() as usize;
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, X[j]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, Y[j]);
-                    if self.runtime.check_tile_collision(self.game, k) == 0 {
-                        break;
-                    }
-                    self.game.set_sprite_scratch_d(k, (j as u8 + 1) & 3);
-                }
-                self.kodongo_set_direction(k);
-            }
-            1 => {
-                self.runtime.move_xy(self.game, k);
-                if self.runtime.check_tile_collision(self.game, k) != 0 {
-                    self.game
-                        .set_sprite_scratch_d(k, self.game.sprite(k).scratch_d() ^ 1);
-                    self.kodongo_set_direction(k);
-                }
-                if self.game.sprite(k).x_low() & 0x1f == 4
-                    && self.game.sprite(k).y_low() & 0x1f == 0x1b
-                    && self.runtime.random(self.game) & 3 == 0
-                {
-                    self.game.set_sprite_main_delay(k, 111);
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_scratch_a(k, 0);
-                }
-                let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                self.game.set_sprite_subtype2(k, s);
-                let j = ((s & 4) | self.game.sprite(k).scratch_d()) as usize;
-                self.game.set_sprite_graphics(k, G[j]);
-                self.game
-                    .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() & !0x40 | F[j]);
-            }
-            2 => {
-                let t = self.game.sprite(k).main_delay();
-                if t == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-                let j = t.wrapping_sub(0x20) < 0x30;
-                if j && t & 0xf == 0 {
-                    self.kodongo_spawn_fire(k);
-                }
-                self.game.set_sprite_graphics(
-                    k,
-                    FG[(j as usize) * 4 + self.game.sprite(k).scratch_d() as usize],
-                );
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).lizard(
+            k,
+            &mut |mind, k| {
+                SpriteMainBank2b::of(mind).kodongo_set_direction(k);
+            },
+            &mut |mind, k| {
+                SpriteMainBank2b::of(mind).kodongo_spawn_fire(k);
+            },
+        );
     }
     pub fn kodongo_set_direction(&mut self, k: usize) {
         const X: [i8; 4] = [16, -16, 0, 0];
@@ -4997,51 +3623,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.bee_handle_z(k);
         self.runtime.draw_single_small(self.game, k);
         self.bee_handle_interactions(k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        if self.game.sprite(k).head_direction() != 0 {
-            self.runtime.spawn_bee_sparkle(self.game, k);
-        }
-        self.bee_bzzt(k);
-        self.runtime.move_xy(self.game, k);
-        let f = (k as u8) ^ self.game.get_u8(at::FRAME_COUNTER);
-        self.game.set_sprite_graphics(k, f >> 1 & 1);
-        if self.game.sprite(k).aux4_delay() == 0 {
-            self.runtime.check_damage_to_link(self.game, k);
-            if self.runtime.check_damage_from_link(self.game, k) & 2 != 0 {
-                self.runtime.show_message(self.game, 0xc8);
-                self.game.set_sprite_ai_state(k, 2);
-                return;
-            }
-        }
-        if self.game.get_u8(at::FRAME_COUNTER) == 0 && self.game.sprite(k).scratch_a() != 16 {
-            self.game
-                .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_sub(8));
-        }
-        if self.game.sprite(k).main_delay() == 0 {
-            let x = self
-                .game
-                .get_u16(at::LINK_X_COORD)
-                .wrapping_add((self.runtime.random(self.game) & 3) as u16 * 5);
-            let y = self
-                .game
-                .get_u16(at::LINK_Y_COORD)
-                .wrapping_add((self.runtime.random(self.game) & 3) as u16 * 5);
-            let (yv, xv) = self.runtime.project_speed(self.game, k, x, y, 20);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityY, yv);
-            self.game
-                .set_sprite_signed_field(k, SpriteField::VelocityX, xv);
-            self.game.set_sprite_cel_flags(
-                k,
-                self.game.sprite(k).cel_flags() & !0x40 | if xv < 0 { 0 } else { 0x40 },
-            );
-            self.game
-                .set_sprite_main_delay(k, (k as u8).wrapping_add(self.game.sprite(k).scratch_a()));
-        }
+        Mind::new(self.game, self.runtime).bee(
+            k,
+            &mut |mind, k| SpriteMainBank2bRuntime::spawn_bee_sparkle(mind.host, mind.game, k),
+            &mut |mind, k| SpriteMainBank2b::of(mind).bee_bzzt(k),
+        );
     }
     pub fn sprite_b2_player_bee(&mut self, k: usize) {
         match self.game.sprite(k).ai_state() {
@@ -5263,123 +3849,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.game.sprite(k).state() == 11 {
             self.game.set_sprite_ai_state(k, 0);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.game.set_sprite_flags3(
-            k,
-            if self.game.sprite(k).aux3_delay() != 0 {
-                64
-            } else {
-                0
-            },
-        );
-        if self.game.sprite(k).scratch_f() & 127 == 6 {
-            self.game.set_sprite_scratch_f(k, 0);
-            self.game.set_sprite_aux3_delay(k, 32);
-            self.game.set_sprite_ai_state(k, 2);
-            self.game.set_sprite_main_delay(k, 0);
-            self.game.set_sprite_scratch_g(k, 64);
-        }
-        if self.runtime.return_if_recoiling(self.game, k) {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                }
-            }
-            1 => {
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityZ, 8);
-                self.runtime.move_z(self.game, k);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                if self.game.sprite(k).z() >= 24 {
-                    self.game.set_sprite_scratch_g(k, 128);
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_ignore_projectile(k, 0);
-                    self.game.set_sprite_main_delay(k, 64);
-                }
-                self.mothula_flap_wings(k);
-            }
-            2 => {
-                let g = self.game.sprite(k).scratch_g();
-                if g == 0 {
-                    self.game.set_sprite_main_delay(k, 63);
-                    self.game.set_sprite_ai_state(k, 3);
-                    return;
-                }
-                self.game.set_sprite_scratch_g(k, g - 1);
-                self.mothula_flap_wings(k);
-                let a = (self.game.sprite(k).scratch_a() & 1) as usize;
-                let z = self
-                    .game
-                    .sprite(k)
-                    .signed_field(SpriteField::VelocityZ)
-                    .wrapping_add(if a != 0 { -1 } else { 1 });
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityZ, z);
-                if z == [16, -16][a] {
-                    self.game
-                        .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_add(1));
-                }
-                if self.game.sprite(k).main_delay() == 0 {
-                    let c = self.game.sprite(k).scratch_c().wrapping_add(1);
-                    self.game.set_sprite_scratch_c(k, c);
-                    if c == 7 {
-                        self.game.set_sprite_scratch_c(k, 0);
-                        self.runtime.apply_speed_towards_link(self.game, k, 32);
-                        self.game.set_sprite_main_delay(k, 128);
-                    } else {
-                        const V: [i8; 10] = [-16, -12, 0, 12, 16, 12, 0, -12, -16, -12];
-                        let j = self.runtime.random(self.game) as usize & 7;
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::VelocityX, V[j + 2]);
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::VelocityY, V[j]);
-                        let t = (self.runtime.random(self.game) & 31) + 64;
-                        self.game.set_sprite_main_delay(k, t);
-                    }
-                }
-                if self.game.sprite(k).wall_collision() == 0 {
-                    self.runtime.move_xy(self.game, k);
-                }
-                self.runtime.move_z(self.game, k);
-                if self.runtime.check_tile_collision(self.game, k) != 0 {
-                    self.game.set_sprite_main_delay(k, 0);
-                }
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                self.game
-                    .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(2));
-            }
-            3 => {
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                let t = self.game.sprite(k).main_delay();
-                if t == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    let duration = self.runtime.random(self.game) & 31 | 64;
-                    self.game.set_sprite_scratch_g(k, duration);
-                } else {
-                    if t == 0x20 {
-                        self.mothula_spawn_beams(k);
-                    }
-                    self.mothula_flap_wings(k);
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).moth(k, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).mothula_spawn_beams(k)
+        });
     }
     pub fn mothula_flap_wings(&mut self, k: usize) {
-        const G: [u8; 4] = [0, 1, 2, 1];
-        let s = self.game.sprite(k).subtype2().wrapping_add(1);
-        self.game.set_sprite_subtype2(k, s);
-        let j = (s >> 2 & 3) as usize;
-        if j == 0 {
-            self.runtime.queue_sfx3(self.game, k, 2);
-        }
-        self.game.set_sprite_graphics(k, G[j]);
+        Mind::new(self.game, self.runtime).flap(k);
     }
     pub fn nice_thief_animate(&mut self, k: usize) {
         if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
@@ -5461,185 +3936,19 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
     }
     pub fn sprite_83_green_eyegore(&mut self, k: usize) {
-        const XV: [i8; 32] = [
-            0, 16, -16, 0, 0, 13, -13, 0, 0, 13, -13, 0, 0, 0, 0, 0, 0, -24, 24, 0, 0, -16, 16, 0,
-            0, -16, 16, 0, 0, 0, 0, 0,
-        ];
-        const YV: [i8; 32] = [
-            0, 0, 0, 0, -16, -5, -5, 0, 16, 13, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, -24, -16, -16, 0,
-            24, 16, 16, 0, 0, 0, 0, 0,
-        ];
-        const DIR: [u8; 32] = [
-            0, 0, 1, 0, 3, 3, 3, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3, 3, 3, 0, 2, 2, 2, 0, 0,
-            0, 0, 0,
-        ];
-        const GFX: [u8; 16] = [8, 6, 0, 3, 9, 7, 1, 4, 8, 6, 0, 3, 9, 7, 2, 5];
         if self.game.sprite(k).scratch_b() == 0 {
             self.eyegore_main(k);
             return;
         }
         self.runtime.goriya_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        if self.game.sprite(k).aux1_delay() == 8 {
-            self.sprite_spawn_fire_phlegm(k);
-        }
-        if self.game.get_u8(at::BITMASK_OF_DRAGSTATE) != 0
-            || self.game.get_u8(at::BUTTONS_HELD) & 0xf == 0
-        {
-            self.game.set_sprite_scratch_a(k, 0);
-            self.runtime.check_damage_to_and_from_link(self.game, k);
-            self.runtime.check_tile_collision(self.game, k);
-            return;
-        }
-        let j = (self.game.get_u8(at::BUTTONS_HELD) & 0xf) as usize
-            + if self.game.sprite(k).kind() == 0x84 {
-                16
-            } else {
-                0
-            };
-        self.game.set_sprite_scratch_d(k, DIR[j]);
-        self.game
-            .set_sprite_signed_field(k, SpriteField::VelocityX, XV[j]);
-        self.game
-            .set_sprite_signed_field(k, SpriteField::VelocityY, YV[j]);
-        if self.game.sprite(k).wall_collision() == 0 {
-            self.runtime.move_xy(self.game, k);
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        self.runtime.check_tile_collision(self.game, k);
-        let s = self.game.sprite(k).subtype2().wrapping_add(1);
-        self.game.set_sprite_subtype2(k, s);
-        self.game.set_sprite_graphics(
-            k,
-            GFX[((s & 12) | self.game.sprite(k).scratch_d()) as usize],
-        );
-        if self.game.sprite(k).kind() == 0x84 {
-            let dir = self.runtime.direction_to_face_link(self.game, k);
-            let dx = self
-                .game
-                .get_u8(at::LINK_X_COORD)
-                .wrapping_sub(self.game.sprite(k).x_low());
-            let dy = self
-                .game
-                .get_u8(at::LINK_Y_COORD)
-                .wrapping_add(8)
-                .wrapping_add(self.game.sprite(k).z())
-                .wrapping_sub(self.game.sprite(k).y_low());
-            if (dx.wrapping_add(8) < 16 || dy.wrapping_add(8) < 16)
-                && self.game.sprite(k).scratch_d() == dir
-            {
-                if self.game.sprite(k).scratch_a() & 0x1f == 0 {
-                    self.game.set_sprite_aux1_delay(k, 16);
-                }
-                self.game
-                    .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_add(1));
-                return;
-            }
-        }
-        self.game.set_sprite_scratch_a(k, 0);
+        Mind::new(self.game, self.runtime).sentinel(k, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).sprite_spawn_fire_phlegm(k);
+        });
     }
     pub fn eyegore_main(&mut self, k: usize) {
-        const CLOSE: [u8; 8] = [0, 0, 1, 1, 2, 2, 2, 2];
-        const OPEN: [u8; 8] = [2, 2, 2, 2, 1, 1, 0, 0];
-        const CHASE: [u8; 16] = [7, 5, 2, 9, 8, 6, 3, 10, 7, 5, 2, 9, 8, 6, 4, 11];
-        const DELAY: [u8; 4] = [0x60, 0x80, 0xa0, 0x80];
-        const XV: [i8; 4] = [16, -16, 0, 0];
-        const YV: [i8; 4] = [0, 0, 16, -16];
         self.eyegore_draw(k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        self.game
-            .set_sprite_flags3(k, self.game.sprite(k).flags3() | 64);
-        self.game
-            .set_sprite_deflection_bits(k, self.game.sprite(k).deflection_bits() | 4);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    // C calls Sprite_DirectionToFaceLink even when the range
-                    // check fails; it also supplies the Z-adjusted Y delta.
-                    self.runtime.direction_to_face_link(self.game, k);
-                    let dx = self
-                        .game
-                        .get_u8(at::LINK_X_COORD)
-                        .wrapping_sub(self.game.sprite(k).x_low());
-                    let dy = self
-                        .game
-                        .get_u8(at::LINK_Y_COORD)
-                        .wrapping_add(8)
-                        .wrapping_add(self.game.sprite(k).z())
-                        .wrapping_sub(self.game.sprite(k).y_low());
-                    if dx.wrapping_add(48) < 96 && dy.wrapping_add(48) < 96 {
-                        self.game.set_sprite_ai_state(k, 1);
-                        self.game.set_sprite_main_delay(k, 63);
-                    }
-                }
-            }
-            1 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    let d = self.runtime.direction_to_face_link(self.game, k);
-                    self.game.set_sprite_scratch_d(k, d);
-                    self.game.set_sprite_ai_state(k, 2);
-                    let i = self.runtime.random(self.game) as usize & 3;
-                    self.game.set_sprite_main_delay(k, DELAY[i]);
-                } else {
-                    self.game.set_sprite_graphics(
-                        k,
-                        OPEN[(self.game.sprite(k).main_delay() >> 3) as usize],
-                    );
-                }
-            }
-            2 => {
-                self.game
-                    .set_sprite_flags3(k, self.game.sprite(k).flags3() & !0x40);
-                if self.game.sprite(k).kind() != 0x84 {
-                    self.game
-                        .set_sprite_deflection_bits(k, self.game.sprite(k).deflection_bits() & !4);
-                }
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_main_delay(k, 63);
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_graphics(k, 0);
-                } else {
-                    if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 31 == 0 {
-                        let d = self.runtime.direction_to_face_link(self.game, k);
-                        self.game.set_sprite_scratch_d(k, d);
-                    }
-                    let d = self.game.sprite(k).scratch_d() as usize;
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, XV[d]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, YV[d]);
-                    if self.game.sprite(k).wall_collision() == 0 {
-                        self.runtime.move_xy(self.game, k);
-                    }
-                    self.runtime.check_tile_collision(self.game, k);
-                    let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                    self.game.set_sprite_subtype2(k, s);
-                    self.game
-                        .set_sprite_graphics(k, CHASE[((s & 12) | d as u8) as usize]);
-                }
-            }
-            3 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.game.set_sprite_main_delay(k, 96);
-                } else {
-                    self.game.set_sprite_graphics(
-                        k,
-                        CLOSE[(self.game.sprite(k).main_delay() >> 3) as usize],
-                    );
-                }
-            }
-            _ => {}
-        }
+        let is_red = self.game.sprite(k).kind() == 0x84;
+        Mind::new(self.game, self.runtime).cyclops(k, is_red);
     }
     pub fn eyegore_draw(&mut self, k: usize) {
         const D: [DrawPiece; 48] = [
@@ -5721,21 +4030,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
     }
     pub fn sprite_7e_firebar_clockwise(&mut self, k: usize) {
-        const INC: [i16; 4] = [-2, 2, -1, 1];
         self.firebar_main(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.game
-            .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-        let j = (self.game.sprite(k).kind() - 0x7e) as usize
-            + usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) == 18) * 2;
-        let angle = (self.game.sprite(k).scratch_a() as i16
-            | (self.game.sprite(k).scratch_b() as i16) << 8)
-            .wrapping_add(INC[j])
-            & 0x1ff;
-        self.game.set_sprite_scratch_a(k, angle as u8);
-        self.game.set_sprite_scratch_b(k, (angle >> 8) as u8);
+        Mind::new(self.game, self.runtime).firebar(k);
     }
     pub fn firebar_main(&mut self, k: usize) {
         let Some((x, y, base_flags)) = self.runtime.firebar_prep_cel(self.game, k) else {
@@ -5744,8 +4040,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_u8(at::CHARACTER_TEMP, base_flags);
         let angle =
             self.game.sprite(k).scratch_a() as u16 | (self.game.sprite(k).scratch_b() as u16) << 8;
-        let s = self.runtime.guruguru_bar_sin(angle, 0x40);
-        let c = self.runtime.guruguru_bar_sin((angle + 0x80) & 0x1ff, 0x40);
+        let s = swing(angle, 0x40);
+        let c = swing((angle + 0x80) & 0x1ff, 0x40);
         let flags = (self.game.sprite(k).subtype2() << 4 & 0xc0) | base_flags;
         let first = crate::cel::current_index(self.game);
         for (offset, i) in (0..4).rev().enumerate() {
@@ -5785,23 +4081,6 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     self.runtime
                         .attempt_damage_to_link_plus_recoil(self.game, k);
                 }
-            }
-        }
-    }
-    pub fn shop_item_red_potion150(&mut self, k: usize) {
-        self.sprite_draw_shop_item(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.behave_as_barrier(self.game, k);
-        if self.shop_item_check_for_a_press(k) {
-            if self.sprite_find_empty_bottle() < 0 {
-                self.reject_purchase(k, 0x16d);
-            } else if self.shop_item_handle_cost(150) {
-                self.game.set_sprite_state(k, 0);
-                self.shop_item_handle_receipt(k, 0x2e);
-            } else {
-                self.reject_purchase(k, 0x17c);
             }
         }
     }
@@ -5936,181 +4215,36 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game
             .set_sprite_flags2(j, self.game.sprite(j).flags2() | 4);
     }
+    /// Three go on where the first one was.
+    fn kholdstare_breaks(&mut self, k: usize) {
+        self.game.set_sprite_state(k, 0);
+        self.game.set_sprite_state(k + 1, 0);
+        self.game.set_sprite_state(k + 2, 0);
+        for i in (0..3).rev() {
+            if let Some((j, x, y, z)) = self.runtime.spawn_dynamic_ex(self.game, k, 0xa2, 4) {
+                self.set_sprite_x(j, x);
+                self.set_sprite_y(j, y);
+                self.game.set_sprite_z(j, z);
+                self.game
+                    .set_sprite_signed_field(j, SpriteField::VelocityZ, [32, -32, 0][i]);
+                self.game
+                    .set_sprite_signed_field(j, SpriteField::SubpixelZ, [-32, -32, 48][i]);
+                self.game.set_sprite_main_delay(j, 32);
+            }
+        }
+        self.game.set_u8(at::TMP_COUNTER, 0xff);
+    }
+
     pub fn sprite_a2_kholdstare(&mut self, k: usize) {
         self.runtime.kholdstare_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if self.game.sprite(k).ai_state() < 2 {
-            self.kholdstare_spawn_puff_cloud_garnish(k);
-            if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
-                self.game.set_u8(at::SOUND_EFFECT_1, 2);
-            }
-        }
-        if self.runtime.return_if_recoiling(self.game, k) {
-            return;
-        }
-        let s = self.game.sprite(k).subtype2().wrapping_sub(1);
-        self.game.set_sprite_subtype2(k, s);
-        if (s as i8) < 0 {
-            self.game.set_sprite_subtype2(k, 10);
-            self.game
-                .set_sprite_graphics(k, (self.game.sprite(k).graphics() + 1) & 3);
-        }
-        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
-            let (y, x) = self.runtime.project_speed_towards_link(self.game, k, 31);
-            self.game
-                .set_sprite_scratch_a(k, self.runtime.convert_velocity_to_angle(x, y));
-        }
-        self.runtime.move_xy(self.game, k);
-        let state = self.game.sprite(k).ai_state();
-        if state < 2 {
-            self.runtime.check_damage_to_and_from_link(self.game, k);
-        }
-        match state {
-            0 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    let d = (self.runtime.random(self.game) & 63) + 32;
-                    self.game.set_sprite_main_delay(k, d);
-                    return;
-                }
-                let tx = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-                let ty = self.game.sprite(k).signed_field(SpriteField::SubpixelZ);
-                let x = self.game.sprite(k).signed_field(SpriteField::VelocityX);
-                let y = self.game.sprite(k).signed_field(SpriteField::VelocityY);
-                if x != tx {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityX,
-                        x.wrapping_add(if x.wrapping_sub(tx) < 0 { 1 } else { -1 }),
-                    );
-                }
-                if y != ty {
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::VelocityY,
-                        y.wrapping_add(if y.wrapping_sub(ty) < 0 { 1 } else { -1 }),
-                    );
-                }
-                self.kholdstare_check_collision(k);
-            }
-            1 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                    let d = (self.runtime.random(self.game) & 63) + 96;
-                    self.game.set_sprite_main_delay(k, d);
-                    let r = self.runtime.random(self.game);
-                    if r & 0x1c == 0 {
-                        let (y, x) = self.runtime.project_speed_towards_link(self.game, k, 24);
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::VelocityZ, x);
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::SubpixelZ, y);
-                    } else {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityZ,
-                            [16, 16, -16, -16][(r & 3) as usize],
-                        );
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::SubpixelZ,
-                            [-16, 16, 16, -16][(r & 3) as usize],
-                        );
-                    }
-                } else {
-                    let x = self.game.sprite(k).signed_field(SpriteField::VelocityX);
-                    let y = self.game.sprite(k).signed_field(SpriteField::VelocityY);
-                    if x != 0 {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityX,
-                            x.wrapping_add(if x < 0 { 1 } else { -1 }),
-                        );
-                    }
-                    if y != 0 {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityY,
-                            y.wrapping_add(if y < 0 { 1 } else { -1 }),
-                        );
-                    }
-                    self.kholdstare_check_collision(k);
-                }
-            }
-            2 => {
-                if self.game.sprite(k).main_delay() == 1 {
-                    self.game.set_sprite_state(k, 0);
-                    self.game.set_sprite_state(k + 1, 0);
-                    self.game.set_sprite_state(k + 2, 0);
-                    for i in (0..3).rev() {
-                        if let Some((j, x, y, z)) =
-                            self.runtime.spawn_dynamic_ex(self.game, k, 0xa2, 4)
-                        {
-                            self.set_sprite_x(j, x);
-                            self.set_sprite_y(j, y);
-                            self.game.set_sprite_z(j, z);
-                            self.game.set_sprite_signed_field(
-                                j,
-                                SpriteField::VelocityZ,
-                                [32, -32, 0][i],
-                            );
-                            self.game.set_sprite_signed_field(
-                                j,
-                                SpriteField::SubpixelZ,
-                                [-32, -32, 48][i],
-                            );
-                            self.game.set_sprite_main_delay(j, 32);
-                        }
-                    }
-                    self.game.set_u8(at::TMP_COUNTER, 0xff);
-                } else {
-                    self.game
-                        .set_sprite_hit_timer(k, self.game.sprite(k).hit_timer() | 0xe0);
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).ice_eye(
+            k,
+            &mut |mind, k| SpriteMainBank2b::of(mind).kholdstare_breaks(k),
+            &mut |mind, k| SpriteMainBank2b::of(mind).kholdstare_spawn_puff_cloud_garnish(k),
+        );
     }
     fn kholdstare_check_collision(&mut self, k: usize) {
-        let c = self.runtime.check_tile_collision(self.game, k);
-        if c & 3 != 0 {
-            self.game.set_sprite_signed_field(
-                k,
-                SpriteField::VelocityX,
-                self.game
-                    .sprite(k)
-                    .signed_field(SpriteField::VelocityX)
-                    .wrapping_neg(),
-            );
-            self.game.set_sprite_signed_field(
-                k,
-                SpriteField::VelocityZ,
-                self.game
-                    .sprite(k)
-                    .signed_field(SpriteField::VelocityZ)
-                    .wrapping_neg(),
-            );
-        }
-        if c & 12 != 0 {
-            self.game.set_sprite_signed_field(
-                k,
-                SpriteField::VelocityY,
-                self.game
-                    .sprite(k)
-                    .signed_field(SpriteField::VelocityY)
-                    .wrapping_neg(),
-            );
-            self.game.set_sprite_signed_field(
-                k,
-                SpriteField::SubpixelZ,
-                self.game
-                    .sprite(k)
-                    .signed_field(SpriteField::SubpixelZ)
-                    .wrapping_neg(),
-            );
-        }
+        Mind::new(self.game, self.runtime).ice_eye_bounces(k);
     }
     pub fn kholdstare_spawn_puff_cloud_garnish(&mut self, k: usize) {
         const O: [i8; 8] = [-8, -6, -4, -2, 0, 2, 4, 6];
@@ -6147,12 +4281,6 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_garnish_floor(j, self.game.sprite(k).floor());
     }
     pub fn sprite_94_pirogusu(&mut self, k: usize) {
-        const A0: [u8; 4] = [2, 3, 0, 1];
-        const A1: [u8; 8] = [9, 11, 5, 7, 5, 11, 7, 9];
-        const A2: [u8; 8] = [16, 17, 18, 19, 12, 13, 14, 15];
-        const V: [i8; 6] = [0, 0, 4, -4, 0, 0];
-        const V2: [i8; 6] = [2, -2, 0, 0, 2, -2];
-        const V3: [i8; 6] = [24, -24, 0, 0, 24, -24];
         if self.game.sprite(k).scratch_e() != 0 {
             self.runtime.sprite_94_tile(self.game, k);
             return;
@@ -6160,90 +4288,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game
             .set_sprite_object_priority(k, self.game.sprite(k).object_priority() | 0x30);
         self.pirogusu_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        let d = self.game.sprite(k).scratch_d() as usize;
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_main_delay(k, 31);
-                }
-                self.game
-                    .set_sprite_ignore_projectile(k, self.game.sprite(k).main_delay());
-                self.game.set_sprite_scratch_a(k, A0[d]);
-            }
-            1 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_main_delay(k, 32);
-                    self.game.set_sprite_ignore_projectile(k, 0);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-                } else {
-                    let i = ((self.game.sprite(k).main_delay() >> 3 & 1) | (d as u8) << 1) as usize;
-                    self.game.set_sprite_scratch_a(k, A1[i]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, V[d + 2]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, V[d]);
-                    self.runtime.move_xy(self.game, k);
-                }
-            }
-            2 => {
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                self.runtime.move_xy(self.game, k);
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityX,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityX)
-                        .wrapping_add(V2[d]),
-                );
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityY,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityY)
-                        .wrapping_add(V2[d + 2]),
-                );
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.runtime.spawn_small_splash(self.game, k);
-                    self.game.set_sprite_aux1_delay(k, 16);
-                    self.game.set_sprite_ai_state(k, 3);
-                }
-                let i = ((self.game.get_u8(at::FRAME_COUNTER) >> 2 & 1) | (d as u8) << 1) as usize;
-                self.game.set_sprite_scratch_a(k, A2[i]);
-            }
-            3 => {
-                if self.runtime.return_if_recoiling(self.game, k) {
-                    return;
-                }
-                self.runtime.check_damage_to_and_from_link(self.game, k);
-                let i = ((self.game.get_u8(at::FRAME_COUNTER) >> 2 & 1) | (d as u8) << 1) as usize;
-                self.game.set_sprite_scratch_a(k, A2[i] + 8);
-                if self.game.sprite(k).aux1_delay() == 0 {
-                    self.pirogusu_spawn_splash(k);
-                    self.runtime.move_xy(self.game, k);
-                    if self.runtime.check_tile_collision(self.game, k) & 15 != 0 {
-                        let q = [2, 3, 2, 3, 0, 1, 0, 1]
-                            [d * 2 + (self.runtime.random(self.game) & 1) as usize];
-                        self.game.set_sprite_scratch_d(k, q);
-                    }
-                    let q = self.game.sprite(k).scratch_d() as usize;
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, V3[q]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, V3[q + 2]);
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).eel(
+            k,
+            &mut |mind, k| SpriteMainBank2bRuntime::spawn_small_splash(mind.host, mind.game, k),
+            &mut |mind, k| SpriteMainBank2b::of(mind).pirogusu_spawn_splash(k),
+        );
     }
     pub fn pirogusu_spawn_splash(&mut self, k: usize) {
         const T: [u8; 4] = [3, 4, 5, 4];
@@ -6289,35 +4338,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
     pub fn sprite_89_mothula_beam(&mut self, k: usize) {
         self.runtime.draw_single_large(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.check_damage_to_link(self.game, k);
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
-            self.game
-                .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() ^ 0x80);
-        }
-        self.runtime.move_xy(self.game, k);
-        if self.game.sprite(k).main_delay() == 0
-            && self.runtime.check_tile_collision(self.game, k) != 0
-        {
-            self.game.set_sprite_state(k, 0);
-        }
-        if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 != 0 {
-            return;
-        }
-        for j in (0..15).rev() {
-            if self.game.garnish_kind(j) == 0 {
-                self.game.set_garnish_kind(j, 2);
-                self.game.set_garnish_active_marker(2);
-                self.set_garnish_x(j, self.sprite_x(k));
-                self.set_garnish_y(j, self.sprite_y(k));
-                self.game.set_garnish_countdown(j, 16);
-                self.game.set_garnish_source_sprite(j, k as u8);
-                self.game.set_garnish_floor(j, self.game.sprite(k).floor());
-                break;
-            }
-        }
+        Mind::new(self.game, self.runtime).ring(
+            k,
+            &mut |mind, j, value| SpriteMainBank2b::of(mind).set_garnish_x(j, value),
+            &mut |mind, j, value| SpriteMainBank2b::of(mind).set_garnish_y(j, value),
+        );
     }
     pub fn sprite_94_tile(&mut self, k: usize) {
         self.game.set_sprite_object_priority(k, 0x30);
@@ -6406,70 +4431,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_a4_falling_ice(&mut self, k: usize) {
-        if self.game.sprite(k).scratch_c() == 0 {
-            if self.runtime.return_if_inactive(self.game, k) {
-                return;
-            }
-            if self.game.sprite(2).state() < 9
-                && self.game.sprite(3).state() < 9
-                && self.game.sprite(4).state() < 9
-            {
-                self.game.set_sprite_state(k, 0);
-            }
-            self.generate_iceball(k);
-            return;
-        }
-        self.game.set_sprite_ignore_projectile(k, 1);
-        self.game.set_sprite_object_priority(k, 0x30);
-        self.runtime.draw_single_large(self.game, k);
-        if self.game.sprite(k).ai_state() == 0 {
-            self.game
-                .set_sprite_flags3(k, self.game.sprite(k).flags3() ^ 16);
-        }
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        let delay = self.game.sprite(k).main_delay();
-        if delay != 0 {
-            if delay == 1 {
-                self.game.set_sprite_state(k, 0);
-            }
-            self.game.set_sprite_graphics(k, (delay >> 3) + 2);
-            return;
-        }
-        self.runtime.move_xy(self.game, k);
-        let ai = self.game.sprite(k).ai_state();
-        let continue_fall = if ai == 0 {
-            true
-        } else {
-            self.runtime.check_damage_to_link(self.game, k);
-            self.runtime.check_tile_collision(self.game, k) == 0
-        };
-        if continue_fall {
-            let old = self.game.sprite(k).z();
-            self.runtime.move_z(self.game, k);
-            let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-            if zv >= -64 {
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityZ, zv.wrapping_sub(3));
-            }
-            let z = self.game.sprite(k).z();
-            if !(((old ^ z) as i8) < 0 && (z as i8) < 0) {
-                return;
-            }
-            self.game.set_sprite_z(k, 0);
-            if ai == 0 {
-                self.game.set_sprite_state(k, 0);
-                self.ice_ball_split(k);
-                return;
-            }
-        }
-        self.game.set_sprite_main_delay(k, 15);
-        self.game.set_sprite_cel_flags(k, 4);
-        if self.game.get_u8(at::SOUND_EFFECT_1) == 0 {
-            self.runtime.queue_sfx2(self.game, k, 0x1e);
-            self.game.set_sprite_graphics(k, 3);
-        }
+        Mind::new(self.game, self.runtime).icicle(
+            k,
+            &mut |mind, k| SpriteMainBank2b::of(mind).generate_iceball(k),
+            &mut |mind, k| SpriteMainBank2bRuntime::draw_single_large(mind.host, mind.game, k),
+            &mut |mind, k| SpriteMainBank2b::of(mind).ice_ball_split(k),
+        );
     }
     pub fn ice_ball_split(&mut self, k: usize) {
         const X: [i8; 8] = [0, 32, 0, -32, 24, 24, -24, -24];
@@ -6504,18 +4471,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if !self.shop_item_check_for_a_press(k) {
             return;
         }
-        if self.game.amount(Amount::Bombs) != self.game.bomb_limit() {
-            if !self.shop_item_handle_cost(100) {
-                self.reject_purchase(k, 0x17c)
-            } else {
-                self.game.set_amount(Amount::BombRefill, 27);
-                self.game.set_sprite_state(k, 0);
-                self.runtime.show_message(self.game, 0x119);
-                self.shop_item_handle_receipt(k, 0x28)
-            }
-        } else {
-            self.reject_purchase(k, 0x16e)
-        }
+        let has_room = self.game.amount(Amount::Bombs) != self.game.bomb_limit();
+        self.sells(k, (100, has_room), Refusal::Says(0x16e), |this| {
+            this.game.set_amount(Amount::BombRefill, 27);
+            this.game.set_sprite_state(k, 0);
+            this.runtime.show_message(this.game, 0x119);
+            this.shop_item_handle_receipt(k, 0x28);
+        });
     }
     pub fn sprite_bomb_shop_super_bomb(&mut self, k: usize) {
         self.bomb_shop_entity_draw(k);
@@ -6524,15 +4486,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
         self.runtime.behave_as_barrier(self.game, k);
         if self.shop_item_check_for_a_press(k) {
-            if !self.shop_item_handle_cost(100) {
-                self.reject_purchase(k, 0x17c)
-            } else {
-                self.game.set_u8(at::FOLLOWER_INDICATOR, 13);
-                self.runtime.load_follower_graphics(self.game);
-                self.runtime.become_follower(self.game, k);
-                self.game.set_sprite_state(k, 0);
-                self.runtime.show_message(self.game, 0x11a)
-            }
+            self.sells(k, (100, true), Refusal::Beeps, |this| {
+                this.game.set_u8(at::FOLLOWER_INDICATOR, 13);
+                this.runtime.load_follower_graphics(this.game);
+                this.runtime.become_follower(this.game, k);
+                this.game.set_sprite_state(k, 0);
+                this.runtime.show_message(this.game, 0x11a);
+            });
         }
     }
 
@@ -6552,103 +4512,17 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_garnish_floor(k, self.game.sprite(j).floor());
     }
     pub fn sprite_80_firesnake(&mut self, k: usize) {
-        const FLAGS: [u8; 4] = [0, 0x40, 0x80, 0xc0];
-        const X: [i8; 4] = [24, -24, 0, 0];
-        const Y: [i8; 4] = [0, 0, 24, -24];
-        const DIR: [u8; 8] = [2, 3, 2, 3, 0, 1, 0, 1];
         self.runtime.draw_single_large(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.game.set_sprite_cel_flags(
-            k,
-            self.game.sprite(k).cel_flags() & 0x3f
-                | FLAGS[(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3) as usize],
-        );
-        if self.game.sprite(k).scratch_a() != 0 {
-            let d = self.game.sprite(k).main_delay();
-            self.game.set_sprite_ignore_projectile(k, d);
-            if d == 0 {
-                self.game.set_sprite_state(k, 0)
-            }
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        self.firesnake_spawn_fireball(k);
-        if self.game.sprite(k).wall_collision() == 0 {
-            self.runtime.move_xy(self.game, k)
-        }
-        if self.runtime.check_tile_collision(self.game, k) != 0 {
-            let d = self.game.sprite(k).scratch_d() as usize;
-            let random_bit = (self.runtime.random(self.game) & 1) as usize;
-            self.game.set_sprite_scratch_d(k, DIR[d * 2 + random_bit])
-        }
-        let d = self.game.sprite(k).scratch_d() as usize;
-        self.game
-            .set_sprite_signed_field(k, SpriteField::VelocityX, X[d]);
-        self.game
-            .set_sprite_signed_field(k, SpriteField::VelocityY, Y[d]);
+        Mind::new(self.game, self.runtime).fire_snake(k, &mut |mind, k| {
+            SpriteMainBank2b::of(mind).firesnake_spawn_fireball(k);
+        });
     }
 
     pub fn sprite_93_bumper(&mut self, k: usize) {
-        const V: [i8; 4] = [0, 2, -2, 0];
         self.bumper_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.check_tile_collision(self.game, k);
-        if self.game.get_u8(at::LINK_CAPE_MODE) == 0
-            && self.runtime.check_damage_same_layer(self.game, k)
-        {
-            self.runtime.link_cancel_dash(self.game);
-            self.game.set_sprite_main_delay(k, 32);
-            let (y, x) = self.runtime.project_speed_towards_link(self.game, k, 0x30);
-            let joy = self.game.get_u8(at::BUTTONS_HELD);
-            self.game.set_i8(
-                at::LINK_ACTUAL_VEL_Y,
-                y.wrapping_add(V[(joy >> 2 & 3) as usize]),
-            );
-            self.game
-                .set_i8(at::LINK_ACTUAL_VEL_X, x.wrapping_add(V[(joy & 3) as usize]));
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 20);
-            self.runtime.link_reset_swimming(self.game);
-            self.runtime.queue_sfx3(self.game, k, 0x32)
-        }
-        for j in (0..16).rev() {
-            if (j ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 != 0
-                || self.game.sprite(j).z() != 0
-                || self.game.sprite(j).state() < 9
-                || (self.game.sprite(j).flags3() | self.game.sprite(j).flags4()) & 0x40 != 0
-            {
-                continue;
-            }
-            let x = self.sprite_x(j);
-            let y = self.sprite_y(j);
-            if self
-                .game
-                .get_u16(at::CUR_SPRITE_X)
-                .wrapping_sub(x)
-                .wrapping_add(16)
-                < 32
-                && self
-                    .game
-                    .get_u16(at::CUR_SPRITE_Y)
-                    .wrapping_sub(y)
-                    .wrapping_add(16)
-                    < 32
-            {
-                self.game.set_sprite_scratch_f(j, 15);
-                let (ry, rx) = self.runtime.project_speed(self.game, k, x, y, 0x40);
-                self.game
-                    .set_sprite_signed_field(j, SpriteField::RecoilY, ry);
-                self.game
-                    .set_sprite_signed_field(j, SpriteField::RecoilX, rx);
-                self.game.set_sprite_main_delay(k, 32);
-                self.runtime.queue_sfx3(self.game, k, 0x32)
-            }
-        }
+        Mind::new(self.game, self.runtime).bumper(k, &mut |mind| {
+            SpriteMainBank2bRuntime::link_reset_swimming(mind.host, mind.game)
+        });
     }
 
     pub fn spike_block_check_statue_collision(&self, k: usize) -> bool {
@@ -6771,57 +4645,14 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_7c_green_stalfos(&mut self, k: usize) {
-        const FACE: [u8; 4] = [4, 6, 0, 2];
         const FLAGS: [u8; 4] = [0x40, 0, 0, 0];
         const GFX: [u8; 4] = [0, 0, 1, 2];
-        let mut d = self.game.sprite(k).scratch_d() as usize;
+        let d = self.game.sprite(k).scratch_d() as usize;
         self.game
             .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() & !0x40 | FLAGS[d]);
         self.game.set_sprite_graphics(k, GFX[d]);
         self.runtime.draw_single_large(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        d = self.runtime.direction_to_face_link(self.game, k) as usize;
-        if FACE[d] != self.game.get_u8(at::LINK_DIRECTION_FACING) {
-            self.game.set_sprite_scratch_a(k, 0);
-            if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0 {
-                let v = self.game.sprite(k).scratch_b();
-                if v != 4 {
-                    self.game.set_sprite_scratch_b(k, v + 1)
-                }
-                self.runtime.apply_speed_towards_link(self.game, k, v);
-                let right = u8::from(
-                    self.game
-                        .get_u16(at::LINK_X_COORD)
-                        .wrapping_sub(self.sprite_x(k))
-                        & 0x8000
-                        != 0,
-                );
-                self.game.set_sprite_scratch_d(k, right)
-            }
-        } else {
-            self.game.set_sprite_scratch_a(k, 1);
-            if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 15 == 0 {
-                let v = self.game.sprite(k).scratch_b();
-                if v != 0 {
-                    self.game.set_sprite_scratch_b(k, v - 1)
-                }
-                self.runtime.apply_speed_towards_link(self.game, k, v);
-                let right = u8::from(
-                    self.game
-                        .get_u16(at::LINK_X_COORD)
-                        .wrapping_sub(self.sprite_x(k))
-                        & 0x8000
-                        != 0,
-                );
-                self.game.set_sprite_scratch_d(k, right)
-            }
-        }
-        self.runtime.move_xy(self.game, k);
+        Mind::new(self.game, self.runtime).shy_skull(k);
     }
 
     pub fn kodongo_spawn_fire(&mut self, k: usize) {
@@ -6842,48 +4673,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_87_kodongo_fire(&mut self, k: usize) {
-        const FLAGS: [u8; 4] = [0, 0x40, 0xc0, 0x80];
-        const G: [u8; 32] = [
-            5, 4, 3, 1, 2, 0, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1,
-            2, 3, 0,
-        ];
-        let mut delay = self.game.sprite(k).main_delay();
-        if delay == 0 {
-            self.runtime.draw_single_large(self.game, k);
-            if self.runtime.return_if_inactive(self.game, k) {
-                return;
-            }
-            self.game.set_sprite_cel_flags(
-                k,
-                self.game.sprite(k).cel_flags() & 0x3f
-                    | FLAGS[(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3) as usize],
-            );
-            if !self.runtime.check_damage_to_link(self.game, k) {
-                self.runtime.move_xy(self.game, k);
-                if self.runtime.check_tile_collision(self.game, k) == 0 {
-                    return;
-                }
-            }
-            self.game.set_sprite_main_delay(k, 127);
-            self.game
-                .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() & 63);
-            self.runtime.queue_sfx2(self.game, k, 0x2a)
-        } else {
-            if self.runtime.check_damage_from_link(self.game, k) & 1 != 0 {
-                delay = delay.wrapping_sub(1);
-                self.game.set_sprite_main_delay(k, delay);
-                if delay == 0 {
-                    self.game.set_sprite_state(k, 0)
-                }
-            }
-            if self.game.sprite(k).main_delay() == 1 {
-                self.game.set_sprite_state(k, 0)
-            }
-            self.game
-                .set_sprite_graphics(k, G[(self.game.sprite(k).main_delay() >> 3) as usize]);
-            self.flame_draw(k);
-            self.runtime.check_damage_to_link(self.game, k);
-        }
+        let _delay = self.game.sprite(k).main_delay();
+        Mind::new(self.game, self.runtime).flame(
+            k,
+            &mut |mind, k| SpriteMainBank2bRuntime::draw_single_large(mind.host, mind.game, k),
+            &mut |mind, k| SpriteMainBank2b::of(mind).flame_draw(k),
+        );
     }
 
     pub fn sprite_a7_stalfos(&mut self, k: usize) {
@@ -6963,134 +4758,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         } else {
             self.kyameron_draw(k)
         }
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.game.set_sprite_ignore_projectile(k, 1);
-        let state = self.game.sprite(k).ai_state();
-        let delay = self.game.sprite(k).main_delay();
-        match state {
-            0 => {
-                if delay == 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    let delay = (self.runtime.random(self.game) & 63) + 96;
-                    self.game.set_sprite_main_delay(k, delay);
-                    self.game
-                        .set_sprite_x_low(k, self.game.sprite(k).scratch_a());
-                    self.game
-                        .set_sprite_x_high(k, self.game.sprite(k).scratch_b());
-                    self.game
-                        .set_sprite_y_low(k, self.game.sprite(k).scratch_c());
-                    self.game
-                        .set_sprite_y_high(k, self.game.sprite(k).head_direction());
-                    self.game.set_sprite_subtype2(k, 5);
-                    self.game.set_sprite_graphics(k, 8)
-                }
-            }
-            1 => {
-                if delay == 0 {
-                    self.game.set_sprite_main_delay(k, 31);
-                    self.game.set_sprite_ai_state(k, 2)
-                }
-                let s = self.game.sprite(k).subtype2().wrapping_sub(1);
-                self.game.set_sprite_subtype2(k, s);
-                if (s as i8) < 0 {
-                    self.game.set_sprite_subtype2(k, 5);
-                    self.game.set_sprite_graphics(
-                        k,
-                        self.game.sprite(k).graphics().wrapping_add(1) & 3 | 8,
-                    )
-                }
-            }
-            2 => {
-                const G: [i8; 8] = [4, 7, 14, 13, 12, 6, 6, 5];
-                const X: [i8; 4] = [32, -32, 32, -32];
-                const Y: [i8; 4] = [32, 32, -32, -32];
-                if delay == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    let j = (self.runtime.is_below_link(self.game, k) * 2
-                        + self.runtime.is_right_of_link(self.game, k))
-                        as usize;
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityX, X[j]);
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityY, Y[j])
-                } else {
-                    if delay == 7 {
-                        self.set_sprite_y(k, self.sprite_y(k).wrapping_sub(29))
-                    }
-                    self.game.set_sprite_signed_field(
-                        k,
-                        SpriteField::Graphics,
-                        G[(delay >> 2) as usize],
-                    )
-                }
-            }
-            3 => {
-                const G: [u8; 4] = [3, 2, 1, 0];
-                self.game.set_sprite_ignore_projectile(k, 0);
-                let mut disperse = self.runtime.check_damage_to_and_from_link(self.game, k);
-                if !disperse {
-                    self.runtime.move_xy(self.game, k);
-                    let c = self.runtime.check_tile_collision(self.game, k);
-                    if c & 3 != 0 {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityX,
-                            self.game
-                                .sprite(k)
-                                .signed_field(SpriteField::VelocityX)
-                                .wrapping_neg(),
-                        );
-                        self.game.set_sprite_animation_clock(
-                            k,
-                            self.game.sprite(k).animation_clock().wrapping_add(1),
-                        )
-                    }
-                    if c & 12 != 0 {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityY,
-                            self.game
-                                .sprite(k)
-                                .signed_field(SpriteField::VelocityY)
-                                .wrapping_neg(),
-                        );
-                        self.game.set_sprite_animation_clock(
-                            k,
-                            self.game.sprite(k).animation_clock().wrapping_add(1),
-                        )
-                    }
-                    disperse = self.game.sprite(k).animation_clock() >= 3
-                }
-                if disperse {
-                    self.game.set_sprite_ai_state(k, 4);
-                    self.game.set_sprite_main_delay(k, 15);
-                    self.runtime.queue_sfx2(self.game, k, 0x28)
-                }
-                let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                self.game.set_sprite_subtype2(k, s);
-                self.game.set_sprite_graphics(k, G[(s >> 3 & 3) as usize]);
-                if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0 {
-                    let x = (self.runtime.random(self.game) & 15).wrapping_sub(4) as i8;
-                    let y = (self.runtime.random(self.game) & 15).wrapping_sub(4) as i8;
-                    self.runtime.spawn_sparkle(self.game, k, x, y)
-                }
-            }
-            4 => {
-                if delay == 0 {
-                    self.game.set_sprite_animation_clock(k, 0);
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.game.set_sprite_z(k, 0);
-                    self.game.set_sprite_main_delay(k, 64)
-                } else {
-                    self.game.set_sprite_graphics(k, (delay >> 2) + 15)
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).water_drop(k);
     }
 
     pub fn sprite_99_pengator(&mut self, k: usize) {
@@ -7099,94 +4767,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game
             .set_sprite_graphics(k, self.game.sprite(k).scratch_a() + BASE[d]);
         self.pengator_draw(k);
-        if self.game.sprite(k).scratch_f() != 0 || self.game.sprite(k).wall_collision() & 15 != 0 {
-            self.game.set_sprite_ai_state(k, 0);
-            self.game.set_sprite_velocity_x(k, 0);
-            self.game.set_sprite_velocity_y(k, 0)
-        }
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.return_if_recoiling(self.game, k)
-        {
-            return;
-        }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
-        self.runtime.move_xyz(self.game, k);
-        self.game.set_sprite_signed_field(
-            k,
-            SpriteField::VelocityZ,
-            self.game
-                .sprite(k)
-                .signed_field(SpriteField::VelocityZ)
-                .wrapping_sub(2),
-        );
-        if self.game.sprite(k).signed_field(SpriteField::Z) < 0 {
-            self.game.set_sprite_velocity_z(k, 0);
-            self.game.set_sprite_z(k, 0)
-        }
-        self.runtime.check_tile_collision(self.game, k);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                let d = self.runtime.direction_to_face_link(self.game, k);
-                self.game.set_sprite_scratch_d(k, d);
-                self.game.set_sprite_ai_state(k, 1)
-            }
-            1 => {
-                if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 == 0 {
-                    const V: [i8; 6] = [1, -1, 0, 0, 1, -1];
-                    const XT: [i8; 4] = [16, -16, 0, 0];
-                    const YT: [i8; 4] = [0, 0, 16, -16];
-                    let d = self.game.sprite(k).scratch_d() as usize;
-                    let mut changed = false;
-                    let x = self.game.sprite(k).signed_field(SpriteField::VelocityX);
-                    if x != XT[d] {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityX,
-                            x.wrapping_add(V[d]),
-                        );
-                        changed = true
-                    }
-                    let y = self.game.sprite(k).signed_field(SpriteField::VelocityY);
-                    if y != YT[d] {
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityY,
-                            y.wrapping_add(V[d + 2]),
-                        );
-                        changed = true
-                    }
-                    if !changed {
-                        self.game.set_sprite_main_delay(k, 15);
-                        self.game.set_sprite_ai_state(k, 2)
-                    }
-                }
-                self.game
-                    .set_sprite_scratch_a(k, (self.game.get_u8(at::FRAME_COUNTER) & 4) >> 2)
-            }
-            2 => {
-                const J: [u8; 4] = [4, 4, 3, 2];
-                let delay = self.game.sprite(k).main_delay();
-                if delay == 0 {
-                    self.game.set_sprite_ai_state(k, 3)
-                } else if delay == 5 {
-                    self.game
-                        .set_sprite_signed_field(k, SpriteField::VelocityZ, 24)
-                }
-                self.game.set_sprite_scratch_a(k, J[(delay >> 2) as usize])
-            }
-            3 if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0
-                && self.game.sprite(k).z() == 0 =>
-            {
-                const GX: [i8; 8] = [4, 4, 4, 4, 0, 4, 8, 12];
-                const GY: [i8; 8] = [8, 10, 12, 14, 12, 12, 12, 12];
-                let d = self.game.sprite(k).scratch_d();
-                let ix = (self.runtime.random(self.game) & 3) as usize + usize::from(d >= 2) * 4;
-                let iy = (self.runtime.random(self.game) & 3) as usize + usize::from(d >= 2) * 4;
-                self.runtime
-                    .spawn_sparkle_limited(self.game, k, GX[ix], GY[iy])
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).penguin(k);
     }
 
     pub fn sprite_ab_crystal_maiden(&mut self, k: usize) {
@@ -7213,59 +4794,15 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_ba_whirlpool(&mut self, k: usize) {
-        const FLAGS: [u8; 4] = [0, 0x40, 0xc0, 0x80];
-        let screen = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX);
-        if screen == 0x1b {
-            self.runtime.prep_cel(self.game, k);
-            if self.runtime.return_if_inactive(self.game, k) {
-                return;
-            }
-            let x = self
-                .game
-                .get_u16(at::CUR_SPRITE_X)
-                .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-                .wrapping_add(0x40);
-            let y = self
-                .game
-                .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
-                .wrapping_add(0xf);
-            if x < 0x51 && y < 0x12 {
-                self.game.set_u8(at::SUBMODULE_INDEX, 35);
-                self.game.set_u8(at::LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE, 1);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-                self.game.set_u8(at::LINK_ACTUAL_VEL_Y, 0);
-                self.game.set_u8(at::LINK_ACTUAL_VEL_X, 0);
-                self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 20);
-                self.game.set_u8(
-                    at::LAST_LIGHT_VS_DARK_WORLD,
-                    self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & 0x40,
-                )
-            }
-        } else {
-            self.game.set_sprite_cel_flags(
-                k,
-                self.game.sprite(k).cel_flags() & 0x3f
-                    | FLAGS[(self.game.get_u8(at::FRAME_COUNTER) >> 3 & 3) as usize],
-            );
-            self.runtime.allocate_cel_region_b(self.game, 4);
-            self.game.set_u16(
-                at::CUR_SPRITE_X,
-                self.game.get_u16(at::CUR_SPRITE_X).wrapping_sub(5),
-            );
-            self.runtime.draw_single_large(self.game, k);
-            if self.runtime.return_if_inactive(self.game, k) {
-                return;
-            }
-            if self.runtime.check_damage_same_layer(self.game, k) {
-                if self.game.sprite(k).scratch_a() == 0 {
-                    self.game.set_u8(at::SUBMODULE_INDEX, 46);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0)
-                }
-            } else {
-                self.game.set_sprite_scratch_a(k, 0)
-            }
-        }
+        let _screen = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX);
+        Mind::new(self.game, self.runtime).whirlpool(
+            k,
+            &mut |mind, k| SpriteMainBank2bRuntime::prep_cel(mind.host, mind.game, k),
+            &mut |mind, bytes| {
+                SpriteMainBank2bRuntime::allocate_cel_region_b(mind.host, mind.game, bytes)
+            },
+            &mut |mind, k| SpriteMainBank2bRuntime::draw_single_large(mind.host, mind.game, k),
+        );
     }
 
     pub fn sprite_ac_apple(&mut self, k: usize) {
@@ -7310,37 +4847,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if a >= 16 || self.game.get_u8(at::FRAME_COUNTER) & 2 != 0 {
             self.runtime.draw_single_large(self.game, k);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        if a == 0 {
-            self.game.set_sprite_state(k, 0);
-            return;
-        }
-        self.runtime.move_xyz(self.game, k);
-        if self.runtime.check_damage_to_link(self.game, k) {
-            self.runtime.queue_sfx3(self.game, k, 0x0b);
-            self.game.add_amount(Amount::HealthRefill, 8);
-            self.game.set_sprite_state(k, 0);
-            return;
-        }
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
-            self.game.set_sprite_scratch_a(k, a.wrapping_sub(1));
-        }
-        if self.game.sprite(k).z().wrapping_sub(1) as i8 >= 0 {
-            self.game
-                .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(1));
-            return;
-        }
-        self.game.set_sprite_z(k, 0);
-        let zv = self.game.sprite(k).signed_field(SpriteField::VelocityZ);
-        let rebound = if zv < 0 {
-            (zv.wrapping_neg() as u8) >> 1
-        } else {
-            0
-        };
-        self.game.set_sprite_velocity_z(k, rebound);
-        self.game.sprite_mut(k).approach_velocity(0, 0);
+        Mind::new(self.game, self.runtime).apple(k);
     }
 
     pub fn shop_item_check_for_a_press(&mut self, k: usize) -> bool {
@@ -7354,7 +4861,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
 
     pub fn shop_item_handle_receipt(&mut self, k: usize, item: u8) {
         const MESSAGES: [u16; 7] = [0x168, 0x167, 0x167, 0x16c, 0x169, 0x16a, 0x16b];
-        self.runtime.link_receive_item(self.game, item);
+        self.runtime.link_receive_item_same_way(self.game, item);
         let j = self.game.sprite(k).subtype2();
         if j >= 7 {
             self.runtime
@@ -7371,13 +4878,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             3 => self.mini_chest_game_guy(k),
             4 => self.lost_woods_chest_game_guy(k),
             5 | 6 => self.nice_thief_under_rock(k),
-            7 => self.shop_item_red_potion150(k),
-            8 => self.shop_item_fighter_shield(k),
-            9 => self.shop_item_fire_shield(k),
-            10 => self.shop_item_heart(k),
-            11 => self.shop_item_arrows(k),
-            12 => self.shop_item_bombs(k),
-            13 => self.shop_item_bee(k),
+            7 => self.shop_item(k, Ware::Potion),
+            8 => self.shop_item(k, Ware::FighterShield),
+            9 => self.shop_item(k, Ware::FireShield),
+            10 => self.shop_item(k, Ware::Heart),
+            11 => self.shop_item(k, Ware::Arrows),
+            12 => self.shop_item(k, Ware::Bombs),
+            13 => self.shop_item(k, Ware::Bee),
             _ => {}
         }
     }
@@ -7434,127 +4941,86 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.runtime.draw_multiple(self.game, k, &D[i..i + 5]);
     }
 
-    fn reject_purchase(&mut self, k: usize, message: u16) {
-        self.runtime.show_message(self.game, message);
+    fn refuse(&mut self, k: usize, refusal: Refusal) {
+        match refusal {
+            Refusal::Says(message) => self.runtime.show_message(self.game, message),
+            Refusal::Answers(message) => {
+                self.runtime.show_solicited_message(self.game, k, message);
+            }
+            Refusal::Beeps => {}
+        }
         self.shop_item_play_beep(k);
     }
 
-    pub fn shop_item_fighter_shield(&mut self, k: usize) {
+    /// Sells something to the hero who asks for it. Returns whether they were
+    /// refused.
+    fn sells(
+        &mut self,
+        k: usize,
+        (price, has_room): (u16, bool),
+        full: Refusal,
+        gives: impl FnOnce(&mut Self),
+    ) -> bool {
+        const POOR: Refusal = Refusal::Says(0x17c);
+        match deal(self.game.bytes_mut(), price, has_room) {
+            Deal::Sold => gives(self),
+            Deal::Poor => self.refuse(k, POOR),
+            Deal::Full => self.refuse(k, full),
+        }
+        self.game.sprite(k).state() != 0
+    }
+
+    /// Something that lies in a shop.
+    fn shop_item(&mut self, k: usize, ware: Ware) {
+        use Refusal::{Answers, Beeps, Says};
         self.sprite_draw_shop_item(k);
         if self.runtime.return_if_inactive(self.game, k) {
             return;
         }
         self.runtime.behave_as_barrier(self.game, k);
-        self.shop_item_make_shields_deflect(k);
+        let is_shield = matches!(ware, Ware::FighterShield | Ware::FireShield);
+        if is_shield {
+            self.shop_item_make_shields_deflect(k);
+        }
         if self.shop_item_check_for_a_press(k) {
-            if self.game.get_u8(at::LINK_SHIELD_TYPE) != 0 {
-                self.reject_purchase(k, 0x166);
+            let game = &*self.game;
+            let amount = |amount| game.amount(amount);
+            let shield = game.get_u8(at::LINK_SHIELD_TYPE);
+            let has_bottle = self.sprite_find_empty_bottle() >= 0;
+            let (price, receipt, has_room, full) = match ware {
+                Ware::Potion => (150, 0x2e, has_bottle, Says(0x16d)),
+                Ware::FighterShield => (50, 4, shield == 0, Says(0x166)),
+                Ware::FireShield => (500, 5, shield < 2, Says(0x166)),
+                Ware::Heart => (
+                    10,
+                    0x42,
+                    amount(Amount::Health) != amount(Amount::MaxHealth),
+                    Beeps,
+                ),
+                Ware::Arrows => (
+                    30,
+                    0x44,
+                    amount(Amount::Arrows) != game.arrow_limit(),
+                    Answers(0x16e),
+                ),
+                Ware::Bombs => (
+                    50,
+                    0x31,
+                    amount(Amount::Bombs) != game.bomb_limit(),
+                    Answers(0x16e),
+                ),
+                Ware::Bee => (10, 0x0e, has_bottle, Answers(0x16d)),
+            };
+            let refused = self.sells(k, (price, has_room), full, |this| {
+                this.game.set_sprite_state(k, 0);
+                this.shop_item_handle_receipt(k, receipt);
+            });
+            if refused {
                 return;
             }
-            if !self.shop_item_handle_cost(50) {
-                self.reject_purchase(k, 0x17c);
-                return;
-            }
-            self.game.set_sprite_state(k, 0);
-            self.shop_item_handle_receipt(k, 4);
         }
-        self.game.set_sprite_flags4(k, 0x1c);
-    }
-
-    pub fn shop_item_fire_shield(&mut self, k: usize) {
-        self.sprite_draw_shop_item(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.behave_as_barrier(self.game, k);
-        self.shop_item_make_shields_deflect(k);
-        if self.shop_item_check_for_a_press(k) {
-            if self.game.get_u8(at::LINK_SHIELD_TYPE) >= 2 {
-                self.reject_purchase(k, 0x166);
-                return;
-            }
-            if !self.shop_item_handle_cost(500) {
-                self.reject_purchase(k, 0x17c);
-                return;
-            }
-            self.game.set_sprite_state(k, 0);
-            self.shop_item_handle_receipt(k, 5);
-        }
-        self.game.set_sprite_flags4(k, 0x1c);
-    }
-
-    pub fn shop_item_heart(&mut self, k: usize) {
-        self.sprite_draw_shop_item(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.behave_as_barrier(self.game, k);
-        if self.shop_item_check_for_a_press(k) {
-            if self.game.amount(Amount::Health) == self.game.amount(Amount::MaxHealth) {
-                self.shop_item_play_beep(k);
-            } else if self.shop_item_handle_cost(10) {
-                self.game.set_sprite_state(k, 0);
-                self.shop_item_handle_receipt(k, 0x42);
-            } else {
-                self.reject_purchase(k, 0x17c);
-            }
-        }
-    }
-
-    pub fn shop_item_arrows(&mut self, k: usize) {
-        self.sprite_draw_shop_item(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.behave_as_barrier(self.game, k);
-        if self.shop_item_check_for_a_press(k) {
-            if self.game.amount(Amount::Arrows) == self.game.arrow_limit() {
-                self.runtime.show_solicited_message(self.game, k, 0x16e);
-                self.shop_item_play_beep(k);
-            } else if self.shop_item_handle_cost(30) {
-                self.game.set_sprite_state(k, 0);
-                self.shop_item_handle_receipt(k, 0x44);
-            } else {
-                self.reject_purchase(k, 0x17c);
-            }
-        }
-    }
-
-    pub fn shop_item_bombs(&mut self, k: usize) {
-        self.sprite_draw_shop_item(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.behave_as_barrier(self.game, k);
-        if self.shop_item_check_for_a_press(k) {
-            if self.game.amount(Amount::Bombs) == self.game.bomb_limit() {
-                self.runtime.show_solicited_message(self.game, k, 0x16e);
-                self.shop_item_play_beep(k);
-            } else if self.shop_item_handle_cost(50) {
-                self.game.set_sprite_state(k, 0);
-                self.shop_item_handle_receipt(k, 0x31);
-            } else {
-                self.reject_purchase(k, 0x17c);
-            }
-        }
-    }
-
-    pub fn shop_item_bee(&mut self, k: usize) {
-        self.sprite_draw_shop_item(k);
-        if self.runtime.return_if_inactive(self.game, k) {
-            return;
-        }
-        self.runtime.behave_as_barrier(self.game, k);
-        if self.shop_item_check_for_a_press(k) {
-            if self.sprite_find_empty_bottle() < 0 {
-                self.runtime.show_solicited_message(self.game, k, 0x16d);
-                self.shop_item_play_beep(k);
-            } else if self.shop_item_handle_cost(10) {
-                self.game.set_sprite_state(k, 0);
-                self.shop_item_handle_receipt(k, 0x0e);
-            } else {
-                self.reject_purchase(k, 0x17c);
-            }
+        if is_shield {
+            self.game.set_sprite_flags4(k, 0x1c);
         }
     }
 
@@ -8097,6 +5563,7 @@ mod tests {
     use super::*;
 
     struct Rt;
+    impl z3_engine::sprite::SpriteHooks for Rt {}
     impl SpriteMainBank2bRuntime for Rt {}
     fn with_bank(f: impl FnOnce(&mut SpriteMainBank2b<'_, '_, Rt>)) {
         let mut bytes = crate::new_memory();
@@ -8166,6 +5633,7 @@ mod tests {
     #[test]
     fn yellow_stalfos_first_tick_preserves_c_initialization() {
         with_bank(|b| {
+            b.game.set_sprite_state(0, 9);
             b.sprite_85_yellow_stalfos(0);
             assert_eq!(b.game.sprite(0).scratch_a(), 1);
             assert_eq!(b.game.sprite(0).scratch_c(), 10);
