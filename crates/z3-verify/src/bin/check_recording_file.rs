@@ -5,7 +5,7 @@ use std::{
     path::Path,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
-use z3_parity::runtime::{LEGACY_SNAPSHOT_LEN, StateRecorder};
+use z3_console::runtime::{LEGACY_SNAPSHOT_LEN, StateRecorder};
 use z3_verify::legacy_snapshot;
 
 type Error = Box<dyn std::error::Error>;

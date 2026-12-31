@@ -5,6 +5,8 @@
 use std::error::Error;
 use std::fs;
 
+use z3_console::driver::run_integrated_core_frame;
+use z3_console::runtime::{NativeRuntime, StateRecorder};
 use z3_core::SAVE_FILE_SIZE;
 use z3_engine::fields as at;
 use z3_engine::game::Game;
@@ -14,8 +16,6 @@ use z3_engine::turn::Schedule;
 use z3_game::assets::RuntimeAssets;
 use z3_game::host::{SaveLoadKind, save_slot_path};
 use z3_game::integration::NativeGameServices;
-use z3_parity::driver::run_integrated_core_frame;
-use z3_parity::runtime::{NativeRuntime, StateRecorder};
 use z3_play::picture::Picture;
 use z3_play::player::Player;
 use z3_play::sound::SoundBook;

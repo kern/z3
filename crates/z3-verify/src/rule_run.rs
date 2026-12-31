@@ -3,13 +3,13 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use z3_console::driver::{run_integrated_core_frame, step_integrated_raw};
+use z3_console::runtime::NativeRuntime;
 use z3_engine::fields as at;
 use z3_engine::quest::ActiveQuest;
 use z3_game::assets::RuntimeAssets;
 use z3_game::integration::NativeGameServices;
 use z3_game::messaging::MessagingAssets;
-use z3_parity::driver::{run_integrated_core_frame, step_integrated_raw};
-use z3_parity::runtime::NativeRuntime;
 
 use crate::rule_probe::{self, Asked, Fault, Probe};
 use crate::rule_table::{Patience, RuleTable};

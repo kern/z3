@@ -589,9 +589,9 @@ mod tests {
     use crate::dungeon::DungeonHooks;
     use crate::messaging::MessagingRuntime;
     use crate::misc::MiscHooks;
+    use z3_console::console_screen::ConsoleScreen;
+    use z3_console::driver::NativeRuntimeIntegratedExt;
     use z3_core::SAVE_FILE_SIZE;
-    use z3_parity::console_screen::ConsoleScreen;
-    use z3_parity::driver::NativeRuntimeIntegratedExt;
     use z3_snes::ppu::Ppu;
 
     #[test]
@@ -766,7 +766,7 @@ mod tests {
         };
         let mut save_file = [0; SAVE_FILE_SIZE];
         let mut transfer = z3_snes::dma::Dma::new();
-        let mut audio = z3_parity::audio::AudioRuntime::default();
+        let mut audio = z3_console::audio::AudioRuntime::default();
         {
             let mut hooks = GameLoop {
                 save_file: &mut save_file,
@@ -872,7 +872,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         let mut save_file = [0; SAVE_FILE_SIZE];
         let mut transfer = z3_snes::dma::Dma::new();
-        let mut audio = z3_parity::audio::AudioRuntime::default();
+        let mut audio = z3_console::audio::AudioRuntime::default();
         GameLoop {
             save_file: &mut save_file,
             screen: &mut ConsoleScreen {
@@ -1165,7 +1165,7 @@ mod tests {
                 dma: &mut transfer,
                 ppu: &mut display,
             },
-            audio: &mut z3_parity::audio::AudioRuntime::default(),
+            audio: &mut z3_console::audio::AudioRuntime::default(),
             messaging_assets: &assets,
             overworld_assets: &overworld_assets,
             enhanced_features0: 0,
@@ -1210,7 +1210,7 @@ mod tests {
                 dma: &mut transfer,
                 ppu: &mut display,
             },
-            audio: &mut z3_parity::audio::AudioRuntime::default(),
+            audio: &mut z3_console::audio::AudioRuntime::default(),
             messaging_assets: &messaging_assets,
             overworld_assets: &runtime_assets,
             enhanced_features0: 0,

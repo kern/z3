@@ -42,7 +42,7 @@ def scan(crates, pattern)
   crates.flat_map do |crate|
     Dir[File.join(ROOT, 'crates', crate, 'src/**/*.rs')].sort.reject { |f| f.match?(TEST_FILE) }.flat_map do |file|
       production(file).map do |number, line|
-        text = line.gsub(%r{(?:c/)?src/\w+\.[ch]|z3_parity::[\w:]+|"\h{20,}}, '')
+        text = line.gsub(%r{(?:c/)?src/\w+\.[ch]|z3_console::[\w:]+|"\h{20,}}, '')
         "#{file.delete_prefix("#{ROOT}/")}:#{number}: #{line.strip}" if text.match?(pattern)
       end.compact
     end

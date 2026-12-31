@@ -1,6 +1,6 @@
 //! What the engine and quests ask of the screen, without naming any hardware.
 //!
-//! The parity layer implements [`Screen`] with the original console's picture
+//! `z3-console` implements [`Screen`] with the original console's picture
 //! chip, so that every frame can be compared with C pixel by pixel.
 
 use crate::fields as at;

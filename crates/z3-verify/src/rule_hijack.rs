@@ -10,10 +10,10 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
+use z3_console::runtime::NativeRuntime;
 use z3_core::CanonicalState;
 use z3_engine::fields as at;
 use z3_game::messaging::MessagingAssets;
-use z3_parity::runtime::NativeRuntime;
 
 use crate::c_oracle::COracle;
 use crate::first_difference;
