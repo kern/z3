@@ -174,6 +174,10 @@ pub fn play(state: &mut GameState, sound: u64) {
 
 pub fn show(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace, depth: Depth) {
     let (left, top) = state.wide_place(0, 0);
+    let depth = match depth {
+        Depth::Standing(feet) => Depth::Standing(feet.saturating_sub(top)),
+        depth => depth,
+    };
     state.place_artwork(Placed {
         image: image.clone(),
         origin: Origin::World,
@@ -184,10 +188,31 @@ pub fn show(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace, depth:
 }
 
 /// Shows someone, whatever size their picture is, with the middle of its
-/// bottom edge at a place.
-pub fn stand(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace) {
-    let corner = (x - image.width() as i64 / 2, y - image.height() as i64);
-    show(state, image, corner, Depth::Characters);
+/// bottom edge at a place. Those further down are in front.
+pub fn stand(state: &mut GameState, image: &Arc<Image>, place: WidePlace) {
+    hover(state, image, place, 0);
+}
+
+/// Shows someone some dots above the place where they would stand.
+pub fn hover(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace, up: i64) {
+    let corner = (x - image.width() as i64 / 2, y - image.height() as i64 - up);
+    let feet = Depth::Standing(y - rows_below_feet(image));
+    show(state, image, corner, feet);
+}
+
+/// Shows someone with their feet on their shadow, whatever is empty below the
+/// feet in their picture.
+pub fn stand_on_shadow(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace) {
+    let shadow = sheet::picture("shadow");
+    show(state, &shadow, (x, y + 11), Depth::SHADOW);
+    let empty = rows_below_feet(image);
+    stand(state, image, (x + 8, y + 17 + empty));
+}
+
+/// How many rows at the bottom of a picture show nothing.
+fn rows_below_feet(image: &Image) -> i64 {
+    let is_empty = |row: &usize| image.row(*row).iter().all(|dot| dot[3] == 0);
+    (0..image.height()).rev().take_while(is_empty).count() as i64
 }
 
 /// Someone's pictures, each in all the colors that they have when hit.
@@ -206,7 +231,7 @@ pub fn stand_hit(
         state,
         &sheet::picture("shadow"),
         (x - 8, y - 6),
-        Depth::Characters,
+        Depth::SHADOW,
     );
     stand(state, &pictures[flash], (x, y));
 }
@@ -321,6 +346,7 @@ fn show_hero(state: &mut GameState) {
         show_posed_hero(state, hero);
         return;
     }
+    let feet = hero_depth(state);
     let hurt = state.get_u8(at::COUNTDOWN_FOR_BLINK);
     if hurt & 4 != 0 {
         return;
@@ -333,7 +359,7 @@ fn show_hero(state: &mut GameState) {
     };
     let height = i64::from(state.get_u16(at::LINK_Z_COORD).cast_signed().max(0));
     if !swims {
-        show(state, &art::SHADOW, (x + 1, y + 18), Depth::Characters);
+        show(state, &art::SHADOW, (x + 1, y + 18), Depth::SHADOW);
     }
     let frames = state.get_u8(at::BUTTON_B_FRAMES);
     let sword = (1..=9).contains(&frames).then(|| {
@@ -347,7 +373,7 @@ fn show_hero(state: &mut GameState) {
     });
     let middle = (x + 8 - 24, y + 14 - 24 - height);
     if let Some(sword) = sword.filter(|_| facing == 0) {
-        show(state, sword, middle, Depth::Characters);
+        show(state, sword, middle, feet);
     }
     let image = &art::HERO[facing][step];
     let image = if swims {
@@ -358,10 +384,16 @@ fn show_hero(state: &mut GameState) {
         image
     };
     let sunk = if swims { 6 } else { 0 };
-    show(state, image, (x, y + 1 + sunk - height), Depth::Characters);
+    show(state, image, (x, y + 1 + sunk - height), feet);
     if let Some(sword) = sword.filter(|_| facing != 0) {
-        show(state, sword, middle, Depth::Characters);
+        show(state, sword, middle, feet);
     }
+}
+
+/// The hero covers those who stand further up, and nobody further down.
+fn hero_depth(state: &GameState) -> Depth {
+    const FEET: i64 = 23;
+    Depth::Standing(state.hero_place().1 + FEET)
 }
 
 /// Shows the hero of the chosen pictures, if they have one.
@@ -462,7 +494,8 @@ fn show_posed_hero(state: &mut GameState, hero: &Hero) {
         }
     }
     let image = Arc::new(Image::new(SIZE as usize, dots));
-    show(state, &image, corner, Depth::Characters);
+    let feet = hero_depth(state);
+    show(state, &image, corner, feet);
 }
 
 /// Where on the hero's sheet, or the sword's, a tile is that the engine shows
@@ -725,4 +758,32 @@ fn wrapped(text: &str) -> String {
         }
     }
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_floats_on_the_empty_rows_of_their_picture() {
+        let image = |empty: usize| {
+            let dot = |row| {
+                if row < 20 - empty {
+                    [9, 9, 9, 255]
+                } else {
+                    [0; 4]
+                }
+            };
+            Arc::new(Image::new(16, (0..320).map(|at| dot(at / 16)).collect()))
+        };
+        for empty in [0, 3, 7] {
+            let mut state = GameState::default();
+            stand_on_shadow(&mut state, &image(empty), (100, 100));
+            let [shadow, body] = state.artwork() else {
+                panic!("a shadow and a body");
+            };
+            let feet = body.y + 20 - empty as i64;
+            assert_eq!((shadow.y, feet), (111, 117));
+        }
+    }
 }

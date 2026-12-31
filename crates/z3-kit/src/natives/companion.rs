@@ -5,6 +5,7 @@
 //! [`step`]. One who [`waits`] is left behind until the hero comes back.
 
 use z3_engine::ancilla::Ancilla;
+use z3_engine::bodies::Facing;
 use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::position::SplitCoordinate;
@@ -316,6 +317,20 @@ pub struct Step {
     pub y: u16,
     pub look: u8,
     pub depth: u8,
+}
+
+impl Step {
+    /// The way they look. The hero's ways are kept in another order than
+    /// those of characters: up, down, left, right.
+    #[must_use]
+    pub const fn facing(&self) -> Facing {
+        match self.look & 3 {
+            0 => Facing::Up,
+            1 => Facing::Down,
+            2 => Facing::Left,
+            _ => Facing::Right,
+        }
+    }
 }
 
 /// The last of the hero's steps that was noted.

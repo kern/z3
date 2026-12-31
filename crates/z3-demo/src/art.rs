@@ -85,6 +85,12 @@ fn place(state: &mut GameState, image: &Arc<Image>, (x, y): (i64, i64), depth: D
     });
 }
 
+/// Shows someone. Those further down are in front.
+fn stand(state: &mut GameState, image: &Arc<Image>, (x, y): (i64, i64)) {
+    let feet = Depth::Standing(y + image.height() as i64);
+    place(state, image, (x, y), feet);
+}
+
 /// Shows the room and the hero.
 pub fn show_workshop(state: &mut GameState, lit: bool) {
     let pictures = CHOSEN.get().unwrap_or(&OWN);
@@ -92,7 +98,7 @@ pub fn show_workshop(state: &mut GameState, lit: bool) {
     place(state, room, (ROOM_X, ROOM_Y), Depth::Backdrop);
     if let Some(hero) = &pictures.hero {
         let [x, y] = [at::LINK_X_COORD, at::LINK_Y_COORD].map(|at| i64::from(state.get_u16(at)));
-        place(state, hero, (x, y), Depth::Characters);
+        stand(state, hero, (x, y));
     }
 }
 
@@ -104,5 +110,5 @@ pub fn show_person(state: &mut GameState, x: i64, y: i64, keeper: bool) {
     } else {
         &pictures.onlooker
     };
-    place(state, image, (x, y - 8), Depth::Characters);
+    stand(state, image, (x, y - 8));
 }

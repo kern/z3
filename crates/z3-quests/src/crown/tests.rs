@@ -3,6 +3,9 @@
 
 use std::collections::BTreeSet;
 
+use z3_engine::artwork::Depth;
+use z3_engine::bodies::Facing;
+use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::{Arrival, Ground, Land as _, TilePlace};
 use z3_engine::screen::Margins;
@@ -17,7 +20,9 @@ use z3_engine::numbers::Amount;
 use z3_kit::dungeon as works;
 use z3_kit::dungeon::{Dungeon, Link, Treasure, Way, chest_of};
 use z3_kit::foes::Act;
+use z3_kit::natives::companion;
 use z3_kit::pilot;
+use z3_kit::sheet::pictures;
 use z3_kit::stage;
 use z3_kit::stage::{hero_tile, standing_on};
 use z3_kit::things::{self, What};
@@ -341,7 +346,8 @@ fn go_to(session: &mut Session, land: u64, place: TilePlace) {
     }
 }
 
-/// The penguin comes along, stays behind the hero and brings a coin.
+/// The penguin comes along, stays behind the hero and picks up a coin that it
+/// walks over. One that lies apart stays where it is.
 #[test]
 fn a_penguin_goes_with_the_hero() {
     let mut session = begun();
@@ -358,15 +364,42 @@ fn a_penguin_goes_with_the_hero() {
         session.turn(if turn < 10 { pilot::UP } else { talk });
     }
     assert!(world::PIP.is_along(&session.player.state));
-    for _ in 0..90 {
+    let ways = [
+        (pilot::DOWN, Facing::Down),
+        (pilot::LEFT, Facing::Left),
+        (pilot::UP, Facing::Up),
+        (pilot::RIGHT, Facing::Right),
+    ];
+    for (button, way) in ways {
+        for _ in 0..40 {
+            session.turn(button);
+        }
+        let game = Game::new(&mut session.player.state);
+        assert_eq!(companion::step(&game).facing(), way);
+    }
+    for _ in 0..50 {
         session.turn(pilot::RIGHT);
     }
     let state = &mut session.player.state;
     let (x, y) = stage::middle(state);
-    // Too far away for the hero, and near for the penguin.
-    things::add(state, What::RedCoin, (x - 48, y), (0, 0));
     let coins = state.amount(Amount::Money);
+    // Too far away for both.
+    let apart = (x - 20, y - 34);
+    things::add(state, What::RedCoin, apart, (0, 0));
     for _ in 0..90 {
+        session.turn(0);
+    }
+    let state = &mut session.player.state;
+    assert_eq!(state.amount(Amount::Money), coins);
+    let places = things::all(state).into_iter().map(|(_, thing)| thing.dot());
+    assert_eq!(places.collect::<Vec<_>>(), [apart]);
+    // Too far away for the hero, and in the penguin's way.
+    let step = companion::step(&Game::new(state));
+    let step = state.wide_place(step.x, step.y);
+    let step = stage::middle_of_character(step);
+    assert!((x - step.0).abs() > 13, "the penguin is behind");
+    things::add(state, What::RedCoin, step, (0, 0));
+    for _ in 0..60 {
         session.turn(0);
     }
     let state = &session.player.state;
@@ -374,6 +407,33 @@ fn a_penguin_goes_with_the_hero() {
     // And everywhere else.
     go_to(&mut session, 1, DUNGEONS.0[0].plan.doorway());
     assert!(world::PIP.is_along(&session.player.state));
+}
+
+/// Whoever stands further down covers the other.
+#[test]
+fn the_hero_stands_behind_and_in_front_of_people() {
+    let mut session = begun();
+    let elder = ISLAND.chart.folk.iter().find(|one| one.picture == "elder");
+    let (column, row) = elder.expect("an elder").place;
+    let look = pictures("elder");
+    let mut is_covered = |place| {
+        go_to(&mut session, 0, place);
+        session.turn(0);
+        let state = &session.player.state;
+        let feet = |depth| match depth {
+            Depth::Standing(feet) => feet,
+            _ => panic!("nobody stands"),
+        };
+        let shown = state.artwork();
+        let one = shown.iter().find(|shown| look.contains(&shown.image));
+        // Nothing that stands is shown after the hero.
+        let hero = shown
+            .iter()
+            .rfind(|shown| matches!(shown.depth, Depth::Standing(_)));
+        feet(one.expect("the elder").depth) > feet(hero.expect("the hero").depth)
+    };
+    assert!(is_covered((column, row - 2)));
+    assert!(!is_covered((column, row + 1)));
 }
 
 /// The smith asks first, and works only for a yes.

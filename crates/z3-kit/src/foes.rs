@@ -434,10 +434,10 @@ impl Foe {
         let up = self.lift(game);
         let state = game.bytes_mut();
         if self.kind.shadow || up > 0 {
-            stage::show(state, &picture("shadow"), (x, y + 11), Depth::Characters);
+            stage::show(state, &picture("shadow"), (x, y + 11), Depth::SHADOW);
         }
         let image = &body[pose][flash];
-        stage::stand(state, image, (x + 8, y + self.kind.bottom - up));
+        stage::hover(state, image, (x + 8, y + self.kind.bottom), up);
     }
 
     /// Lets one of the natives live here.
@@ -490,17 +490,18 @@ impl Foe {
             }
             Act::Slide => {
                 const SLIDES: u8 = 3;
-                const BELLY: u8 = 6;
                 live(host, game, slot, |mind| mind.penguin(slot));
                 let look = self.strides(game);
-                let slides = game.sprite(slot).field(STAGE) == SLIDES;
-                return Some(if slides {
-                    Look {
-                        pose: BELLY,
-                        ..look
-                    }
-                } else {
-                    look
+                if game.sprite(slot).field(STAGE) != SLIDES {
+                    return Some(look);
+                }
+                return Some(Look {
+                    pose: match Facing::of(speed_of(game, slot)) {
+                        Some(Facing::Up) => 7,
+                        Some(Facing::Left | Facing::Right) => 8,
+                        _ => 6,
+                    },
+                    ..look
                 });
             }
             Act::Trap => live(host, game, slot, |mind| mind.spike(slot)),

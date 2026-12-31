@@ -339,5 +339,6 @@ fn show_thing(state: &mut GameState, thing: &Thing) {
         x - image.width() as i64 / 2,
         y - image.height() as i64 / 2 - up,
     );
-    stage::show(state, image, corner, Depth::Characters);
+    let feet = Depth::Standing(y + image.height() as i64 / 2);
+    stage::show(state, image, corner, feet);
 }

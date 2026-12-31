@@ -46,8 +46,27 @@ pub enum Depth {
     Front,
     /// The text layer and the scenery's raised parts, like characters.
     Characters,
+    /// The same, everything of [`Self::Characters`], and whoever stands further
+    /// down. The number is where the feet are, down from the picture's origin.
+    Standing(i64),
     /// Everything but the backdrop.
     Backdrop,
+}
+
+impl Depth {
+    /// Of shadows, which lie under everyone who stands.
+    pub const SHADOW: Self = Self::Standing(i64::MIN);
+
+    /// Pictures with a lower one are shown first.
+    #[must_use]
+    pub const fn order(self) -> (u8, i64) {
+        match self {
+            Self::Backdrop => (0, 0),
+            Self::Standing(feet) => (1, feet),
+            Self::Characters => (2, 0),
+            Self::Front => (3, 0),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
