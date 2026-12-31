@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 //! Opening, Triforce-room, ending, and credits state machines.
 //!
-//! This is a mechanical port of `src/ending.c`.  memory addresses deliberately
+//! This is a mechanical port of `c/src/ending.c`.  memory addresses deliberately
 //! retain the aliases used by the original program and every arithmetic
 //! operation that was byte/word sized in C is explicitly wrapping here.
 

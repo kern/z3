@@ -1,4 +1,4 @@
-//! Ancilla (projectile/effect) runtime translated from `src/ancilla.c`.
+//! Ancilla (projectile/effect) runtime translated from `c/src/ancilla.c`.
 //!
 //! Named live effect views retain the original structure-of-arrays memory layout.
 //! World and height movement keep their respective 24-bit and 16-bit wrapping

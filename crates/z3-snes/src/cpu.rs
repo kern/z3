@@ -1,4 +1,4 @@
-//! Behavior-preserving 65C816 CPU port from `snes/cpu.c`.
+//! Behavior-preserving 65C816 CPU port from `c/snes/cpu.c`.
 //!
 //! The CPU state is deliberately independent of the owning SNES. Memory is
 //! supplied for each reset/step, avoiding a self-referential Rust structure.

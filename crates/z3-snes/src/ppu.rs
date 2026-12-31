@@ -1,4 +1,4 @@
-//! Behavior-preserving port of `snes/ppu.c`.
+//! Behavior-preserving port of `c/snes/ppu.c`.
 
 pub const EXTRA_LEFT_RIGHT: usize = 96;
 pub const X_PIXELS: usize = 256 + EXTRA_LEFT_RIGHT * 2;

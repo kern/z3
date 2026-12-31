@@ -1,6 +1,6 @@
 //! Sprite, garnish, collision, spawning, and sprite-loading logic.
 //!
-//! This module is a bounds-checked Rust port of `src/sprite.c`.
+//! This module is a bounds-checked Rust port of `c/src/sprite.c`.
 
 use crate::characters::{
     DeathStart, HeartPlace, Parry, ShieldContact, Shock, SwordContact, Victory, WaterRule, props,

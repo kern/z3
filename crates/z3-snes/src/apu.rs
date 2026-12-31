@@ -1,4 +1,4 @@
-//! SPC700/DSP integration and memory-mapped APU I/O from `snes/apu.c`.
+//! SPC700/DSP integration and memory-mapped APU I/O from `c/snes/apu.c`.
 
 use crate::bus::ApuBus;
 use crate::dsp::Dsp;

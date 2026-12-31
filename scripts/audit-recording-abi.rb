@@ -11,10 +11,10 @@ def recorder_declaration(source)
 end
 
 root = File.expand_path('..', __dir__)
-reference = File.read(File.join(root, 'src/zelda_rtl.c'))
+reference = File.read(File.join(root, 'c/src/zelda_rtl.c'))
 expected = recorder_declaration(reference)
 %w[recorder_file_oracle.c recorder_replay_oracle.c].each do |name|
-  mirror = File.read(File.join(root, 'oracle', name))
+  mirror = File.read(File.join(root, 'c/oracle', name))
   abort "C recorder harness ABI declaration differs from original: #{name}" unless recorder_declaration(mirror) == expected
 end
 

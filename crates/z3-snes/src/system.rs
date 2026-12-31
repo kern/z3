@@ -1,6 +1,6 @@
 //! SNES device integration, address decoding, and ROM loading.
 //!
-//! This is a direct port of `snes/snes.c` and `snes/snes_other.c`. Device
+//! This is a direct port of `c/snes/snes.c` and `c/snes/snes_other.c`. Device
 //! ownership is safe and non-self-referential: the CPU and DMA are temporarily
 //! moved out while they call back through the system bus.
 

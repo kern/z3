@@ -1,7 +1,7 @@
 //! Every named place, with its address and length in the original's memory.
 //!
 //! This table is the only pairing of the two. Most names follow
-//! `src/variables.h`; one that C names after the console's hardware or after an
+//! `c/src/variables.h`; one that C names after the console's hardware or after an
 //! address is followed by its C name.
 
 use crate::field::{Field, Place};

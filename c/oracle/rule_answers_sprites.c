@@ -294,7 +294,7 @@ static void answer_character(int kind) {
 }
 
 static void answer_finds(void) {
-#include "build/c-rules/secrets.inc"
+#include "secrets.inc"
   for (int i = 0; i < 64; i++)
     printf("ordinary_secrets\t%x\t\t\t0x%x\n", i, kSecretSubst_Tab0[i]);
   for (int i = 0; i < 22; i++) {

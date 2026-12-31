@@ -1,4 +1,4 @@
-//! Exact DMA/HDMA behavior from `snes/dma.c`.
+//! Exact DMA/HDMA behavior from `c/snes/dma.c`.
 
 use crate::bus::Bus;
 use crate::saveload::{SaveLoad, SaveLoadError, bool_byte, get_u16, get_u32, put_u16, put_u32};

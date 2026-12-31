@@ -1,5 +1,5 @@
 # Replaces the field names in Rust source by the original's addresses, so the
-# audits can compare them with src/variables.h. The table of addresses is the
+# audits can compare them with c/src/variables.h. The table of addresses is the
 # only place that pairs the two.
 module FieldTable
   ROOT = File.expand_path('..', __dir__)

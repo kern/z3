@@ -1,4 +1,4 @@
-//! Exact-width equivalents of the aliases and small value types in `src/types.h`.
+//! Exact-width equivalents of the aliases and small value types in `c/src/types.h`.
 //!
 //! The parity port uses Rust's fixed-width integer names at call sites.  The
 //! helpers here spell out the behavior of the C macros which depended on

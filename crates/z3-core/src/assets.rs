@@ -18,7 +18,7 @@ pub const HEADER_SIZE: usize = 88;
 ///
 /// The first 16 bytes are `Zelda3_v0     \n\0`; the remaining bytes are the
 /// SHA-256 digest of the ordered, NUL-terminated asset key table. This is the
-/// same constant as `kAssets_Sig` in `src/assets.h`.
+/// same constant as `kAssets_Sig` in `c/src/assets.h`.
 pub const ASSET_SIGNATURE: [u8; 48] = [
     90, 101, 108, 100, 97, 51, 95, 118, 48, 32, 32, 32, 32, 32, 10, 0, 27, 174, 233, 45, 74, 174,
     252, 50, 49, 27, 153, 197, 27, 43, 216, 197, 132, 101, 173, 169, 36, 108, 15, 155, 176, 169,
@@ -140,7 +140,7 @@ impl<'a> AssetFile<'a> {
         self.assets.is_empty()
     }
 
-    /// Returns an asset by the stable numeric index used by `src/assets.h`.
+    /// Returns an asset by the stable numeric index used by `c/src/assets.h`.
     #[must_use]
     pub fn get(&self, index: usize) -> Option<&'a [u8]> {
         self.source_range(index).map(|range| &self.bytes[range])

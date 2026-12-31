@@ -1,0 +1,79 @@
+# Settings of the original adventure's program, z3, and their defaults.
+# Write them to z3.toml beside zelda3_assets.dat, change what you like, and
+# remove the rest. Only what differs is needed.
+
+[general]
+autosave = false                 # save the state on quitting and go on from there
+display_perf_in_title = false
+extended_aspect_ratio = "4:3"    # or "16:9", "16:10", "18:9"; "extend_y,16:9" shows 240 lines
+disable_frame_delay = false      # slightly smoother on a display of exactly 60 Hz
+# language = "de"                # needs an asset file made with that language
+
+[graphics]
+window_size = "auto"             # or "1024x768"
+window_scale = 3
+fullscreen = 0                   # 1: borderless, 2: changes the display's mode
+new_renderer = true              # the faster of the two ways to draw
+enhanced_mode7 = true            # world map in higher resolution
+ignore_aspect_ratio = false
+no_sprite_limits = true          # no flicker when much is in one line
+output_method = "sdl"            # or "sdl-software", or "wgpu" for shaders
+linear_filtering = false
+shader = ""                      # such as "crates/z3-sdl/shaders/crt.wgsl"; needs "wgpu"
+dim_flashes = false
+# link_graphics = "hero.zspr"    # another hero
+
+[sound]
+enable_audio = true
+audio_freq = 44100
+audio_channels = 2
+audio_samples = 512              # more if the sound crackles
+enable_msu = false               # or true, "deluxe", "opuz", "deluxe-opuz"
+msu_path = "msu/alttp_msu-"
+msu_volume = 100
+resume_msu = true
+
+[features]
+item_switch_lr = false           # L and R change the item; hold X, L or R in the menu to assign one
+item_switch_lr_limit = false     # only among the first four
+turn_while_dashing = false
+mirror_to_darkworld = false
+collect_items_with_sword = false
+break_pots_with_sword = false
+disable_low_health_beep = false
+skip_intro_on_keypress = false
+show_max_items_in_yellow = false
+more_active_bombs = false
+carry_more_rupees = false
+misc_bug_fixes = false
+game_changing_bug_fixes = false
+cancel_bird_travel = false
+
+[keys]
+# Up, Down, Left, Right, Select, Start, A, B, X, Y, L, R
+controls = ["Up", "Down", "Left", "Right", "Right Shift", "Return", "x", "z", "s", "a", "c", "v"]
+cheat_life = "w"
+cheat_keys = "o"
+cheat_walk_through_walls = "Ctrl+e"
+clear_key_log = "k"
+stop_replay = "l"
+fullscreen = "Alt+Return"
+reset = "Ctrl+r"
+pause = "Shift+p"
+pause_dimmed = "p"
+turbo = "Tab"
+replay_turbo = "t"
+window_bigger = "Ctrl+Up"
+window_smaller = "Ctrl+Down"
+volume_up = "Shift+="
+volume_down = "Shift+-"
+load = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10"]
+save = ["Shift+F1", "Shift+F2", "Shift+F3", "Shift+F4", "Shift+F5", "Shift+F6", "Shift+F7", "Shift+F8", "Shift+F9", "Shift+F10"]
+replay = ["Ctrl+F1", "Ctrl+F2", "Ctrl+F3", "Ctrl+F4", "Ctrl+F5", "Ctrl+F6", "Ctrl+F7", "Ctrl+F8", "Ctrl+F9", "Ctrl+F10"]
+# The recordings of whole chapters:
+# load_ref = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace"]
+# replay_ref = ["Ctrl+1", "Ctrl+2", "Ctrl+3"]
+
+[gamepad]
+# In the same order. Any name from [keys] works here too.
+controls = ["DpadUp", "DpadDown", "DpadLeft", "DpadRight", "Back", "Start", "B", "A", "Y", "X", "Lb", "Rb"]

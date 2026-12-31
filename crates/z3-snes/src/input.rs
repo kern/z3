@@ -1,4 +1,4 @@
-//! Exact controller shift-register behavior from `snes/input.c`.
+//! Exact controller shift-register behavior from `c/snes/input.c`.
 
 /// Standard controller type selected by `input_init` in the C port.
 pub const INPUT_CONTROLLER: u8 = 1;

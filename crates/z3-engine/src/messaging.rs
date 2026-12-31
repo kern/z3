@@ -1,4 +1,4 @@
-//! Messaging, maps, interface, and game-over state machines from `src/messaging.c`.
+//! Messaging, maps, interface, and game-over state machines from `c/src/messaging.c`.
 //!
 //! This module retains the original overlapping memory layout.  The text decoder
 //! is intentionally language-sensitive: the US and PAL data encode commands in

@@ -6,7 +6,7 @@ require 'digest'
 require_relative 'field_table'
 
 root = File.expand_path('..', __dir__)
-c_source = File.read(File.join(root, 'src/variables.h'))
+c_source = File.read(File.join(root, 'c/src/variables.h'))
 rust_source = FieldTable.resolve(File.read(File.join(root, 'crates/z3-engine/src/swim_state.rs')))
 
 FAMILIES = {

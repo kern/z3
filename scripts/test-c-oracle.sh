@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+scripts/extract-assets.sh
 scripts/build-c-oracle.sh
 
 first=$(mktemp "${TMPDIR:-/tmp}/zrust-oracle-first.XXXXXX")

@@ -1,4 +1,4 @@
-//! One-for-one translation of `src/sprite_main.c` definitions beginning on
+//! One-for-one translation of `c/src/sprite_main.c` definitions beginning on
 //! source lines 14001 through 20000.
 //!
 //! State owned by the sprite bank is mutated directly in memory. Operations

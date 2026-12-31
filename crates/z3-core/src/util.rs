@@ -1,4 +1,4 @@
-//! Behavior-preserving translations of deterministic helpers in `src/util.c`.
+//! Behavior-preserving translations of deterministic helpers in `c/src/util.c`.
 
 use std::fmt;
 use std::fs;

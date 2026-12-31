@@ -1,4 +1,4 @@
-//! Deterministic audio-control translation from `src/audio.c`.
+//! Deterministic audio-control translation from `c/src/audio.c`.
 //!
 //! File-backed MSU decoding is a host concern; the game-visible track
 //! remapping, SPC-port queue, and sample mixing live here so their ordering and

@@ -175,7 +175,7 @@ values remain aliases so existing configuration files continue to work. New
 configurations may use `OutputMethod = WGPU` directly. Custom shaders are WGSL,
 and `.wgslp` presets retain the C renderer's multi-pass scaling/filtering,
 parameters, PNG LUTs, mipmaps, frame/pass history, frame counters, and
-float/sRGB target controls. The bundled `shaders/crt.wgsl` and preset are
+float/sRGB target controls. The bundled `crates/z3-sdl/shaders/crt.wgsl` and preset are
 source examples, not ROM-derived assets.
 
 ## Native Rust executable
@@ -186,7 +186,7 @@ repeatable validation:
 
 ```sh
 cargo run --release -p z3-native --bin z3 -- \
-  --config config/parity.ini \
+  --config scripts/parity.toml \
   "/path/to/Legend of Zelda, The - A Link to the Past (USA).sfc"
 ```
 

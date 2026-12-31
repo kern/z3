@@ -1,4 +1,4 @@
-//! Tile collision detection ported from `src/tile_detect.c`.
+//! Tile collision detection ported from `c/src/tile_detect.c`.
 
 use crate::fields::{self as at, Field};
 use crate::game::Game;

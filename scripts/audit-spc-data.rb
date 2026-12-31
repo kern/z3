@@ -34,7 +34,7 @@ def compare_arrays(c, rust)
   end
 end
 
-c = source('src/spc_player.c')
+c = source('c/src/spc_player.c')
 data = source('crates/z3-parity/src/spc_player/data.rs')
 begin
   compare_arrays(c, data)

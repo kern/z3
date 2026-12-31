@@ -5,15 +5,15 @@ set -eu
 
 out=build/c-strict
 mkdir -p $out
-flags='-O1 -fno-common -Wno-everything -I . -I/opt/homebrew/include/SDL2 -D_THREAD_SAFE -DSYSTEM_VOLUME_MIXER_AVAILABLE=0 -DZ3_STRICT_ASSETS -fsanitize=address,bounds,shift -ftrivial-auto-var-init=pattern -fno-sanitize-recover=all'
+flags="-O1 -fno-common -Wno-everything -Wno-deprecated-non-prototype -I c $(sdl2-config --cflags) -DZ3_STRICT_ASSETS -fsanitize=address,bounds,shift -ftrivial-auto-var-init=pattern -fno-sanitize-recover=all"
 objects=
-for file in oracle/c_oracle.c oracle/stream_oracle.c src/ancilla.c src/attract.c \
-  src/audio.c src/dungeon.c src/ending.c src/hud.c src/load_gfx.c \
-  src/messaging.c src/misc.c src/nmi.c src/overlord.c src/overworld.c \
-  src/player.c src/player_oam.c src/poly.c src/select_file.c src/spc_player.c \
-  src/sprite.c src/sprite_main.c src/tagalong.c src/tile_detect.c src/util.c \
-  src/zelda_rtl.c snes/dma.c snes/dsp.c snes/ppu.c \
-  third_party/opus-1.3.1-stripped/opus_decoder_amalgam.c; do
+for file in c/oracle/c_oracle.c c/oracle/stream_oracle.c c/src/ancilla.c c/src/attract.c \
+  c/src/audio.c c/src/dungeon.c c/src/ending.c c/src/hud.c c/src/load_gfx.c \
+  c/src/messaging.c c/src/misc.c c/src/nmi.c c/src/overlord.c c/src/overworld.c \
+  c/src/player.c c/src/player_oam.c c/src/poly.c c/src/select_file.c c/src/spc_player.c \
+  c/src/sprite.c c/src/sprite_main.c c/src/tagalong.c c/src/tile_detect.c c/src/util.c \
+  c/src/zelda_rtl.c c/snes/dma.c c/snes/dsp.c c/snes/ppu.c \
+  c/third_party/opus-1.3.1-stripped/opus_decoder_amalgam.c; do
   object=$out/$(basename "$file" .c).o
   clang $flags -c "$file" -o "$object" &
   objects="$objects $object"

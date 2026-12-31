@@ -118,7 +118,7 @@ kMsuTracksWithRepeat = [
 ]
 
 def task(i):
-  convert_to_opuz(r"../../msu/ALttP-msu-Deluxe-%d.pcm" % i, i >= 48 or kMsuTracksWithRepeat[i])
+  convert_to_opuz(r"../../../msu/ALttP-msu-Deluxe-%d.pcm" % i, i >= 48 or kMsuTracksWithRepeat[i])
 
 with concurrent.futures.ThreadPoolExecutor() as executor:
   results = [executor.submit(task, i) for i in range(1, 115)]
