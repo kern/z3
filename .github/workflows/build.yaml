@@ -3,13 +3,19 @@ name: Build
 on:
   push:
     branches:
+    - main
     - master
   pull_request:
   workflow_dispatch:
 
+env:
+  # The version that the checks were written for: Clippy asks for more with
+  # every new one.
+  RUST: 1.101.0
+
 jobs:
-  build-unix:
-    name: on ${{ matrix.name }}
+  c:
+    name: C on ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -20,18 +26,58 @@ jobs:
         - name: Mac
           os: macos-latest
     steps:
-    - uses: actions/checkout@v3
-    - uses: actions/setup-python@v4
-      with:
-        python-version: '3.10'
+    - uses: actions/checkout@v4
     - name: Install dependencies for Linux
       if: ${{ matrix.name == 'Linux' }}
-      run: |
-        sudo apt update
-        sudo apt install -y libsdl2-dev
+      run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
     - name: Install dependencies for Mac
       if: ${{ matrix.name == 'Mac' }}
-      run: |
-        brew install sdl2 coreutils
+      run: brew install sdl2
     - name: Build
-      run: make -j$(nproc) zelda3
+      run: make -j4 zelda3
+
+  rust:
+    name: Rust on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: Linux
+          os: ubuntu-latest
+        - name: Mac
+          os: macos-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install dependencies for Linux
+      if: ${{ matrix.name == 'Linux' }}
+      run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libopus-dev pkg-config
+    - name: Install dependencies for Mac
+      if: ${{ matrix.name == 'Mac' }}
+      run: brew install sdl2 opus pkg-config
+    - name: Install Rust
+      run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+    - name: Build everything
+      run: cargo build --profile parity --workspace --locked
+    # The comparison with C needs the original game, which is not in this
+    # repository. So do the tests left out here, which read its pictures,
+    # rooms and messages. scripts/test-parity.sh runs all of them.
+    - name: Test the engine and the quests
+      run: >
+        cargo test --profile parity --locked --no-fail-fast
+        -p z3-core -p z3-engine -p z3-play -p z3-kit -p z3-demo -p z3-quests --
+        --skip content::tests::an_unchanged_pack
+        --skip content::tests::every_original
+
+  style:
+    name: Clippy, format and quest boundary
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install dependencies
+      run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libopus-dev pkg-config ruby
+    - name: Install Rust
+      run: rustup toolchain install "$RUST" --profile minimal -c clippy -c rustfmt && rustup default "$RUST"
+    - run: cargo fmt --check
+    - run: ruby scripts/audit-quest-boundary.rb
+    - run: cargo clippy --workspace --all-targets --locked -- -D warnings
