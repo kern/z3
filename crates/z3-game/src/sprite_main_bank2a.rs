@@ -24,6 +24,8 @@ use crate::sprite_main_bank0::{
 };
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
+use z3_kit::natives::gifts::GreatFish;
+use z3_kit::natives::minigames;
 use z3_kit::natives::{Head, Hooded, King, KingsCast};
 use z3_kit::natives::{Mind, orbit::swing};
 
@@ -34,6 +36,15 @@ const KINGS_CAST: KingsCast = KingsCast {
     king: 0xd6,
     stunned: 0xd7,
     weapon: 0xc9,
+};
+
+const DIGGING: minigames::Game = minigames::Game {
+    asks: 0x187,
+    price: 80,
+    begins: 0x188,
+    no: 0x189,
+    goes_on: 0x18a,
+    over: 0x18b,
 };
 
 pub trait SpriteMainBank2aRuntime: z3_engine::sprite::SpriteHooks {
@@ -3251,109 +3262,25 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn catfish_big_fish(&mut self, k: usize) {
         self.great_catfish_draw(k);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                for j in (0usize..16).rev() {
-                    if j != k
-                        && self.game.sprite(j).state() == 3
-                        && self
-                            .game
-                            .get_u16(at::CUR_SPRITE_X)
-                            .wrapping_sub(self.sprite_x(j))
-                            .wrapping_add(32)
-                            < 64
-                        && self
-                            .game
-                            .get_u16(at::CUR_SPRITE_Y)
-                            .wrapping_sub(self.sprite_y(j))
-                            .wrapping_add(32)
-                            < 64
-                    {
-                        self.game.set_sprite_ai_state(k, 1);
-                        self.game.set_sprite_main_delay(k, 255);
-                        return;
+        let has_given = self.game.get_u8(at::LINK_ITEM_QUAKE_MEDALLION) != 0;
+        self.mind()
+            .great_fish(k, [0x12a, 0x12b], has_given, &mut |mind, k, what| {
+                let mut bank = SpriteMainBank2a::of(mind);
+                match what {
+                    GreatFish::Plops => bank.catfish_spawn_plop(k),
+                    GreatFish::Splashes => {
+                        let _ = bank.sprite_spawn_water_splash(k);
                     }
-                }
-            }
-            1 => {
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_u16(at::BG1_X_OFFSET, 0);
-                    self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
-                    self.game.set_sprite_velocity_z(k, 48);
-                    self.game.set_sprite_velocity_x(k, 0);
-                    self.catfish_spawn_plop(k);
-                } else if j < 0xc0 {
-                    if j == 0xbf {
-                        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
-                    }
-                    self.game
-                        .set_u16(at::BG1_X_OFFSET, if j & 1 != 0 { u16::MAX } else { 1 });
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-                }
-            }
-            2 => {
-                const G: [u8; 16] = [1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 0, 0, 0, 0];
-                let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                self.game.set_sprite_subtype2(k, s);
-                self.body().sprite_move_xyz(k);
-                let z = self.game.sprite(k).velocity_z().wrapping_sub(2);
-                self.game.set_sprite_velocity_z(k, z);
-                if z == (-48i8) as u8 {
-                    self.catfish_spawn_plop(k);
-                }
-                if (self.game.sprite(k).z() as i8) < 0 {
-                    self.game.set_sprite_z(k, 0);
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_main_delay(k, 255);
-                }
-                self.game.set_sprite_graphics(k, G[(s >> 2) as usize]);
-            }
-            3 => {
-                const G: [u8; 20] = [0, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6];
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_state(k, 0);
-                } else {
-                    if j == 160 || j == 252 || j == 4 {
-                        self.sprite_spawn_water_splash(k);
-                    } else if j == 10 {
-                        self.catfish_spawn_plop(k);
-                    } else if j == 96 {
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                        self.game.set_u16(
-                            at::DIALOGUE_MESSAGE_INDEX,
-                            if self.game.get_u8(at::LINK_ITEM_QUAKE_MEDALLION) != 0 {
-                                0x12b
-                            } else {
-                                0x12a
-                            },
-                        );
-                        self.body().sprite_show_message_minimal();
-                        return;
-                    } else if j == 80 {
-                        if self.game.get_u8(at::LINK_ITEM_QUAKE_MEDALLION) != 0 {
-                            if self.runtime.random_number(self.game) & 1 != 0 {
-                                self.sprite_spawn_bomb(k);
-                            } else {
-                                self.runtime.spawn_fireball(self.game, k);
-                            }
+                    GreatFish::Gives => bank.catfish_regurgitate_medallion(k),
+                    GreatFish::Spits => {
+                        if bank.runtime.random_number(bank.game) & 1 != 0 {
+                            bank.sprite_spawn_bomb(k);
                         } else {
-                            self.catfish_regurgitate_medallion(k);
+                            bank.runtime.spawn_fireball(bank.game, k);
                         }
                     }
-                    if j < 160 {
-                        self.game.set_sprite_graphics(k, G[(j >> 3) as usize]);
-                    }
                 }
-            }
-            _ => {}
-        }
+            });
     }
 
     pub fn vitreous_draw(&mut self, k: usize) {
@@ -3430,78 +3357,11 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn sprite_d5_dig_game_guy(&mut self, k: usize) {
         self.digging_game_guy_draw(k);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        self.body().sprite_behave_as_barrier(k);
-        self.body().sprite_move_xy(k);
-        self.game.set_sprite_velocity_x(k, 0);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.sprite(k).y_low().wrapping_add(7) < self.game.get_u8(at::LINK_Y_COORD)
-                    && self.body().sprite_direction_to_face_link(k).0 == 2
-                {
-                    if self.game.get_u8(at::FOLLOWER_INDICATOR) == 0 {
-                        self.mind().asks(k, 0x187);
-                    } else {
-                        self.body().sprite_show_solicited_message(k, 0x18c);
-                    }
-                }
-            }
-            1 => {
-                if self.mind().hears_yes() && self.game.amount(Amount::Money) >= 80 {
-                    self.game.add_amount(Amount::Money, -80);
-                    self.body().sprite_show_message_unconditional(0x188);
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_graphics(k, 1);
-                    self.game.set_sprite_main_delay(k, 80);
-                    self.game.set_u8(at::BEAMOS_X_HI, 0);
-                    self.game.set_u8(at::BEAMOS_X_HI + 1, 0);
-                    self.game.set_sprite_aux1_delay(k, 5);
-                    self.runtime
-                        .initialize_secondary_item_minigame(self.game, 1);
-                    self.game.set_u8(at::MUSIC_CONTROL, 14);
-                } else {
-                    self.body().sprite_show_message_unconditional(0x189);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_graphics(k, 1);
-                } else if self.game.sprite(k).aux1_delay() == 0 {
-                    let g = self.game.sprite(k).graphics() ^ 3;
-                    self.game.set_sprite_graphics(k, g);
-                    if g & 1 != 0 {
-                        self.game.set_sprite_velocity_x(k, (-16i8) as u8);
-                    }
-                    self.game.set_sprite_aux1_delay(k, 5);
-                }
-            }
-            3 => {
-                self.game.set_sprite_ai_state(k, 4);
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 0);
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 30);
-            }
-            4 => {
-                if (self.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2) as i8) > 0
-                    || self.game.get_u8(at::LINK_POSITION_MODE) & 1 != 0
-                {
-                    return;
-                }
-                self.game.set_u8(at::MUSIC_CONTROL, 9);
-                self.game.set_sprite_ai_state(k, 5);
-                self.game.set_u8(at::IS_ARCHER_OR_SHOVEL_GAME, 0);
-                self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x18a);
-                self.body().sprite_show_message_minimal();
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 254);
-            }
-            5 => {
-                self.body().sprite_show_solicited_message(k, 0x18b);
-            }
-            _ => {}
-        }
+        let refuses = (self.game.get_u8(at::FOLLOWER_INDICATOR) != 0).then_some(0x18c);
+        self.mind()
+            .digging_host(k, DIGGING, 30, [14, 9], refuses, &mut |mind, _| {
+                mind.host.initialize_secondary_item_minigame(mind.game, 1);
+            });
     }
 
     pub fn sprite_aa_pikit(&mut self, k: usize) {

@@ -19,6 +19,7 @@ use crate::{cel, game::Game};
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
 use z3_kit::natives::Warlock;
+use z3_kit::natives::minigames::Game as ChestGame;
 use z3_kit::natives::{Mind, orbit::swing};
 use z3_kit::shop::{Deal, deal};
 
@@ -1729,57 +1730,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.body().sprite_behave_as_barrier(k);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.mind().asks(k, 0x176);
+        self.mind().gives_once(k, 0x176, &mut |mind, k| {
+            let bits = mind.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS);
+            let is_left = bits & 0x4000 == 0;
+            if is_left {
+                mind.game
+                    .set_u16(at::DUNG_SAVEGAME_STATE_BITS, bits | 0x4000);
+                SpriteMainBank2b::of(mind).shop_item_handle_receipt(k, 0x46);
             }
-            1 => {
-                let bits = self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS);
-                if bits & 0x4000 == 0 {
-                    self.game
-                        .set_u16(at::DUNG_SAVEGAME_STATE_BITS, bits | 0x4000);
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.shop_item_handle_receipt(k, 0x46);
-                } else {
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => self.game.set_sprite_ai_state(k, 0),
-            _ => {}
-        }
+            is_left
+        });
     }
 
-    fn chest_game_logic(&mut self, k: usize, prompt: u16, cost: u16, credits: u8) {
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.get_u8(at::MINIGAME_CREDITS).wrapping_sub(1) >= 2
-                    && self.body().sprite_show_solicited_message(k, prompt) & 0x100 != 0
-                {
-                    self.game.set_sprite_ai_state(k, 1);
-                }
-            }
-            1 => {
-                if self.mind().hears_yes() && self.shop_item_handle_cost(cost) {
-                    self.game.set_u8(at::MINIGAME_CREDITS, credits);
-                    self.runtime.show_message(self.game, 0x17f);
-                    self.game.set_sprite_ai_state(k, 2);
-                } else {
-                    self.runtime.show_message(self.game, 0x180);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => {
-                let m = if self.game.get_u8(at::MINIGAME_CREDITS) == 0 {
-                    0x163
-                } else {
-                    0x17f
-                };
-                self.body().sprite_show_solicited_message(k, m);
-            }
-            _ => {}
-        }
-    }
     pub fn chest_game_guy(&mut self, k: usize) {
         self.body().cel_allocate_defer_to_player(k);
         self.runtime.draw_single_large(self.game, k);
@@ -1790,34 +1752,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let f =
             self.game.sprite(k).cel_flags() & 63 | (self.game.get_u8(at::FRAME_COUNTER) << 3 & 64);
         self.game.set_sprite_cel_flags(k, f);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.get_u8(at::MINIGAME_CREDITS).wrapping_sub(1) >= 2
-                    && self.body().sprite_show_solicited_message(k, 0x160) & 0x100 != 0
-                {
-                    self.game.set_sprite_ai_state(k, 1);
-                }
-            }
-            1 => {
-                if self.mind().hears_yes() && self.shop_item_handle_cost(30) {
-                    self.game.set_u8(at::MINIGAME_CREDITS, 2);
-                    self.runtime.show_message(self.game, 0x164);
-                    self.game.set_sprite_ai_state(k, 2);
-                } else {
-                    self.runtime.show_message(self.game, 0x161);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => {
-                let m = if self.game.get_u8(at::MINIGAME_CREDITS) == 0 {
-                    0x163
-                } else {
-                    0x17f
-                };
-                self.body().sprite_show_solicited_message(k, m);
-            }
-            _ => {}
-        }
+        self.mind().chest_host(
+            k,
+            ChestGame {
+                asks: 0x160,
+                price: 30,
+                begins: 0x164,
+                no: 0x161,
+                goes_on: 0x17f,
+                over: 0x163,
+            },
+            2,
+        );
     }
     pub fn mini_chest_game_guy(&mut self, k: usize) {
         let d = self.body().sprite_direction_to_face_link(k).0 ^ 3;
@@ -1828,7 +1774,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         self.body().sprite_behave_as_barrier(k);
-        self.chest_game_logic(k, 0x17e, 20, 1);
+        self.mind().chest_host(
+            k,
+            ChestGame {
+                asks: 0x17e,
+                price: 20,
+                begins: 0x17f,
+                no: 0x180,
+                goes_on: 0x17f,
+                over: 0x163,
+            },
+            1,
+        );
     }
     pub fn lost_woods_chest_game_guy(&mut self, k: usize) {
         self.nice_thief_animate(k);
@@ -1836,7 +1793,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         self.body().sprite_behave_as_barrier(k);
-        self.chest_game_logic(k, 0x181, 100, 1);
+        self.mind().chest_host(
+            k,
+            ChestGame {
+                asks: 0x181,
+                price: 100,
+                begins: 0x17f,
+                no: 0x180,
+                goes_on: 0x17f,
+                over: 0x163,
+            },
+            1,
+        );
     }
 
     pub fn zoro(&mut self, k: usize) {

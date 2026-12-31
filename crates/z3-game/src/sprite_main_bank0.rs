@@ -5,6 +5,7 @@
 //! translation units cross the explicit [`SpriteMainBank0Runtime`] boundary.
 
 use crate::fields as at;
+use crate::sprite_main_bank1::BOTTLE_VENDOR_FISH_REWARD_TYPE;
 use crate::sprite_state::SpriteField;
 use crate::story_state::StoryAccess;
 use crate::{
@@ -13,6 +14,9 @@ use crate::{
 };
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
+use z3_kit::natives::minigames;
+use z3_kit::natives::ponds::{Pond, WishSays};
+use z3_kit::natives::trades::{Catches, Fortune, Offer};
 use z3_kit::natives::{Mind, orbit};
 
 const GIANT_MOLDORM_SEGMENT: [DrawMultipleData; 8] = [
@@ -436,6 +440,32 @@ pub const GANON_DRAW_FLAGS_2: [u8; 12] = [0, 0, 0, 0x40, 0x40, 0x40, 0x40, 0x40,
 // These two unused C globals are retained for source-inventory parity.
 pub static mut CTR: i32 = 0;
 pub static mut FOO: bool = false;
+
+const BOTTLE_OFFER: Offer = Offer {
+    asks: 0xd1,
+    price: 100,
+    yes: 0xd2,
+    no: 0xd3,
+};
+const CATCHES: Catches = Catches {
+    says: [0xd5, 0xd6],
+    for_bee: 0xdb,
+    for_fish: BOTTLE_VENDOR_FISH_REWARD_TYPE,
+};
+const FLIPPER_OFFER: Offer = Offer {
+    asks: 0x142,
+    price: 500,
+    yes: 0x144,
+    no: 0x145,
+};
+const ARCHERY: minigames::Game = minigames::Game {
+    asks: 0x85,
+    price: 20,
+    begins: 0x86,
+    no: 0x87,
+    goes_on: 0x88,
+    over: 0x88,
+};
 
 pub trait SpriteMainBank0Runtime: z3_engine::sprite::SpriteHooks {
     fn sprite_active_cross_bank(&mut self, _game: &mut Game<'_>, _slot: usize, _kind: u8) {}
@@ -987,72 +1017,18 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn fortune_teller_light_or_dark_world(&mut self, slot: usize, dark_world: bool) {
-        const PRICES: [u16; 4] = [10, 15, 20, 30];
-        match self.game.sprite(slot).ai_state() {
-            0 => {
-                self.game.set_sprite_graphics(slot, 0);
-                let selection = crate::misc::get_random_number(self.game) & 3;
-                self.game.set_sprite_scratch_a(slot, selection << 1);
-                self.game.set_sprite_ai_state(
-                    slot,
-                    if self.game.amount(Amount::Money) < i64::from(PRICES[usize::from(selection)]) {
-                        1
-                    } else {
-                        2
-                    },
-                );
-            }
-            1 => {
-                self.body().sprite_show_solicited_message(slot, 0xf2);
-            }
-            2 => {
-                if self.body().sprite_show_solicited_message(slot, 0xf3) & 0x100 != 0 {
-                    self.game.set_sprite_main_delay(slot, 0xff);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-                    self.game.set_sprite_ai_state(slot, 3);
-                }
-            }
-            3 => {
-                if self.mind().hears_yes() {
-                    if self.game.sprite(slot).main_delay() == 0 {
-                        let state = self.game.sprite(slot).ai_state();
-                        self.game.set_sprite_ai_state(slot, state.wrapping_add(1));
-                    }
-                    self.game
-                        .set_sprite_graphics(slot, self.game.get_u8(at::FRAME_COUNTER) >> 4 & 1);
-                } else {
-                    self.body().sprite_show_message_unconditional(0xf5);
-                    self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                }
-            }
-            4 => self
-                .runtime
-                .fortune_teller_perform_pseudo_science(self.game, slot),
-            5 => {
-                if !dark_world {
-                    self.game.set_sprite_graphics(slot, 0);
-                }
-                let price = PRICES[usize::from(self.game.sprite(slot).scratch_a() >> 1)];
-                self.game.set_u8(
-                    at::DIALOGUE_NUMBER,
-                    (price / 10) as u8 | ((price % 10) as u8) << 4,
-                );
-                self.game.set_u8(at::DIALOGUE_NUMBER + 1, 0);
-                self.body().sprite_show_message_unconditional(0xf4);
-                let state = self.game.sprite(slot).ai_state();
-                self.game.set_sprite_ai_state(slot, state.wrapping_add(1));
-            }
-            6 => {
-                let price = PRICES[usize::from(self.game.sprite(slot).scratch_a() >> 1)];
-                self.game.add_amount(Amount::Money, -i64::from(price));
-                let state = self.game.sprite(slot).ai_state();
-                self.game.set_sprite_ai_state(slot, state.wrapping_add(1));
-                self.game.set_amount(Amount::HealthRefill, 160);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-            }
-            _ => {}
-        }
+        const SAYS: Fortune = Fortune {
+            poor: 0xf2,
+            asks: 0xf3,
+            no: 0xf5,
+            names_price: 0xf4,
+            prices: [10, 15, 20, 30],
+        };
+        self.mind()
+            .fortune_teller(slot, &SAYS, dark_world, &mut |mind, k| {
+                mind.host
+                    .fortune_teller_perform_pseudo_science(mind.game, k);
+            });
     }
 
     #[must_use]
@@ -1106,192 +1082,78 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn sprite_wish_pond3(&mut self, slot: usize) {
-        match self.game.sprite(slot).ai_state() {
-            0 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                if self.game.sprite(slot).main_delay() != 0
-                    || self.body().sprite_check_if_link_is_busy()
-                {
-                    return;
-                }
-                if self.body().sprite_show_message_on_contact(slot, 0x14a) & 0x100 != 0 {
-                    self.game.set_sprite_ai_state(slot, 1);
-                    self.runtime.link_reset_properties_a(self.game);
-                    self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
-                    self.game.set_sprite_head_direction(slot, 0);
-                }
-            }
-            1 => {
-                if self.mind().hears_yes() {
-                    self.body().sprite_show_message_unconditional(0x8a);
-                    self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-                } else {
-                    self.body().sprite_show_message_unconditional(0x14b);
-                    self.game.set_sprite_ai_state(slot, 0);
-                    self.game.set_sprite_main_delay(slot, 0xff);
-                }
-            }
-            2 => {
-                self.game.set_sprite_ai_state(slot, 3);
-                let choice = usize::from(self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX));
-                self.game.set_sprite_scratch_c(slot, choice as u8);
-                let item = self.game.get_u8(at::LINK_ITEM_BOW + choice);
-                self.game.set_u8(at::LINK_ITEM_BOW + choice, 0);
-                let item_variant = if choice == 3 || choice == 32 { 1 } else { item };
-                let item_index = usize::from(WISH_POND_ITEM_OFFSETS[choice])
-                    .wrapping_add(usize::from(item_variant))
+        const SAYS: WishSays = WishSays {
+            asks: 0x14a,
+            chooses: 0x8a,
+            no: 0x14b,
+            is_yours: 0x8b,
+            is_sure: 0x8d,
+            honest: 0x8e,
+            about: [0x8f, 0x90, 0x92, 0x91, 0x93],
+        };
+        let is_light = self.game.world_state().world == 0;
+        self.mind().wishing_water(
+            slot,
+            &SAYS,
+            &|thing| match (is_light, thing) {
+                (true, 12) => (Some(42), 0x8c, 1),
+                (true, 4) => (Some(5), 0x8c, 2),
+                (_, 22) => (Some(44), 0x8c, 3),
+                (false, 58) => (Some(59), 0x14f, 4),
+                (false, 2) => (Some(3), 0x8c, 5),
+                _ => (None, 0x14d, 0),
+            },
+            &mut |mind, choice| {
+                let item = mind.game.get_u8(at::LINK_ITEM_BOW + choice);
+                mind.game.set_u8(at::LINK_ITEM_BOW + choice, 0);
+                let variant = if choice == 3 || choice == 32 { 1 } else { item };
+                let index = usize::from(WISH_POND_ITEM_OFFSETS[choice])
+                    .wrapping_add(usize::from(variant))
                     .wrapping_sub(1);
-                let pond_item = WISH_POND_ITEM_DATA[item_index];
-                self.runtime.add_tossed_pond_item(self.game, pond_item);
-                self.runtime.hud_refresh_icon(self.game);
-                self.game.set_sprite_graphics(slot, pond_item);
-                self.game.set_sprite_scratch_d(slot, item);
-                self.game.set_sprite_main_delay(slot, 0xff);
-            }
-            3 => {
-                if self.game.sprite(slot).main_delay() == 0 {
-                    let (spawned, info) = self
-                        .runtime
-                        .sprite_spawn_dynamically(self.game, slot, 0x72)
-                        .expect("Sprite_WishPond3 spawn must succeed");
-                    self.set_sprite_x(spawned, info.r0_x);
-                    self.set_sprite_y(spawned, info.r2_y.wrapping_sub(80));
-                    self.game.set_u8(at::MUSIC_CONTROL, 0x1b);
-                    self.game.set_u8(at::LAST_MUSIC_CONTROL, 0);
-                    self.game.set_sprite_scratch_b(spawned, 1);
-                    self.runtime.palette_assert_translucency_swap(self.game);
-                    self.runtime.palette_filter_wish_ponds(self.game);
-                    self.game.set_sprite_scratch_e(slot, spawned as u8);
-                    self.game.set_sprite_ai_state(slot, 4);
-                    self.game.set_sprite_main_delay(slot, 0xff);
-                }
-            }
-            4 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
-                    self.runtime.palette_filter_sp5f(self.game);
-                    if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 0 {
-                        self.body().sprite_show_message_unconditional(0x8b);
-                        self.runtime.palette_revert_translucency_swap(self.game);
-                        self.game.set_u8(at::BLEND_LAYERS, 0);
-                        self.game.set_u8(at::BLEND_MODE, 0x20);
-                        let value = self.game.get_u8(at::COLORS_CHANGED);
-                        self.game.set_u8(at::COLORS_CHANGED, value.wrapping_add(1));
-                        self.game.set_sprite_ai_state(slot, 5);
-                    }
-                }
-            }
-            5 => {
-                let next = if self.mind().hears_yes() { 6 } else { 11 };
-                self.game.set_sprite_ai_state(slot, next);
-            }
-            6 => {
-                self.game.set_sprite_ai_state(slot, 7);
-                let graphics = self.game.sprite(slot).graphics();
-                if self.game.world_state().world == 0 {
-                    match graphics {
-                        12 => {
-                            self.game.set_sprite_graphics(slot, 42);
-                            self.game.set_sprite_head_direction(slot, 1);
-                        }
-                        4 => {
-                            self.game.set_sprite_graphics(slot, 5);
-                            self.game.set_sprite_head_direction(slot, 2);
-                        }
-                        22 => {
-                            self.game.set_sprite_graphics(slot, 44);
-                            self.game.set_sprite_head_direction(slot, 3);
-                        }
-                        _ => {
-                            self.body().sprite_show_message_unconditional(0x14d);
-                            return;
-                        }
-                    }
-                } else {
-                    match graphics {
-                        58 => {
-                            self.game.set_sprite_graphics(slot, 59);
-                            self.game.set_sprite_head_direction(slot, 4);
-                            self.body().sprite_show_message_unconditional(0x14f);
-                            return;
-                        }
-                        2 => {
-                            self.game.set_sprite_graphics(slot, 3);
-                            self.game.set_sprite_head_direction(slot, 5);
-                        }
-                        22 => {
-                            self.game.set_sprite_graphics(slot, 44);
-                            self.game.set_sprite_head_direction(slot, 3);
-                        }
-                        _ => {
-                            self.body().sprite_show_message_unconditional(0x14d);
-                            return;
-                        }
-                    }
-                }
-                self.body().sprite_show_message_unconditional(0x8c);
-            }
-            7 => {
-                let choice = usize::from(self.game.sprite(slot).scratch_c());
+                let picture = WISH_POND_ITEM_DATA[index];
+                mind.host.add_tossed_pond_item(mind.game, picture);
+                mind.host.hud_refresh_icon(mind.game);
+                (item, picture)
+            },
+            &mut |mind, choice, count| {
                 if choice == 3 {
-                    self.game.set_u8(
-                        at::LINK_ITEM_BOW + choice,
-                        self.game.sprite(slot).scratch_d(),
-                    );
+                    mind.game.set_u8(at::LINK_ITEM_BOW + choice, count);
                 }
+            },
+            &mut |mind, _, what| SpriteMainBank0::of(mind).wish_pond_does(what),
+        );
+    }
+
+    /// What the original shows while the fairy comes and goes.
+    fn wish_pond_does(&mut self, what: Pond) {
+        match what {
+            Pond::Stills => self.runtime.link_reset_properties_a(self.game),
+            Pond::Darkens => {
                 self.runtime.palette_assert_translucency_swap(self.game);
-                self.game.set_u8(at::BLEND_LAYERS, 2);
-                self.game.set_u8(at::BLEND_MODE, 0x30);
-                let value = self.game.get_u8(at::COLORS_CHANGED);
-                self.game.set_u8(at::COLORS_CHANGED, value.wrapping_add(1));
-                self.game.set_sprite_ai_state(slot, 8);
+                self.runtime.palette_filter_wish_ponds(self.game);
             }
-            8 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
-                    self.runtime.palette_filter_sp5f(self.game);
-                    match self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) {
-                        30 => {
-                            let spawned = usize::from(self.game.sprite(slot).scratch_e());
-                            self.game.set_sprite_state(spawned, 0);
-                        }
-                        0 => self.game.set_sprite_ai_state(slot, 9),
-                        _ => {}
-                    }
-                }
+            Pond::Fades => self.runtime.palette_filter_sp5f(self.game),
+            Pond::Shows => {
+                self.runtime.palette_revert_translucency_swap(self.game);
+                self.wish_pond_blends(0, 0x20);
             }
-            9 => {
+            Pond::Dissolves => {
+                self.runtime.palette_assert_translucency_swap(self.game);
+                self.wish_pond_blends(2, 0x30);
+            }
+            Pond::Clears => {
                 self.runtime.palette_filter_restore_sp5f(self.game);
                 self.runtime.palette_revert_translucency_swap(self.game);
-                self.game.set_u8(at::ITEM_RECEIPT_METHOD, 2);
-                let item = self.game.sprite(slot).graphics();
-                self.runtime.link_receive_item(self.game, item, 2);
-                self.game.set_sprite_ai_state(slot, 10);
             }
-            10 => {
-                const MESSAGES: [u16; 5] = [0x8f, 0x90, 0x92, 0x91, 0x93];
-                let head_direction = self.game.sprite(slot).head_direction();
-                if head_direction != 0 {
-                    self.body().sprite_show_message_unconditional(
-                        MESSAGES[usize::from(head_direction - 1)],
-                    );
-                }
-                self.game.set_sprite_ai_state(slot, 0);
-                self.game.set_sprite_main_delay(slot, 0xff);
-            }
-            11 => {
-                self.body().sprite_show_message_unconditional(0x8d);
-                self.game.set_sprite_ai_state(slot, 12);
-            }
-            12 => {
-                let next = if self.mind().hears_yes() { 13 } else { 6 };
-                self.game.set_sprite_ai_state(slot, next);
-            }
-            13 => {
-                self.body().sprite_show_message_unconditional(0x8e);
-                self.game.set_sprite_ai_state(slot, 7);
-            }
-            _ => {}
         }
+    }
+
+    fn wish_pond_blends(&mut self, layers: u8, mode: u8) {
+        self.game.set_u8(at::BLEND_LAYERS, layers);
+        self.game.set_u8(at::BLEND_MODE, mode);
+        let changed = self.game.get_u8(at::COLORS_CHANGED);
+        self.game
+            .set_u8(at::COLORS_CHANGED, changed.wrapping_add(1));
     }
 
     pub fn sprite_spawn_small_splash(&mut self, slot: usize) -> i32 {
@@ -1389,13 +1251,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             );
             self.body().sprite_draw_single_large(slot);
             if aux2 != 0 {
-                if aux2 == 96 && self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
-                    self.game.set_sprite_main_delay(0, 112);
-                    let prize_index =
-                        usize::from(self.game.sprite(slot).scratch_b().wrapping_sub(1));
-                    self.game
-                        .add_amount(Amount::Money, i64::from(CASH_PRIZE[prize_index]));
-                }
+                self.mind().pays_for_hit(slot, &CASH_PRIZE);
                 self.game.set_sprite_flags2(slot, flags2 | 5);
                 self.archery_game_draw_prize(slot);
             }
@@ -1408,33 +1264,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             );
             self.body().sprite_draw_single_large(slot);
         }
-        if self.body().sprite_return_if_inactive(slot) {
-            return;
-        }
-        if self.game.sprite(slot).aux3_delay() == 1 {
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x3c);
-        }
-        let subtype = self.game.sprite(slot).subtype2().wrapping_add(1);
-        self.game.set_sprite_subtype2(slot, subtype);
-        self.body().sprite_move_x(slot);
-        if self.game.sprite(slot).aux1_delay() == 0 {
-            let delay = self.game.sprite(slot).main_delay();
-            self.game.set_sprite_ignore_projectile(slot, delay);
-            if delay == 0 {
-                if self.body().sprite_check_tile_collision(slot) != 0 {
-                    self.game.set_sprite_main_delay(slot, 16);
-                    self.game.set_sprite_aux2_delay(slot, 0);
-                }
-            } else if delay == 1 {
-                const TARGET_X: [u8; 2] = [(-24_i8) as u8, 8];
-                let graphics = usize::from(self.game.sprite(slot).graphics());
-                self.game.set_sprite_x_low(slot, TARGET_X[graphics]);
-                self.game
-                    .set_sprite_x_high(slot, (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8);
-                self.game.set_sprite_aux1_delay(slot, 32);
-                self.game.set_sprite_scratch_g(slot, 0);
-            }
-        }
+        self.mind().archery_target(slot);
     }
 
     pub fn chain_ball_trooper_draw(&mut self, slot: usize) {
@@ -1745,65 +1575,19 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             );
         }
         self.runtime.archery_game_guy_draw(self.game, slot);
-        if self.body().sprite_return_if_inactive(slot) {
-            return;
-        }
-        self.game.set_sprite_flags4(slot, 0);
-        if self.body().sprite_check_damage_to_link_same_layer(slot) {
-            self.body().sprite_nullify_hookshot_drag();
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
-            self.runtime.link_cancel_dash(self.game);
-        }
-        let delay = self.game.sprite(slot).main_delay();
-        if delay != 0 {
-            if delay & 7 == 0 {
-                self.runtime.queue_sfx2_with_pan(self.game, slot, 0x11);
-            }
-            self.game.set_sprite_graphics(slot, (delay & 4) >> 2);
-        } else {
-            const GRAPHICS: [u8; 4] = [3, 4, 3, 2];
-            let graphics_index = if self.game.sprite(slot).ai_state() != 0 {
-                usize::from(self.game.get_u8(at::FRAME_COUNTER) >> 5 & 3)
-            } else {
-                0
-            };
-            self.game
-                .set_sprite_graphics(slot, GRAPHICS[graphics_index]);
-        }
-
-        match self.game.sprite(slot).ai_state() {
-            0 => {
-                self.game.set_sprite_flags4(slot, 10);
-                if self.body().sprite_check_damage_to_link_same_layer(slot)
-                    && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
-                {
-                    self.game.set_sprite_ai_state(slot, 1);
-                    self.archery_game_guy_show_msg(slot, 0x85);
-                }
-            }
-            1 | 3 => {
-                if self.mind().hears_yes() && self.game.amount(Amount::Money) >= 20 {
-                    self.game.set_sprite_head_direction(slot, 0);
-                    self.game.set_u8(at::HIT_STREAK, 0);
-                    self.game.set_sprite_ai_state(slot, 2);
-                    self.archery_game_guy_show_msg(slot, 0x86);
-                } else {
-                    self.game.set_sprite_ai_state(slot, 0);
-                    self.archery_game_guy_show_msg(slot, 0x87);
-                }
-            }
-            2 => self.archery_game_host_proctor_game(slot),
-            _ => {}
-        }
+        self.mind().archery_host(
+            slot,
+            ARCHERY,
+            &mut |mind, _| {
+                mind.host
+                    .sprite_initialize_secondary_item_minigame(mind.game, 2);
+            },
+            &mut |mind, k| SpriteMainBank0::of(mind).archery_game_draw_arrows_left(k),
+        );
     }
 
-    pub fn archery_game_guy_show_msg(&mut self, slot: usize, message: u16) {
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
-        self.body().sprite_show_message_minimal();
-        self.game.set_sprite_main_delay(slot, 0);
-    }
-
-    pub fn archery_game_host_proctor_game(&mut self, slot: usize) {
+    /// Paints the arrows that are left. False if the host is out of sight.
+    fn archery_game_draw_arrows_left(&mut self, slot: usize) -> bool {
         const NUM_SPRITES: [u8; 6] = [5, 4, 3, 2, 1, 0];
         const X: [i8; 18] = [
             0, 0, 0, 0, 48, 48, 48, 48, 8, 8, 16, 16, 24, 24, 32, 32, 40, 40,
@@ -1817,20 +1601,9 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             0x33, 0x33, 0xb3, 0xb3, 0x73, 0x73, 0xf3, 0xf3, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32,
             0x32, 0x32, 0x32, 0x32,
         ];
-        if self.game.sprite(slot).head_direction() == 0 {
-            self.game.set_u8(at::BORROWED_ARROWS_LEFT, 5);
-            self.runtime
-                .sprite_initialize_secondary_item_minigame(self.game, 2);
-            self.game.set_sprite_aux1_delay(slot, 39);
-            self.game.add_amount(Amount::Money, -20);
-            self.game.set_sprite_head_direction(
-                slot,
-                self.game.sprite(slot).head_direction().wrapping_add(1),
-            );
-        }
         self.body().cel_allocate_from_region_a(0x34);
         let Some(info) = self.runtime.prep_cel_coord_or_double_ret(self.game, slot) else {
-            return;
+            return false;
         };
         let aux1 = self.game.sprite(slot).aux1_delay();
         let sprite_count = if aux1 != 0 {
@@ -1861,23 +1634,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 0,
             );
         }
-        let ancilla_active = (0..5).fold(0, |active, i| {
-            active | self.game.get_u8(at::ANCILLA_TYPE + i)
-        });
-        if self.game.get_u8(at::BORROWED_ARROWS_LEFT)
-            | self.game.sprite(slot).aux4_delay()
-            | ancilla_active
-            != 0
-        {
-            return;
-        }
-        self.game.set_sprite_flags4(slot, 0xa);
-        if self.body().sprite_check_damage_to_link_same_layer(slot)
-            && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
-        {
-            self.archery_game_guy_show_msg(slot, 0x88);
-            self.game.set_sprite_ai_state(slot, 3);
-        }
+        true
     }
 
     pub fn archery_game_draw_prize(&mut self, slot: usize) {
@@ -2937,132 +2694,14 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 
     pub fn sprite_52_king_zora(&mut self, slot: usize) {
         self.zora_king_draw(slot);
-        if self.body().sprite_return_if_inactive(slot) {
-            return;
-        }
-        match self.game.sprite(slot).ai_state() {
-            0 => {
-                if self
-                    .game
-                    .get_u16(at::LINK_X_COORD)
-                    .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                    .wrapping_add(16)
-                    < 32
-                    && self
-                        .game
-                        .get_u16(at::LINK_Y_COORD)
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                        .wrapping_add(48)
-                        < 96
-                {
-                    self.runtime.link_cancel_dash(self.game);
-                    self.game.set_sprite_main_delay(slot, 127);
-                    self.game.set_u8(at::SOUND_EFFECT_1, 0x35);
-                    self.game.set_sprite_ai_state(slot, 1);
-                    for other in (0..16).rev() {
-                        if other != slot && self.game.sprite(other).deflection_bits() & 0x80 == 0 {
-                            if self.game.sprite(other).state() == 10 {
-                                self.game.set_u8(at::LINK_STATE_BITS, 0);
-                                self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
-                            }
-                            self.body().sprite_kill_self(other);
-                        }
-                    }
-                }
-            }
-            1 => {
-                let delay = self.game.sprite(slot).main_delay();
-                if delay == 0 {
-                    self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_sprite_main_delay(slot, 127);
-                    self.game.set_u16(at::BG1_X_OFFSET, 0);
-                    self.game.set_sprite_graphics(slot, 4);
-                } else {
-                    self.game
-                        .set_u16(at::BG1_X_OFFSET, if delay & 1 != 0 { 0xffff } else { 1 });
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-                }
-            }
-            2 => {
-                const SURFACING_GRAPHICS: [u8; 16] =
-                    [0, 0, 0, 3, 9, 8, 7, 6, 9, 8, 7, 6, 5, 4, 5, 4];
-                let delay = self.game.sprite(slot).main_delay();
-                if delay == 0 {
-                    self.game.set_sprite_ai_state(slot, 3);
-                    self.game.set_sprite_main_delay(slot, 127);
-                } else {
-                    if delay == 28 {
-                        self.game.set_sprite_aux2_delay(slot, 15);
-                        self.sprite_spawn_big_splash(slot);
-                    }
-                    self.game
-                        .set_sprite_graphics(slot, SURFACING_GRAPHICS[usize::from(delay >> 3)]);
-                }
-            }
-            3 => {
-                const DIALOGUE_GRAPHICS: [u8; 8] = [0, 0, 1, 2, 1, 2, 0, 0];
-                let delay = self.game.sprite(slot).main_delay();
-                if delay == 0 {
-                    self.game.set_sprite_ai_state(slot, 4);
-                    self.game.set_sprite_main_delay(slot, 36);
-                    return;
-                }
-                self.game
-                    .set_sprite_graphics(slot, DIALOGUE_GRAPHICS[usize::from(delay >> 4)]);
-                match delay {
-                    80 => {
-                        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x142);
-                        self.body().sprite_show_message_minimal();
-                    }
-                    79 => {
-                        let answer = if self.mind().hears_yes() {
-                            0x143
-                        } else {
-                            0x146
-                        };
-                        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, answer);
-                        self.body().sprite_show_message_minimal();
-                        if !self.mind().hears_yes() {
-                            self.game.set_sprite_main_delay(slot, 0x30);
-                        }
-                    }
-                    78 => {
-                        if self.mind().hears_yes() && self.game.amount(Amount::Money) >= 500 {
-                            self.game.add_amount(Amount::Money, -500);
-                            self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x144);
-                            self.body().sprite_show_message_minimal();
-                            self.game.set_sprite_scratch_e(slot, 1);
-                        } else {
-                            self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x145);
-                            self.body().sprite_show_message_minimal();
-                            self.game.set_sprite_main_delay(slot, 0x30);
-                        }
-                    }
-                    77 if self.game.sprite(slot).scratch_e() != 0 => self
-                        .runtime
-                        .sprite_zora_regurgitate_flippers(self.game, slot),
-                    _ => {}
-                }
-            }
-            4 => {
-                const SUBMERGE_GRAPHICS: [u8; 21] = [
-                    12, 12, 12, 12, 12, 12, 11, 11, 11, 11, 11, 10, 10, 10, 10, 3, 3, 3, 3, 3, 3,
-                ];
-                let delay = self.game.sprite(slot).main_delay();
-                if delay == 0 {
-                    self.body().sprite_kill_self(slot);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                } else {
-                    if delay == 29 {
-                        self.game.set_sprite_aux2_delay(slot, 15);
-                        self.sprite_spawn_big_splash(slot);
-                    }
-                    self.game
-                        .set_sprite_graphics(slot, SUBMERGE_GRAPHICS[usize::from(delay >> 1)]);
-                }
-            }
-            _ => {}
-        }
+        self.mind().water_king(
+            slot,
+            FLIPPER_OFFER,
+            0x143,
+            0x146,
+            &mut |mind, k| SpriteMainBank0::of(mind).sprite_spawn_big_splash(k),
+            &mut |mind, k| mind.host.sprite_zora_regurgitate_flippers(mind.game, k),
+        );
     }
 
     pub fn sprite_spawn_big_splash(&mut self, slot: usize) {
@@ -6742,62 +6381,12 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             return;
         }
         self.runtime.bottle_merchant_detect_fish(self.game, slot);
-        self.body().sprite_behave_as_barrier(slot);
-        if self.body().sprite_check_if_link_is_busy() {
-            return;
-        }
-        if crate::misc::get_random_number(self.game) == 0 {
-            self.game.set_sprite_main_delay(slot, 20);
-            self.game.set_sprite_graphics(slot, 1);
-        } else if self.game.sprite(slot).main_delay() == 0 {
-            self.game.set_sprite_graphics(slot, 0);
-        }
-        match self.game.sprite(slot).ai_state() {
-            0 => {
-                if self.game.sprite(slot).scratch_a() == 0
-                    && self.game.sprite(slot).scratch_e() != 0
-                {
-                    self.game.set_sprite_ai_state(slot, 3);
-                } else if self.game.story().side_events & 2 != 0 {
-                    let _ = self.body().sprite_show_solicited_message(slot, 0xd4);
-                } else {
-                    self.mind().asks(slot, 0xd1);
-                }
-            }
-            1 => {
-                let agreed = self.mind().hears_yes() && self.game.amount(Amount::Money) >= 100;
-                self.mind().settles(slot, agreed, [0xd2, 0xd3]);
-            }
-            2 => {
-                self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
-                self.runtime.link_receive_item(self.game, 0x16, 0);
-                self.game.story_mut().side_events = self.game.story().side_events | 2;
-                self.game.add_amount(Amount::Money, -100);
-                self.game.set_sprite_ai_state(slot, 0);
-            }
-            3 => {
-                let message = if self.game.sprite(slot).signed_field(SpriteField::ScratchE) >= 0 {
-                    0xd5
-                } else {
-                    0xd6
-                };
-                self.body().sprite_show_message_unconditional(message);
-                self.game.set_sprite_ai_state(slot, 4);
-            }
-            4 => {
-                let target = self.game.sprite(slot).scratch_e();
-                if target as i8 >= 0 {
-                    self.game.set_sprite_state(usize::from(target - 1), 0);
-                    self.runtime.bottle_merchant_buy_bee(self.game, slot);
-                } else {
-                    self.game.set_sprite_state(usize::from(target & 0xf), 0);
-                    self.runtime.bottle_merchant_buy_fish(self.game, slot);
-                }
-                self.game.set_sprite_scratch_e(slot, 0);
-                self.game.set_sprite_ai_state(slot, 0);
-            }
-            _ => {}
-        }
+        let sold = (self.game.story().side_events & 2 != 0).then_some(0xd4);
+        self.mind()
+            .vendor(slot, BOTTLE_OFFER, sold, &CATCHES, &mut |mind, _| {
+                mind.gives(0x16);
+                mind.game.story_mut().side_events |= 2;
+            });
     }
 
     pub fn bottle_vendor_draw(&mut self, slot: usize) -> u8 {
@@ -7956,55 +7545,16 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if self.body().sprite_return_if_inactive(slot) {
             return;
         }
-        let saved_flags = self.game.sprite(slot).flags4();
-        self.game.set_sprite_flags4(slot, 2);
-        if self.body().sprite_check_damage_to_link_same_layer(slot) {
-            self.body().sprite_nullify_hookshot_drag();
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
-            self.runtime.link_cancel_dash(self.game);
-        }
-        self.game.set_sprite_flags4(slot, saved_flags);
-        if self.game.get_u8(at::FRAME_COUNTER) == 0 {
-            let animation_rate = (crate::misc::get_random_number(self.game) & 1) + 2;
-            self.game.set_sprite_scratch_a(slot, animation_rate);
-        }
-        let shift = u32::from(self.game.sprite(slot).scratch_a()) + 1;
-        let clock = u32::from(self.game.get_u8(at::FRAME_COUNTER));
-        self.game
-            .set_sprite_graphics(slot, (clock >> shift) as u8 & 7);
-        if self.body().sprite_check_if_link_is_busy() {
-            return;
-        }
-        match self.game.sprite(slot).ai_state() {
-            0 => match self.game.get_u8(at::LINK_ITEM_MUSHROOM) {
-                0 => {
-                    let message = if self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) & 0x80 != 0 {
-                        0x4b
-                    } else {
-                        0x4a
-                    };
-                    let _ = self.body().sprite_show_solicited_message(slot, message);
-                }
-                1 => {
-                    if self.game.get_u8(at::BUTTONS_HELD) & 0x40 == 0 {
-                        let _ = self.body().sprite_show_solicited_message(slot, 0x4c);
-                    } else if self.body().sprite_check_damage_to_link_same_layer(slot)
-                        && self.game.get_u8(at::HUD_CUR_ITEM) == 5
-                    {
-                        self.witch_accept_shroom(slot);
-                    }
-                }
-                _ => {
-                    let _ = self.body().sprite_show_solicited_message(slot, 0x4a);
-                }
-            },
-            1 => {
-                self.game.set_sprite_ai_state(slot, 0);
-                self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
-                self.runtime.link_receive_item(self.game, 0x18, 0);
+        let says = match self.game.get_u8(at::LINK_ITEM_MUSHROOM) {
+            0 if self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) & 0x80 != 0 => Some(0x4b),
+            1 => (self.game.get_u8(at::BUTTONS_HELD) & 0x40 == 0).then_some(0x4c),
+            _ => Some(0x4a),
+        };
+        self.mind().brewer(slot, says, 0x18, &mut |mind, k| {
+            if mind.game.get_u8(at::HUD_CUR_ITEM) == 5 {
+                SpriteMainBank0::of(mind).witch_accept_shroom(k);
             }
-            _ => {}
-        }
+        });
     }
 
     pub fn witch_accept_shroom(&mut self, slot: usize) {
