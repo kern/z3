@@ -23,7 +23,7 @@ pub struct Compared {
     pub different: Vec<String>,
 }
 
-/// Asks everything `program` (oracle/rule_answers.c) answers.
+/// Asks everything `program` (c/oracle/rule_answers.c) answers.
 pub fn compare(program: &Path, assets: &Path, table: &RuleTable) -> io::Result<Compared> {
     let mut command = Command::new(program);
     let mut child = command.arg(assets).stdout(Stdio::piped()).spawn()?;

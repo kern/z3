@@ -1,4 +1,4 @@
-//! Local one-for-one translation of `src/ancilla.c` handlers and constructors.
+//! Local one-for-one translation of `c/src/ancilla.c` handlers and constructors.
 //!
 //! Genuine sprite, tile, graphics, and overworld calls cross the explicit
 //! [`AncillaRuntime`] boundary; ancilla-owned state transitions remain local.

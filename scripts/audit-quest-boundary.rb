@@ -42,7 +42,7 @@ def scan(crates, pattern)
   crates.flat_map do |crate|
     Dir[File.join(ROOT, 'crates', crate, 'src/**/*.rs')].sort.reject { |f| f.match?(TEST_FILE) }.flat_map do |file|
       production(file).map do |number, line|
-        text = line.gsub(%r{src/\w+\.[ch]|z3_parity::[\w:]+|"\h{20,}}, '')
+        text = line.gsub(%r{(?:c/)?src/\w+\.[ch]|z3_parity::[\w:]+|"\h{20,}}, '')
         "#{file.delete_prefix("#{ROOT}/")}:#{number}: #{line.strip}" if text.match?(pattern)
       end.compact
     end
@@ -86,7 +86,7 @@ puts 'Dependencies: quest -> player -> engine -> mapping; none reaches the conso
 
 # Every place pairs with a C variable at the same address.
 variables = Hash.new { |hash, key| hash[key] = [] }
-%w[src/variables.h src/features.h].each do |path|
+%w[c/src/variables.h c/src/features.h].each do |path|
   File.foreach(File.join(ROOT, path)) do |line|
     match = line.match(/^#define (\w+)\b.*g_ram\s*\+\s*(0x\h+|\d+)/)
     variables[Integer(match[2])] << match[1].downcase if match
@@ -103,7 +103,7 @@ wrong = places.scan(/^ {4}(\w+) = (0x\h+), 0x\h+;(?: \/\/ (\w+))?$/).map do |nam
     "#{name} at #{address}: C has #{known.join(', ')}"
   end
 end.compact
-abort_with('Places that do not match src/variables.h', wrong) unless wrong.empty?
+abort_with('Places that do not match c/src/variables.h', wrong) unless wrong.empty?
 puts "Places: every one pairs with its C variable (#{unnamed} are free bytes in C)"
 
 # Every decision a quest makes is compared with C by z3-verify's check_rules.

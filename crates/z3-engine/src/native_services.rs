@@ -1435,7 +1435,7 @@ impl<Q: QuestScenes> PlayerCelHooks for NativeGameServices<'_, Q> {
     }
 
     fn swimming_animation(&self, index: usize) -> u8 {
-        // kSwimmingTab1 from src/player_oam.c. Keep the production service
+        // kSwimmingTab1 from c/src/player_oam.c. Keep the production service
         // explicit so it cannot silently inherit a placeholder hook.
         [2, 0, 1, 0][index]
     }

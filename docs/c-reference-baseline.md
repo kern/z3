@@ -20,8 +20,9 @@ no C source change is needed.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-scripts/build-c-reference.sh
+.venv/bin/python -m pip install -r extract/requirements.txt
+scripts/extract-assets.sh
+scripts/build-c-oracle.sh
 cargo test --workspace
 # Full C/Rust oracle and deterministic-state gate:
 scripts/test-parity.sh

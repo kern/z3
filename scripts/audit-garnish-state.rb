@@ -5,8 +5,8 @@
 require_relative 'field_table'
 
 root = File.expand_path('..', __dir__)
-variables = File.read(File.join(root, 'src/variables.h'))
-c_sprite = File.read(File.join(root, 'src/sprite.c'))
+variables = File.read(File.join(root, 'c/src/variables.h'))
+c_sprite = File.read(File.join(root, 'c/src/sprite.c'))
 rust = FieldTable.resolve(File.read(File.join(root, 'crates/z3-engine/src/garnish_state.rs')))
 
 FIELDS = {

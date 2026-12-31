@@ -1,7 +1,7 @@
 //! Compatibility decoder for the C reference's legacy replay event stream.
 //!
 //! This implements the command layout used by `StateRecorder_RecordCmd` and
-//! `StateRecorder_ReadNextReplayState` in `src/zelda_rtl.c`. Delay fields use a
+//! `StateRecorder_ReadNextReplayState` in `c/src/zelda_rtl.c`. Delay fields use a
 //! continuation encoding where each `0xff` contributes 255 and the first byte
 //! below 255 terminates the value.
 

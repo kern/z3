@@ -10,7 +10,7 @@ Scope and remaining work: [modernization inventory](rust-modernization-plan.md#i
   it does not supply alternate movement math.
 - Apple Clang 21.0.0 (`clang-2100.1.1.101`), `arm64-apple-darwin25.5.0`.
 - C compilation and dylib link order remain defined by
-  [`build-c-reference.sh`](../scripts/build-c-reference.sh) and
+  [`build-c-oracle.sh`](../scripts/build-c-oracle.sh) and
   [`build-c-oracle.sh`](../scripts/build-c-oracle.sh): `-O2 -Werror`, the existing
   prototype warning suppression, SDL includes/defines and system-volume policy.
   The oracle wrapper additionally uses `-fPIC`; SDL2 and libm remain linked.
@@ -62,7 +62,7 @@ The final host stage was run separately:
 ```sh
 cargo build -q -p z3-native --bin z3
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-  target/debug/z3 --config config/parity.ini --frames 600 zelda3.sfc
+  target/debug/z3 --config scripts/parity.toml --frames 600 zelda3.sfc
 ```
 
 The new movement gate is wired into `scripts/test-parity.sh` for future runs:

@@ -1,4 +1,5 @@
 #!/bin/sh
+# Checks the ROM and takes the pieces out of it, if that is not done yet.
 set -eu
 
 expected_rom_sha256=66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb
@@ -19,11 +20,8 @@ fi
 
 if [ ! -x .venv/bin/python ]; then
   echo "Missing .venv. Run: python3 -m venv .venv" >&2
-  echo "Then run: .venv/bin/python -m pip install -r requirements.txt" >&2
+  echo "Then run: .venv/bin/python -m pip install -r extract/requirements.txt" >&2
   exit 1
 fi
 
-make -j8 \
-  PYTHON=.venv/bin/python \
-  CC=clang \
-  CFLAGS='-O2 -Werror -Wno-deprecated-non-prototype -I . -I/opt/homebrew/include/SDL2 -D_THREAD_SAFE -DSYSTEM_VOLUME_MIXER_AVAILABLE=0'
+make -C c PYTHON="$PWD/.venv/bin/python" ../zelda3_assets.dat

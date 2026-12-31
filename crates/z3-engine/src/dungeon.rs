@@ -1,7 +1,7 @@
 //! Dungeon room construction, transitions, doors, tags, and runtime effects.
 //!
 //! This module preserves the original tilemaps and wrapping
-//! arithmetic from `src/dungeon.c`. Cross-translation-unit calls and ROM assets
+//! arithmetic from `c/src/dungeon.c`. Cross-translation-unit calls and ROM assets
 //! are exposed through [`DungeonHooks`].
 
 use crate::fields::{self as at, Field};

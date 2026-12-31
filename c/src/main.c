@@ -5,7 +5,6 @@
 #include <stdbool.h>
 #include <SDL.h>
 #ifdef _WIN32
-#include "platform/win32/volume_control.h"
 #include <direct.h>
 #else
 #include <sys/stat.h>
@@ -695,15 +694,8 @@ static void HandleGamepadInput(int button, bool pressed) {
 }
 
 static void HandleVolumeAdjustment(int volume_adjustment) {
-#if SYSTEM_VOLUME_MIXER_AVAILABLE
-  int current_volume = GetApplicationVolume();
-  int new_volume = IntMin(IntMax(0, current_volume + volume_adjustment * 5), 100);
-  SetApplicationVolume(new_volume);
-  printf("[System Volume]=%i\n", new_volume);
-#else
   g_sdl_audio_mixer_volume = IntMin(IntMax(0, g_sdl_audio_mixer_volume + volume_adjustment * (SDL_MIX_MAXVOLUME >> 4)), SDL_MIX_MAXVOLUME);
   printf("[SDL mixer volume]=%i\n", g_sdl_audio_mixer_volume);
-#endif
 }
 
 // Approximates atan2(y, x) normalized to the [0,4) range

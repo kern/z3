@@ -1,4 +1,4 @@
-//! Shared parts of `src/misc.c`: loading, torches, sounds, victories, receipts.
+//! Shared parts of `c/src/misc.c`: loading, torches, sounds, victories, receipts.
 //!
 //! Operations owned by other modules are exposed through [`MiscHooks`].
 use crate::fields::{self as at, Field};

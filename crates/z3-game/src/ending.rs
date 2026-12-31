@@ -1,6 +1,6 @@
 //! Opening, Triforce-room, ending, and credits state machines.
 //!
-//! This is a mechanical port of `src/ending.c`.  Fields overlap as in the
+//! This is a mechanical port of `c/src/ending.c`.  Fields overlap as in the
 //! original, and every arithmetic operation that was byte/word sized in C is explicitly wrapping here.
 
 use crate::fields::{self as at, Field};

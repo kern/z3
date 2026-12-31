@@ -1,4 +1,4 @@
-//! Exact S-DSP state machine and sample generation from `snes/dsp.c`.
+//! Exact S-DSP state machine and sample generation from `c/snes/dsp.c`.
 //!
 //! The C object borrows APU RAM through a pointer. This safe port preserves the
 //! ownership boundary by accepting the shared RAM on methods which access it.

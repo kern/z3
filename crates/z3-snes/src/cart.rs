@@ -1,4 +1,4 @@
-//! Exact cartridge address-decoding behavior from `snes/cart.c`.
+//! Exact cartridge address-decoding behavior from `c/snes/cart.c`.
 //!
 //! The address calculations intentionally use masks rather than modulo. That
 //! preserves the mirroring behavior of the C implementation, including for

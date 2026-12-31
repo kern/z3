@@ -1,4 +1,4 @@
-//! One-for-one translation of `src/sprite_main.c` definitions beginning in
+//! One-for-one translation of `c/src/sprite_main.c` definitions beginning in
 //! source lines 7001 through 14000.
 
 #![allow(dead_code)]

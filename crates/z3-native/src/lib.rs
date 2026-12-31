@@ -1,4 +1,4 @@
-//! SDL2 native-host policy translated from `src/main.c`.
+//! SDL2 native-host policy translated from `c/src/main.c`.
 
 pub mod native_app;
 

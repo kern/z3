@@ -31,14 +31,14 @@ fn declaration<'a>(source: &'a str, name: &str) -> Result<&'a str, Error> {
 }
 
 fn audit_private_abi(root: &Path) -> Result<(), Error> {
-    let original = std::fs::read_to_string(root.join("src/zelda_rtl.c"))?;
-    let harness = std::fs::read_to_string(root.join("oracle/recorder_file_oracle.c"))?;
+    let original = std::fs::read_to_string(root.join("c/src/zelda_rtl.c"))?;
+    let harness = std::fs::read_to_string(root.join("c/oracle/recorder_file_oracle.c"))?;
     if tokens(declaration(&original, "StateRecorder")?)
         != tokens(declaration(&harness, "StateRecorder")?)
     {
         return Err("recorder oracle private ABI no longer matches original C typedef".into());
     }
-    let util = std::fs::read_to_string(root.join("src/util.h"))?;
+    let util = std::fs::read_to_string(root.join("c/src/util.h"))?;
     if tokens(declaration(&util, "ByteArray")?)
         != "typedefstructByteArray{uint8*data;size_tsize,capacity;}ByteArray;"
     {
@@ -136,7 +136,7 @@ impl Drop for Oracle {
 }
 
 fn check_reference_files(root: &Path) -> Result<usize, Error> {
-    let c_source = std::fs::read_to_string(root.join("src/zelda_rtl.c"))?;
+    let c_source = std::fs::read_to_string(root.join("c/src/zelda_rtl.c"))?;
     let list = c_source
         .split("kReferenceSaves[] = {")
         .nth(1)

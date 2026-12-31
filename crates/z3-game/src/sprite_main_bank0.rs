@@ -1,4 +1,4 @@
-//! One-for-one translation of `src/sprite_main.c` definitions beginning in
+//! One-for-one translation of `c/src/sprite_main.c` definitions beginning in
 //! source lines 1 through 7000.
 //!
 //! Sprite-owned memory mutations stay in this module. Calls owned by other

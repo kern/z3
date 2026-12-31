@@ -1,4 +1,4 @@
-//! Player cel construction, faithfully ported from `src/player_oam.c`.
+//! Player cel construction, faithfully ported from `c/src/player_oam.c`.
 
 #![allow(non_upper_case_globals)]
 

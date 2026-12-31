@@ -2,7 +2,7 @@
 //!
 //! These views borrow the existing bytes; they never cache or duplicate state.
 //! Byte accessors intentionally overlap the coordinate words, matching the
-//! aliases in `src/variables.h`. Values retain their original bit patterns:
+//! aliases in `c/src/variables.h`. Values retain their original bit patterns:
 //! callers choose the signed interpretation or wrapping arithmetic they need.
 
 use crate::fields as at;

@@ -1,4 +1,4 @@
-//! Deterministic host-side behavior translated from `src/main.c`.
+//! Deterministic host-side behavior translated from `c/src/main.c`.
 //!
 //! Window, renderer, controller discovery, and audio-device calls belong in a
 //! thin platform adapter.  The state transitions and byte transformations in
@@ -223,14 +223,18 @@ pub fn write_save_file(path: &Path, save_file: &[u8; 0x2000]) -> io::Result<()> 
     file.write_all(save_file)
 }
 
-/// Finds `zelda3.ini` in the current directory or either of its first two
-/// ancestors, matching the bounded startup search in `SwitchDirectory`.
+/// Finds the original's asset file in the current directory or either of its
+/// first two ancestors, as far as the C version's `SwitchDirectory` looks.
 #[must_use]
 pub fn find_project_directory(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
         .take(3)
-        .find(|directory| directory.join("zelda3.ini").is_file())
+        .find(|directory| {
+            ["zelda3_assets.dat", "zelda3_assets.bps"]
+                .iter()
+                .any(|name| directory.join(name).is_file())
+        })
         .map(Path::to_path_buf)
 }
 
@@ -622,7 +626,7 @@ mod tests {
         ));
         let nested = root.join("one/two/three");
         fs::create_dir_all(&nested).unwrap();
-        File::create(root.join("zelda3.ini")).unwrap();
+        File::create(root.join("zelda3_assets.dat")).unwrap();
         assert_eq!(
             find_project_directory(&root.join("one/two")),
             Some(root.clone())

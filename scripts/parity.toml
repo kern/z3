@@ -1,0 +1,40 @@
+[general]
+autosave = false
+display_perf_in_title = false
+extended_aspect_ratio = "4:3"
+disable_frame_delay = true
+
+[graphics]
+window_size = "256x224"
+fullscreen = 0
+window_scale = 1
+new_renderer = false
+enhanced_mode7 = false
+ignore_aspect_ratio = false
+no_sprite_limits = false
+output_method = "SDL-Software"
+linear_filtering = false
+dim_flashes = false
+
+[sound]
+enable_audio = false
+audio_freq = 32000
+audio_channels = 2
+audio_samples = 512
+enable_msu = false
+
+[features]
+item_switch_lr = false
+item_switch_lr_limit = false
+turn_while_dashing = false
+mirror_to_darkworld = false
+collect_items_with_sword = false
+break_pots_with_sword = false
+disable_low_health_beep = false
+skip_intro_on_keypress = false
+show_max_items_in_yellow = false
+more_active_bombs = false
+carry_more_rupees = false
+misc_bug_fixes = false
+game_changing_bug_fixes = false
+cancel_bird_travel = false

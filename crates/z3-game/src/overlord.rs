@@ -1,4 +1,4 @@
-//! Overlord (room-controller) logic, faithfully ported from `src/overlord.c`.
+//! Overlord (room-controller) logic, faithfully ported from `c/src/overlord.c`.
 //!
 //! Calls into the sprite allocator, tile system, random source, garnish allocator,
 //! and sound system are represented by [`OverlordHooks`].

@@ -1,6 +1,6 @@
 //! Graphics decompression, tileset loading, palette filtering, and raster-window logic.
 //!
-//! This is a direct, bounds-checked Rust port of `src/load_gfx.c`. Positions
+//! This is a direct, bounds-checked Rust port of `c/src/load_gfx.c`. Positions
 //! in the canvas are the same as in the C implementation.
 
 mod conversion;

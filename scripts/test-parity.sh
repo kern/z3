@@ -125,7 +125,7 @@ END
 echo "== The game, and every quest rule against C"
 # The rule check uses all processors itself.
 together 1 <<END
-cd $play && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $root/$bin/z3 --config $root/config/parity.ini --frames 600 zelda3.sfc
+cd $play && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $root/$bin/z3 --config $root/scripts/parity.toml --frames 600 zelda3.sfc
 $fast/check_rules $c/stream_oracle $assets
 $fast/check_scenes $c/stream_oracle $assets ${Z3_SCENE_SEED:-1}
 $fast/check_scenes $c/stream_oracle $assets ${Z3_SCENE_SEED:-1} 131071

@@ -1,4 +1,4 @@
-//! Native music player port from `src/spc_player.c`.
+//! Native music player port from `c/src/spc_player.c`.
 
 mod data;
 #[cfg(test)]

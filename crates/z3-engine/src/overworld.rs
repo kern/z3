@@ -1,4 +1,4 @@
-//! Native translation of `src/overworld.c`.
+//! Native translation of `c/src/overworld.c`.
 //!
 //! This module is being brought across in source order.  The first slice keeps
 //! the table lookups and graphics-property setup byte-for-byte compatible with

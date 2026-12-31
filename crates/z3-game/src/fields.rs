@@ -1,5 +1,5 @@
 //! Memory this quest uses: the engine's named places, plus its own data laid
-//! out in the areas the engine leaves free. Names follow `src/variables.h`.
+//! out in the areas the engine leaves free. Names follow `c/src/variables.h`.
 //!
 //! Several scenes and characters reuse the same bytes, as the original does.
 

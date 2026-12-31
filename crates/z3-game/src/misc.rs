@@ -1,4 +1,4 @@
-//! Story modules of `src/misc.c`.
+//! Story modules of `c/src/misc.c`.
 //!
 //! Operations owned by other modules are exposed through [`MiscHooks`].
 use crate::fields::{self as at, Field};

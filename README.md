@@ -1,178 +1,209 @@
-# Zelda3
-A reimplementation of Zelda 3.
+# z3
 
-Our discord server is: https://discord.gg/AJJbJAzNNJ
+A Rust engine for top-down action adventures, grown out of *The Legend of Zelda:
+A Link to the Past*. It plays the original adventure exactly as the original
+does, and new adventures that the original console could never hold.
 
-## About
+![Four scenes: a fight with a king in a dungeon, an island in the sea, a garden with a slime queen, and a path through a wood](docs/pictures/quests.png)
 
-This is a reverse engineered clone of Zelda 3 - A Link to the Past.
+*Scenes from the example quests, in the project's own drawings.*
 
-It's around 70-80kLOC of C code, and reimplements all parts of the original game. The game is playable from start to end.
+- **The engine knows no adventure.** Movement, combat, tools, rooms, menus and
+  text are in one place. A quest brings its own maps, words and rules.
+- **It has no console limits.** Lands may be billions of tiles wide, pictures any size,
+  health in the thousands.
+- **It is checked against the original.** State, picture and sound are
+  compared with a C version of the game, over 13 recordings that play it from start to end.
+- **New quests need no ROM.** With your own copy of the game, they can also
+  show its pictures.
 
-You need a copy of the ROM to extract game resources (levels, images). Then once that's done, the ROM is no longer needed.
+## Play the example quests
 
-It uses the PPU and DSP implementation from [LakeSnes](https://github.com/elzo-d/LakeSnes), but with lots of speed optimizations.
-Additionally, it can be configured to also run the original machine code side by side. Then the RAM state is compared after each frame, to verify that the C implementation is correct.
-
-I got much assistance from spannerism's Zelda 3 JP disassembly and the other ones that documented loads of function names and variables.
-
-## Additional features
-
-A bunch of features have been added that are not supported by the original game. Some of them are:
-
-Support for pixel shaders.
-
-Support for enhanced aspect ratios of 16:9 or 16:10.
-
-Higher quality world map.
-
-Support for MSU audio tracks.
-
-Secondary item slot on button X (Hold X in inventory to select).
-
-Switching current item with L/R keys.
-
-## How to Play:
-
-Option 1: Launcher by RadzPrower (windows only) https://github.com/ajohns6/Zelda-3-Launcher
-
-Option 2: Building it yourself
-
-Visit Wiki for more info on building the project: https://github.com/snesrev/zelda3/wiki
-
-## Installing Python & libraries on Windows (required for asset extraction steps)
-1. Download [Python](https://www.python.org/ftp/python/3.11.1/python-3.11.1-amd64.exe) installer and install with "Add to PATH" checkbox checked
-2. Open the command prompt
-3. Type `python -m pip install --upgrade pip pillow pyyaml` and hit enter
-4. Close the command prompt
-
-## Compiling on Windows with TCC (1mb Tiny C Compiler)
-1. Download the project by clicking "Code > Download ZIP" on the github page
-2. Extract the ZIP to your hard drive
-3. Place the USA rom named `zelda3.sfc` in the root directory.
-4. Double-click `extract_assets.bat` in the main dir to create `zelda3_assets.dat` in that same dir
-5. Download [TCC](https://github.com/FitzRoyX/tinycc/releases/download/tcc_20221020/tcc_20221020.zip) and extract to the "\third_party" subfolder
-6. Download [SDL2](https://github.com/libsdl-org/SDL/releases/download/release-2.26.3/SDL2-devel-2.26.3-VC.zip) and extract to the "\third_party" subfolder
-7. Double-click `run_with_tcc.bat` in the main dir to create `zelda3.exe` in that same dir
-8. Configure with `zelda3.ini` in the main dir
-
-## Compiling on Windows with Visual Studio (4.5gb IDE and compiler)
-Same Steps 1-4 above<br/>
-8. Double-click `Zelda3.sln`<br/>
-9. Install the **Desktop development with C++** workload with the VS Installer if you don't have it already (it should prompt you to do this).<br/>
-10. Change "debug" to "release" in the top dropdown<br/>
-12. Choose "build > build Zelda3" in the menu to create `zelda3.exe` in the "/bin/release" subfolder<br/>
-13. Configure with `zelda3.ini` in the main dir<br/>
-
-## Installing libraries on Linux/MacOS
-1. Open a terminal
-2. Install pip if not already installed
-```sh
-python3 -m ensurepip
-```
-3. Clone the repo and `cd` into it
-```sh
-git clone https://github.com/snesrev/zelda3
-cd zelda3
-```
-4. Install requirements using pip
-```sh
-python3 -m pip install -r requirements.txt
-```
-5. Install SDL2
-* Ubuntu/Debian `sudo apt install libsdl2-dev`
-* Fedora Linux `sudo dnf install SDL2-devel`
-* Arch Linux `sudo pacman -S sdl2`
-* macOS: `brew install sdl2` (you can get homebrew [here](https://brew.sh/))
-
-## Compiling on Linux/MacOS
-1. Place your US ROM file named `zelda3.sfc` in `zelda3`
-2. Compile
-```sh
-make
-```
-<details>
-<summary>
-Advanced make usage ...
-</summary>
+You need [Rust](https://rustup.rs) 1.94 or newer, SDL2 and pkg-config. The original
+adventure also needs Opus:
 
 ```sh
-make -j$(nproc) # run on all core
-make clean all  # clear gen+obj and rebuild
-CC=clang make   # specify compiler
+brew install sdl2 opus pkg-config                        # macOS
+sudo apt install libsdl2-dev libopus-dev pkg-config      # Debian, Ubuntu
 ```
-</details>
 
-## Nintendo Switch
-
-You need [DevKitPro](https://devkitpro.org/wiki/Getting_Started) and [Atmosphere](https://github.com/Atmosphere-NX/Atmosphere) installed.
+Then open the window with all quests, or start one by name:
 
 ```sh
-(dkp-)pacman -S git switch-dev switch-sdl2 switch-tools
-cd platform/switch
-make # Add -j$(nproc) to build using all cores ( Optional )
-# You can test the build directly onto the switch ( Optional )
-nxlink -s zelda3.nro
+cargo run --release -p z3-quests
+cargo run --release -p z3-quests -- crown
 ```
 
-## More Compilation Help
+| Name | Quest | |
+| --- | --- | --- |
+| `crown` | The Hollow Crown | A whole adventure: a village, three dungeons, four weapons, four rulers |
+| `shores` | Far Shores | Find seven pearls in an endless sea |
+| `garden` | Slime Garden | Fight your way to the slime queen |
+| `clockwork` | Clockwork Paths | Cross the bridges before time is up |
+| `lamp` | The Lamp Keeper | The smallest quest: one room, one item |
 
-Look at the wiki at https://github.com/snesrev/zelda3/wiki for more help.
+| Key | |
+| --- | --- |
+| Arrows | Walk |
+| X | Sword, or swim faster |
+| Z | Talk, open, lift, read on |
+| A | Use the weapon in the frame (The Hollow Crown) |
+| S, W | Choose another weapon (The Hollow Crown) |
+| Q | Drink a potion (The Hollow Crown) |
+| P, F, Escape | Pause, fullscreen, back |
 
-The ROM needs to be named `zelda3.sfc` and has to be from the US region with this exact SHA256 hash
-`66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb`
+A game controller works too. Add `--watch` to let a quest play itself, `--new`
+to start over, and `--help` for everything else. Games are saved in `.z3-play` in your
+home folder.
 
-In case you're planning to move the executable to a different location, please include the file `zelda3_assets.dat`.
+### Change the pictures
 
-## Usage and controls
+Quests show the original's pictures if they find `zelda3_assets.dat` (see
+below), and the project's own drawings otherwise or with `--drawn`. To use your own,
+write all pictures to a sheet, change it, and play with it:
 
-The game supports snapshots. The joypad input history is also saved in the snapshot. It's thus possible to replay a playthrough in turbo mode to verify that the game behaves correctly.
+```sh
+cargo run --release -p z3-quests -- --drawn --export-sprites my.png
+cargo run --release -p z3-quests -- --sprites my.png
+```
 
-The game is run with `./zelda3` and takes an optional path to the ROM-file, which will verify for each frame that the C code matches the original behavior.
+A sheet exported without `--drawn` may contain the original's pictures. Keep
+that one to yourself.
 
-| Button | Key         |
-| ------ | ----------- |
-| Up     | Up arrow    |
-| Down   | Down arrow  |
-| Left   | Left arrow  |
-| Right  | Right arrow |
-| Start  | Enter       |
-| Select | Right shift |
-| A      | X           |
-| B      | Z           |
-| X      | S           |
-| Y      | A           |
-| L      | C           |
-| R      | V           |
+## Play the original adventure
 
-The keys can be reconfigured in zelda3.ini
+The game's pictures, rooms, music and text are not in this repository. You need
+your own ROM of the US version, with this SHA-256:
 
-Additionally, the following commands are available:
+```text
+66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb
+```
 
-| Key | Action                |
-| --- | --------------------- |
-| Tab | Turbo mode |
-| W   | Fill health/magic     |
-| Shift+W   | Fill rupees/bombs/arrows     |
-| Ctrl+E | Reset            |
-| P   | Pause (with dim)                |
-| Shift+P   | Pause (without dim)                |
-| Ctrl+Up   | Increase window size                |
-| Ctrl+Down   | Decrease window size                |
-| T   | Toggle replay turbo mode  |
-| O   | Set dungeon key to 1  |
-| K   | Clear all input history from the joypad log  |
-| L   | Stop replaying a shapshot  |
-| R   | Toggle between fast and slow renderer |
-| F   | Display renderer performance |
-| F1-F10 | Load snapshot      |
-| Alt+Enter | Toggle Fullscreen     |
-| Shift+F1-F10 | Save snapshot |
-| Ctrl+F1-F10 | Replay the snapshot |
-| 1-9 | Load a dungeons playthrough snapshot |
-| Ctrl+1-9 | Run a dungeons playthrough in turbo mode |
+Put it in this folder as `zelda3.sfc` and take the pieces out of it once. This
+writes `zelda3_assets.dat`; it needs Python 3:
 
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r extract/requirements.txt
+.venv/bin/python extract/restool.py --extract-from-rom
+```
 
-## License
+Then play:
 
-This project is licensed under the MIT license. See 'LICENSE.txt' for details.
+```sh
+cargo run --release -p z3-native --bin z3
+```
+
+Arrows walk, X is A, Z is B, S is X, A is Y, C and V are L and R, Enter is Start and right
+Shift is Select. F1 to F10 load a snapshot and Shift with them saves one.
+
+It needs no settings file. To change the keys, or switch on wide screen, shaders,
+MSU music or small improvements, put what you want to differ into `z3.toml` in this
+folder:
+
+```toml
+[general]
+extended_aspect_ratio = "16:9"
+
+[features]
+item_switch_lr = true
+```
+
+[All settings](crates/z3-core/src/settings.toml) are listed with their defaults; `z3 --print-settings`
+shows them too.
+
+For shaders, set `output_method = "wgpu"` and name one in `shader`. There is an example, and how
+to write your own, in [`crates/z3-sdl/shaders`](crates/z3-sdl/shaders/README.md).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    quests["z3-quests, z3-demo<br/>new adventures"] --> kit["z3-kit<br/>parts for adventures"]
+    kit --> play["z3-play<br/>picture and sound"]
+    play --> engine["z3-engine<br/>the rules of play"]
+    game["z3-game<br/>the original adventure"] --> engine
+    parity["z3-parity<br/>the console"] --> engine
+    engine --> mapping["z3-mapping<br/>names of stored fields"]
+    verify["z3-verify<br/>the comparison"] --> game
+    verify --> parity
+    verify -. compares with .-> c["c/<br/>the C version"]
+```
+
+| Crate | What it is |
+| --- | --- |
+| `z3-engine` | Movement, combat, tools, rooms, screens, menus and text |
+| `z3-play` | Plays any quest: paints pictures of any size and mixes sound |
+| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, an autopilot |
+| `z3-quests`, `z3-demo` | The example quests, and the window program `z3-play` |
+| `z3-game` | The original adventure as a quest |
+| `z3-native` | The original adventure's window program, `z3` |
+| `z3-mapping` | Names of all stored fields, and where the original kept each |
+| `z3-parity`, `z3-snes` | The console: its memory, picture and sound chips, and processor |
+| `z3-verify` | The programs that compare all of this with C |
+| `z3-core`, `z3-sdl`, `z3-opus` | File formats and settings, window and sound output, music decoding |
+
+Memory addresses and video hardware exist only on the parity side. The engine and the
+quests never mention them, and a check fails if they start to.
+
+| Folder | |
+| --- | --- |
+| `crates/` | All of the Rust code |
+| `c/` | The C version, kept to compare with |
+| `scripts/` | The parity check and the audits |
+| `extract/` | The tool that takes the pieces out of the ROM |
+| `saves/ref/` | The 13 recordings |
+| `docs/` | Design notes |
+
+## Make a quest
+
+A quest is a small composition: maps, words, prices and story of its own, and
+everything else from the engine and `z3-kit`. Start from
+[`clockwork.rs`](crates/z3-quests/src/clockwork.rs), the shortest. It has:
+
+1. a `Quest`, the rules that differ from the engine's,
+2. a `Land`, the tiles, usually drawn as a map of letters,
+3. `QuestScenes`, what characters do.
+
+Add it to `SHELF` in [`shelf.rs`](crates/z3-quests/src/shelf.rs), and it is in the window.
+For a whole adventure, see how [`crown/`](crates/z3-quests/src/crown) fills in the larger
+parts. The [design notes](docs/quest-engine-boundary.md#playing-and-making-quests)
+describe each of them.
+
+## Check it
+
+These need no ROM:
+
+```sh
+cargo test --profile parity -p z3-quests -p z3-kit -p z3-play -p z3-demo
+cargo clippy --workspace --all-targets -- -D warnings
+ruby scripts/audit-quest-boundary.rb
+```
+
+The full check compares everything with the C version. It needs `zelda3.sfc`,
+`zelda3_assets.dat` and the `.venv` from above, Clang, Ruby and ctags, and takes
+roughly 35 to 60 minutes on a ten-core Mac. It runs on macOS.
+
+```sh
+scripts/test-parity.sh
+```
+
+It shows that
+
+- all 13 recordings, over a million turns, give the same state, the same dots and the same sound,
+- all 4,412 values in the original quest's rule tables are the same,
+- more than 40,000 random moments go on as they do in C.
+
+Random moments are samples, not a proof. What is compared, how, and what
+remains unproven is in the [design notes](docs/quest-engine-boundary.md#how-it-is-checked).
+
+## Credits and license
+
+The Rust code is a port of [snesrev/zelda3](https://github.com/snesrev/zelda3),
+the C version in [`c/`](c/README.md). That project used the picture and sound chips of
+[LakeSnes](https://github.com/elzo-d/LakeSnes) and spannerism's disassembly of the
+game.
+
+The code is under the [MIT license](LICENSE.txt). The Legend of Zelda belongs to
+Nintendo. This project has no connection with Nintendo and includes none of the
+game's pictures, music or text files.

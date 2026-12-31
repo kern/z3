@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use z3_core::config::{ConfigState, FEATURE_DIM_FLASHES, OutputMethod, parse_config_file};
+use z3_core::config::{
+    ConfigState, DEFAULT_SETTINGS, FEATURE_DIM_FLASHES, OutputMethod, parse_config_file,
+};
 use z3_game::assets::RuntimeAssets;
 use z3_game::host::{HostAction, HostCommand, InputState, SaveLoadKind, normalize_host_config};
 use z3_game::integration::NativeGameServices;
@@ -26,13 +28,30 @@ struct Options {
     frames: Option<u32>,
 }
 
-fn options() -> Result<Options, Box<dyn std::error::Error>> {
+const HELP: &str = "\
+Plays the original adventure.
+
+  z3 [OPTIONS] [ROM]
+
+  --config FILE     use these settings instead of z3.toml
+  --print-settings  show all settings with their defaults, to put into z3.toml
+  --frames COUNT    end after so many frames
+";
+
+/// None if there is nothing to play, as only a text was asked for.
+fn options() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut arguments = std::env::args_os().skip(1);
     let mut config = None;
     let mut rom = None;
     let mut frames = None;
     while let Some(argument) = arguments.next() {
-        if argument == "--config" {
+        if argument == "--help" || argument == "-h" {
+            print!("{HELP}");
+            return Ok(None);
+        } else if argument == "--print-settings" {
+            print!("{DEFAULT_SETTINGS}");
+            return Ok(None);
+        } else if argument == "--config" {
             config = Some(PathBuf::from(
                 arguments.next().ok_or("--config requires a path")?,
             ));
@@ -50,11 +69,11 @@ fn options() -> Result<Options, Box<dyn std::error::Error>> {
             return Err("usage: z3 [--config FILE] [--frames COUNT] [ROM]".into());
         }
     }
-    Ok(Options {
+    Ok(Some(Options {
         config,
         rom: rom.unwrap_or_else(|| PathBuf::from("zelda3.sfc")),
         frames,
-    })
+    }))
 }
 
 #[derive(Debug)]
@@ -165,7 +184,9 @@ fn patch_dim_flashes_palette(palette: &mut [u8]) -> Result<(), Box<dyn std::erro
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let options = options()?;
+    let Some(options) = options()? else {
+        return Ok(());
+    };
     if options.config.is_none()
         && let Some(directory) = z3_game::host::find_project_directory(&std::env::current_dir()?)
     {
@@ -176,12 +197,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (mut config_state, warnings): (ConfigState, _) =
         parse_config_file(options.config.as_deref(), z3_sdl::key_from_name);
     for warning in warnings {
-        eprintln!(
-            "{}:{}: {}",
-            warning.path.display(),
-            warning.line,
-            warning.message
-        );
+        // Only the C version's files are read line by line.
+        let line = match warning.line {
+            0 => String::new(),
+            line => format!("{line}:"),
+        };
+        eprintln!("{}:{line} {}", warning.path.display(), warning.message);
     }
     let window_scale = normalize_host_config(&mut config_state.config);
     let config = &config_state.config;

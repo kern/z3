@@ -299,7 +299,7 @@ def get_full_palette(pal_idx, pal_subidx):
 
 @cache
 def get_font_3x5():
-  return Image.open('../other/3x5_font.png').tobytes()
+  return Image.open('3x5_font.png').tobytes()
 
 def draw_letter3x5(dst, dst_pitch, dx, dy, ch, color):
   font = get_font_3x5()

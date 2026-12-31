@@ -15,7 +15,6 @@ body:
     attributes:
       label: "What is your build target?"
       options:
-        - "Windows"
         - "Linux"
         - "Mac"
         - "Nintendo Switch"

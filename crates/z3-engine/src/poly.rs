@@ -1,4 +1,4 @@
-//! Polyhedral renderer port from `src/poly.c`.
+//! Polyhedral renderer port from `c/src/poly.c`.
 
 use crate::fields::{self as at, Field};
 use crate::game::Game;

@@ -1,4 +1,4 @@
-//! SPC700 CPU, behaviorally matching `snes/spc.c`.
+//! SPC700 CPU, behaviorally matching `c/snes/spc.c`.
 use crate::bus::ApuBus;
 use crate::saveload::{SaveLoad, SaveLoadError, bool_byte, get_u16, put_u16};
 

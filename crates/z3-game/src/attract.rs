@@ -1,4 +1,4 @@
-//! Attract-mode story sequence, ported from `src/attract.c`.
+//! Attract-mode story sequence, ported from `c/src/attract.c`.
 //!
 //! The fields below deliberately overlap, as in the original.
 //! Arithmetic uses wrapping operations wherever the C code relied on 8/16-bit
