@@ -12,7 +12,7 @@
 //! other letters are inhabitants.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use z3_engine::artwork::Image;
 use z3_engine::game::Game;
@@ -193,6 +193,39 @@ pub struct Works {
     pub grid: Grid,
     pub tiles: Tiles,
     pub customs: Customs,
+}
+
+/// All dungeons of a quest. The land of dungeon 0 is 1, and so on.
+#[derive(Debug)]
+pub struct Dungeons(pub &'static [LazyLock<Works>]);
+
+impl Dungeons {
+    /// The dungeon that is a land.
+    #[must_use]
+    pub fn land(&self, land: u64) -> Option<&'static Works> {
+        let number = usize::try_from(land).ok()?.checked_sub(1)?;
+        self.0.get(number).map(|works| &**works)
+    }
+
+    /// The dungeon that the hero is in, and its number.
+    #[must_use]
+    pub fn current(&self, state: &GameState) -> Option<(usize, &'static Works)> {
+        let land = state.current_land()?;
+        Some((
+            usize::try_from(land).ok()?.checked_sub(1)?,
+            self.land(land)?,
+        ))
+    }
+
+    /// Whether a place is in the same room as the hero. Outdoors all are.
+    #[must_use]
+    pub fn share_room(&self, state: &GameState, place: TilePlace) -> bool {
+        self.current(state).is_none_or(|(_, works)| {
+            let own = works.plan.room_at(place);
+            let hero = works.plan.room_at(hero_tile(state));
+            own.zip(hero).is_some_and(|(own, hero)| own.at == hero.at)
+        })
+    }
 }
 
 /// The tile at the top left corner of a room's floor.

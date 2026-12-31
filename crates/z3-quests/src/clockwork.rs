@@ -9,11 +9,12 @@ use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::integration::IntegratedGame;
-use z3_engine::land::{Arrival, Ground, Inhabitant, Land, TILE_SIZE, Tile, TileLook, TilePlace};
+use z3_engine::land::{Arrival, Ground, Land, TILE_SIZE, Tile, TilePlace};
 use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
+use z3_kit::grid::Grid;
 use z3_kit::masonry::{Lip, Masonry};
 use z3_kit::sheet::{picture, pictures};
 use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
@@ -107,33 +108,25 @@ struct Tiles {
 
 #[derive(Debug)]
 struct Works {
-    looks: Looks,
+    grid: Grid,
     tiles: Tiles,
-    /// The tiles of the map, row by row, and the one around it.
-    map: Vec<Tile>,
-    outside: Tile,
-    gears: Vec<Inhabitant>,
 }
 
 static WORKS: LazyLock<Works> = LazyLock::new(|| {
     let mut looks = Looks::default();
     let tiles = tiles(&mut looks);
     let map = lay(&mut looks, &tiles);
-    let outside = looks.still(Ground::Wall, Masonry::new("").top());
-    let gears = (0..).zip(find(b'*'));
-    let gears = gears.map(|(number, (column, row))| Inhabitant {
-        number,
-        kind: GEAR,
-        place: (column * TILE_SIZE, row * TILE_SIZE),
-        returns: false,
-    });
-    Works {
+    let mut grid = Grid {
+        size: (WIDE, MAP.len() as i64),
+        outside: looks.still(Ground::Wall, Masonry::new("").top()),
         looks,
-        tiles,
-        map,
-        outside,
-        gears: gears.collect(),
+        tiles: map,
+        ..Grid::default()
+    };
+    for (column, row) in find(b'*') {
+        grid.live_at(GEAR, (column * TILE_SIZE, row * TILE_SIZE), false);
     }
+    Works { grid, tiles }
 });
 
 fn tiles(looks: &mut Looks) -> Tiles {
@@ -179,31 +172,6 @@ fn lay(looks: &mut Looks, tiles: &Tiles) -> Vec<Tile> {
     places.map(tile).collect()
 }
 
-impl Land for Works {
-    fn tile(&self, place: TilePlace) -> Tile {
-        let (column, row) = place;
-        if !(0..WIDE).contains(&column) || !(0..MAP.len() as i64).contains(&row) {
-            return self.outside;
-        }
-        self.map[(row * WIDE + column) as usize]
-    }
-    fn look(&self, tile: Tile) -> &TileLook {
-        self.looks.get(tile)
-    }
-    fn name(&self, tile: Tile) -> Option<u64> {
-        self.looks.name(tile)
-    }
-    fn named(&self, name: u64) -> Option<Tile> {
-        self.looks.named(name)
-    }
-    fn bounds(&self) -> Option<[Range<i64>; 2]> {
-        Some([0..WIDE, 0..MAP.len() as i64])
-    }
-    fn inhabitants(&self, _tiles: [Range<i64>; 2]) -> Vec<Inhabitant> {
-        self.gears.clone()
-    }
-}
-
 #[derive(Debug)]
 struct ClockworkPaths;
 
@@ -212,7 +180,7 @@ impl Quest for ClockworkPaths {
         "Clockwork Paths"
     }
     fn land(&self, land: u64) -> Option<&'static dyn Land> {
-        (land == 0).then(|| &*WORKS as &dyn Land)
+        (land == 0).then(|| &WORKS.grid as &dyn Land)
     }
     fn room_is_lit(&self, _memory: &GameState, _room: u16) -> bool {
         true
@@ -318,7 +286,7 @@ fn run_plates(state: &mut GameState) {
             let shown = if open {
                 tiles.bridge
             } else {
-                WORKS.tile(place)
+                WORKS.grid.tile(place)
             };
             state.set_land_tile(0, place, shown);
         }
@@ -337,17 +305,18 @@ fn run_door(game: &mut Game<'_>) {
     }
     let (clock, here) = (find(b'E')[0], stage::hero_tile(state));
     let near = (clock.0 - here.0).abs() + (clock.1 - here.1).abs() <= 1;
-    if near && !state.flag(facts::WON) {
-        state.set_flag(facts::WON, true);
-        state.set_flag(facts::SAVE, true);
-        stage::play(state, sounds::WON);
-        stage::say(game, 1);
+    if near {
+        stage::win(game, 1);
     }
 }
 
 #[must_use]
 pub fn gears_found(state: &GameState) -> i64 {
-    let gone = WORKS.gears.iter().map(|gear| state.is_gone(0, gear.number));
+    let gone = WORKS
+        .grid
+        .inhabitants
+        .iter()
+        .map(|gear| state.is_gone(0, gear.number));
     gone.map(i64::from).sum()
 }
 
@@ -361,7 +330,8 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
     let (column, row) = stage::hero_tile(state);
     let gear = |rows: Range<i64>| {
         let mut left = WORKS
-            .gears
+            .grid
+            .inhabitants
             .iter()
             .filter(|gear| !state.is_gone(0, gear.number));
         let tile = |place: (i64, i64)| (place.0 / TILE_SIZE, place.1 / TILE_SIZE);
@@ -397,7 +367,10 @@ mod tests {
 
     #[test]
     fn nothing_large_is_cut_off() {
-        let cuts = WORKS.looks.cuts(&*WORKS, [0..WIDE, 0..MAP.len() as i64]);
+        let cuts = WORKS
+            .grid
+            .looks
+            .cuts(&WORKS.grid, [0..WIDE, 0..MAP.len() as i64]);
         assert!(cuts.is_empty(), "{cuts:?}");
     }
 }

@@ -13,24 +13,36 @@
 //! - [`gear`], [`shop`] and [`folk`]: weapons and potions, goods for coins, and
 //!   people and signs to talk to.
 //! - [`habits`] and [`things`]: how enemies move, and what flies or lies about.
-//! - [`pilot`]: finds ways and presses the buttons.
+//! - [`foes`] and [`rulers`]: a list of everyone in the way, and the moves that
+//!   rulers of dungeons are put together from.
+//! - [`meadow`] and [`island`]: ground outdoors, and isles from a map of letters.
+//! - [`adventure`]: a land with dungeons below it, from the first turn to the
+//!   last.
+//! - [`pilot`] and [`guide`]: find ways and press the buttons, up to playing a
+//!   whole adventure.
 //! - [`sounds`] and [`blank`]: songs and sounds, letters and an empty room.
 
+pub mod adventure;
 pub mod art;
 pub mod blank;
 pub mod dungeon;
 pub mod files;
+pub mod foes;
 pub mod folk;
 pub mod gear;
 pub mod grid;
+pub mod guide;
 pub mod habits;
+pub mod island;
 mod letters;
 pub mod looks;
 pub mod masonry;
+pub mod meadow;
 pub mod original;
 pub mod panel;
 pub mod pilot;
 mod poses;
+pub mod rulers;
 pub mod sheet;
 pub mod shop;
 pub mod sounds;

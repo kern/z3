@@ -12,7 +12,7 @@ console, had leaked into the engine, and what stands there now.
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus, text | Any one adventure; addresses; the console |
 | `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings | Any one adventure; addresses; the console |
 | `z3-game` | The original adventure | Addresses; the console |
-| `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, dungeons, enemies' habits, a panel, an autopilot | Any one adventure; addresses; the console |
+| `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, weapons, a shop, a panel, an autopilot | Any one adventure; addresses; the console |
 | `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
 | `z3-quests` | Four more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
 | `z3-parity` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
@@ -380,6 +380,15 @@ around; `gear.rs` runs weapons, magic and potions from a list of what the hero c
 find; `shop.rs` sells goods, and `folk.rs` has people and signs to talk to; `panel.rs` shows what the hero
 carries, a dungeon's map and darkness; `pilot.rs` finds ways, so a test
 can play the quest to its end.
+
+For a whole adventure like The Hollow Crown there is more, and `crown/` shows how to
+fill it in: `foes.rs` takes a list of everyone in the way, with their pictures,
+health and habits; `rulers.rs` has moves to put a dungeon's ruler together from, such
+as leaping, swooping, vanishing and spraying; `meadow.rs` has the ground outdoors, and
+`island.rs` makes an isle from a small map of letters, roads and buildings;
+`adventure.rs` runs the ways in and out, music, messages and the end; and `guide.rs`
+plays all of it by itself. What stays in the quest is its maps, words, prices,
+numbers and story.
 
 Saved games know a changed tile by its name, not its number: `Looks::call` names
 every tile that something turns into. New pictures may renumber tiles; a name must

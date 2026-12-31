@@ -6,6 +6,7 @@
 //! other letters are inhabitants, see [`super::foes`]. More about plans is in
 //! [`z3_kit::dungeon`].
 
+use super::hero;
 use z3_kit::dungeon::{Dungeon, Treasure, Way, dark, link, room, trap};
 
 pub const DUNGEONS: [Dungeon; 3] = [ROOTS, TIDES, KEEP];
@@ -98,7 +99,7 @@ const ROOTS: Dungeon = Dungeon {
         ),
         trap(
             (2, 1),
-            Some(Treasure::Weapon(0)),
+            Some(Treasure::Weapon(hero::SUN_BOW)),
             [
                 "P............P",
                 "..............",
@@ -245,7 +246,7 @@ const TIDES: Dungeon = Dungeon {
         ),
         trap(
             (0, 1),
-            Some(Treasure::Weapon(1)),
+            Some(Treasure::Weapon(hero::FROST_STAR)),
             [
                 "P............P",
                 "..............",
@@ -408,7 +409,7 @@ const KEEP: Dungeon = Dungeon {
         ),
         trap(
             (0, 2),
-            Some(Treasure::Weapon(2)),
+            Some(Treasure::Weapon(hero::QUAKE_HAMMER)),
             [
                 "P............P",
                 "..............",

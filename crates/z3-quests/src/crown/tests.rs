@@ -7,9 +7,10 @@ use z3_engine::game_state::GameState;
 use z3_engine::land::{Arrival, Ground, Land as _, TilePlace};
 use z3_engine::screen::Margins;
 
-use super::dungeon::WORKS;
-use super::guide::ways;
-use super::{fact, foes, hero, words, world};
+use super::dungeon::DUNGEONS;
+use super::foes::FOES;
+use super::world::{self, ISLAND};
+use super::{GUIDE, fact, hero, words};
 use crate::shelf::{SHELF, Session};
 use z3_kit::dungeon as works;
 use z3_kit::dungeon::{Dungeon, Link, Treasure, Way, chest_of};
@@ -109,7 +110,7 @@ fn no_key_can_be_wasted() {
         (&[hero::SUN_BOW], &[]),
         (&[hero::SUN_BOW, hero::FROST_STAR], &[]),
     ];
-    for (works, (weapons, later)) in WORKS.iter().zip(cases) {
+    for (works, (weapons, later)) in DUNGEONS.0.iter().zip(cases) {
         let plan = works.plan;
         let mut waiting = vec![Pack {
             weapons: weapons.iter().copied().collect(),
@@ -187,10 +188,11 @@ fn the_isle_opens_step_by_step() {
         (1 << hero::SUN_BOW | 1 << hero::FROST_STAR, [true; 3]),
     ] {
         state.set_number(fact::WEAPONS, weapons);
-        let ways = ways(state);
-        let found = [0, 1, 2].map(|number| ways.far(world::door(number)).is_some());
+        let ways = GUIDE.ways(state);
+        let found = [0, 1, 2].map(|number| ways.far(world::DOORS[number].tiles[0]).is_some());
         assert_eq!(found, open, "with weapons {weapons:b}");
-        for (_, place, _) in world::errands(state) {
+        for errand in world::errands(state) {
+            let place = errand.place;
             assert!(ways.far(place).is_some(), "the village: {place:?}");
         }
     }
@@ -207,7 +209,8 @@ fn nobody_walks_through_the_villagers() {
         session.turn(buttons);
     }
     let mut sides = 0;
-    for (_, name, (column, row)) in world::FOLKS {
+    for one in ISLAND.chart.folk {
+        let (name, (column, row)) = (one.picture, one.place);
         for ((across, down), button) in [
             ((-1, 0), pilot::RIGHT),
             ((1, 0), pilot::LEFT),
@@ -242,17 +245,20 @@ fn nobody_walks_through_the_villagers() {
             sides += 1;
         }
     }
-    assert!(sides >= world::FOLKS.len(), "only {sides} sides are open");
+    assert!(
+        sides >= ISLAND.chart.folk.len(),
+        "only {sides} sides are open"
+    );
 }
 
 #[test]
 fn whoever_walks_has_all_the_pictures_for_it() {
     let mut walkers = 0;
-    for kind in 0..=u8::MAX {
-        if let Some(gait) = foes::gait(kind) {
+    for kind in FOES.kinds {
+        if let Some(gait) = kind.gait() {
             let steps = [gait.down, gait.up, gait.left, gait.right].concat();
             let last = steps.into_iter().max().map(usize::from);
-            assert!(last < Some(foes::pictures(kind)), "{kind}");
+            assert!(last < Some(FOES.poses(kind)), "{kind:?}");
             walkers += 1;
         }
     }
@@ -270,8 +276,8 @@ fn every_text_fits_its_panel() {
 
 #[test]
 fn nothing_large_is_cut_off() {
-    let grids = WORKS.iter().map(|works| &works.grid);
-    for (land, grid) in grids.chain([&world::ISLAND.grid]).enumerate() {
+    let grids = DUNGEONS.0.iter().map(|works| &works.grid);
+    for (land, grid) in grids.chain([&ISLAND.grid]).enumerate() {
         let cuts = grid.looks.cuts(grid, [0..grid.size.0, 0..grid.size.1]);
         assert!(cuts.is_empty(), "{land}: {cuts:?}");
     }
@@ -280,15 +286,15 @@ fn nothing_large_is_cut_off() {
 #[test]
 fn saved_tiles_outlast_new_numbers() {
     let new_state = || GameState::filled_for(super::QUEST, 0);
-    let island = &*world::ISLAND;
+    let island = &*ISLAND;
     let thorn = (0..island.grid.size.1)
         .flat_map(|row| (0..island.grid.size.0).map(move |column| (column, row)))
-        .find(|place| island.grid.tile(*place) == island.tiles.thorn)
+        .find(|place| island.grid.tile(*place) == island.thorn)
         .expect("thorns");
     let mut state = new_state();
-    let ash = island.tiles.burns[0].ash;
+    let ash = island.meadow.stubble;
     state.set_land_tile(0, thorn, ash);
-    let works = &*WORKS[0];
+    let works = &*DUNGEONS.0[0];
     let chest = works.plan.rooms.iter().find_map(chest_of).expect("a chest");
     state.set_land_tile(1, chest, works.tiles.open_chest);
 
@@ -307,6 +313,6 @@ fn saved_tiles_outlast_new_numbers() {
     copy[at..at + 8].copy_from_slice(&40_u64.to_le_bytes());
     let mut restored = new_state();
     restored.import_beyond(&copy);
-    assert_eq!(restored.tile_of_land(0, thorn), Some(island.tiles.thorn));
+    assert_eq!(restored.tile_of_land(0, thorn), Some(island.thorn));
     assert_eq!(restored.tile_of_land(1, chest), opened);
 }

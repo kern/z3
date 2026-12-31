@@ -4,10 +4,9 @@
 
 mod dungeon;
 mod foes;
-mod guide;
 mod hero;
-mod hud;
 mod maps;
+mod rulers;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -18,21 +17,22 @@ use z3_engine::characters::CharacterRules;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::integration::IntegratedGame;
-use z3_engine::land::{Arrival, Land, Tile, WidePlace};
+use z3_engine::land::{Arrival, Land, Tile};
 use z3_engine::numbers::{Amount, Limits};
 use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
-pub use guide::autopilot;
+use dungeon::DUNGEONS;
+use foes::{FOES, FOLK};
 use hero::GEAR;
+use world::ISLAND;
 
-use z3_kit::dungeon as works;
+use z3_kit::adventure::{Adventure, Numbers};
 use z3_kit::gear;
-use z3_kit::looks;
+use z3_kit::guide::Guide;
 use z3_kit::sounds;
-use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
-use z3_kit::things::{self, What};
+use z3_kit::stage::{self, Beginning, Host, middle_of, standing_on, turns};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&HollowCrown);
 
@@ -59,6 +59,46 @@ pub(crate) mod fact {
     pub const ENTRY: [u64; 2] = [13, 14];
     /// A clock that runs while a weapon is used.
     pub const BUSY: u64 = 1;
+}
+
+static ADVENTURE: Adventure = Adventure {
+    name: "Hearthome Isle",
+    outdoors: || ISLAND.field(),
+    beginning: Beginning {
+        arrival: Arrival {
+            land: 0,
+            place: standing_on(world::START),
+        },
+        hearts: 4,
+        song: sounds::ISLE_SONG,
+        greeting: words::GREETING,
+    },
+    dungeon_song: sounds::HOLLOW_SONG,
+    ruler_song: sounds::BOSS_SONG,
+    dungeons: &DUNGEONS,
+    doors: world::DOORS,
+    gear: &GEAR,
+    foes: &FOES,
+    is_won: |state| state.flag(fact::KING_FELL),
+    won: words::WON,
+    numbers: Numbers {
+        say: fact::SAY,
+        song: fact::SONG,
+        land: fact::LAND,
+        came: fact::CAME,
+        entry: fact::ENTRY,
+    },
+};
+
+static GUIDE: Guide = Guide {
+    adventure: &ADVENTURE,
+    errands: world::errands,
+};
+
+/// The buttons to press now to win.
+#[must_use]
+pub fn autopilot(state: &GameState, turn: u64) -> u16 {
+    GUIDE.buttons(state, turn)
 }
 
 #[must_use]
@@ -99,56 +139,45 @@ impl Quest for HollowCrown {
         "The Hollow Crown"
     }
     fn land(&self, land: u64) -> Option<&'static dyn Land> {
-        if land == 0 {
-            return Some(&world::ISLAND.grid);
-        }
-        let works = dungeon::WORKS.get(usize::try_from(land).ok()? - 1)?;
-        Some(&works.grid)
+        ADVENTURE.land(land)
     }
     fn room_is_lit(&self, _memory: &GameState, _room: u16) -> bool {
         true
     }
     fn sprite_stats(&self, kind: u8) -> SpriteInitialProperties {
-        foes::stats(kind)
+        FOES.stats(kind)
     }
     fn character_rules(&self, kind: u8) -> CharacterRules {
-        foes::rules(kind)
+        FOES.rules(kind)
     }
     fn pit_damage(&self) -> i64 {
         stage::HEART / 2
     }
     fn is_solid(&self, kind: u8) -> bool {
-        kind >= foes::FOLK
+        kind >= FOLK
     }
     fn gait(&self, kind: u8) -> Option<&'static Gait> {
-        foes::gait(kind)
+        FOES.get(kind)?.gait()
     }
     fn limits(&self, _memory: &GameState) -> Option<Limits> {
-        Some(Limits {
-            money: 9999,
-            health: 24 * stage::HEART,
-            magic: GEAR.magic,
-            bombs: 0,
-            arrows: 0,
-        })
+        Some(ADVENTURE.limits())
     }
     fn character_health(&self, kind: u8) -> Option<i64> {
-        foes::health(kind)
+        FOES.health(kind)
     }
     fn hit_strength(&self, memory: &GameState, slot: usize, _damage: u8) -> i64 {
-        foes::hit_strength(memory, slot)
+        FOES.hit_strength(memory, slot)
     }
     fn on_tile_worked(&self, memory: &mut GameState, place: Arrival, tile: Tile) {
         stage::play(memory, sounds::CUT);
-        if place.land != 0 || tile != world::ISLAND.tiles.bush {
+        if place.land != 0 || tile != ISLAND.meadow.bush {
             return;
         }
         // Bushes hide something now and then.
         let (column, row) = place.place;
-        let chance = z3_kit::art::scatter(memory.number(facts::TURNS) + column, row) >> 9;
-        let middle = (column * 16 + 8, row * 16 + 8);
+        let chance = z3_kit::art::scatter(turns(memory) + column, row) >> 9;
         if chance.is_multiple_of(2) {
-            gear::drop_prize(memory, middle, chance / 2);
+            gear::drop_prize(memory, middle_of(place.place), chance / 2);
         }
     }
 }
@@ -164,22 +193,18 @@ impl QuestScenes for Scenes {
         game: &mut Game<'_>,
         _module: u8,
     ) {
-        let begins = game.memory().current_land().is_none();
-        stage::begin(runner, game, &beginning(sounds::ISLE_SONG));
-        if begins {
-            game.set_amount(Amount::Magic, GEAR.magic);
-        }
+        ADVENTURE.begin(runner, game);
     }
 
     fn prepare_sprite(_host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, _kind: u8) {
-        foes::prepare(game, slot);
+        FOES.prepare(game, slot);
     }
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
-        if kind >= foes::FOLK {
+        if kind >= FOLK {
             world::run_folk(game, slot, kind);
         } else {
-            foes::run(host, game, slot, kind);
+            FOES.run(host, game, (slot, kind), rulers::run);
         }
     }
 
@@ -194,136 +219,6 @@ impl QuestScenes for Scenes {
     }
 
     fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {
-        arrive(game);
-        if stage::is_playing(game.memory()) {
-            play(game);
-        }
-        let song = song(game.memory());
-        let state = game.bytes_mut();
-        if state.number(fact::SONG) != song as i64 {
-            state.set_number(fact::SONG, song as i64);
-            state.set_flag(facts::SONG, false);
-        }
-        stage::end_turn(game, &beginning(song));
-        let state = game.bytes_mut();
-        if state.current_land().is_some() {
-            looks::show_things(state);
-            hud::show(state);
-        }
-        if stage::is_playing(game.memory()) {
-            speak(game);
-        }
-    }
-}
-
-const fn beginning(song: u64) -> Beginning {
-    Beginning {
-        arrival: Arrival {
-            land: 0,
-            place: standing_on(world::START),
-        },
-        hearts: 4,
-        song,
-        greeting: words::GREETING,
-    }
-}
-
-/// Nothing flies from one land to the other.
-fn arrive(game: &mut Game<'_>) {
-    let state = game.bytes_mut();
-    let land = state.current_land().map_or(0, |land| land as i64 + 1);
-    if state.number(fact::LAND) != land {
-        state.set_number(fact::LAND, land);
-        things::clear(state);
-        let turn = state.number(facts::TURNS);
-        state.set_number(fact::CAME, turn);
-    }
-}
-
-fn get_place(state: &GameState, facts: [u64; 2]) -> WidePlace {
-    let [x, y] = facts.map(|fact| state.number(fact));
-    (x, y)
-}
-
-fn set_place(state: &mut GameState, facts: [u64; 2], (x, y): WidePlace) {
-    state.set_number(facts[0], x);
-    state.set_number(facts[1], y);
-}
-
-/// Remembers where the hero is after fainting.
-fn remember_entry(state: &mut GameState) {
-    let entry = get_place(state, fact::ENTRY);
-    if entry != (0, 0) {
-        state.set_return_place(entry);
-    }
-}
-
-fn play(game: &mut Game<'_>) {
-    remember_entry(game.bytes_mut());
-    let field = hero::field(game.memory());
-    GEAR.run(game.bytes_mut(), &field);
-    let Some((number, works)) = dungeon::current(game.memory()) else {
-        world::run(game);
-        if let Some(number) = world::enters(game.memory()) {
-            let way_in = works_entrance(number);
-            go(game.bytes_mut(), number as u64 + 1, way_in);
-        }
-        return;
-    };
-    works::run(game, number, works);
-    if stage::is_playing(game.memory()) && works::leaves(game.memory(), works) {
-        go(game.bytes_mut(), 0, world::outside(number));
-    }
-}
-
-fn works_entrance(number: usize) -> (i64, i64) {
-    let (column, row) = dungeon::WORKS[number].plan.doorway();
-    (column, row - 1)
-}
-
-fn go(state: &mut GameState, land: u64, place: (i64, i64)) {
-    let (x, y) = standing_on(place);
-    // Ways are two tiles wide, and the hero comes in the middle.
-    let place = (x + 8, y);
-    set_place(state, fact::ENTRY, place);
-    state.enter_land(Arrival { land, place });
-    state.set_flag(facts::SAVE, true);
-    stage::play(state, sounds::OPENED);
-}
-
-fn song(state: &GameState) -> u64 {
-    if dungeon::current(state).is_none() {
-        sounds::ISLE_SONG
-    } else if hud::boss(state).is_some() {
-        sounds::BOSS_SONG
-    } else {
-        sounds::HOLLOW_SONG
-    }
-}
-
-/// Says something as soon as the hero can stop for it.
-fn say_next(state: &mut GameState, message: u16) {
-    state.set_number(fact::SAY, i64::from(message) + 1);
-}
-
-/// Says what waits to be said.
-fn speak(game: &mut Game<'_>) {
-    let state = game.bytes_mut();
-    if state.flag(fact::KING_FELL) && !state.flag(facts::WON) {
-        let still = things::all(state)
-            .iter()
-            .all(|(_, thing)| thing.what != What::Puff);
-        if still {
-            state.set_flag(facts::WON, true);
-            state.set_flag(facts::SAVE, true);
-            stage::play(state, sounds::WON);
-            stage::say(game, words::WON);
-        }
-        return;
-    }
-    let said = state.number(fact::SAY);
-    if said > 0 {
-        state.set_number(fact::SAY, 0);
-        stage::say(game, said as u16 - 1);
+        ADVENTURE.end_turn(game, |game| ISLAND.run(game));
     }
 }

@@ -10,6 +10,7 @@ use z3_engine::numbers::Amount;
 
 use crate::art::{self, Color, shade};
 use crate::dungeon::{self, Works, fact};
+use crate::foes::Foes;
 use crate::gear::Gear;
 use crate::looks;
 use crate::sheet::picture;
@@ -50,6 +51,33 @@ pub fn show_title(state: &mut GameState, text: &str) {
     write(state, text, left, 60, LIGHT);
 }
 
+/// A needle that points to something so many tiles across and down, and how
+/// far away it is.
+pub fn show_needle(state: &mut GameState, (across, down): (i64, i64)) {
+    const RADIUS: f32 = 10.0;
+    let length = (across as f32).hypot(down as f32).max(1.0);
+    let way = (across as f32 / length, down as f32 / length);
+    let image = art::paint(24, 24, |x, y| {
+        let (x, y) = (x as f32 - 11.5, y as f32 - 11.5);
+        let along = x * way.0 + y * way.1;
+        let beside = (y * way.0 - x * way.1).abs();
+        let from_middle = x.hypot(y);
+        if along.abs() < RADIUS && beside < (RADIUS - along.abs()) * 0.3 {
+            if along > 0.0 {
+                [236, 60, 60, 255]
+            } else {
+                [230, 230, 240, 255]
+            }
+        } else if from_middle < 11.5 {
+            [24, 30, 60, if from_middle > 10.5 { 255 } else { 150 }]
+        } else {
+            [0; 4]
+        }
+    });
+    show_on_screen(state, &image, 224, 6);
+    write(state, &format!("{length:.0}"), 226, 32, LIGHT);
+}
+
 /// A frame for the picture of what the hero has in hand.
 static FRAME: LazyLock<Arc<Image>> = LazyLock::new(|| {
     art::paint(26, 24, |x, y| {
@@ -80,6 +108,14 @@ pub fn show_gear(state: &mut GameState, gear: &Gear) {
     if potions > 0 {
         show_on_screen(state, &picture("potion-1"), 158, 6);
         write(state, &potions.to_string(), 174, 12, LIGHT);
+    }
+}
+
+/// The health of the strong one who fights the hero.
+pub fn show_champion(state: &mut GameState, foes: &Foes) {
+    if let Some((kind, health)) = foes.champion(state) {
+        show_bar(state, (40, 206, 140), (health, kind.health), [214, 52, 60]);
+        write(state, kind.title, 40, 194, LIGHT);
     }
 }
 
