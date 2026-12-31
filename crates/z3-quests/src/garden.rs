@@ -18,7 +18,7 @@ use z3_engine::sprite::{Sprite, SpriteSpawnInfo};
 use z3_engine::sprite_state::SpriteInitialProperties;
 
 use z3_kit::art::scatter;
-use z3_kit::habits::{self, Nature};
+use z3_kit::habits::{STAGE, live};
 use z3_kit::meadow::{Meadow, Water};
 use z3_kit::sheet::{flashing, picture};
 use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
@@ -357,16 +357,8 @@ impl QuestScenes for Scenes {
             _ => stage::stand(game.bytes_mut(), &pictures.big_heart, (x + 8, y + 15)),
         }
         match kind {
-            SLIME => habits::prowl(host, game, slot, Nature { speed: 8, sees: 72 }),
-            RED_SLIME => habits::prowl(
-                host,
-                game,
-                slot,
-                Nature {
-                    speed: 11,
-                    sees: 88,
-                },
-            ),
+            SLIME => hop(host, game, slot, 48),
+            RED_SLIME => hop(host, game, slot, 64),
             QUEEN => run_queen(host, game, slot),
             _ => {
                 if stage::is_taken(host, game, slot) {
@@ -432,6 +424,7 @@ fn beginning() -> Beginning {
 /// She chases the hero and sends a slime every ten seconds.
 fn run_queen(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize) {
     const BETWEEN: u64 = 600;
+    const SPEED: u8 = 12;
     let delay = Delay::Character(CharacterDelay::Main, slot as u8);
     if stage::is_playing(game.memory()) && game.memory().delay(delay) == 0 {
         game.bytes_mut().set_delay(delay, BETWEEN);
@@ -449,15 +442,18 @@ fn run_queen(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize) {
             }
         }
     }
-    habits::prowl(
-        host,
-        game,
-        slot,
-        Nature {
-            speed: 12,
-            sees: 200,
-        },
-    );
+    game.set_sprite_scratch_a(slot, SPEED);
+    live(host, game, slot, |mind| mind.beetle(slot));
+}
+
+/// Slimes hop after the hero from the start.
+fn hop(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize, speed: u8) {
+    const HOPS: u8 = 3;
+    if game.sprite(slot).field(STAGE) != HOPS {
+        game.set_sprite_field(slot, STAGE, HOPS);
+        game.set_sprite_head_direction(slot, 16);
+    }
+    live(host, game, slot, |mind| mind.slime(slot, speed));
 }
 
 /// The gate below each row opens once everyone below it is gone.

@@ -7,6 +7,7 @@
 
 use z3_engine::game::Game;
 use z3_engine::land::{Ground, Land as _, TILE_SIZE, Tile, TilePlace};
+use z3_engine::scenes::QuestScenes;
 
 use crate::art::{self, scatter};
 use crate::foes::Foes;
@@ -16,6 +17,7 @@ use crate::grid::Grid;
 use crate::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near, places_in, thorns};
 use crate::sheet::picture;
 use crate::shop::Shop;
+use crate::stage::Host;
 use crate::terrain::{ALL, Piece, corners, over};
 
 /// The tiles that a letter covers, across and down: those of a large tree.
@@ -397,9 +399,14 @@ impl Island {
     }
 
     /// Runs one of the village. Returns whether the hero talks to them.
-    pub fn run_villager(&self, game: &mut Game<'_>, slot: usize, kind: u8) -> bool {
+    pub fn run_villager<S: QuestScenes>(
+        &self,
+        host: &mut Host<'_, S>,
+        game: &mut Game<'_>,
+        (slot, kind): (usize, u8),
+    ) -> bool {
         let one = self.chart.folk.iter().find(|one| one.kind == kind);
-        one.is_some_and(|one| folk::stand(game.bytes_mut(), slot, one.picture))
+        one.is_some_and(|one| folk::stand(host, game, slot, one.picture))
     }
 }
 

@@ -71,7 +71,7 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
   'z3-mapping' => %w[z3-core],
   'z3-engine' => %w[z3-core z3-mapping],
   'z3-play' => %w[z3-core z3-engine],
-  'z3-game' => %w[z3-core z3-engine],
+  'z3-game' => %w[z3-core z3-engine z3-kit],
   'z3-kit' => %w[png z3-core z3-engine z3-play],
   'z3-demo' => %w[z3-core z3-engine z3-kit z3-play],
   'z3-quests' => %w[z3-core z3-demo z3-engine z3-kit z3-play z3-sdl]

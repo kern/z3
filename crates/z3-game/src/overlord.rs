@@ -6,6 +6,7 @@
 use crate::boss_state::*;
 use crate::fields::{self as at, Field};
 use crate::{game::Game, position::SplitCoordinate};
+use z3_kit::natives::orbit::swing;
 
 const K_ARMOS_COORDINATOR_BACK_WALL_X: [u8; 6] = [49, 77, 105, 131, 159, 187];
 const K_RED_STALFOS_TRAP_X: [i8; 4] = [0, 0, -48, 48];
@@ -73,7 +74,6 @@ pub trait OverlordHooks {
     fn queue_sfx2_with_pan(&mut self, game: &mut Game<'_>, sprite: usize, sfx: u8);
     fn queue_sfx3_with_pan(&mut self, game: &mut Game<'_>, sprite: usize, sfx: u8);
     fn transmute_to_bomb(&mut self, game: &mut Game<'_>, sprite: usize);
-    fn sinus_lookup(&self, angle: u8) -> u16;
 }
 
 #[inline]
@@ -107,26 +107,6 @@ pub fn set_x(game: &mut Game<'_>, k: usize, value: u16) {
 
 pub fn set_y(game: &mut Game<'_>, k: usize, value: u16) {
     game.controller_mut(k).set_y(value);
-}
-
-#[must_use]
-pub fn armos_mult(a: u16, b: u8) -> u8 {
-    if a >= 256 {
-        b
-    } else {
-        let product = u32::from(a) * u32::from(b);
-        ((product >> 8) + ((product >> 7) & 1)) as u8
-    }
-}
-
-#[must_use]
-pub fn armos_sin(hooks: &impl OverlordHooks, angle: u16, radius: u8) -> i8 {
-    let value = armos_mult(hooks.sinus_lookup(angle as u8), radius);
-    if angle & 0x100 != 0 {
-        value.wrapping_neg() as i8
-    } else {
-        value as i8
-    }
 }
 
 fn sprite_set_x(game: &mut Game<'_>, k: usize, value: u16) {
@@ -173,7 +153,7 @@ pub fn execute_single(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: us
         22 => zoro_spawner(game, hooks, k),
         23 => pot_trap(game, k),
         24 => invisible_stalfos(game, hooks, k),
-        25 => armos_coordinator_bounce(game, hooks, k),
+        25 => armos_coordinator_bounce(game, k),
         _ => unreachable!("invalid overlord type {kind}"),
     }
 }
@@ -213,7 +193,7 @@ pub fn spawn_boulder(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
     }
 }
 
-pub fn armos_coordinator_bounce(game: &mut Game<'_>, hooks: &mut impl OverlordHooks, k: usize) {
+pub fn armos_coordinator_bounce(game: &mut Game<'_>, k: usize) {
     let timer = game.controller_timer(k);
     if timer != 0 {
         game.set_controller_timer(k, timer - 1);
@@ -226,7 +206,7 @@ pub fn armos_coordinator_bounce(game: &mut Game<'_>, hooks: &mut impl OverlordHo
                 game.set_boss_orbit_radius(64);
                 game.set_boss_orbit_phase_low(192);
                 game.set_boss_orbit_phase_high(1);
-                armos_coordinator_rotate_knights(game, hooks, k);
+                armos_coordinator_rotate_knights(game, k);
             }
         }
         1 => {
@@ -236,7 +216,7 @@ pub fn armos_coordinator_bounce(game: &mut Game<'_>, hooks: &mut impl OverlordHo
                 game.set_controller_timer(k, 0xff);
             }
         }
-        2 | 4 => armos_coordinator_rotate_knights(game, hooks, k),
+        2 | 4 => armos_coordinator_rotate_knights(game, k),
         3 => {
             let radius = game.boss_orbit_radius().wrapping_sub(1);
             game.set_boss_orbit_radius(radius);
@@ -245,7 +225,7 @@ pub fn armos_coordinator_bounce(game: &mut Game<'_>, hooks: &mut impl OverlordHo
                 game.set_controller_scratch_a(k, state);
                 game.set_controller_timer(k, 64);
             }
-            armos_coordinator_rotate(game, hooks, k);
+            armos_coordinator_rotate(game, k);
         }
         5 => {
             let radius = game.boss_orbit_radius().wrapping_add(1);
@@ -255,7 +235,7 @@ pub fn armos_coordinator_bounce(game: &mut Game<'_>, hooks: &mut impl OverlordHo
                 game.set_controller_scratch_a(k, state);
                 game.set_controller_timer(k, 64);
             }
-            armos_coordinator_rotate(game, hooks, k);
+            armos_coordinator_rotate(game, k);
         }
         6 => {
             if game.controller_timer(k) != 0 {
@@ -282,7 +262,7 @@ pub fn armos_coordinator_bounce(game: &mut Game<'_>, hooks: &mut impl OverlordHo
                     let direction = game.controller_floor(k).wrapping_neg();
                     game.set_controller_floor(k, direction);
                     armos_coordinator_disable_coercion(game);
-                    armos_coordinator_rotate(game, hooks, k);
+                    armos_coordinator_rotate(game, k);
                     return;
                 }
             }
@@ -837,15 +817,15 @@ pub fn check_if_active(game: &mut Game<'_>, k: usize) {
     }
 }
 
-pub fn armos_coordinator_rotate_knights(game: &mut Game<'_>, hooks: &impl OverlordHooks, k: usize) {
+pub fn armos_coordinator_rotate_knights(game: &mut Game<'_>, k: usize) {
     if game.controller_timer(k) == 0 {
         let state = game.controller_scratch_a(k).wrapping_add(1);
         game.set_controller_scratch_a(k, state);
     }
-    armos_coordinator_rotate(game, hooks, k);
+    armos_coordinator_rotate(game, k);
 }
 
-pub fn armos_coordinator_rotate(game: &mut Game<'_>, hooks: &impl OverlordHooks, k: usize) {
+pub fn armos_coordinator_rotate(game: &mut Game<'_>, k: usize) {
     let angle = game
         .boss_orbit_phase()
         .wrapping_add(game.controller_floor(k) as i8 as i16 as u16);
@@ -853,13 +833,10 @@ pub fn armos_coordinator_rotate(game: &mut Game<'_>, hooks: &impl OverlordHooks,
     for (i, phase) in K_ARMOS_COORDINATOR_TAB0.iter().copied().enumerate() {
         let theta = angle.wrapping_add(phase);
         let radius = game.boss_orbit_radius();
-        let x = add_i8(get_x(game, k), armos_sin(hooks, theta, radius));
+        let x = add_i8(get_x(game, k), swing(theta, radius));
         game.set_boss_orbit_x_low(i, x as u8);
         game.set_boss_orbit_x_high(i, (x >> 8) as u8);
-        let y = add_i8(
-            get_y(game, k),
-            armos_sin(hooks, theta.wrapping_add(0x80), radius),
-        );
+        let y = add_i8(get_y(game, k), swing(theta.wrapping_add(0x80), radius));
         game.set_boss_orbit_y_low(i, y as u8);
         game.set_boss_orbit_y_high(i, (y >> 8) as u8);
     }
@@ -992,30 +969,21 @@ mod tests {
         fn transmute_to_bomb(&mut self, _game: &mut Game<'_>, sprite: usize) {
             self.bombs.push(sprite);
         }
-
-        fn sinus_lookup(&self, angle: u8) -> u16 {
-            match angle {
-                0 => 0,
-                64 => 181,
-                128 => 256,
-                192 => 181,
-                _ => 0,
-            }
-        }
     }
 
     #[test]
     fn coordinates_and_armos_rounding_preserve_word_layout() {
+        use z3_kit::natives::orbit::part;
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
         set_x(&mut game, 3, 0xabcd);
         set_y(&mut game, 3, 0x1234);
         assert_eq!(get_x(&game, 3), 0xabcd);
         assert_eq!(get_y(&game, 3), 0x1234);
-        assert_eq!(armos_mult(256, 19), 19);
-        assert_eq!(armos_mult(128, 255), 128);
-        assert_eq!(armos_mult(1, 127), 0);
-        assert_eq!(armos_mult(1, 128), 1);
+        assert_eq!(part(256, 19), 19);
+        assert_eq!(part(128, 255), 128);
+        assert_eq!(part(1, 127), 0);
+        assert_eq!(part(1, 128), 1);
     }
 
     #[test]

@@ -13,6 +13,8 @@
 //! - [`gear`], [`shop`] and [`folk`]: weapons and potions, goods for coins, and
 //!   people and signs to talk to.
 //! - [`habits`] and [`things`]: how enemies move, and what flies or lies about.
+//! - [`natives`]: what the creatures of the original adventure do. It runs its
+//!   own characters with them.
 //! - [`foes`] and [`rulers`]: a list of everyone in the way, and the moves that
 //!   rulers of dungeons are put together from.
 //! - [`meadow`] and [`island`]: ground outdoors, and isles from a map of letters.
@@ -38,6 +40,7 @@ mod letters;
 pub mod looks;
 pub mod masonry;
 pub mod meadow;
+pub mod natives;
 pub mod original;
 pub mod panel;
 pub mod pilot;

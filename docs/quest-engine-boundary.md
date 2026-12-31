@@ -11,8 +11,8 @@ console, had leaked into the engine, and what stands there now.
 | `z3-mapping` | The names of all stored fields, and where the original keeps each | What any of them means |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus, text | Any one adventure; addresses; the console |
 | `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings | Any one adventure; addresses; the console |
-| `z3-game` | The original adventure | Addresses; the console |
-| `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, weapons, a shop, a panel, an autopilot | Any one adventure; addresses; the console |
+| `z3-game` | The original adventure, on `z3-kit` | Addresses; the console |
+| `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, the original's creatures (`natives`), weapons, a shop, a panel, an autopilot | Any one adventure; addresses; the console |
 | `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
 | `z3-quests` | Four more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
 | `z3-parity` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
@@ -214,7 +214,8 @@ abilities: `limits`, `character_health`, `hit_strength`, `in_world`, `name`, `ne
 ## Code the engine hands over (31)
 
 Methods of `QuestScenes` in `z3-engine/src/scenes.rs`. The code behind them was
-moved whole to `z3-game`: characters and bosses (`sprite_main_bank*.rs`),
+moved whole to `z3-game`: characters and bosses (`sprite_main_bank*.rs`, which
+draw them and leave most of what they do to `z3-kit`'s `natives`),
 followers (`tagalong.rs`), unseen controllers (`overlord.rs`), the prologue,
 title, file selection, ending and credits, and the scenes in `*_scenes.rs` and
 `digging_game.rs`.
@@ -374,8 +375,9 @@ a `Land` with the tiles, and `QuestScenes` with what characters do. Add it to
 `SHELF` in `shelf.rs`. The parts are in `z3-kit`: `stage.rs` has the hero's picture, hearts, saving and waking
 up after fainting; `terrain.rs` has borders and large pieces; `masonry.rs` draws walls, pits and water
 whose edges meet at every corner; `dungeon.rs` runs dungeons that are
-written as plans, with keys, doors, chests, braziers and traps; `habits.rs` lets enemies
-walk, hop, fly, slide, dart and haunt; `things.rs` and `looks.rs` have what flies or lies
+written as plans, with keys, doors, chests, braziers and traps; `natives/`
+has what more than a hundred of the original's creatures do, for any quest to give to its own;
+`foes.rs` picks from them, and `habits.rs` has the small moves in between; `things.rs` and `looks.rs` have what flies or lies
 around; `gear.rs` runs weapons, magic and potions from a list of what the hero can
 find; `shop.rs` sells goods, and `folk.rs` has people and signs to talk to; `panel.rs` shows what the hero
 carries, a dungeon's map and darkness; `pilot.rs` finds ways, so a test

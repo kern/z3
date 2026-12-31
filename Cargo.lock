@@ -1360,6 +1360,7 @@ version = "0.1.0"
 dependencies = [
  "z3-core",
  "z3-engine",
+ "z3-kit",
  "z3-parity",
  "z3-snes",
 ]

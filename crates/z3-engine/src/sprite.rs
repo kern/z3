@@ -521,21 +521,28 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
         }
     }
-    pub fn sprite_show_solicited_message(&mut self, slot: usize, message: u16) -> u16 {
+    /// Whether the hero touches someone, faces them and asks them something,
+    /// and is free to listen. If so, the direction from them to the hero.
+    pub fn sprite_is_asked(&mut self, slot: usize) -> Option<u8> {
         const FACING: [u8; 4] = [4, 6, 0, 2];
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
         if !self.sprite_check_damage_to_link_same_layer(slot)
             || self.sprite_check_if_link_is_busy()
             || self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 == 0
             || self.game.sprite(slot).aux4_delay() != 0
             || self.game.get_u8(at::LINK_AUXILIARY_STATE) == 2
         {
-            return u16::from(self.game.sprite(slot).scratch_d());
+            return None;
         }
         let direction = self.sprite_direction_to_face_link(slot).0;
-        if self.game.get_u8(at::LINK_DIRECTION_FACING) != FACING[usize::from(direction)] {
+        let faces = self.game.get_u8(at::LINK_DIRECTION_FACING) == FACING[usize::from(direction)];
+        faces.then_some(direction)
+    }
+
+    pub fn sprite_show_solicited_message(&mut self, slot: usize, message: u16) -> u16 {
+        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+        let Some(direction) = self.sprite_is_asked(slot) else {
             return u16::from(self.game.sprite(slot).scratch_d());
-        }
+        };
         self.sprite_show_message_unconditional(message);
         self.game.set_sprite_aux4_delay(slot, 64);
         u16::from(direction) ^ 0x103

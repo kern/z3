@@ -202,7 +202,7 @@ impl QuestScenes for Scenes {
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
         if kind >= FOLK {
-            world::run_folk(game, slot, kind);
+            world::run_folk(host, game, (slot, kind));
         } else {
             FOES.run(host, game, (slot, kind), rulers::run);
         }

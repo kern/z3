@@ -59,6 +59,16 @@ fn line_up(state: &GameState, here: TilePlace, way: (i64, i64), turn: u64) -> u1
     pilot::step_to(state, here, turn) & across
 }
 
+/// Now and then, the number of a place from where to lure someone.
+const fn lures(turn: u64) -> Option<usize> {
+    let time = turn / 100;
+    if time % 6 == 5 {
+        Some(time as usize * 7)
+    } else {
+        None
+    }
+}
+
 impl Guide {
     /// How the hero comes over a tile, if at all.
     fn step_over(&self, state: &GameState, place: TilePlace) -> Option<Step> {
@@ -250,6 +260,10 @@ impl Guide {
         if far(place) > 44 {
             return Some(self.go(state, ways, tile, turn));
         }
+        // Someone common may be stuck behind a corner.
+        if !kind.is_strong() && lures(turn).is_some() {
+            return self.wait_for(state, ways, tile, turn);
+        }
         // The near edge of someone large is what counts.
         let edge = kind.size.reach() - 8;
         let near = |from: i64, to: i64| to + (from - to).clamp(-edge, edge);
@@ -257,7 +271,9 @@ impl Guide {
         Some(pilot::fight(state, place, turn))
     }
 
-    /// Goes as close as possible to a place out of reach in a dungeon.
+    /// Goes as close as possible to a place out of reach in a dungeon. Whoever
+    /// is there may be stuck on their way here, so now and then the hero lures
+    /// them from somewhere else.
     fn wait_for(
         &self,
         state: &GameState,
@@ -268,9 +284,9 @@ impl Guide {
         let (_, works) = self.adventure.dungeons.current(state)?;
         let room = works.plan.room_at(ways.from)?;
         let near = dungeon::places(room).filter_map(|(place, _)| Some((place, ways.far(place)?)));
-        let (goal, _) = near
-            .filter(|(_, far)| *far < 40)
-            .min_by_key(|((x, y), far)| ((x - column).abs() + (y - row).abs(), *far, *x, *y))?;
+        let mut near: Vec<_> = near.filter(|(_, far)| *far < 40).collect();
+        near.sort_by_key(|((x, y), far)| ((x - column).abs() + (y - row).abs(), *far, *x, *y));
+        let &(goal, _) = near.get(lures(turn).unwrap_or(0) % near.len().max(1))?;
         if goal == ways.from {
             return Some(if turn % 14 < 2 { B } else { 0 });
         }

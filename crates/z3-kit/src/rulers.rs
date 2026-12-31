@@ -1,14 +1,14 @@
-//! Moves of those who rule a dungeon. A quest puts some of them together for
-//! each of its rulers, with other numbers as they get weaker. Every move that
+//! Moves of those who rule a dungeon, for rulers who are not like one of the
+//! [natives](crate::natives), or do more. A quest puts some of them together,
+//! with other numbers as they get weaker. Every move that
 //! goes somewhere also keeps to the room.
 
 use z3_engine::game::Game;
 use z3_engine::land::WidePlace;
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite::Sprite;
 
-use crate::foes::{COUNT, FACING, Foe};
-use crate::habits::{STAGE, chance, fights, go, prowl, set_speed, speed_of};
+use crate::foes::{Foe, Look};
+use crate::habits::{chance, go, set_speed};
 use crate::sounds;
 use crate::stage::{self, Host, around, middle_of_character as middle, play, toward, turns};
 use crate::things::{self, What};
@@ -26,6 +26,13 @@ pub fn is_time(game: &mut Game<'_>, foe: &Foe, wait: u8) -> bool {
         game.set_sprite_main_delay(foe.slot, wait);
     }
     done
+}
+
+/// Whether it is one of the turns, `wait` apart, when someone does something.
+/// For those whose own clock is in use.
+#[must_use]
+pub fn comes_round(game: &Game<'_>, foe: &Foe, wait: i64) -> bool {
+    (turns(game.memory()) + foe.slot as i64 * 7) % wait == wait - 1
 }
 
 /// Throws something at the hero.
@@ -59,104 +66,6 @@ pub fn spit(game: &mut Game<'_>, from: WidePlace, what: What, speed: i64) {
     play(game.bytes_mut(), sounds::ROAR);
 }
 
-/// Walks after the hero for some turns, then stands for some. While they
-/// stand, returns how many turns of that are left. The stage is 0 while they
-/// walk.
-pub fn walk_and_stand<S: QuestScenes>(
-    host: &mut Host<'_, S>,
-    game: &mut Game<'_>,
-    foe: &Foe,
-    [walk, stand]: [u8; 2],
-) -> Option<u8> {
-    let slot = foe.slot;
-    if game.sprite(slot).field(STAGE) == 0 {
-        prowl(host, game, slot, foe.kind.nature());
-        if is_time(game, foe, stand) {
-            game.set_sprite_field(slot, STAGE, 1);
-        }
-        return None;
-    }
-    fights(host, game, slot);
-    let left = game.sprite(slot).main_delay();
-    if left == 0 {
-        game.set_sprite_field(slot, STAGE, 0);
-        game.set_sprite_main_delay(slot, walk);
-    }
-    Some(left)
-}
-
-/// The stage of someone who fell into a [heap].
-pub const HEAP: u8 = 2;
-
-/// Falls into a heap each time that they lose another of so many `parts` of
-/// their health, and shows `pose`. Returns whether they lie there now.
-pub fn heap<S: QuestScenes>(
-    host: &mut Host<'_, S>,
-    game: &mut Game<'_>,
-    foe: &Foe,
-    (parts, pose): (i64, u8),
-) -> bool {
-    const LIES: u8 = 110;
-    const RISES: u8 = 60;
-    let slot = foe.slot;
-    let falls = ((99 - foe.left(game)).max(0) / (100 / parts + 1)) as u8;
-    let sprite = game.sprite(slot);
-    if sprite.field(STAGE) == HEAP {
-        let left = sprite.main_delay();
-        Sprite::new(game.bytes_mut(), host).sprite_check_damage_from_link(slot);
-        if left == 0 {
-            game.set_sprite_field(slot, STAGE, 0);
-            game.set_sprite_main_delay(slot, RISES);
-        }
-        return true;
-    }
-    if falls <= sprite.field(COUNT) {
-        return false;
-    }
-    game.set_sprite_field(slot, COUNT, falls);
-    game.set_sprite_field(slot, STAGE, HEAP);
-    game.set_sprite_main_delay(slot, LIES);
-    game.set_sprite_aux2_delay(slot, 0);
-    game.set_sprite_graphics(slot, pose);
-    play(game.bytes_mut(), sounds::SHUT);
-    true
-}
-
-/// Walks after the hero, and leaps at them every `wait` turns. Returns whether
-/// they just came down. The leap itself takes as long as their
-/// [`Lift`](crate::foes::Lift) says.
-pub fn leap<S: QuestScenes>(
-    host: &mut Host<'_, S>,
-    game: &mut Game<'_>,
-    foe: &Foe,
-    (speed, turns_up, wait): (i64, u8, u8),
-) -> bool {
-    let slot = foe.slot;
-    if game.sprite(slot).field(STAGE) == 0 {
-        let left = game.sprite(slot).main_delay();
-        prowl(host, game, slot, foe.kind.nature());
-        let step = (turns(game.memory()) / 10 % 2) as u8;
-        game.set_sprite_graphics(slot, step);
-        if left == 0 {
-            let hero = stage::middle(game.memory());
-            let speed = toward(place_of(game, foe), hero, speed);
-            set_speed(game, slot, speed);
-            game.set_sprite_field(slot, STAGE, 1);
-            game.set_sprite_aux2_delay(slot, turns_up);
-        }
-        return false;
-    }
-    go(host, game, slot);
-    foe.stay_in_room(game, 4);
-    if game.sprite(slot).aux2_delay() != 0 {
-        return false;
-    }
-    fights(host, game, slot);
-    game.set_sprite_field(slot, STAGE, 0);
-    game.set_sprite_main_delay(slot, wait);
-    true
-}
-
 /// Throws four of something straight up, down and aside, with a crash.
 pub fn crash(game: &mut Game<'_>, foe: &Foe, what: What, speed: i64) {
     let place = place_of(game, foe);
@@ -164,39 +73,6 @@ pub fn crash(game: &mut Game<'_>, foe: &Foe, what: What, speed: i64) {
         things::add(game.bytes_mut(), what, place, around(number, 4, speed));
     }
     play(game.bytes_mut(), sounds::QUAKE);
-}
-
-/// Flies a figure of eight through the room, faster with more `hurry`.
-pub fn swoop<S: QuestScenes>(
-    host: &mut Host<'_, S>,
-    game: &mut Game<'_>,
-    foe: &Foe,
-    (speed, hurry): (i64, f64),
-) {
-    let state = game.memory();
-    let Some(center) = foe.foes.room_middle(state) else {
-        return;
-    };
-    let time = turns(state) as f64 / 60.0 * hurry;
-    let goal = (
-        center.0 + (time.sin() * 78.0) as i64,
-        center.1 + ((time * 2.0).sin() * 44.0) as i64,
-    );
-    let own = state.character_place(foe.slot);
-    let far = (goal.0 - own.0).abs().max((goal.1 - own.1).abs());
-    set_speed(game, foe.slot, toward(own, goal, speed.min(far * 4)));
-    go(host, game, foe.slot);
-    foe.stay_in_room(game, 8);
-}
-
-/// Goes straight on and turns at every wall.
-pub fn bounce<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, foe: &Foe, speed: i64) {
-    let (across, down) = speed_of(game, foe.slot);
-    let sign = |speed: i64| if speed < 0 { -1 } else { 1 };
-    let speed = (sign(across) * speed, sign(down) * speed * 3 / 4);
-    set_speed(game, foe.slot, speed);
-    go(host, game, foe.slot);
-    foe.stay_in_room(game, 14);
 }
 
 /// Goes straight for the hero, through everything.
@@ -224,16 +100,19 @@ pub fn loom<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, foe: &F
     foe.stay_in_room(game, 22);
 }
 
-/// Always looks at the hero: three pictures from the front, which take turns,
-/// and one from the side.
-pub fn watch(game: &mut Game<'_>, foe: &Foe) {
+/// Looks at the hero: three pictures from the front, which take turns, and one
+/// from the side.
+#[must_use]
+pub fn watch(game: &Game<'_>, foe: &Foe) -> Look {
     let state = game.memory();
     let (own, hero) = (place_of(game, foe), stage::middle(state));
     let (across, down) = (hero.0 - own.0, hero.1 - own.1);
     let side = across.abs() > down.abs();
     let pose = if side { 3 } else { turns(state) / 16 % 3 };
-    game.set_sprite_graphics(foe.slot, pose as u8);
-    game.set_sprite_field(foe.slot, FACING, u8::from(side && across < 0));
+    Look {
+        turned: side && across < 0,
+        ..Look::pose(pose as u8)
+    }
 }
 
 /// Vanishes from a place and appears somewhere else in the room, not too close
