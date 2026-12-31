@@ -134,7 +134,7 @@ flowchart LR
 | --- | --- |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus and text |
 | `z3-play` | Plays any quest: paints pictures of any size and mixes sound |
-| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, an autopilot. The original's creatures, room traps and companions live here too, so every quest can use them |
+| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, an autopilot. The original's creatures, bosses, guards, room traps and companions live here too, so every quest can use them |
 | `z3-quests`, `z3-demo` | The example quests, and the window program `z3-play` |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-native` | The original adventure's window program, `z3` |

@@ -11,10 +11,10 @@
 //! - [`terrain`], [`masonry`] and [`grid`]: tiles that join, and lands of them.
 //! - [`dungeon`]: rooms, keys, doors, chests and traps from a simple plan.
 //! - [`gear`], [`shop`] and [`folk`]: weapons and potions, goods for coins, and
-//!   people and signs to talk to.
+//!   people to talk to, signs, and questions with two answers.
 //! - [`habits`] and [`things`]: how enemies move, and what flies or lies about.
-//! - [`natives`]: what the creatures, traps and companions of the original
-//!   adventure do. It runs its own characters with them.
+//! - [`natives`]: what the creatures, bosses, guards, traps and companions of
+//!   the original adventure do. It runs its own characters with them.
 //! - [`partner`]: someone who goes with the hero and fetches things.
 //! - [`foes`] and [`rulers`]: a list of everyone in the way, and the moves that
 //!   rulers of dungeons are put together from.

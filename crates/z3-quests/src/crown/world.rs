@@ -8,12 +8,14 @@ use z3_engine::bodies::Gait;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::TilePlace;
+use z3_engine::numbers::Amount;
 use z3_engine::scenes::QuestScenes;
 
 use super::foes::{FOES, FOLK};
 use super::hero::GEAR;
 use super::{fact, hero, words};
 use z3_kit::adventure::Door;
+use z3_kit::folk;
 use z3_kit::island::{Building, Chart, Island, Villager, Wild};
 use z3_kit::partner::Partner;
 use z3_kit::shop::{self, Errand, Goods, Offer, Shop, Words};
@@ -210,13 +212,35 @@ pub fn run_folk<S: QuestScenes>(
         if PIP.waits(host, game, slot) {
             stage::say(game, words::PIP);
         }
+    } else if let Some(agreed) = folk::answer(host, game, slot) {
+        // Only the smith asks.
+        let said = sharpen(game.bytes_mut(), agreed);
+        stage::say(game, said);
     } else if ISLAND.run_villager(host, game, (slot, kind)) {
-        let said = say(game.bytes_mut(), kind);
+        if kind == SMITH && wants_edge(game.memory()) {
+            folk::ask(game, slot, words::SMITH_ASKS);
+            return;
+        }
+        let said = say(game.memory(), kind);
         stage::say(game, said);
     }
 }
 
-fn say(state: &mut GameState, kind: u8) -> u16 {
+/// Whether the smith can do something for the hero now.
+fn wants_edge(state: &GameState) -> bool {
+    state.number(fact::EDGE) < MOST_EDGE && state.amount(Amount::Money) >= EDGE_PRICE
+}
+
+fn sharpen(state: &mut GameState, agreed: bool) -> u16 {
+    if agreed && shop::pay(state, EDGE_PRICE) {
+        state.add_number(fact::EDGE, 1);
+        words::SMITH_DONE
+    } else {
+        words::SMITH_WAITS
+    }
+}
+
+fn say(state: &GameState, kind: u8) -> u16 {
     match kind {
         ELDER => match state.number(fact::SHARDS) {
             0 => words::ELDER_FIRST,
@@ -227,9 +251,6 @@ fn say(state: &mut GameState, kind: u8) -> u16 {
         SMITH => {
             if state.number(fact::EDGE) >= MOST_EDGE {
                 words::SMITH_BEST
-            } else if shop::pay(state, EDGE_PRICE) {
-                state.add_number(fact::EDGE, 1);
-                words::SMITH_DONE
             } else {
                 words::SMITH_OFFER
             }

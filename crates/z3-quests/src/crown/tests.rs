@@ -376,6 +376,43 @@ fn a_penguin_goes_with_the_hero() {
     assert!(world::PIP.is_along(&session.player.state));
 }
 
+/// The smith asks first, and works only for a yes.
+#[test]
+fn the_smith_asks_first() {
+    let mut session = begun();
+    let smith = ISLAND.chart.folk.iter().find(|one| one.picture == "smith");
+    let (column, row) = smith.expect("a smith").place;
+    let coins = |session: &Session| session.player.state.amount(Amount::Money);
+    for (choice, edge, price) in [(pilot::DOWN, 0, 0), (0, 1, 40)] {
+        go_to(&mut session, 0, (column, row + 1));
+        session.player.state.set_amount(Amount::Money, 50);
+        let read_on = |session: &mut Session, turns| {
+            for turn in 0..turns {
+                let is_told = !stage::is_playing(&session.player.state);
+                let talks = is_told && turn % 20 < 2;
+                session.turn(if talks { pilot::A } else { 0 });
+            }
+        };
+        for turn in 0..14 {
+            session.turn(if turn < 10 { pilot::UP } else { pilot::A });
+        }
+        assert!(!stage::is_playing(&session.player.state), "the question");
+        // Until both answers are there, which the first press brings up.
+        for turn in 0..500 {
+            session.turn(if turn == 300 { pilot::A } else { 0 });
+        }
+        session.turn(choice);
+        for _ in 0..20 {
+            session.turn(0);
+        }
+        assert_eq!(coins(&session), 50, "nothing is paid before the answer");
+        read_on(&mut session, 600);
+        assert!(stage::is_playing(&session.player.state), "all is said");
+        assert_eq!(session.player.state.number(fact::EDGE), edge);
+        assert_eq!(coins(&session), 50 - price);
+    }
+}
+
 /// The tiles get up one at a time, and the chest appears after the last.
 #[test]
 fn a_floor_gets_up() {

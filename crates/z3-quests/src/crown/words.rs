@@ -1,22 +1,14 @@
 //! Everything that is said.
 
-macro_rules! words {
-    ($($name:ident = $text:expr;)*) => {
-        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
-        #[repr(u16)]
-        enum Number { $($name,)* }
-        $(pub const $name: u16 = Number::$name as u16;)*
-        pub const ALL: &[&str] = &[$($text,)*];
-    };
-}
-
-words! {
+z3_kit::words! {
     GREETING = "The crown of the isle is broken, and its king is hollow. Seek the elder.";
     ELDER_FIRST = "Take the road east to the Root Hollow. The first shard sleeps below it.";
     ELDER_SECOND = "Thorns bar the northwest road. Your sun bow will burn a way to the chapel.";
     ELDER_THIRD = "The keep lies beyond the river in the northeast. Frost can bridge it.";
     ELDER_DONE = "The crown is whole again, and so is the isle. Rest now, hero.";
     SMITH_OFFER = "Bring me 40 coins and I will put a new edge on that sword of yours.";
+    SMITH_ASKS = "That edge is blunt. A new one for 40 coins? >Yes, please >Not now";
+    SMITH_WAITS = "Then come back when it will not cut butter.";
     SMITH_DONE = "There! Now it cuts twice as deep. Mind your fingers.";
     SMITH_BEST = "No smith alive could make that blade any better.";
     SHOP = "Stand before my goods and press the talk button. Coins first, please!";

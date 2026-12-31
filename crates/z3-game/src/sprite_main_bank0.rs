@@ -4,7 +4,6 @@
 //! Sprite-owned memory mutations stay in this module. Calls owned by other
 //! translation units cross the explicit [`SpriteMainBank0Runtime`] boundary.
 
-use crate::boss_state::*;
 use crate::fields as at;
 use crate::sprite_state::SpriteField;
 use crate::story_state::StoryAccess;
@@ -702,6 +701,11 @@ impl<'a, 'r, R: SpriteMainBank0Runtime> SpriteMainBank0<'a, 'r, R> {
         Sprite::new(self.game.bytes_mut(), self.runtime)
     }
 
+    /// What everyone can do.
+    fn mind(&mut self) -> Mind<'_, 'r, R> {
+        Mind::new(self.game, self.runtime)
+    }
+
     /// The original's own part of what the kit's routines do.
     const fn of(mind: &'a mut Mind<'_, 'r, R>) -> Self {
         Self {
@@ -1009,7 +1013,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 }
             }
             3 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     if self.game.sprite(slot).main_delay() == 0 {
                         let state = self.game.sprite(slot).ai_state();
                         self.game.set_sprite_ai_state(slot, state.wrapping_add(1));
@@ -1118,7 +1122,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 }
             }
             1 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     self.body().sprite_show_message_unconditional(0x8a);
                     self.game.set_sprite_ai_state(slot, 2);
                     self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
@@ -1177,14 +1181,10 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                     }
                 }
             }
-            5 => self.game.set_sprite_ai_state(
-                slot,
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                    6
-                } else {
-                    11
-                },
-            ),
+            5 => {
+                let next = if self.mind().hears_yes() { 6 } else { 11 };
+                self.game.set_sprite_ai_state(slot, next);
+            }
             6 => {
                 self.game.set_sprite_ai_state(slot, 7);
                 let graphics = self.game.sprite(slot).graphics();
@@ -1282,14 +1282,10 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 self.body().sprite_show_message_unconditional(0x8d);
                 self.game.set_sprite_ai_state(slot, 12);
             }
-            12 => self.game.set_sprite_ai_state(
-                slot,
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                    13
-                } else {
-                    6
-                },
-            ),
+            12 => {
+                let next = if self.mind().hears_yes() { 13 } else { 6 };
+                self.game.set_sprite_ai_state(slot, next);
+            }
             13 => {
                 self.body().sprite_show_message_unconditional(0x8e);
                 self.game.set_sprite_ai_state(slot, 7);
@@ -1472,7 +1468,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if self.body().sprite_return_if_inactive(slot) {
             return;
         }
-        if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+        if self.mind().hears_yes() {
             let bottle = self.runtime.sprite_find_empty_bottle(self.game);
             if bottle >= 0 {
                 self.game.set_u8(
@@ -1786,9 +1782,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 }
             }
             1 | 3 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0
-                    && self.game.amount(Amount::Money) >= 20
-                {
+                if self.mind().hears_yes() && self.game.amount(Amount::Money) >= 20 {
                     self.game.set_sprite_head_direction(slot, 0);
                     self.game.set_u8(at::HIT_STREAK, 0);
                     self.game.set_sprite_ai_state(slot, 2);
@@ -3021,23 +3015,19 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                         self.body().sprite_show_message_minimal();
                     }
                     79 => {
-                        self.game.set_u16(
-                            at::DIALOGUE_MESSAGE_INDEX,
-                            if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                                0x143
-                            } else {
-                                0x146
-                            },
-                        );
+                        let answer = if self.mind().hears_yes() {
+                            0x143
+                        } else {
+                            0x146
+                        };
+                        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, answer);
                         self.body().sprite_show_message_minimal();
-                        if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) != 0 {
+                        if !self.mind().hears_yes() {
                             self.game.set_sprite_main_delay(slot, 0x30);
                         }
                     }
                     78 => {
-                        if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0
-                            && self.game.amount(Amount::Money) >= 500
-                        {
+                        if self.mind().hears_yes() && self.game.amount(Amount::Money) >= 500 {
                             self.game.add_amount(Amount::Money, -500);
                             self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x144);
                             self.body().sprite_show_message_minimal();
@@ -3465,142 +3455,25 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         crate::cel::write(self.game, first_cel + 1, second);
     }
 
+    fn armos_leaves_prize(&mut self, slot: usize) {
+        let (spawned, info) = self
+            .runtime
+            .sprite_spawn_dynamically(self.game, slot, 0xea)
+            .expect("Armos reward spawn must succeed");
+        self.set_spawned_coordinates(spawned, &info);
+        self.game.set_sprite_velocity_z(spawned, 32);
+        self.game.set_sprite_scratch_a(spawned, 1);
+    }
+
     pub fn sprite_53_armos_knight(&mut self, slot: usize) {
-        const GRAPHICS: [u8; 5] = [5, 4, 3, 2, 1];
-        const X_VELOCITY: [i8; 2] = [16, -16];
         self.game
             .set_sprite_object_priority(slot, self.game.sprite(slot).object_priority() | 0x30);
         self.armos_knight_draw(slot);
-        if self.body().sprite_return_if_paused(slot) {
-            return;
-        }
-        if self.game.sprite(slot).state() != 9 {
-            let delay = self.game.sprite(slot).main_delay();
-            if delay != 0 {
-                self.game
-                    .set_sprite_graphics(slot, GRAPHICS[usize::from(delay >> 3)]);
-                return;
-            }
-            let remaining = self
-                .game
-                .get_u8(at::GARNISH_OVERWRITE_CURSOR)
-                .wrapping_sub(1);
-            self.game.set_u8(at::GARNISH_OVERWRITE_CURSOR, remaining);
-            if remaining == 1 {
-                for other in (0..6).rev() {
-                    self.game.set_sprite_health(other, 48);
-                    self.game.set_sprite_velocity_x(other, 0);
-                    self.game.set_sprite_velocity_y(other, 0);
-                    self.game.set_sprite_velocity_z(other, 0);
-                }
-            }
-            self.game.set_sprite_state(slot, 0);
-            if self.body().sprite_check_if_screen_is_clear() {
-                let (spawned, info) = self
-                    .runtime
-                    .sprite_spawn_dynamically(self.game, slot, 0xea)
-                    .expect("Armos reward spawn must succeed");
-                self.set_spawned_coordinates(spawned, &info);
-                self.game.set_sprite_velocity_z(spawned, 32);
-                self.game.set_sprite_scratch_a(spawned, 1);
-            }
-            return;
-        }
-        self.body().sprite_move_xy(slot);
-        self.body().sprite_move_z(slot);
-        self.game
-            .set_sprite_velocity_z(slot, self.game.sprite(slot).velocity_z().wrapping_sub(4));
-        if self.game.sprite(slot).signed_field(SpriteField::Z) < 0 {
-            self.game.set_sprite_velocity_z(slot, 0);
-            self.game.set_sprite_z(slot, 0);
-            if self.game.get_u8(at::GARNISH_OVERWRITE_CURSOR) != 1
-                && self.game.sprite(slot).scratch_a() != 0
-            {
-                self.game.set_sprite_velocity_z(slot, 48);
-                self.runtime.queue_sfx3_with_pan(self.game, slot, 0x16);
-            }
-        }
-        if self.game.sprite(slot).scratch_f() != 0 {
-            self.game.set_sprite_velocity_x(slot, 0);
-            self.game.set_sprite_velocity_y(slot, 0);
-            self.game.set_sprite_ai_state(slot, 0);
-            self.game.set_sprite_scratch_g(slot, 0);
-        }
-        if self.body().sprite_return_if_recoiling(slot) {
-            return;
-        }
-        if self.game.sprite(slot).scratch_a() == 0 {
-            let delay = self.game.sprite(slot).main_delay();
-            if delay == 0 {
-                self.game
-                    .set_sprite_scratch_a(slot, self.game.sprite(slot).scratch_a().wrapping_add(1));
-                self.game.set_sprite_flags2(
-                    slot,
-                    (self.game.sprite(slot).flags2() & 0x7f).wrapping_sub(2),
-                );
-                self.game.set_sprite_deflection_bits(
-                    slot,
-                    self.game.sprite(slot).deflection_bits() & !4,
-                );
-                self.game
-                    .set_sprite_flags3(slot, self.game.sprite(slot).flags3() & !0x40);
-            } else {
-                if delay == 64 {
-                    self.game.set_u8(at::SOUND_EFFECT_1, 0x35);
-                } else if delay < 64 {
-                    let direction = usize::from(((delay >> 1) ^ slot as u8) & 1);
-                    self.game.set_sprite_signed_field(
-                        slot,
-                        SpriteField::VelocityX,
-                        X_VELOCITY[direction],
-                    );
-                    self.body().sprite_move_x(slot);
-                    self.game.set_sprite_velocity_x(slot, 0);
-                }
-                self.body().sprite_check_damage_from_link(slot);
-                if self.body().sprite_check_damage_to_link_same_layer(slot) {
-                    self.body().sprite_nullify_hookshot_drag();
-                    self.runtime.sprite_repel_dash(self.game);
-                }
-            }
-        } else if self.game.get_u8(at::GARNISH_OVERWRITE_CURSOR) == 1 {
-            self.sprite_armos_crusher(slot);
-        } else {
-            self.body().sprite_check_damage_to_and_from_link(slot);
-            if self.game.sprite(slot).ai_state() == 0 {
-                let target_x = u16::from(self.game.boss_orbit_x_low(slot))
-                    | (u16::from(self.game.boss_orbit_x_high(slot)) << 8);
-                let target_y = u16::from(self.game.boss_orbit_y_low(slot))
-                    | (u16::from(self.game.boss_orbit_y_high(slot)) << 8);
-                let velocity = self
-                    .body()
-                    .sprite_project_speed_towards_location(slot, target_x, target_y, 16);
-                self.game.set_sprite_velocity_x(slot, velocity.x);
-                self.game.set_sprite_velocity_y(slot, velocity.y);
-                self.game.set_u16(at::CUR_SPRITE_X, self.sprite_x(slot));
-                self.game.set_u16(at::CUR_SPRITE_Y, self.sprite_y(slot));
-                if target_x
-                    .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                    .wrapping_add(2)
-                    < 4
-                    && target_y
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                        .wrapping_add(2)
-                        < 4
-                {
-                    self.game.set_sprite_ai_state(slot, 1);
-                }
-            } else {
-                self.game
-                    .set_sprite_x_low(slot, self.game.boss_orbit_x_low(slot));
-                self.game
-                    .set_sprite_x_high(slot, self.game.boss_orbit_x_high(slot));
-                self.game
-                    .set_sprite_y_low(slot, self.game.boss_orbit_y_low(slot));
-                self.game
-                    .set_sprite_y_high(slot, self.game.boss_orbit_y_high(slot));
-            }
-        }
+        Mind::new(self.game, self.runtime).ring_knight(
+            slot,
+            &mut |mind, _| mind.host.sprite_repel_dash(mind.game),
+            &mut |mind, slot| SpriteMainBank0::of(mind).armos_leaves_prize(slot),
+        );
     }
 
     pub fn armos_knight_draw(&mut self, slot: usize) {
@@ -3676,81 +3549,6 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         );
     }
 
-    fn sprite_armos_crusher(&mut self, slot: usize) {
-        self.game.set_sprite_cel_flags(slot, 7);
-        let shake = self.game.sprite(slot).aux4_delay();
-        self.game.set_u16(
-            at::BG1_Y_OFFSET,
-            if shake == 0 {
-                0
-            } else if shake & 1 != 0 {
-                u16::MAX
-            } else {
-                1
-            },
-        );
-        match self.game.sprite(slot).scratch_g() {
-            0 => {
-                self.body().sprite_check_damage_to_and_from_link(slot);
-                if self.game.sprite(slot).main_delay() | self.game.sprite(slot).z() == 0 {
-                    self.body().sprite_apply_speed_towards_link(slot, 32);
-                    self.game.set_sprite_velocity_z(slot, 32);
-                    self.game.set_sprite_scratch_g(slot, 1);
-                    let link_x = self.game.get_u16(at::LINK_X_COORD);
-                    let link_y = self.game.get_u16(at::LINK_Y_COORD);
-                    self.game.set_sprite_scratch_b(slot, link_x as u8);
-                    self.game.set_sprite_scratch_c(slot, (link_x >> 8) as u8);
-                    self.game.set_sprite_scratch_e(slot, link_y as u8);
-                    self.game
-                        .set_sprite_head_direction(slot, (link_y >> 8) as u8);
-                    self.runtime.queue_sfx2_with_pan(self.game, slot, 0x20);
-                }
-            }
-            1 => {
-                self.game.set_sprite_velocity_z(
-                    slot,
-                    self.game.sprite(slot).velocity_z().wrapping_add(3),
-                );
-                let collision = self.body().sprite_check_tile_collision(slot) != 0;
-                self.body().sprite_get_16_bit_coords(slot);
-                let target_x = u16::from(self.game.sprite(slot).scratch_b())
-                    | (u16::from(self.game.sprite(slot).scratch_c()) << 8);
-                let target_y = u16::from(self.game.sprite(slot).scratch_e())
-                    | (u16::from(self.game.sprite(slot).head_direction()) << 8);
-                if collision
-                    || target_x
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                        .wrapping_add(16)
-                        < 32
-                        && target_y
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                            .wrapping_add(16)
-                            < 32
-                {
-                    self.game.set_sprite_scratch_g(slot, 2);
-                    self.game.set_sprite_main_delay(slot, 16);
-                    self.game.set_sprite_velocity_x(slot, 0);
-                    self.game.set_sprite_velocity_y(slot, 0);
-                }
-            }
-            2 => {
-                self.game.set_sprite_velocity_z(slot, 0);
-                if self.game.sprite(slot).main_delay() == 0 {
-                    self.game.set_sprite_scratch_g(slot, 3);
-                }
-            }
-            _ => {
-                self.game.set_sprite_velocity_z(slot, (-104_i8) as u8);
-                if self.game.sprite(slot).signed_field(SpriteField::Z) >= 0 {
-                    self.game.set_sprite_main_delay(slot, 32);
-                    self.game.set_sprite_aux4_delay(slot, 32);
-                    self.game.set_sprite_scratch_g(slot, 0);
-                    self.runtime.queue_sfx2_with_pan(self.game, slot, 0x0c);
-                }
-            }
-        }
-    }
-
     fn lanmola_spawn_shrapnel(&mut self, slot: usize) {
         const X_VELOCITY: [i8; 8] = [-28, -28, 28, 28, -36, 0, 36, 0];
         const Y_VELOCITY: [i8; 8] = [28, -28, 28, -28, 0, 36, 0, -36];
@@ -3799,177 +3597,73 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         }
     }
 
-    pub fn sprite_54_lanmolas(&mut self, slot: usize) {
-        const RANDOM_B: [u8; 8] = [0x58, 0x50, 0x60, 0x70, 0x80, 0x90, 0xa0, 0x98];
-        const RANDOM_C: [u8; 8] = [0x68, 0x60, 0x70, 0x80, 0x90, 0xa0, 0xa8, 0x80];
-        const Z_VELOCITY: [i8; 2] = [2, -2];
-        self.runtime.prep_cel_coord(self.game, slot);
-        self.lanmola_draw(slot);
-        if self.body().sprite_return_if_paused(slot) {
-            return;
+    fn lanmola_falls_apart(&mut self, slot: usize) {
+        let delay = self.game.sprite(slot).main_delay();
+        if delay == 0 {
+            self.game.set_sprite_state(slot, 0);
+            if self.body().sprite_check_if_screen_is_clear() {
+                let (spawned, info) = self
+                    .runtime
+                    .sprite_spawn_dynamically(self.game, slot, 0xea)
+                    .expect("Lanmola reward spawn must succeed");
+                self.set_spawned_coordinates(spawned, &info);
+                self.game.set_sprite_velocity_z(spawned, 32);
+                self.game.set_sprite_scratch_a(spawned, 3);
+            }
         }
-        match self.game.sprite(slot).ai_state() {
-            0 => {
-                if self.game.sprite(slot).main_delay() | self.game.sprite(slot).pause() == 0 {
-                    self.game.set_sprite_main_delay(slot, 127);
-                    self.game.set_sprite_ai_state(slot, 1);
-                    self.runtime.queue_sfx2_with_pan(self.game, slot, 0x35);
-                }
-            }
-            1 => {
-                if self.game.sprite(slot).main_delay() == 0 {
-                    self.lanmola_spawn_shrapnel(slot);
-                    self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0x13);
-                    let random_b = usize::from(crate::misc::get_random_number(self.game) & 7);
-                    let random_c = usize::from(crate::misc::get_random_number(self.game) & 7);
-                    self.game.set_sprite_scratch_b(slot, RANDOM_B[random_b]);
-                    self.game.set_sprite_scratch_c(slot, RANDOM_C[random_c]);
-                    self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_sprite_velocity_z(slot, 24);
-                    self.game.set_sprite_animation_clock(slot, 0);
-                    self.game.set_sprite_scratch_g(slot, 0);
-                    self.lanmola_set_burrow_anchor(slot);
-                }
-            }
-            2 => {
-                self.body().sprite_check_damage_to_and_from_link(slot);
-                self.body().sprite_move_z(slot);
-                if self.game.sprite(slot).animation_clock() == 0 {
-                    let velocity = self.game.sprite(slot).velocity_z().wrapping_sub(1);
-                    self.game.set_sprite_velocity_z(slot, velocity);
-                    if velocity == 0 {
-                        self.game.set_sprite_animation_clock(
-                            slot,
-                            self.game.sprite(slot).animation_clock().wrapping_add(1),
-                        );
-                    }
-                } else if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
-                    let phase = usize::from(self.game.sprite(slot).scratch_g() & 1);
-                    let velocity = self
-                        .game
-                        .sprite(slot)
-                        .velocity_z()
-                        .wrapping_add(Z_VELOCITY[phase] as u8);
-                    self.game.set_sprite_velocity_z(slot, velocity);
-                    if velocity == DESERT_BARRIER_X_VELOCITY[phase] as u8 {
-                        self.game.set_sprite_scratch_g(
-                            slot,
-                            self.game.sprite(slot).scratch_g().wrapping_add(1),
-                        );
-                    }
-                }
-                let x = self.sprite_x(slot);
-                let y = self.sprite_y(slot);
-                let target_x = u16::from(self.game.sprite(slot).scratch_b())
-                    | (u16::from(self.game.sprite(slot).x_high()) << 8);
-                let target_y = u16::from(self.game.sprite(slot).scratch_c())
-                    | (u16::from(self.game.sprite(slot).y_high()) << 8);
-                if x.wrapping_sub(target_x).wrapping_add(2) < 4
-                    && y.wrapping_sub(target_y).wrapping_add(2) < 4
-                {
-                    self.game.set_sprite_ai_state(slot, 3);
-                }
-                let velocity = self
-                    .body()
-                    .sprite_project_speed_towards_location(slot, target_x, target_y, 10);
-                self.game.set_sprite_velocity_y(slot, velocity.y);
-                self.game.set_sprite_velocity_x(slot, velocity.x);
-                self.body().sprite_move_xy(slot);
-            }
-            3 => {
-                self.body().sprite_check_damage_to_and_from_link(slot);
-                self.body().sprite_move_xy(slot);
-                self.body().sprite_move_z(slot);
-                let z_velocity = self.game.sprite(slot).velocity_z();
-                if (z_velocity.wrapping_add(20) as i8) >= 0 {
+        if (32..160).contains(&delay) && delay & 15 == 0 {
+            let history = usize::from(
+                self.game
+                    .sprite(slot)
+                    .subtype2()
+                    .wrapping_sub(self.game.garnish_y_low(slot).wrapping_mul(8))
+                    & 0x3f,
+            ) + slot * 0x40;
+            let x_low = self
+                .game
+                .get_u8(at::MOLDORM_X_LO + history)
+                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X));
+            let y_low = self
+                .game
+                .get_u8(at::MOLDORM_Y_LO + history)
+                .wrapping_sub(self.game.get_u8(at::BEAMOS_X_HI + history))
+                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y));
+            if let Some((spawned, _)) = self.runtime.sprite_spawn_dynamically(self.game, slot, 0) {
+                self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 11);
+                self.game.set_sprite_state(spawned, 4);
+                self.game.set_sprite_main_delay(spawned, 31);
+                self.game.set_sprite_scratch_a(spawned, 31);
+                self.set_sprite_x(
+                    spawned,
                     self.game
-                        .set_sprite_velocity_z(slot, z_velocity.wrapping_sub(1));
-                }
-                if self.game.sprite(slot).signed_field(SpriteField::Z) < 0 {
-                    self.game.set_sprite_ai_state(slot, 4);
-                    self.game.set_sprite_main_delay(slot, 128);
-                    self.lanmola_set_burrow_anchor(slot);
-                }
-            }
-            4 => {
-                if self.game.sprite(slot).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(slot, 0);
-                    let random_b = usize::from(crate::misc::get_random_number(self.game) & 7);
-                    let random_c = usize::from(crate::misc::get_random_number(self.game) & 7);
-                    self.game.set_sprite_x_low(slot, RANDOM_B[random_b]);
-                    self.game.set_sprite_y_low(slot, RANDOM_C[random_c]);
-                }
-            }
-            5 => {
-                let delay = self.game.sprite(slot).main_delay();
-                if delay == 0 {
-                    self.game.set_sprite_state(slot, 0);
-                    if self.body().sprite_check_if_screen_is_clear() {
-                        let (spawned, info) = self
-                            .runtime
-                            .sprite_spawn_dynamically(self.game, slot, 0xea)
-                            .expect("Lanmola reward spawn must succeed");
-                        self.set_spawned_coordinates(spawned, &info);
-                        self.game.set_sprite_velocity_z(spawned, 32);
-                        self.game.set_sprite_scratch_a(spawned, 3);
-                    }
-                }
-                if (32..160).contains(&delay) && delay & 15 == 0 {
-                    let history = usize::from(
-                        self.game
-                            .sprite(slot)
-                            .subtype2()
-                            .wrapping_sub(self.game.garnish_y_low(slot).wrapping_mul(8))
-                            & 0x3f,
-                    ) + slot * 0x40;
-                    let x_low = self
-                        .game
-                        .get_u8(at::MOLDORM_X_LO + history)
-                        .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X));
-                    let y_low = self
-                        .game
-                        .get_u8(at::MOLDORM_Y_LO + history)
-                        .wrapping_sub(self.game.get_u8(at::BEAMOS_X_HI + history))
-                        .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y));
-                    if let Some((spawned, _)) =
-                        self.runtime.sprite_spawn_dynamically(self.game, slot, 0)
-                    {
-                        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 11);
-                        self.game.set_sprite_state(spawned, 4);
-                        self.game.set_sprite_main_delay(spawned, 31);
-                        self.game.set_sprite_scratch_a(spawned, 31);
-                        self.set_sprite_x(
-                            spawned,
-                            self.game
-                                .get_u16(at::BACK_SCROLL_X)
-                                .wrapping_add(u16::from(x_low)),
-                        );
-                        self.set_sprite_y(
-                            spawned,
-                            self.game
-                                .get_u16(at::BACK_SCROLL_Y)
-                                .wrapping_add(u16::from(y_low)),
-                        );
-                        self.game.set_sprite_flags2(spawned, 3);
-                        self.game.set_sprite_cel_flags(spawned, 0xc);
-                        self.runtime.queue_sfx2_with_pan(self.game, slot, 0xc);
-                        let segments = self.game.garnish_y_low(slot);
-                        if (segments as i8) >= 0 {
-                            self.game.set_garnish_y_low(slot, segments.wrapping_sub(1));
-                        }
-                    }
+                        .get_u16(at::BACK_SCROLL_X)
+                        .wrapping_add(u16::from(x_low)),
+                );
+                self.set_sprite_y(
+                    spawned,
+                    self.game
+                        .get_u16(at::BACK_SCROLL_Y)
+                        .wrapping_add(u16::from(y_low)),
+                );
+                self.game.set_sprite_flags2(spawned, 3);
+                self.game.set_sprite_cel_flags(spawned, 0xc);
+                self.runtime.queue_sfx2_with_pan(self.game, slot, 0xc);
+                let segments = self.game.garnish_y_low(slot);
+                if (segments as i8) >= 0 {
+                    self.game.set_garnish_y_low(slot, segments.wrapping_sub(1));
                 }
             }
-            _ => {}
         }
     }
 
-    fn lanmola_set_burrow_anchor(&mut self, slot: usize) {
-        self.game
-            .set_sprite_scratch_d(slot, self.game.sprite(slot).x_low());
-        self.game
-            .set_sprite_wall_collision(slot, self.game.sprite(slot).y_low());
-        self.game.set_sprite_aux1_delay(slot, 74);
+    pub fn sprite_54_lanmolas(&mut self, slot: usize) {
+        self.runtime.prep_cel_coord(self.game, slot);
+        self.lanmola_draw(slot);
+        Mind::new(self.game, self.runtime).desert_worm(
+            slot,
+            &mut |mind, slot| SpriteMainBank0::of(mind).lanmola_spawn_shrapnel(slot),
+            &mut |mind, slot| SpriteMainBank0::of(mind).lanmola_falls_apart(slot),
+        );
     }
 
     pub fn lanmola_draw(&mut self, slot: usize) {
@@ -4983,14 +4677,6 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn guard_main(&mut self, slot: usize) {
         const DIRECTION_LOCK: [u8; 4] = [3, 2, 0, 1];
         const LOCKED_GRAPHICS: [u8; 4] = [8, 0, 12, 5];
-        const PATROL_DELAY: [u8; 4] = [0x60, 0xc0, 0xff, 0x40];
-        const X_VELOCITY: [i8; 4] = [8, -8, 0, 0];
-        const Y_VELOCITY: [i8; 4] = [0, 0, 8, -8];
-        const HEAD_DIRECTIONS: [u8; 32] = [
-            0, 2, 2, 2, 0, 3, 3, 3, 1, 3, 3, 3, 1, 2, 2, 2, 2, 0, 0, 0, 2, 1, 1, 1, 3, 1, 1, 1, 3,
-            0, 0, 0,
-        ];
-        const ANIMATION_CLOCK: [u8; 4] = [13, 13, 12, 12];
         let saved_graphics = self.game.sprite(slot).graphics();
         let saved_direction = self.game.sprite(slot).scratch_d();
         if self.game.sprite(slot).aux1_delay() != 0 {
@@ -5002,261 +4688,31 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.guard_handle_all_animation(slot);
         self.game.set_sprite_scratch_d(slot, saved_direction);
         self.game.set_sprite_graphics(slot, saved_graphics);
-        if self.game.sprite(slot).state() == 5 {
-            if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
-                self.game
-                    .set_sprite_subtype2(slot, self.game.sprite(slot).subtype2().wrapping_add(1));
-                self.guard_tick_and_update_body(slot);
-                self.game
-                    .set_sprite_subtype2(slot, self.game.sprite(slot).subtype2().wrapping_add(1));
-                self.guard_tick_and_update_body(slot);
-            }
-            return;
-        }
-        if self.body().sprite_return_if_inactive(slot) {
-            return;
-        }
-        self.body().guard_parry_sword_attacks(slot);
-        if (self.body().sprite_check_damage_to_link(slot)
-            || self.game.get_u8(at::SPRITE_ALERT_FLAG) != 0)
-            && self.game.sprite(slot).ai_state() < 3
-        {
-            self.game.set_sprite_ai_state(slot, 3);
-            self.guard_set_timer_and_assert_tile_hit_box(slot, 0x20);
-        } else if self.game.sprite(slot).scratch_f() >= 4 {
-            self.game.set_sprite_ai_state(slot, 4);
-            self.guard_set_timer_and_assert_tile_hit_box(slot, 0x80);
-        }
-        if self.body().sprite_return_if_recoiling(slot) {
-            return;
-        }
-        if self.game.sprite(slot).subtype() & 7 < 5 {
-            if self.game.sprite(slot).wall_collision() == 0 {
-                self.body().sprite_move_xy(slot);
-            }
-            let _ = self.body().sprite_check_tile_collision(slot);
-        } else {
-            self.body().sprite_move_xy(slot);
-        }
-        if self.game.sprite(slot).ai_state() != 4 {
-            self.game.set_sprite_scratch_g(slot, 0);
-        }
-        match self.game.sprite(slot).ai_state() {
-            0 => {
-                self.game.set_sprite_velocity_x(slot, 0);
-                self.game.set_sprite_velocity_y(slot, 0);
-                if self.game.sprite(slot).main_delay() != 0 {
-                    return;
-                }
-                self.game
-                    .set_sprite_ai_state(slot, self.game.sprite(slot).ai_state().wrapping_add(1));
-                let subtype = self.game.sprite(slot).subtype();
-                if subtype != 0 && subtype & 7 < 5 {
-                    self.game
-                        .set_sprite_main_delay(slot, PATROL_DELAY[usize::from(subtype >> 3 & 3)]);
-                    self.game.set_sprite_scratch_d(slot, saved_direction ^ 1);
-                    self.game.set_sprite_subtype2(slot, 0);
-                } else {
-                    let random_delay =
-                        (crate::misc::get_random_number(self.game) & 0x3f).wrapping_add(0x28);
-                    self.game.set_sprite_main_delay(slot, random_delay);
-                    let old = self.game.sprite(slot).scratch_d();
-                    let new_direction = crate::misc::get_random_number(self.game) & 3;
-                    self.game.set_sprite_scratch_d(slot, new_direction);
-                    if old == new_direction || (old ^ new_direction) & 2 != 0 {
-                        return;
-                    }
-                }
-                self.game.set_sprite_aux1_delay(slot, 12);
-            }
-            1 => {
-                self.sprite_guard_send_out_probe(slot);
-                if self.game.sprite(slot).subtype() & 7 >= 5 {
-                    self.guard_shoot_probe_and_stuff(slot);
-                    return;
-                }
-                if self.game.sprite(slot).main_delay() == 0 {
-                    self.game.set_sprite_velocity_x(slot, 0);
-                    self.game.set_sprite_velocity_y(slot, 0);
-                    self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_sprite_main_delay(slot, 160);
-                    return;
-                }
-                if self.game.sprite(slot).subtype2() & 1 == 0 {
-                    self.game.set_sprite_main_delay(
-                        slot,
-                        self.game.sprite(slot).main_delay().wrapping_add(1),
-                    );
-                }
-                if self.game.sprite(slot).wall_collision() & 0xf != 0 {
-                    self.game
-                        .set_sprite_scratch_d(slot, self.game.sprite(slot).scratch_d() ^ 1);
-                    self.guard_set_glance_to12(slot);
-                }
-                let direction = usize::from(self.game.sprite(slot).scratch_d());
-                self.game.set_sprite_signed_field(
-                    slot,
-                    SpriteField::VelocityX,
-                    X_VELOCITY[direction],
-                );
-                self.game.set_sprite_signed_field(
-                    slot,
-                    SpriteField::VelocityY,
-                    Y_VELOCITY[direction],
-                );
-                self.game.set_sprite_head_direction(slot, direction as u8);
-                self.guard_tick_and_update_body(slot);
-            }
-            2 => {
-                self.game.set_sprite_velocity_x(slot, 0);
-                self.game.set_sprite_velocity_y(slot, 0);
-                self.sprite_guard_send_out_probe(slot);
-                let delay = self.game.sprite(slot).main_delay();
-                if delay == 0 {
-                    self.game.set_sprite_main_delay(slot, 0x20);
-                    self.game.set_sprite_ai_state(slot, 0);
-                } else if delay < 0x80 {
-                    let index =
-                        usize::from((self.game.sprite(slot).scratch_d() * 8) | (delay >> 3 & 7));
-                    self.game
-                        .set_sprite_head_direction(slot, HEAD_DIRECTIONS[index]);
-                }
-            }
-            3 => {
-                self.game.set_sprite_velocity_x(slot, 0);
-                self.game.set_sprite_velocity_y(slot, 0);
-                let direction = self.body().sprite_direction_to_face_link(slot).0;
-                self.game.set_sprite_head_direction(slot, direction);
-                if self.game.sprite(slot).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(slot, 4);
-                    self.guard_set_timer_and_assert_tile_hit_box(slot, 255);
-                }
-            }
-            4 => {
-                if self.game.sprite(slot).main_delay() != 0 {
-                    self.soldier_func12(slot);
-                } else {
-                    let direction = usize::from(self.game.sprite(slot).scratch_d());
-                    self.game
-                        .set_sprite_animation_clock(slot, ANIMATION_CLOCK[direction]);
-                    self.game.set_sprite_velocity_x(slot, 0);
-                    self.game.set_sprite_velocity_y(slot, 0);
-                    self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_sprite_main_delay(slot, 160);
-                }
-            }
-            _ => {}
-        }
+        Mind::new(self.game, self.runtime).guard(slot, &mut |mind, slot, angle| {
+            SpriteMainBank0::of(mind).sprite_spawn_probe_always(slot, angle);
+        });
+    }
+
+    pub fn guard_tick_and_update_body(&mut self, slot: usize) {
+        Mind::new(self.game, self.runtime).guard_steps(slot);
     }
 
     pub fn guard_set_glance_to12(&mut self, slot: usize) {
         self.game.set_sprite_aux1_delay(slot, 12);
     }
 
-    pub fn guard_shoot_probe_and_stuff(&mut self, slot: usize) {
-        const X_STEP: [i8; 8] = [1, 1, -1, -1, -1, -1, 1, 1];
-        const Y_STEP: [i8; 8] = [-1, 1, 1, -1, -1, 1, 1, -1];
-        const X_VELOCITY: [i8; 8] = [8, 0, -8, 0, -8, 0, 8, 0];
-        const Y_VELOCITY: [i8; 8] = [0, 8, 0, -8, 0, 8, 0, -8];
-        const DIRECTION: [u8; 8] = [0, 2, 1, 3, 1, 2, 0, 3];
-        const MASK2: [u8; 8] = [1, 4, 2, 8, 2, 4, 1, 8];
-        const MASK: [u8; 8] = [8, 1, 4, 2, 8, 2, 4, 1];
-        const NEXT2: [u8; 8] = [1, 2, 3, 0, 5, 6, 7, 4];
-        const NEXT: [u8; 8] = [3, 0, 1, 2, 7, 4, 5, 6];
-        let mut index = usize::from(self.game.sprite(slot).scratch_b());
-        self.game
-            .set_sprite_signed_field(slot, SpriteField::VelocityX, X_STEP[index]);
-        self.game
-            .set_sprite_signed_field(slot, SpriteField::VelocityY, Y_STEP[index]);
-        let _ = self.body().sprite_check_tile_collision(slot);
-        let aux = self.game.sprite(slot).aux2_delay();
-        if aux != 0 {
-            if aux == 44 {
-                index = usize::from(NEXT[index]);
-                self.game.set_sprite_scratch_b(slot, index as u8);
-            }
-        } else if self.game.sprite(slot).wall_collision() & MASK[index] == 0 {
-            self.game.set_sprite_aux2_delay(slot, 88);
-        }
-        if self.game.sprite(slot).wall_collision() & MASK2[index] != 0 {
-            index = usize::from(NEXT2[index]);
-            self.game.set_sprite_scratch_b(slot, index as u8);
-        }
-        self.game
-            .set_sprite_signed_field(slot, SpriteField::VelocityX, X_VELOCITY[index]);
-        self.game
-            .set_sprite_signed_field(slot, SpriteField::VelocityY, Y_VELOCITY[index]);
-        self.game.set_sprite_head_direction(slot, DIRECTION[index]);
-        self.game.set_sprite_scratch_d(slot, DIRECTION[index]);
-        self.guard_tick_and_update_body(slot);
-    }
-
-    pub fn guard_tick_and_update_body(&mut self, slot: usize) {
-        const GRAPHICS: [u8; 32] = [
-            11, 12, 13, 12, 4, 5, 6, 5, 0, 1, 2, 3, 7, 8, 9, 10, 17, 18, 17, 18, 7, 8, 7, 8, 3, 4,
-            3, 4, 13, 14, 13, 14,
-        ];
-        let phase = self.game.sprite(slot).subtype2().wrapping_add(1);
-        self.game.set_sprite_subtype2(slot, phase);
-        let index =
-            usize::from(self.game.sprite(slot).scratch_d()) * 4 + usize::from(phase >> 3 & 3);
-        self.game.set_sprite_graphics(slot, GRAPHICS[index]);
-    }
-
-    pub fn guard_set_timer_and_assert_tile_hit_box(&mut self, slot: usize, delay: u8) {
-        self.game.set_sprite_main_delay(slot, delay);
-        self.game.set_sprite_subtype(slot, 0);
-        self.game
-            .set_sprite_flags(slot, (self.game.sprite(slot).flags() & 0xf) | 0x60);
-    }
-
     pub fn soldier_func12(&mut self, slot: usize) {
-        if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 0x1f) == 0 {
-            if self.game.sprite(slot).scratch_g() == 0 {
-                self.game.set_sprite_scratch_g(slot, 1);
-                self.runtime.queue_sfx3_with_pan(self.game, slot, 4);
-            }
-            self.body().sprite_apply_speed_towards_link(slot, 16);
-            let direction = self.body().sprite_direction_to_face_link(slot).0;
-            self.game.set_sprite_scratch_d(slot, direction);
-            self.game.set_sprite_head_direction(slot, direction);
-        }
-        self.guard_apply_speed_in_direction(slot);
-        self.game
-            .set_sprite_subtype2(slot, self.game.sprite(slot).subtype2().wrapping_add(1));
-        self.guard_tick_and_update_body(slot);
+        Mind::new(self.game, self.runtime).guard_chases(slot);
     }
 
     pub fn guard_apply_speed_in_direction(&mut self, slot: usize) {
-        const VELOCITY: [i8; 6] = [14, -14, 0, 0, 14, -14];
-        if self.game.sprite(slot).wall_collision() == 0 {
-            return;
-        }
-        let index = if self.game.sprite(slot).wall_collision() & 3 != 0 {
-            2 + usize::from(self.runtime.sprite_is_below_link(self.game, slot))
-        } else {
-            usize::from(self.runtime.sprite_is_right_of_link(self.game, slot))
-        };
-        self.game
-            .set_sprite_signed_field(slot, SpriteField::VelocityX, VELOCITY[index]);
-        self.game
-            .set_sprite_signed_field(slot, SpriteField::VelocityY, VELOCITY[index + 2]);
+        Mind::new(self.game, self.runtime).guard_goes_around(slot);
     }
 
     pub fn sprite_guard_send_out_probe(&mut self, slot: usize) {
-        const STAGGER: [u8; 4] = [0x10, 0x30, 0, 0x20];
-        if ((((slot as u8).wrapping_add(self.game.get_u8(at::FRAME_COUNTER))) & 3)
-            | self.game.sprite(slot).pause())
-            != 0
-        {
-            return;
-        }
-        let animation = self.game.sprite(slot).animation_clock();
-        self.game
-            .set_sprite_animation_clock(slot, animation.wrapping_add(1));
-        let direction = usize::from(self.game.sprite(slot).scratch_d());
-        let angle = ((animation & 0x1f).wrapping_add(STAGGER[direction])) & 0x3f;
-        self.sprite_spawn_probe_always(slot, angle);
+        Mind::new(self.game, self.runtime).guard_looks(slot, &mut |mind, slot, angle| {
+            SpriteMainBank0::of(mind).sprite_spawn_probe_always(slot, angle);
+        });
     }
 
     pub fn sprite_spawn_probe_always(&mut self, slot: usize, angle: u8) {
@@ -6464,7 +5920,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 }
             }
             2 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     self.game.set_sprite_ai_state(
                         slot,
                         self.game.sprite(slot).ai_state().wrapping_add(1),
@@ -7304,20 +6760,13 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                     self.game.set_sprite_ai_state(slot, 3);
                 } else if self.game.story().side_events & 2 != 0 {
                     let _ = self.body().sprite_show_solicited_message(slot, 0xd4);
-                } else if self.body().sprite_show_solicited_message(slot, 0xd1) & 0x100 != 0 {
-                    self.game.set_sprite_ai_state(slot, 1);
+                } else {
+                    self.mind().asks(slot, 0xd1);
                 }
             }
             1 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0
-                    && self.game.amount(Amount::Money) >= 100
-                {
-                    self.body().sprite_show_message_unconditional(0xd2);
-                    self.game.set_sprite_ai_state(slot, 2);
-                } else {
-                    self.body().sprite_show_message_unconditional(0xd3);
-                    self.game.set_sprite_ai_state(slot, 0);
-                }
+                let agreed = self.mind().hears_yes() && self.game.amount(Amount::Money) >= 100;
+                self.mind().settles(slot, agreed, [0xd2, 0xd3]);
             }
             2 => {
                 self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
@@ -7457,7 +6906,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 self.body().sprite_show_message_unconditional(0x25);
             }
             3 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) != 0 {
+                if !self.mind().hears_yes() {
                     self.game.set_sprite_ai_state(slot, 2);
                 } else {
                     self.game.set_sprite_ai_state(
@@ -7815,9 +7264,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn sasha_idle(&mut self, slot: usize) {
         let pendants = self.game.get_u8(at::LINK_WHICH_PENDANTS);
         if pendants & 4 == 0 {
-            if self.body().sprite_show_solicited_message(slot, 0x32) & 0x100 != 0 {
-                self.game.set_sprite_ai_state(slot, 1);
-            }
+            self.mind().asks(slot, 0x32);
         } else if self.game.get_u8(at::LINK_ITEM_BOOTS) == 0 {
             let message = if self.game.story().map_marker >= 3 {
                 0x38

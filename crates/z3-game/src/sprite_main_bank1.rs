@@ -479,6 +479,11 @@ impl<'a, 'r, R: SpriteMainBank1Runtime> SpriteMainBank1<'a, 'r, R> {
         Sprite::new(self.game.bytes_mut(), self.runtime)
     }
 
+    /// What everyone can do.
+    fn mind(&mut self) -> Mind<'_, 'r, R> {
+        Mind::new(self.game, self.runtime)
+    }
+
     /// The original's own part of what the kit's routines do.
     const fn of(mind: &'a mut Mind<'_, 'r, R>) -> Self {
         Self {
@@ -2291,7 +2296,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
             }
             1 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     let i = usize::from(
                         (self.game.get_u8(at::LINK_BOMB_UPGRADES)
                             | self.game.get_u8(at::LINK_ARROW_UPGRADES))
@@ -2378,14 +2383,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     }
                 }
             }
-            7 => self.game.set_sprite_ai_state(
-                k,
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                    8
-                } else {
-                    12
-                },
-            ),
+            7 => {
+                let next = if self.mind().hears_yes() { 8 } else { 12 };
+                self.game.set_sprite_ai_state(k, next);
+            }
             state @ (8 | 12) => {
                 const MAX_BOMBS: [u8; 8] = [0x10, 0x15, 0x20, 0x25, 0x30, 0x35, 0x40, 0x50];
                 const MAX_ARROWS: [u8; 8] = [0x30, 0x35, 0x40, 0x45, 0x50, 0x55, 0x60, 0x70];
@@ -2506,7 +2507,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.runtime.faerie_handle_movement(self.game, k);
             }
             1 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     if let Some(j) = self.runtime.find_empty_bottle(self.game) {
                         self.game.set_u8(at::LINK_BOTTLE_INFO + j, 6);
                         self.runtime.hud_refresh_icon(self.game);
@@ -3943,9 +3944,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn dark_world_hint_npc_idle(&mut self, k: usize) {
-        if self.body().sprite_show_solicited_message(k, 0xfe) & 0x100 != 0 {
-            self.game.set_sprite_ai_state(k, 1);
-        }
+        self.mind().asks(k, 0xfe);
     }
 
     pub fn sprite_28_dark_world_hint_npc(&mut self, k: usize) {
@@ -3994,16 +3993,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         match self.game.sprite(k).ai_state() {
             0 => self.dark_world_hint_npc_idle(k),
             1 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0
-                    && self.dark_world_hint_npc_handle_payment()
-                {
-                    self.body()
-                        .sprite_show_message_unconditional(success_message);
-                    self.game.set_sprite_ai_state(k, 2);
-                } else {
-                    self.body().sprite_show_message_unconditional(0x100);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
+                let agreed = self.mind().hears_yes() && self.dark_world_hint_npc_handle_payment();
+                self.mind().settles(k, agreed, [success_message, 0x100]);
             }
             2 => self.dark_world_hint_npc_restore_health(k),
             _ => {}
@@ -4126,9 +4117,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         match self.game.sprite(k).ai_state() {
             0 => match self.game.get_u8(at::LINK_ITEM_FLUTE) & 3 {
                 0 => {
-                    if self.body().sprite_show_solicited_message(k, 0xe5) & 0x100 != 0 {
-                        self.game.set_sprite_ai_state(k, 1);
-                    }
+                    self.mind().asks(k, 0xe5);
                 }
                 1 => {
                     self.body().sprite_show_solicited_message(k, 0xe8);
@@ -4143,13 +4132,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 _ => unreachable!(),
             },
             1 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                    self.body().sprite_show_message_unconditional(0xe6);
-                    self.game.set_sprite_ai_state(k, 2);
-                } else {
-                    self.body().sprite_show_message_unconditional(0xe7);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
+                let agreed = self.mind().hears_yes();
+                self.mind().settles(k, agreed, [0xe6, 0xe7]);
             }
             2 => {
                 self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
@@ -4322,9 +4306,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         if self.game.sprite(k).ai_state() == 0 {
             self.game.set_sprite_scratch_d(k, 1);
-            if self.body().sprite_show_solicited_message(k, 0xe1) & 0x100 != 0 {
-                self.game.set_sprite_ai_state(k, 1);
-            }
+            self.mind().asks(k, 0xe1);
         } else {
             self.game.set_u8(at::FOLLOWER_INDICATOR, 7);
             self.runtime.load_follower_graphics(self.game);
@@ -4427,16 +4409,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
             }
             1 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                    self.body().sprite_show_message_unconditional(0xd9);
-                    self.game.set_sprite_ai_state(k, 2);
-                } else {
-                    self.body().sprite_show_message_unconditional(0xdc);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
+                let agreed = self.mind().hears_yes();
+                self.mind().settles(k, agreed, [0xd9, 0xdc]);
             }
             2 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     if self.game.get_u8(at::LINK_SWORD_TYPE) < 3 {
                         self.body().sprite_show_message_unconditional(0xda);
                         self.game.set_sprite_ai_state(k, 3);
@@ -4450,7 +4427,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
             }
             3 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) != 0 || !self.game.pay(10) {
+                if !self.mind().hears_yes() || !self.game.pay(10) {
                     self.body().sprite_show_message_unconditional(0xdc);
                     self.game.set_sprite_ai_state(k, 0);
                 } else {
@@ -4797,9 +4774,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         match self.game.sprite(k).ai_state() {
             0 => {
                 if self.game.get_u8(at::LINK_SWORD_TYPE) < 2 {
-                    if self.body().sprite_show_solicited_message(k, 0x2b) & 0x100 != 0 {
-                        self.game.set_sprite_ai_state(k, 1);
-                    }
+                    self.mind().asks(k, 0x2b);
                 } else {
                     self.body().sprite_show_solicited_message(k, 0x2e);
                 }
@@ -4811,7 +4786,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_ai_state(k, 2);
             }
             2 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     self.game.set_sprite_ai_state(k, 3);
                     self.body().sprite_show_message_unconditional(0x2d);
                 } else {
@@ -6980,7 +6955,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
             }
             3 => {
-                if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
+                if self.mind().hears_yes() {
                     if self.game.get_u8(at::FOLLOWER_DROPPED) != 0 {
                         self.body().sprite_show_message_unconditional(0x10c);
                         self.game.set_sprite_ai_state(k, 2);

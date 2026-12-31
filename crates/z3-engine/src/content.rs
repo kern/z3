@@ -420,12 +420,39 @@ impl ContentPack {
     /// # Panics
     /// Panics if the font has no picture for a letter.
     pub fn set_message(&mut self, number: usize, text: &str) {
+        self.put_message(number, encode_text(text));
+    }
+
+    /// Writes the two messages which move the pointer of a question. Every
+    /// question uses the same ones, so a quest with questions keeps the numbers
+    /// in [`POINTER_MESSAGES`] free for them.
+    pub fn set_pointer_messages(&mut self) {
+        use crate::messaging::{
+            CMD_CHOOSE, CMD_LINE2, CMD_LINE3, CMD_SPEED, TEXT_COMMAND_START_US,
+        };
+        let command = |command| TEXT_COMMAND_START_US + command;
+        for (chosen, number) in POINTER_MESSAGES.into_iter().enumerate() {
+            let mark = |answer| letter_code(if answer == chosen { POINTER } else { ' ' });
+            let bytes = [
+                command(CMD_SPEED),
+                0,
+                command(CMD_LINE2),
+                mark(0),
+                command(CMD_LINE3),
+                mark(1),
+                command(CMD_CHOOSE),
+            ];
+            self.put_message(number, bytes.to_vec());
+        }
+    }
+
+    fn put_message(&mut self, number: usize, message: Vec<u8>) {
         let languages = entries(&self.payloads[DIALOGUE]);
         let mut blocks = entries(&languages[0]);
         let mut messages = entries(&blocks[1]);
         assert!(number <= messages.len(), "messages are numbered in order");
         messages.resize(messages.len().max(number + 1), Vec::new());
-        messages[number] = encode_text(text);
+        messages[number] = message;
         blocks[1] = pack_array(&messages);
         let mut languages = languages;
         languages[0] = pack_array(&blocks);
@@ -540,6 +567,11 @@ fn entries(packed: &[u8]) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// Starts the lines of a question's answers, and points at the chosen one.
+pub const POINTER: char = '>';
+/// The messages that show which answer is chosen, for the first and the second.
+pub const POINTER_MESSAGES: [usize; 2] = [1, 2];
+
 /// The number of a letter in the font.
 ///
 /// # Panics
@@ -548,6 +580,7 @@ fn letter_code(letter: char) -> u8 {
     const LETTERS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?-.,";
     match letter {
         ' ' => 0x59,
+        POINTER => 0x44,
         '\'' => 0x51,
         '"' => 0x4c,
         '(' => 0x45,
@@ -558,19 +591,41 @@ fn letter_code(letter: char) -> u8 {
     }
 }
 
+/// A question ends with two lines that start with a pointer, its answers. They
+/// come to lie in the lower two lines of the panel.
 fn encode_text(text: &str) -> Vec<u8> {
-    use crate::messaging::{CMD_LINE2, CMD_LINE3, CMD_SCROLL, CMD_WAIT_KEY, TEXT_COMMAND_START_US};
+    use crate::messaging::{
+        CMD_CHOOSE, CMD_LINE2, CMD_LINE3, CMD_SCROLL, CMD_WAIT_KEY, TEXT_COMMAND_START_US,
+    };
     let command = |command| TEXT_COMMAND_START_US + command;
     let mut bytes = Vec::new();
+    let asked = text.lines().take_while(|line| !line.starts_with(POINTER));
+    let (asked, lines) = (asked.count(), text.lines().count());
+    assert!(
+        asked == lines || (asked > 0 && asked + 2 == lines),
+        "a question has two answers: {text:?}"
+    );
     for (line, words) in text.lines().enumerate() {
+        // What scrolls away for the answers was read before.
+        if line == asked && asked > 1 {
+            bytes.push(command(CMD_WAIT_KEY));
+        }
         match line {
             0 => {}
             1 => bytes.push(command(CMD_LINE2)),
             2 => bytes.push(command(CMD_LINE3)),
-            _ if line % 3 == 0 => bytes.extend([command(CMD_WAIT_KEY), command(CMD_SCROLL)]),
+            _ if line % 3 == 0 && line < asked => {
+                bytes.extend([command(CMD_WAIT_KEY), command(CMD_SCROLL)])
+            }
             _ => bytes.push(command(CMD_SCROLL)),
         }
+        // The first answer is chosen until the pointer moves.
+        let blank = (line > asked).then(|| words.replacen(POINTER, " ", 1));
+        let words = blank.as_deref().unwrap_or(words);
         bytes.extend(words.chars().map(letter_code));
+    }
+    if asked < lines {
+        bytes.push(command(CMD_CHOOSE));
     }
     bytes
 }
@@ -595,6 +650,23 @@ mod tests {
         );
         assert!(before.iter().eq(after.iter()));
         assert_eq!(before.key_table(), after.key_table());
+    }
+
+    #[test]
+    fn a_question_ends_with_its_answers() {
+        // Letters are below the commands: a new line, a wait, a choice.
+        let commands = |text: &str| -> Vec<u8> {
+            let bytes = encode_text(text);
+            bytes.into_iter().filter(|byte| *byte >= 0x67).collect()
+        };
+        assert_eq!(commands("Well?\n>Yes\n>No"), [0x75, 0x76, 0x68]);
+        assert_eq!(
+            commands("You see,\nwell?\n>Yes\n>No"),
+            [0x75, 0x7e, 0x76, 0x73, 0x68]
+        );
+        let bytes = encode_text("Well?\n>Yes\n>No");
+        assert_eq!(bytes.iter().filter(|byte| **byte == 0x44).count(), 1);
+        assert_eq!(commands("One\ntwo\nthree\nfour"), [0x75, 0x76, 0x7e, 0x73]);
     }
 
     #[test]

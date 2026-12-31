@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 
 use z3_engine::artwork::{Depth, Image, Origin, Placed};
 use z3_engine::cel::CelCursor;
-use z3_engine::content::ContentPack;
+use z3_engine::content::{ContentPack, POINTER, POINTER_MESSAGES};
 use z3_engine::cues::Cue;
 use z3_engine::fields as at;
 use z3_engine::frame_support::main_show_text_message;
@@ -56,6 +56,26 @@ pub struct Beginning {
     pub greeting: u16,
 }
 
+/// Names what a quest says: a constant for the number of each text, and `ALL`
+/// for [`content`]. The numbers that questions need stay free.
+///
+/// A text may end with two answers, each after a `>`. [`crate::folk`] asks.
+#[macro_export]
+macro_rules! words {
+    ($($name:ident = $text:expr;)*) => {
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        #[repr(u16)]
+        enum Number { Nothing, PointerFirst, PointerSecond, $($name,)* }
+        const _: () = assert!(
+            Number::Nothing as usize == 0
+                && Number::PointerFirst as usize == 1
+                && Number::PointerSecond as usize == 2
+        );
+        $(pub const $name: u16 = Number::$name as u16;)*
+        pub const ALL: &[&str] = &["", "", "", $($text,)*];
+    };
+}
+
 /// Content with the quest's messages. The rest are pictures and lands, which
 /// belong to the program.
 #[must_use]
@@ -64,6 +84,11 @@ pub fn content(messages: &[&str]) -> Vec<u8> {
     let mut pack: ContentPack = plain_content();
     for (number, message) in messages.iter().enumerate() {
         pack.set_message(number, message);
+    }
+    if messages.iter().any(|message| message.contains(POINTER)) {
+        let free = POINTER_MESSAGES.map(|number| messages[number].is_empty());
+        assert_eq!(free, [true; 2], "questions need these numbers");
+        pack.set_pointer_messages();
     }
     // Every blow hurts everyone; a quest says how much.
     pack.replace(ENEMY_DAMAGE, vec![0x11; 0x800]);
@@ -635,6 +660,13 @@ pub fn turns(state: &GameState) -> i64 {
 /// Breaks a text into lines. After three of them the panel waits for a button.
 #[must_use]
 pub fn lines(text: &str) -> String {
+    let (asked, answers) = text.split_at(text.find(POINTER).unwrap_or(text.len()));
+    let answers = answers.split(POINTER).skip(1).map(str::trim);
+    let answers = answers.map(|answer| format!("\n{POINTER} {answer}"));
+    wrapped(asked) + &answers.collect::<String>()
+}
+
+fn wrapped(text: &str) -> String {
     const LETTERS: usize = 22;
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {

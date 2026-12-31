@@ -997,4 +997,225 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .set_sprite_main_delay(k, (k as u8).wrapping_add(self.game.sprite(k).scratch_a()));
         }
     }
+
+    /// The core of someone, thrown ahead. It can be hurt, and spins until they fetch it.
+    pub fn thrown_core(&mut self, k: usize) {
+        const OF: [u8; 4] = [0, 0x40, 0xc0, 0x80];
+        if self.return_if_inactive(k) {
+            return;
+        }
+        self.check_damage_to_and_from_link(k);
+        let s = self.game.sprite(k).subtype2().wrapping_add(1);
+        self.game.set_sprite_subtype2(k, s);
+        self.game.set_sprite_cel_flags(
+            k,
+            (self.game.sprite(k).cel_flags() & 0x3f) | OF[(s >> 2 & 3) as usize],
+        );
+        if self.game.sprite(k).main_delay() != 0 {
+            self.move_xy(k);
+            let _ = self.bounce_from_tile_collision(k);
+        }
+    }
+
+    /// Throws its core ahead and flies after it. The slot of the core is in its head direction.
+    pub fn core_thrower(&mut self, k: usize, throws: &mut impl FnMut(&mut Self, usize)) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        self.game
+            .set_sprite_animation_clock(k, self.game.sprite(k).animation_clock().wrapping_add(1));
+        let j = self.game.sprite(k).head_direction() as usize;
+        if self.game.sprite(j).state() == 6 {
+            self.game.set_sprite_state(k, self.game.sprite(j).state());
+            self.game
+                .set_sprite_main_delay(k, self.game.sprite(j).main_delay());
+            self.game
+                .set_sprite_flags2(k, self.game.sprite(k).flags2().wrapping_add(4));
+            return;
+        }
+        self.game
+            .set_sprite_subtype2(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 3);
+        if self.game.get_u8(at::FRAME_COUNTER) & 63 == 0 {
+            let r = self.is_right_of_link(k);
+            self.game.set_sprite_scratch_d(k, r << 2);
+        }
+        let _ = self.check_damage_to_link(k);
+        match self.game.sprite(k).ai_state() {
+            0 => {
+                let delay = self.game.sprite(k).main_delay();
+                if delay == 0 {
+                    self.game.set_sprite_ai_state(k, 1);
+                    self.game.set_sprite_main_delay(k, 48);
+                    self.game
+                        .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_add(1));
+                    throws(self, k);
+                } else if delay == 32 {
+                    self.game.set_sprite_aux1_delay(k, 32);
+                }
+            }
+            1 => {
+                if self.game.sprite(k).main_delay() == 0 {
+                    self.game.set_sprite_ai_state(k, 2);
+                }
+            }
+            2 => {
+                if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0 {
+                    let x = self.sprite_x(j);
+                    let y = self.sprite_y(j);
+                    if self
+                        .game
+                        .get_u16(at::CUR_SPRITE_X)
+                        .wrapping_sub(x)
+                        .wrapping_add(2)
+                        < 4
+                        && self
+                            .game
+                            .get_u16(at::CUR_SPRITE_Y)
+                            .wrapping_sub(y)
+                            .wrapping_add(2)
+                            < 4
+                    {
+                        self.game.set_sprite_state(j, 0);
+                        self.game.set_sprite_scratch_a(k, 0);
+                        self.game.set_sprite_ai_state(k, 0);
+                        self.game
+                            .set_sprite_scratch_g(k, self.game.sprite(j).health());
+                        let d = (self.random() & 31) + 32;
+                        self.game.set_sprite_main_delay(k, d);
+                        return;
+                    }
+                    let (xv, yv) = self.aim_at(k, (x, y), 16);
+                    self.game.set_sprite_velocity_x(k, xv);
+                    self.game.set_sprite_velocity_y(k, yv);
+                }
+                self.move_xy(k);
+            }
+            _ => {}
+        }
+    }
+
+    /// Falls, and lies there as a cloud from then on.
+    pub fn falling_bomb(&mut self, k: usize) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        self.move_xy(k);
+        self.move_z(k);
+        self.game
+            .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
+        if (self.game.sprite(k).z() as i8) < 0 {
+            self.game.set_sprite_z(k, 0);
+            self.game.set_sprite_ai_state(k, 1);
+            self.game.set_sprite_main_delay(k, 19);
+            self.game
+                .set_sprite_flags2(k, self.game.sprite(k).flags2().wrapping_add(1));
+            self.sfx2(k, 0xc);
+        }
+    }
+
+    /// The cloud of a bomb, which hurts whoever comes close.
+    pub fn bomb_cloud(&mut self, k: usize) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+            self.game
+                .set_sprite_main_delay(k, self.game.sprite(k).main_delay().wrapping_add(1));
+        }
+        let _ = self.check_damage_to_link(k);
+    }
+
+    /// Flies about, keeps away from a hero with a drawn sword, and drops bombs.
+    pub fn bomb_flyer(
+        &mut self,
+        k: usize,
+        has_bombs: bool,
+        drops: &mut impl FnMut(&mut Self, usize),
+    ) {
+        if self.return_if_inactive(k) || self.return_if_recoiling(k) {
+            return;
+        }
+        if self.game.sprite(k).aux1_delay() == 8 {
+            drops(self, k);
+        }
+        self.check_damage_to_and_from_link(k);
+        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+            let j = self.game.sprite(k).scratch_g() & 1;
+            let z = self
+                .game
+                .sprite(k)
+                .velocity_z()
+                .wrapping_add(if j != 0 { 255 } else { 1 });
+            self.game.set_sprite_velocity_z(k, z);
+            if z == if j != 0 { 248 } else { 8 } {
+                self.game
+                    .set_sprite_scratch_g(k, self.game.sprite(k).scratch_g().wrapping_add(1));
+            }
+        }
+        self.move_z(k);
+        // The height counts too, as it does for everyone else.
+        let (_, dx, dy) = self.direction_and_deltas(k);
+        if dx.wrapping_add(40) < 80
+            && dy.wrapping_add(40) < 80
+            && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
+            && (self.game.get_u8(at::LINK_IS_RUNNING) != 0
+                || (self.game.get_u8(at::BUTTON_B_FRAMES).wrapping_sub(9) as i8) < 0)
+        {
+            let (x, y) = self.aim(k, 0x30);
+            self.game.set_sprite_velocity_x(k, 0u8.wrapping_sub(x));
+            self.game.set_sprite_velocity_y(k, 0u8.wrapping_sub(y));
+            self.game.set_sprite_main_delay(k, 8);
+            self.game.set_sprite_ai_state(k, 2);
+        }
+        let state = self.game.sprite(k).ai_state();
+        // The C switch reaches `set_dir` from every state-0/state-2 path and
+        // only from the non-expired state-1 path.  In particular, state 1
+        // transitioning back to state 0 must not advance `sprite_subtype2`.
+        let mut set_dir = matches!(state, 0 | 2);
+        if state == 0 && self.game.sprite(k).main_delay() == 0 {
+            const XV: [i8; 8] = [16, 12, 0, -12, -16, -12, 0, 12];
+            const YV: [i8; 8] = [0, 12, 16, 12, 0, -12, -16, -12];
+            const T: [u8; 4] = [0, 4, 2, 6];
+            self.game.set_sprite_ai_state(k, 1);
+            let b = self.game.sprite(k).scratch_b().wrapping_add(1);
+            self.game.set_sprite_scratch_b(k, b);
+            let i = if b == 3 {
+                self.game.set_sprite_scratch_b(k, 0);
+                self.game.set_sprite_main_delay(k, 48);
+                T[self.direction_to_face_link(k) as usize]
+            } else {
+                let r = self.random();
+                self.game.set_sprite_main_delay(k, (r & 0x1f) | 0x20);
+                r & 7
+            };
+            self.game.set_sprite_velocity_x(k, XV[i as usize] as u8);
+            self.game.set_sprite_velocity_y(k, YV[i as usize] as u8);
+        } else if state == 1 {
+            if self.game.sprite(k).main_delay() == 0 {
+                set_dir = false;
+                self.game.set_sprite_ai_state(k, 0);
+                self.game.set_sprite_main_delay(k, 10);
+                if has_bombs {
+                    self.game.set_sprite_aux1_delay(k, 16);
+                }
+            } else {
+                set_dir = true;
+                self.move_xy(k);
+            }
+        } else if state == 2 {
+            if self.game.sprite(k).main_delay() == 0 {
+                self.game.set_sprite_ai_state(k, 0);
+            }
+            self.game
+                .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(2));
+            self.move_xy(k);
+        }
+        if set_dir {
+            let d = self.direction_to_face_link(k);
+            self.game.set_sprite_scratch_d(k, d);
+            let s = self.game.sprite(k).subtype2().wrapping_add(1);
+            self.game.set_sprite_subtype2(k, s);
+            self.game.set_sprite_graphics(k, d << 1 | (s >> 3 & 1));
+        }
+    }
 }
