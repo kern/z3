@@ -561,4 +561,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_graphics(k, 3);
         }
     }
+
+    /// Flies, and breaks on what it hits.
+    pub fn thrown(&mut self, k: usize) {
+        if self.game.sprite(k).state() == 9 {
+            if self.return_if_inactive(k) {
+                return;
+            }
+            self.throwable_scenery_interact(k);
+        }
+    }
 }

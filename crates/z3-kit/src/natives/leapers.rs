@@ -1,5 +1,6 @@
 use super::Mind;
 use z3_engine::fields as at;
+use z3_engine::numbers::Amount;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
 
@@ -731,6 +732,157 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_main_delay(k, 64)
                 } else {
                     self.game.set_sprite_graphics(k, (delay >> 2) + 15)
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Hops about, and snatches something from the hero with its long tongue.
+    pub fn snatcher(&mut self, k: usize) {
+        const T1: [usize; 8] = [0, 24, 24, 24, 0, 48, 48, 48];
+        const T0: [usize; 8] = [24, 24, 0, 48, 48, 48, 0, 24];
+        const O: [i8; 72] = [
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 12, 16, 24, 32, 32, 24, 16, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, -12, -16, -24, -32, -32, -24, -16, -12, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        const G: [u8; 24] = [
+            2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2,
+        ];
+        if self.return_if_inactive(k) || self.return_if_recoiling(k) {
+            return;
+        }
+        self.check_damage_to_and_from_link(k);
+        match self.game.sprite(k).ai_state() {
+            0 => {
+                if self.game.sprite(k).main_delay() == 0 {
+                    self.game.set_sprite_ai_state(k, 1);
+                    let c = self.game.sprite(k).scratch_c().wrapping_add(1);
+                    self.game.set_sprite_scratch_c(k, c);
+                    let j = if c == 4 {
+                        self.game.set_sprite_scratch_c(k, 0);
+                        self.direction_to_face_link(k)
+                    } else {
+                        self.random() & 3
+                    };
+                    self.game
+                        .set_sprite_velocity_x(k, [16u8, 240, 0, 0][j as usize]);
+                    self.game
+                        .set_sprite_velocity_y(k, [0u8, 0, 16, 240][j as usize]);
+                    let r = self.random();
+                    self.game.set_sprite_velocity_z(k, (r & 7) + 19);
+                }
+                let s = self.game.sprite(k).subtype2().wrapping_add(1);
+                self.game.set_sprite_subtype2(k, s);
+                self.game.set_sprite_graphics(k, s >> 3 & 1);
+            }
+            1 => {
+                self.move_xyz(k);
+                self.check_tile_collision(k);
+                self.game
+                    .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
+                if (self.game.sprite(k).z() as i8) < 0 {
+                    self.game.set_sprite_z(k, 0);
+                    self.game.set_sprite_velocity_z(k, 0);
+                    // Sprite_DirectionToFaceLink supplies the low-byte deltas
+                    // used by C's proximity test.  Its Y delta includes the
+                    // player's +8 origin adjustment and the sprite Z height.
+                    // Calling the route also preserves tmp_counter.
+                    let _ = self.direction_to_face_link(k);
+                    let sprite_x = u16::from(self.game.sprite(k).x_low())
+                        | (u16::from(self.game.sprite(k).x_high()) << 8);
+                    let dx = self.game.get_u16(at::LINK_X_COORD).wrapping_sub(sprite_x) as u8;
+                    let dy = self
+                        .game
+                        .get_u8(at::LINK_Y_COORD)
+                        .wrapping_add(8)
+                        .wrapping_add(self.game.sprite(k).z())
+                        .wrapping_sub(self.game.sprite(k).y_low());
+                    if dx.wrapping_add(48) < 96 && dy.wrapping_add(48) < 96 {
+                        self.game.set_sprite_ai_state(k, 2);
+                        let (xv, yv) = self.aim(k, 31);
+                        self.game
+                            .set_sprite_scratch_d(k, Self::convert_velocity_to_angle(xv, yv) >> 1);
+                        self.game.set_sprite_main_delay(k, 95);
+                        return;
+                    }
+                    self.game.set_sprite_ai_state(k, 0);
+                    self.game.set_sprite_main_delay(k, 16);
+                }
+                let s = self.game.sprite(k).subtype2().wrapping_add(1);
+                self.game.set_sprite_subtype2(k, s);
+                self.game.set_sprite_graphics(k, s >> 3 & 1);
+            }
+            2 => {
+                let mut j = self.game.sprite(k).main_delay();
+                if j == 0 {
+                    self.game.set_sprite_ai_state(k, 0);
+                    self.game.set_sprite_main_delay(k, 16);
+                    self.game.set_sprite_scratch_a(k, 0);
+                    self.game.set_sprite_scratch_b(k, 0);
+                    self.game.set_sprite_scratch_g(k, 0);
+                    return;
+                }
+                j >>= 2;
+                self.game.set_sprite_graphics(k, G[j as usize]);
+                let d = self.game.sprite(k).scratch_d() as usize;
+                let xo = O[j as usize + T0[d]];
+                let yo = O[j as usize + T1[d]];
+                self.game.set_sprite_scratch_a(k, xo as u8);
+                self.game.set_sprite_scratch_b(k, yo as u8);
+                if self.game.sprite(k).scratch_g() == 0
+                    && self
+                        .game
+                        .get_u16(at::CUR_SPRITE_X)
+                        .wrapping_add_signed(xo as i16)
+                        .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
+                        .wrapping_add(12)
+                        < 24
+                    && self
+                        .game
+                        .get_u16(at::CUR_SPRITE_Y)
+                        .wrapping_add_signed(yo as i16)
+                        .wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
+                        .wrapping_add(12)
+                        < 32
+                    && self.game.sprite(k).main_delay() < 46
+                {
+                    let p = self.sound_pan(k);
+                    self.game.set_u8(at::SOUND_EFFECT_1, p | 0x26);
+                    let item = (self.random() & 3) + 1;
+                    self.game.set_sprite_scratch_e(k, item);
+                    self.game.set_sprite_scratch_g(k, item);
+                    let addr = match item {
+                        1 => at::LINK_ITEM_BOMBS,
+                        2 => at::LINK_NUM_ARROWS,
+                        3 => at::LINK_RUPEES_GOAL,
+                        _ => at::LINK_SHIELD_TYPE,
+                    };
+                    if item == 4 {
+                        // The shield is remembered on the Pikit so its stolen-item
+                        // draw uses the right palette, then removed wholesale from
+                        // Link.  Level 3 is intentionally immune to theft.
+                        let shield = self.game.get_u8(addr);
+                        self.game.set_sprite_subtype(k, shield);
+                        if shield != 0 && shield != 3 {
+                            self.game.set_u8(addr, 0);
+                        } else {
+                            self.game.set_sprite_scratch_g(k, 0);
+                        }
+                    } else if self.game.limits().is_some() {
+                        let stolen = [Amount::Bombs, Amount::Arrows, Amount::Money];
+                        let stolen = stolen[usize::from(item - 1)];
+                        if self.game.amount(stolen) == 0 {
+                            self.game.set_sprite_scratch_g(k, 0);
+                        }
+                        self.game.add_amount(stolen, -1);
+                    } else if self.game.get_u8(addr) != 0 {
+                        self.game
+                            .set_u8(addr, self.game.get_u8(addr).wrapping_sub(1));
+                    } else {
+                        self.game.set_sprite_scratch_g(k, 0);
+                    }
                 }
             }
             _ => {}

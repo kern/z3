@@ -4,6 +4,7 @@
 //! Several scenes and characters reuse the same bytes, as the original does.
 
 pub use z3_engine::fields::*;
+pub use z3_kit::natives::{CHAIN_X as CHAINCHOMP_X_HIST, CHAIN_Y as CHAINCHOMP_Y_HIST};
 
 pub const ATTRACT_VAR12: Field = PLAYER_SCRATCH.at(0x0);
 pub const ATTRACT_STATE: Field = PLAYER_SCRATCH.at(0x2);
@@ -106,11 +107,9 @@ pub const SWAMOLA_X_LO: Field = TRAIL_SCRATCH.at(0x0);
 pub const SWAMOLA_X_HI: Field = TRAIL_SCRATCH.at(0xc0);
 pub const SWAMOLA_Y_LO: Field = TRAIL_SCRATCH.at(0x180);
 pub const MOLDORM_X_LO: Field = TRAIL_SCRATCH.at(0x1a4);
-pub const CHAINCHOMP_X_HIST: Field = TRAIL_SCRATCH.at(0x1a4);
 pub const MOLDORM_X_HI: Field = TRAIL_SCRATCH.at(0x224);
 pub const SWAMOLA_Y_HI: Field = TRAIL_SCRATCH.at(0x240);
 pub const MOLDORM_Y_LO: Field = TRAIL_SCRATCH.at(0x2a4);
-pub const CHAINCHOMP_Y_HIST: Field = TRAIL_SCRATCH.at(0x2a4);
 pub const SWAMOLA_TARGET_X_LO: Field = TRAIL_SCRATCH.at(0x300);
 pub const SWAMOLA_TARGET_X_HI: Field = TRAIL_SCRATCH.at(0x306);
 pub const SWAMOLA_TARGET_Y_LO: Field = TRAIL_SCRATCH.at(0x30c);

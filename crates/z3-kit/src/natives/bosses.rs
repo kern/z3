@@ -760,4 +760,133 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             _ => {}
         }
     }
+
+    /// A long worm that races around the room, faster once it is nearly beaten.
+    pub fn great_worm(&mut self, k: usize) {
+        const NEXT_DIRECTION: [u8; 16] = [8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7];
+        const Y_VELOCITY: [i8; 32] = [
+            0, 9, 17, 22, 24, 22, 17, 9, 0, -9, -17, -22, -24, -22, -17, -9, 0, 13, 25, 33, 36, 33,
+            25, 13, 0, -13, -25, -33, -36, -33, -25, -13,
+        ];
+        const X_VELOCITY: [i8; 32] = [
+            24, 22, 17, 9, 0, -9, -17, -22, -24, -22, -17, -9, 0, 9, 17, 22, 36, 33, 25, 13, 0,
+            -13, -25, -33, -36, -33, -25, -13, 0, 13, 25, 33,
+        ];
+        if self.return_if_inactive(k) {
+            return;
+        }
+        if self.game.sprite(k).ai_state() == 3 {
+            let death_delay = self.game.sprite(k).aux4_delay();
+            if death_delay == 0 {
+                self.game.set_sprite_state(k, 4);
+                self.game.set_sprite_scratch_a(k, 0);
+                self.game.set_sprite_main_delay(k, 224);
+            } else {
+                self.game.set_sprite_hit_timer(k, death_delay | 224);
+            }
+            return;
+        }
+        self.check_damage_from_link(k);
+        let low_health = self.game.sprite(k).health() < 3;
+        self.game.set_sprite_subtype2(
+            k,
+            self.game
+                .sprite(k)
+                .subtype2()
+                .wrapping_add(if low_health { 2 } else { 1 }),
+        );
+        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        if frame & if low_health { 3 } else { 7 } == 0 {
+            self.sfx3(k, 0x31);
+        }
+        if self.game.sprite(k).scratch_f() != 0 {
+            self.game.set_sprite_aux2_delay(k, 64);
+            if frame & 3 == 0 {
+                self.game
+                    .set_sprite_scratch_f(k, self.game.sprite(k).scratch_f().wrapping_sub(1));
+            }
+            return;
+        }
+        if self.game.get_u8(at::LINK_INCAPACITATED_TIMER) == 0 && self.check_damage_to_link(k) {
+            self.link_cancel_dash();
+            let (x_velocity, y_velocity) = self.aim(k, 0x28);
+            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, y_velocity);
+            self.game.set_u8(at::LINK_ACTUAL_VEL_X, x_velocity);
+            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 24);
+            self.game.set_sprite_aux1_delay(k, 48);
+            let pan = self.sound_pan(k);
+            self.game.set_u8(
+                at::SOUND_EFFECT_2,
+                pan | if self.misc_bug_fixes_enabled() {
+                    0x32
+                } else {
+                    0
+                },
+            );
+        }
+        let direction = usize::from(self.game.sprite(k).scratch_d());
+        let velocity_index = direction + usize::from(low_health) * 16;
+        self.game
+            .set_sprite_velocity_x(k, X_VELOCITY[velocity_index] as u8);
+        self.game
+            .set_sprite_velocity_y(k, Y_VELOCITY[velocity_index] as u8);
+        self.move_xy(k);
+        if self.check_tile_collision(k) != 0 {
+            self.game.set_sprite_scratch_d(k, NEXT_DIRECTION[direction]);
+            self.sfx2(k, 0x21);
+        }
+        match self.game.sprite(k).ai_state() {
+            0 if self.game.sprite(k).main_delay() == 0 => {
+                let g = self.game.sprite(k).scratch_g().wrapping_add(1);
+                let next_state = if g == 3 {
+                    self.game.set_sprite_scratch_g(k, 0);
+                    2
+                } else {
+                    self.game.set_sprite_scratch_g(k, g);
+                    1
+                };
+                self.game.set_sprite_ai_state(k, next_state);
+                let head = (self.random() & 2).wrapping_sub(1);
+                self.game.set_sprite_head_direction(k, head);
+                let delay = (self.random() & 31).wrapping_add(32);
+                self.game.set_sprite_main_delay(k, delay);
+            }
+            1 => {
+                let delay = self.game.sprite(k).main_delay();
+                if delay == 0 {
+                    let delay = (self.random() & 15).wrapping_add(8);
+                    self.game.set_sprite_main_delay(k, delay);
+                    self.game.set_sprite_ai_state(k, 0);
+                } else if delay & 3 == 0 {
+                    self.game.set_sprite_scratch_d(
+                        k,
+                        self.game
+                            .sprite(k)
+                            .scratch_d()
+                            .wrapping_add(self.game.sprite(k).head_direction())
+                            & 0x0f,
+                    );
+                }
+            }
+            2 if ((k as u8) ^ frame) & 3 == 0 => {
+                self.apply_speed_towards_link(k, 0x1f);
+                let angle = Self::convert_velocity_to_angle(
+                    self.game.sprite(k).velocity_x(),
+                    self.game.sprite(k).velocity_y(),
+                );
+                let delta = angle.wrapping_sub(self.game.sprite(k).scratch_d());
+                if delta == 0 {
+                    self.game.set_sprite_ai_state(k, 0);
+                    self.game.set_sprite_main_delay(k, 48);
+                } else {
+                    let step = if (delta as i8) < 0 { 0xff } else { 1 };
+                    self.game.set_sprite_scratch_d(
+                        k,
+                        self.game.sprite(k).scratch_d().wrapping_add(step),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
 }

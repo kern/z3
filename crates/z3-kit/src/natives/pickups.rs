@@ -102,4 +102,66 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_velocity_z(k, rebound);
         self.game.sprite_mut(k).approach_velocity(0, 0);
     }
+
+    /// Floats down like a leaf, and lies there to be taken.
+    pub fn falling_heart(&mut self, k: usize) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        self.check_absorption_by_player(k);
+        if self.game.sprite(k).state() == 0 && self.misc_bug_fixes_enabled() {
+            return;
+        }
+        if self.handle_dragging_by_ancilla(k) {
+            return;
+        }
+        self.move_xy(k);
+        self.move_z(k);
+        if (self.game.sprite(k).z() as i8) < 0 {
+            self.game.set_sprite_z(k, 0);
+            self.game
+                .set_sprite_ai_state(k, self.game.sprite(k).ai_state().wrapping_add(1));
+            self.game.set_sprite_graphics(k, 0);
+        }
+        let mut flags = self.game.sprite(k).cel_flags() & !0x40;
+        if (self.game.sprite(k).velocity_x() as i8) >= 0 {
+            flags |= 0x40;
+        }
+        self.game.set_sprite_cel_flags(k, flags);
+        match self.game.sprite(k).ai_state().min(3) {
+            0 => {
+                self.game.set_sprite_ai_state(k, 1);
+                self.game.set_sprite_main_delay(k, 18);
+                self.game.set_sprite_velocity_z(k, 20);
+                self.game.set_sprite_graphics(k, 1);
+                self.game.set_sprite_scratch_d(k, 0);
+            }
+            1 => {
+                if self.game.sprite(k).main_delay() != 0 {
+                    self.game
+                        .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(1));
+                } else {
+                    self.game.set_sprite_ai_state(k, 2);
+                    self.game.set_sprite_velocity_z(k, 253);
+                    self.game.set_sprite_velocity_x(k, 0);
+                }
+            }
+            2 if self.game.sprite(k).main_delay() == 0 => {
+                let d = self.game.sprite(k).scratch_d();
+                let accel = [1u8, 0xff][usize::from(d & 1)];
+                let xv = self.game.sprite(k).velocity_x().wrapping_add(accel);
+                self.game.set_sprite_velocity_x(k, xv);
+                if xv == [10u8, (-10i8) as u8][usize::from(d & 1)] {
+                    self.game.set_sprite_scratch_d(k, d.wrapping_add(1));
+                    self.game.set_sprite_main_delay(k, 8);
+                }
+            }
+            3 => {
+                self.game.set_sprite_velocity_z(k, 0);
+                self.game.set_sprite_velocity_x(k, 0);
+                self.game.set_sprite_velocity_y(k, 0);
+            }
+            _ => {}
+        }
+    }
 }
