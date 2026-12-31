@@ -11,6 +11,7 @@ use crate::fields::SAVE_BLOCK_SIZE;
 use crate::game_state::GameState;
 use crate::land::{Arrival, Lands, Past, Visit};
 use crate::numbers::{Amount, LargeAmounts};
+use crate::quest::Quest;
 use crate::worlds::{Remembered, Worlds, remembered_bytes};
 
 const SLOTS: usize = 3;
@@ -97,7 +98,7 @@ fn read_place(reader: &mut Reader<'_>) -> Option<(i64, i64)> {
     ))
 }
 
-fn write_lands(bytes: &mut Vec<u8>, lands: &Lands) {
+fn write_lands(bytes: &mut Vec<u8>, lands: &Lands, quest: &dyn Quest) {
     write(bytes, u64::from(lands.visit.is_some()));
     if let Some(visit) = &lands.visit {
         write(bytes, visit.arrival.land);
@@ -106,10 +107,17 @@ fn write_lands(bytes: &mut Vec<u8>, lands: &Lands) {
     write(bytes, lands.pasts.len() as u64);
     for (&land, past) in &lands.pasts {
         write(bytes, land);
-        write(bytes, past.changes.len() as u64);
-        for (&place, &tile) in &past.changes {
+        let changes = past.changes.iter();
+        let changes: Vec<_> = changes
+            .filter_map(|(&place, &tile)| {
+                let name = quest.land(land).map_or(Some(tile), |land| land.name(tile));
+                Some((place, name?))
+            })
+            .collect();
+        write(bytes, changes.len() as u64);
+        for (place, name) in changes {
             write_place(bytes, place);
-            write(bytes, tile);
+            write(bytes, name);
         }
         write(bytes, past.gone.len() as u64);
         for &number in &past.gone {
@@ -118,7 +126,7 @@ fn write_lands(bytes: &mut Vec<u8>, lands: &Lands) {
     }
 }
 
-fn read_lands(reader: &mut Reader<'_>) -> Option<Lands> {
+fn read_lands(reader: &mut Reader<'_>, quest: &dyn Quest) -> Option<Lands> {
     let mut lands = Lands::default();
     if reader.number()? != 0 {
         lands.visit = Some(Visit::new(Arrival {
@@ -131,7 +139,11 @@ fn read_lands(reader: &mut Reader<'_>) -> Option<Lands> {
         let mut past = Past::default();
         for _ in 0..reader.count()? {
             let place = read_place(reader)?;
-            past.changes.insert(place, reader.number()?);
+            let name = reader.number()?;
+            // What the quest no longer has is as it was in the beginning.
+            if let Some(tile) = quest.land(land).map_or(Some(name), |land| land.named(name)) {
+                past.changes.insert(place, tile);
+            }
         }
         for _ in 0..reader.count()? {
             past.gone.insert(reader.number()?);
@@ -281,7 +293,8 @@ impl GameState {
             write_amounts(&mut bytes, &entry.amounts);
             write_worlds(&mut bytes, &entry.worlds);
             write_facts(&mut bytes, &entry.facts);
-            write_lands(&mut bytes, &entry.lands);
+            let rules = self.rules_in(entry.worlds.current).rules();
+            write_lands(&mut bytes, &entry.lands, rules);
         }
         bytes
     }
@@ -292,12 +305,17 @@ impl GameState {
         let mut entries = Vec::new();
         while !reader.0.is_empty() {
             let mut read = || {
+                let block = reader.bytes(SAVE_BLOCK_SIZE)?.to_vec();
+                let amounts = reader.amounts()?;
+                let worlds = read_worlds(&mut reader)?;
+                let facts = read_facts(&mut reader)?;
+                let rules = self.rules_in(worlds.current).rules();
                 Some(Entry {
-                    block: reader.bytes(SAVE_BLOCK_SIZE)?.to_vec(),
-                    amounts: reader.amounts()?,
-                    worlds: read_worlds(&mut reader)?,
-                    facts: read_facts(&mut reader)?,
-                    lands: read_lands(&mut reader)?,
+                    block,
+                    amounts,
+                    worlds,
+                    facts,
+                    lands: read_lands(&mut reader, rules)?,
                 })
             };
             let Some(entry) = read() else {
@@ -333,7 +351,7 @@ impl GameState {
             write_amounts(&mut bytes, &self.large_amounts);
             write_worlds(&mut bytes, &self.worlds);
             write_facts(&mut bytes, &self.facts);
-            write_lands(&mut bytes, &self.lands);
+            write_lands(&mut bytes, &self.lands, self.quest());
             write_delays(&mut bytes, &self.large_delays);
         }
         bytes
@@ -347,8 +365,8 @@ impl GameState {
         self.large_amounts = reader.amounts().unwrap_or_default();
         self.worlds = read_worlds(&mut reader).unwrap_or_default();
         self.facts = read_facts(&mut reader).unwrap_or_default();
-        self.lands = read_lands(&mut reader).unwrap_or_default();
-        self.large_delays = read_delays(&mut reader).unwrap_or_default();
         self.choose_rules();
+        self.lands = read_lands(&mut reader, self.quest()).unwrap_or_default();
+        self.large_delays = read_delays(&mut reader).unwrap_or_default();
     }
 }

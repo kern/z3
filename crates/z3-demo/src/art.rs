@@ -5,6 +5,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use z3_engine::artwork::{Depth, Image, Origin, Placed};
 use z3_engine::fields as at;
 use z3_engine::game_state::GameState;
+use z3_kit::art;
 
 /// The part of the room that is seen, from the corner of the world.
 const ROOM_X: i64 = 0x900;
@@ -12,63 +13,6 @@ const ROOM_Y: i64 = 0x2110;
 const WIDTH: usize = 256;
 const HEIGHT: usize = 240;
 const WALL: usize = 24;
-
-type Color = [u8; 3];
-
-/// Colors of the letters in the pictures below. Any other is see-through.
-const HERO: [(u8, Color); 4] = [
-    (b'h', [92, 56, 28]),
-    (b's', [240, 196, 150]),
-    (b'c', [40, 120, 88]),
-    (b'b', [60, 44, 40]),
-];
-const KEEPER: [(u8, Color); 4] = [
-    (b'h', [226, 226, 232]),
-    (b's', [226, 178, 134]),
-    (b'c', [120, 60, 140]),
-    (b'b', [58, 36, 76]),
-];
-const ONLOOKER: [(u8, Color); 4] = [
-    (b'h', [44, 40, 60]),
-    (b's', [206, 156, 118]),
-    (b'c', [176, 112, 52]),
-    (b'b', [72, 50, 40]),
-];
-const PERSON: [&str; 24] = [
-    "................",
-    ".....hhhhhh.....",
-    "....hhhhhhhh....",
-    "...hhhhhhhhhh...",
-    "...hhsssssshh...",
-    "...hssssssssh...",
-    "...hsbssssbsh...",
-    "....ssssssss....",
-    "....ssssssss....",
-    ".....ssssss.....",
-    "....cccccccc....",
-    "...cccccccccc...",
-    "..cccccccccccc..",
-    "..cccccccccccc..",
-    "..cc.cccccc.cc..",
-    "..ss.cccccc.ss..",
-    ".....bbbbbb.....",
-    ".....cccccc.....",
-    "....cccccccc....",
-    "....cccccccc....",
-    "....cccccccc....",
-    ".....bb..bb.....",
-    "....bbb..bbb....",
-    "................",
-];
-
-fn draw(rows: &[&str], colors: &[(u8, Color)]) -> Image {
-    let dot = |letter| {
-        let color = colors.iter().find(|(name, _)| *name == letter);
-        color.map_or([0; 4], |(_, [red, green, blue])| [*red, *green, *blue, 255])
-    };
-    let dots = rows.iter().flat_map(|row| row.bytes().map(dot)).collect();
-    Image::new(rows[0].len(), dots)
-}
 
 /// Boards on the floor and stones in the wall behind.
 fn own_room(x: usize, y: usize, wall: bool) -> [u8; 4] {
@@ -123,22 +67,12 @@ pub fn choose(pictures: Pictures) -> bool {
     CHOSEN.set(pictures).is_ok()
 }
 
-#[must_use]
-pub fn keeper() -> Arc<Image> {
-    OWN.keeper.clone()
-}
-
-#[must_use]
-pub fn onlooker() -> Arc<Image> {
-    OWN.onlooker.clone()
-}
-
 static OWN: LazyLock<Pictures> = LazyLock::new(|| Pictures {
     dark: Arc::new(room(false, own_room)),
     lit: Arc::new(room(true, own_room)),
-    hero: Some(Arc::new(draw(&PERSON, &HERO))),
-    keeper: Arc::new(draw(&PERSON, &KEEPER)),
-    onlooker: Arc::new(draw(&PERSON, &ONLOOKER)),
+    hero: Some(art::person(&art::WANDERER)),
+    keeper: art::keeper(),
+    onlooker: art::onlooker(),
 });
 
 fn place(state: &mut GameState, image: &Arc<Image>, (x, y): (i64, i64), depth: Depth) {

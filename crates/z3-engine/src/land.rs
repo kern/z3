@@ -136,6 +136,18 @@ pub trait Land: fmt::Debug + Sync {
     fn tile(&self, place: TilePlace) -> Tile;
     fn look(&self, tile: Tile) -> &TileLook;
 
+    /// The name that saved games know a tile by. A tile's number may change
+    /// when a quest gets new tiles; its name must not. Without one, saved
+    /// games forget that a place turned into this tile.
+    fn name(&self, tile: Tile) -> Option<u64> {
+        Some(tile)
+    }
+
+    /// The tile with a name, if there is still one.
+    fn named(&self, name: u64) -> Option<Tile> {
+        Some(name)
+    }
+
     /// The tiles, across and down, that the camera stays on. Without it the
     /// land goes on in all directions.
     fn bounds(&self) -> Option<[Range<i64>; 2]> {
@@ -167,8 +179,8 @@ const MIDDLE: i64 = 0x4000;
 const MOVE: i64 = 0x400;
 const PICTURE: [i64; 2] = [256, 224];
 /// Inhabitants appear this far outside the picture, and leave a little later.
-const NEAR: i64 = 32;
-const FAR: i64 = 56;
+const NEAR: i64 = 48;
+const FAR: i64 = 72;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct Window {
@@ -196,8 +208,13 @@ pub(crate) struct Visit {
     brightening: bool,
     /// The wide place where the engine's places start.
     origin: WidePlace,
+    /// The hero's place when the turn began.
+    before: WidePlace,
     window: Window,
     present: BTreeMap<u64, Present>,
+    /// Those who fell asleep, where they did. Whoever returns anyway wakes up
+    /// where they live instead.
+    asleep: BTreeMap<u64, Inhabitant>,
 }
 
 impl Visit {
@@ -209,12 +226,14 @@ impl Visit {
             arriving: true,
             brightening: true,
             origin: (start(arrival.place.0), start(arrival.place.1)),
+            before: arrival.place,
             window: Window {
                 first: None,
                 tiles: Vec::new(),
                 blocks: Vec::new(),
             },
             present: BTreeMap::new(),
+            asleep: BTreeMap::new(),
         }
     }
 }
@@ -299,6 +318,12 @@ impl GameState {
         Some(self.lands.visit.as_ref()?.arrival.land)
     }
 
+    /// Whether the hero is on a land, or about to be.
+    #[must_use]
+    pub const fn has_lands(&self) -> bool {
+        self.lands.visit.is_some() || self.lands.next.is_some()
+    }
+
     fn land(&self) -> Option<&'static dyn Land> {
         self.quest().land(self.current_land()?)
     }
@@ -343,9 +368,13 @@ impl GameState {
         Some((u16::try_from(x - left).ok()?, u16::try_from(y - top).ok()?))
     }
 
-    /// Where the hero is. In rooms and areas it is the engine's own place.
+    /// Where the hero is, or will be once the land is ready. In rooms and areas
+    /// it is the engine's own place.
     #[must_use]
     pub fn hero_place(&self) -> WidePlace {
+        if let Some(visit) = self.lands.visit.as_ref().filter(|visit| visit.arriving) {
+            return visit.arrival.place;
+        }
         self.wide_place(
             self.get_u16(at::LINK_X_COORD),
             self.get_u16(at::LINK_Y_COORD),
@@ -416,6 +445,10 @@ impl GameState {
             return;
         };
         let changes = &mut self.lands.pasts.entry(land).or_default().changes;
+        debug_assert!(
+            rules.tile(place) == tile || rules.name(tile).is_some(),
+            "saved games would forget tile {tile} of land {land}"
+        );
         if rules.tile(place) == tile {
             changes.remove(&place);
         } else {
@@ -444,6 +477,34 @@ impl GameState {
         let here = |present: &Present| (present.group, present.slot) == (group, slot);
         let found = present.into_iter().find(|(_, present)| here(present));
         found.map(|(&number, _)| number)
+    }
+
+    /// Where solid characters are: those who are about, and with some tiles,
+    /// across and down, also those who live there.
+    pub(crate) fn solid_characters(&self, tiles: Option<&[Range<i64>; 2]>) -> Vec<WidePlace> {
+        let Some((land, visit)) = self.land().zip(self.lands.visit.as_ref()) else {
+            return Vec::new();
+        };
+        let quest = self.quest();
+        let about = visit
+            .present
+            .values()
+            .filter(|one| quest.is_solid(one.kind));
+        let mut places: Vec<_> = about.map(|one| one.place).collect();
+        if let Some(tiles) = tiles {
+            // One who fell asleep elsewhere is only there.
+            let asleep = visit.asleep.values().copied();
+            let mut away = land.inhabitants(tiles.clone());
+            away.retain(|one| !visit.asleep.contains_key(&one.number));
+            away.extend(asleep);
+            away.retain(|one| {
+                quest.is_solid(one.kind)
+                    && !visit.present.contains_key(&one.number)
+                    && !self.is_gone(visit.arrival.land, one.number)
+            });
+            places.extend(away.iter().map(|one| one.place));
+        }
+        places
     }
 
     /// Whether an inhabitant of a land is gone for good.
@@ -565,6 +626,9 @@ pub(crate) fn begin_turn(game: &mut Game<'_>) {
         }
     }
     keep_window_near(game);
+    let place = game.memory().hero_place();
+    let visit = game.bytes_mut().lands.visit.as_mut();
+    visit.expect("still there").before = place;
     fill_window(game);
     wake_inhabitants(game, false);
 }
@@ -655,13 +719,38 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
         game.set_u16(across, x);
         game.set_u16(down, y);
     }
-    follow_hero(game);
+    move_camera(game);
     fill_window(game);
     wake_inhabitants(game, true);
 }
 
-/// Moves the camera to the hero, but not beyond the land's bounds.
+/// Runs once the hero has moved: solid characters stop them, and the camera
+/// comes along.
 pub(crate) fn follow_hero(game: &mut Game<'_>) {
+    // Being brought back out of water or a pit is no walk.
+    if game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        stop_at_solids(game);
+    }
+    move_camera(game);
+}
+
+fn stop_at_solids(game: &mut Game<'_>) {
+    let state = game.memory();
+    let solids = state.solid_characters(None);
+    let Some(visit) = state.lands.visit.as_ref().filter(|_| !solids.is_empty()) else {
+        return;
+    };
+    let now = state.hero_place();
+    let place = crate::bodies::stop_at(&solids, visit.before, now);
+    if place != now {
+        let (x, y) = state.near_place(place).expect("the hero was just there");
+        game.set_u16(at::LINK_X_COORD, x);
+        game.set_u16(at::LINK_Y_COORD, y);
+    }
+}
+
+/// Moves the camera to the hero, but not beyond the land's bounds.
+fn move_camera(game: &mut Game<'_>) {
     const HERO: [i64; 2] = [8, 12];
     let (x, y) = game.memory().hero_place();
     let bounds = game.memory().land().and_then(Land::bounds);
@@ -784,7 +873,12 @@ fn wake_inhabitants(game: &mut Game<'_>, all: bool) {
     let tiles = near
         .clone()
         .map(|dots| dots.start.div_euclid(TILE_SIZE)..(dots.end - 1).div_euclid(TILE_SIZE) + 1);
-    for inhabitant in land.inhabitants(tiles) {
+    let visit = game.memory().lands.visit.as_ref();
+    let asleep = &visit.expect("the hero is on land").asleep;
+    let mut waking = land.inhabitants(tiles);
+    waking.retain(|inhabitant| !asleep.contains_key(&inhabitant.number));
+    waking.extend(asleep.values());
+    for inhabitant in waking {
         let state = game.memory();
         let visit = state.lands.visit.as_ref().expect("the hero is on land");
         if !contains(&near, inhabitant.place)
@@ -820,6 +914,7 @@ fn wake_inhabitants(game: &mut Game<'_>, all: bool) {
                 let visit = game.bytes_mut().lands.visit.as_mut();
                 let visit = visit.expect("still there");
                 visit.present.insert(inhabitant.number, present);
+                visit.asleep.remove(&inhabitant.number);
                 break;
             }
         }
@@ -906,10 +1001,21 @@ fn keep_missing_inhabitants(game: &mut Game<'_>) {
             continue;
         }
         visit.present.remove(&number);
-        // One who was out of sight only fell asleep.
-        if !present.returns && contains(&awake, present.place) {
-            state.set_gone(id, number, true);
+        if present.returns {
+            continue;
         }
+        if contains(&awake, present.place) {
+            state.set_gone(id, number, true);
+            continue;
+        }
+        // One who was out of sight only fell asleep.
+        let sleeper = Inhabitant {
+            number,
+            kind: present.kind,
+            place: present.place,
+            returns: false,
+        };
+        visit.asleep.insert(number, sleeper);
     }
 }
 

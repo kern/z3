@@ -6,13 +6,11 @@
 //! no file of the original game and none of the original console.
 
 pub mod art;
-pub mod letters;
 
 use core::any::Any;
 
 use z3_engine::assets::RuntimeAssets;
-use z3_engine::content::{ContentPack, Placement, Room};
-use z3_engine::dungeon::DungeonEntrance;
+use z3_engine::content::Placement;
 use z3_engine::fields::Place;
 use z3_engine::fields::{self, Field};
 use z3_engine::game::Game;
@@ -27,13 +25,14 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::screen::Margins;
 use z3_engine::sprite::{DrawMultipleData, Sprite, SpriteHooks};
 use z3_engine::sprite_state::SpriteInitialProperties;
+use z3_kit::blank::{BARE_ROOM, plain_content};
 use z3_play::player::Player;
 use z3_play::sound::SoundBook;
 
 /// An item the engine does not know.
 pub const EMBER: u8 = LAST_ENGINE_ITEM + 1;
 /// The starting point's room.
-const WORKSHOP: usize = 0x104;
+const WORKSHOP: usize = BARE_ROOM;
 const KEEPER: u8 = 0;
 const ONLOOKER: u8 = 1;
 /// More than the sixteen characters the original game has room for.
@@ -68,20 +67,6 @@ const EMBER_NAME: [u16; 16] = {
 const HEALTH_CAPACITY: Field = fields::LINK_HEALTH_CAPACITY;
 const HEALTH: Field = fields::LINK_HEALTH_CURRENT;
 
-/// Content with letters and one bare room, for quests to build on.
-#[must_use]
-pub fn plain_content() -> ContentPack {
-    let mut pack = ContentPack::blank();
-    letters::write_letters(&mut pack);
-    // Shades for the text and the menu, the same in each of their palettes.
-    let shades: [u16; 4] = [0, 0x0421, 0x3def, 0x7fff];
-    let shades = shades.map(u16::to_le_bytes).concat();
-    pack.replace(HUD_COLORS, shades.repeat(16));
-    pack.set_entrance(0, &ARRIVAL);
-    pack.set_room(WORKSHOP, &Room::default());
-    pack
-}
-
 /// Builds this quest's asset file.
 #[must_use]
 pub fn content() -> Vec<u8> {
@@ -102,29 +87,6 @@ pub fn content() -> Vec<u8> {
     pack.add("credits", b"The Lamp Keeper".to_vec());
     pack.build()
 }
-
-const HUD_COLORS: usize = 92;
-/// The quest begins at entrance 0. The hero stands in the lower right quarter of the workshop.
-const ARRIVAL: DungeonEntrance = DungeonEntrance {
-    entrance: 0,
-    room: WORKSHOP as u16,
-    scroll_y: 0x2110,
-    scroll_x: 0x900,
-    player_y: 0x2178,
-    player_x: 0x978,
-    camera_y: 0x17f,
-    camera_x: 0x17f,
-    door_settings: 0,
-    relative_coords: [0x21, 0x20, 0x21, 0x21, 9, 9, 9, 10],
-    blockset: 0,
-    floor: 0,
-    palace: 0xff,
-    doorway_orientation: 0,
-    starting_bg: 0,
-    quadrant1: 0,
-    quadrant2: 2,
-    music: 0,
-};
 
 /// The quest's rules.
 pub const LAMP_KEEPER: ActiveQuest = ActiveQuest::new(&LampKeeper);

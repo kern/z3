@@ -4671,6 +4671,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     return;
                 }
             }
+            if self.game.memory().current_land().is_some() {
+                // Nothing lies below a land; the hero climbs out again.
+                self.runtime.take_damage_from_pit(self.game);
+                return;
+            }
             self.game.set_u8(
                 at::DUNGEON_ROOM_INDEX_PREV,
                 self.game.get_u8(at::DUNGEON_ROOM_INDEX),

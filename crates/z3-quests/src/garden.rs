@@ -17,11 +17,12 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite::{Sprite, SpriteSpawnInfo};
 use z3_engine::sprite_state::SpriteInitialProperties;
 
-use crate::art::{self, scatter};
-use crate::kit::{self, Beginning, Host, facts, standing_on};
-use crate::sheet::{flashing, picture};
-use crate::terrain::{ALL, Looks, Piece, corners};
-use crate::{pilot, sounds};
+use z3_kit::art::{self, scatter};
+use z3_kit::habits::{self, Nature};
+use z3_kit::sheet::{flashing, picture};
+use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
+use z3_kit::terrain::{ALL, Looks, Piece, corners};
+use z3_kit::{pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&SlimeGarden);
 pub const QUEEN_HEALTH: i64 = 3000;
@@ -99,7 +100,7 @@ const MAP: [&str; 49] = [
 
 #[must_use]
 pub fn content() -> Vec<u8> {
-    kit::content(&[GREETING, DONE])
+    stage::content(&[GREETING, DONE])
 }
 
 fn find(letters: &str) -> Vec<(char, TilePlace)> {
@@ -166,7 +167,9 @@ fn inhabitants() -> Vec<Inhabitant> {
 fn tiles(looks: &mut Looks) -> Tiles {
     let grass = picture("grass-1");
     let stubble = looks.still(Ground::Open, picture("stubble"));
+    looks.call("stubble", stubble);
     let mown = looks.still(Ground::Open, picture("mown"));
+    looks.call("mown", mown);
     let mut cut = |ground: Ground, name: &str, becomes: Tile| {
         looks.add(TileLook {
             ground,
@@ -177,11 +180,13 @@ fn tiles(looks: &mut Looks) -> Tiles {
     };
     let bush = cut(Ground::Bush, "bush", stubble);
     let tall = cut(Ground::TallGrass, "tall", mown);
+    let dirt = looks.each(Ground::Open, "sand");
+    looks.call("dirt", dirt[0]);
     // Nobody swims here, so all of the pond is in the way.
     Tiles {
         grass: looks.each(Ground::Open, "grass"),
         flowers: looks.each(Ground::Open, "flowers"),
-        dirt: looks.each(Ground::Open, "sand"),
+        dirt,
         water: looks.each(Ground::Wall, "shallow"),
         bank: looks.border("bank", 0, [1; 2]),
         path: looks.border("path", 0, [0; 2]),
@@ -273,6 +278,12 @@ impl Land for Garden {
     fn look(&self, tile: Tile) -> &TileLook {
         self.looks.get(tile)
     }
+    fn name(&self, tile: Tile) -> Option<u64> {
+        self.looks.name(tile)
+    }
+    fn named(&self, name: u64) -> Option<Tile> {
+        self.looks.named(name)
+    }
     fn bounds(&self) -> Option<[Range<i64>; 2]> {
         Some([0..MAP[0].len() as i64, 0..MAP.len() as i64])
     }
@@ -301,14 +312,14 @@ impl Quest for SlimeGarden {
     }
     fn sprite_stats(&self, kind: u8) -> SpriteInitialProperties {
         match kind {
-            HEART | BIG_HEART => kit::thing(),
-            _ => kit::enemy(u8::from(kind != SLIME)),
+            HEART | BIG_HEART => stage::thing(),
+            _ => stage::enemy(u8::from(kind != SLIME)),
         }
     }
     fn limits(&self, _memory: &GameState) -> Option<Limits> {
         Some(Limits {
             money: 0,
-            health: 100 * kit::HEART,
+            health: 100 * stage::HEART,
             magic: 0,
             bombs: 0,
             arrows: 0,
@@ -326,13 +337,13 @@ impl Quest for SlimeGarden {
         BLOW
     }
     fn on_tile_worked(&self, memory: &mut GameState, _place: Arrival, _tile: Tile) {
-        kit::play(memory, sounds::CUT);
+        stage::play(memory, sounds::CUT);
     }
 }
 
 struct Pictures {
-    slimes: [kit::Body; 2],
-    queen: kit::Body,
+    slimes: [stage::Body; 2],
+    queen: stage::Body,
     heart: Arc<Image>,
     big_heart: Arc<Image>,
 }
@@ -355,7 +366,7 @@ impl QuestScenes for Scenes {
         game: &mut Game<'_>,
         _module: u8,
     ) {
-        kit::begin(runner, game, &beginning());
+        stage::begin(runner, game, &beginning());
     }
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
@@ -366,24 +377,32 @@ impl QuestScenes for Scenes {
         match kind {
             SLIME | RED_SLIME => {
                 let body = &pictures.slimes[usize::from(kind)][moment];
-                kit::stand_hit(game, slot, body, feet);
+                stage::stand_hit(game, slot, body, feet);
             }
-            QUEEN => kit::stand_hit(game, slot, &pictures.queen[moment], (x + 8, y + 24)),
-            HEART => kit::stand(game.bytes_mut(), &pictures.heart, (x + 8, y + 12)),
-            _ => kit::stand(game.bytes_mut(), &pictures.big_heart, (x + 8, y + 15)),
+            QUEEN => stage::stand_hit(game, slot, &pictures.queen[moment], (x + 8, y + 24)),
+            HEART => stage::stand(game.bytes_mut(), &pictures.heart, (x + 8, y + 12)),
+            _ => stage::stand(game.bytes_mut(), &pictures.big_heart, (x + 8, y + 15)),
         }
         match kind {
-            SLIME => kit::prowl(host, game, slot, (8, 72)),
-            RED_SLIME => kit::prowl(host, game, slot, (11, 88)),
+            SLIME => habits::prowl(host, game, slot, Nature { speed: 8, sees: 72 }),
+            RED_SLIME => habits::prowl(
+                host,
+                game,
+                slot,
+                Nature {
+                    speed: 11,
+                    sees: 88,
+                },
+            ),
             QUEEN => run_queen(host, game, slot),
             _ => {
-                if kit::is_taken(host, game, slot) {
+                if stage::is_taken(host, game, slot) {
                     let state = game.bytes_mut();
                     if kind == BIG_HEART {
-                        state.add_amount(Amount::MaxHealth, kit::HEART);
-                        kit::heal(state, i64::MAX / 2);
+                        state.add_amount(Amount::MaxHealth, stage::HEART);
+                        stage::heal(state, i64::MAX / 2);
                     }
-                    kit::heal(state, kit::HEART);
+                    stage::heal(state, stage::HEART);
                 }
             }
         }
@@ -411,18 +430,18 @@ impl QuestScenes for Scenes {
     }
 
     fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {
-        kit::end_turn(game, &beginning());
+        stage::end_turn(game, &beginning());
         let state = game.bytes_mut();
         if state.current_land().is_none() {
             return;
         }
         open_gates(state);
         show_queen_health(state);
-        if queen_is_gone(state) && !state.flag(facts::WON) && kit::is_playing(state) {
+        if queen_is_gone(state) && !state.flag(facts::WON) && stage::is_playing(state) {
             state.set_flag(facts::WON, true);
             state.set_flag(facts::SAVE, true);
-            kit::play(state, sounds::WON);
-            kit::say(game, 1);
+            stage::play(state, sounds::WON);
+            stage::say(game, 1);
         }
     }
 }
@@ -444,7 +463,7 @@ fn beginning() -> Beginning {
 fn run_queen(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize) {
     const BETWEEN: u64 = 600;
     let delay = Delay::Character(CharacterDelay::Main, slot as u8);
-    if kit::is_playing(game.memory()) && game.memory().delay(delay) == 0 {
+    if stage::is_playing(game.memory()) && game.memory().delay(delay) == 0 {
         game.bytes_mut().set_delay(delay, BETWEEN);
         let slimes = (0..16).filter(|&slot| {
             let slime = game.sprite(slot);
@@ -460,7 +479,15 @@ fn run_queen(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize) {
             }
         }
     }
-    kit::prowl(host, game, slot, (12, 200));
+    habits::prowl(
+        host,
+        game,
+        slot,
+        Nature {
+            speed: 12,
+            sees: 200,
+        },
+    );
 }
 
 /// The gate below each row opens once everyone below it is gone.
@@ -474,7 +501,7 @@ fn open_gates(state: &mut GameState) {
         });
         if below.all(|someone| state.is_gone(0, someone.number)) {
             state.set_land_tile(0, place, GARDEN.tiles.dirt[0]);
-            kit::play(state, sounds::OPENED);
+            stage::play(state, sounds::OPENED);
             state.set_return_place(standing_on((place.0, place.1 + 2)));
             state.set_flag(facts::SAVE, true);
         }
@@ -510,8 +537,8 @@ fn show_queen_health(state: &mut GameState) {
         _ if x <= part + 1 => art::shade([186, 90, 220], 30 - y * 8),
         _ => [60, 50, 66, 255],
     });
-    kit::show_on_screen(state, &bar, 66, 206);
-    kit::write(state, &format!("Queen {health}"), 66, 194, kit::LIGHT);
+    stage::show_on_screen(state, &bar, 66, 206);
+    stage::write(state, &format!("Queen {health}"), 66, 194, stage::LIGHT);
 }
 
 #[must_use]
@@ -561,4 +588,17 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
         let (x, y) = someone.place;
         pilot::walk_to(state, (x / 16, y / 16), turn)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_large_is_cut_off() {
+        let cuts = GARDEN
+            .looks
+            .cuts(&*GARDEN, [0..MAP[0].len() as i64, 0..MAP.len() as i64]);
+        assert!(cuts.is_empty(), "{cuts:?}");
+    }
 }

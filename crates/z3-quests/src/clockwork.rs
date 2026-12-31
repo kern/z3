@@ -14,11 +14,11 @@ use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
-use crate::art;
-use crate::kit::{self, Beginning, Host, facts, standing_on};
-use crate::sheet::{picture, pictures};
-use crate::terrain::{Looks, Piece, over};
-use crate::{pilot, sounds};
+use z3_kit::masonry::{Lip, Masonry};
+use z3_kit::sheet::{picture, pictures};
+use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
+use z3_kit::terrain::Looks;
+use z3_kit::{pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&ClockworkPaths);
 
@@ -76,8 +76,11 @@ const TIMES: [u64; 3] = [480, 540, 540];
 
 #[must_use]
 pub fn content() -> Vec<u8> {
-    kit::content(&[GREETING, DONE])
+    stage::content(&[GREETING, DONE])
 }
+
+/// Columns of the map.
+const WIDE: i64 = 26;
 
 fn letter((column, row): TilePlace) -> u8 {
     let line = usize::try_from(row).ok().and_then(|row| MAP.get(row));
@@ -87,37 +90,36 @@ fn letter((column, row): TilePlace) -> u8 {
 }
 
 fn find(wanted: u8) -> Vec<TilePlace> {
-    let size = (0..MAP.len() as i64).flat_map(|row| (0..26).map(move |column| (column, row)));
+    let size = (0..MAP.len() as i64).flat_map(|row| (0..WIDE).map(move |column| (column, row)));
     size.filter(|&place| letter(place) == wanted).collect()
 }
 
 /// The numbers of the tiles.
 #[derive(Debug)]
 struct Tiles {
-    walls: [Tile; 18],
-    /// Floor by the walls beside it: a bit each for above, below, left, right.
-    floors: Vec<Tile>,
-    /// A pit, and one with firm ground above it.
-    pits: [Tile; 2],
+    floor: Tile,
     bridge: Tile,
     door: Tile,
     clock: Tile,
     plate: Tile,
     plate_down: Tile,
-    /// On each of the floors.
-    pillars: Vec<Piece>,
 }
 
 #[derive(Debug)]
 struct Works {
     looks: Looks,
     tiles: Tiles,
+    /// The tiles of the map, row by row, and the one around it.
+    map: Vec<Tile>,
+    outside: Tile,
     gears: Vec<Inhabitant>,
 }
 
 static WORKS: LazyLock<Works> = LazyLock::new(|| {
     let mut looks = Looks::default();
     let tiles = tiles(&mut looks);
+    let map = lay(&mut looks, &tiles);
+    let outside = looks.still(Ground::Wall, Masonry::new("").top());
     let gears = (0..).zip(find(b'*'));
     let gears = gears.map(|(number, (column, row))| Inhabitant {
         number,
@@ -128,108 +130,74 @@ static WORKS: LazyLock<Works> = LazyLock::new(|| {
     Works {
         looks,
         tiles,
+        map,
+        outside,
         gears: gears.collect(),
     }
 });
 
 fn tiles(looks: &mut Looks) -> Tiles {
-    let floor = picture("floor");
-    let trims = pictures("trim");
-    let floors = (0..16).map(|walls| {
-        let beside = (0..4).filter(|side| walls >> side & 1 != 0);
-        beside.fold(floor.clone(), |image, side| over(&trims[side], &image))
-    });
-    let floors: Vec<_> = floors.collect();
-    let black = art::flat([0; 3]);
-    let edge = over(&picture("pit-edge"), &black);
+    let mut tile = |ground: Ground, name: &str| {
+        let tile = looks.still(ground, picture(name));
+        looks.call(name, tile)
+    };
     Tiles {
-        pillars: floors
-            .iter()
-            .map(|floor| looks.piece("pillar", floor, &["#"; 2]))
-            .collect(),
-        floors: floors
-            .into_iter()
-            .map(|floor| looks.still(Ground::Open, floor))
-            .collect(),
-        walls: pictures("wall")
-            .iter()
-            .map(|image| looks.still(Ground::Wall, over(image, &black)))
-            .collect::<Vec<_>>()
-            .try_into()
-            .expect("as many walls as the group has"),
-        pits: [picture("pit"), edge].map(|image| looks.still(Ground::Pit, image)),
-        bridge: looks.still(Ground::Open, picture("bridge")),
-        door: looks.still(Ground::Wall, picture("door")),
-        clock: looks.still(Ground::Wall, picture("clock")),
-        plate: looks.still(Ground::Open, picture("plate")),
-        plate_down: looks.still(Ground::Open, picture("plate-down")),
+        floor: tile(Ground::Open, "floor"),
+        bridge: tile(Ground::Open, "bridge"),
+        door: tile(Ground::Wall, "door"),
+        clock: tile(Ground::Wall, "clock"),
+        plate: tile(Ground::Open, "plate"),
+        plate_down: tile(Ground::Open, "plate-down"),
     }
 }
 
-fn is_wall((column, row): TilePlace, (across, down): (i64, i64)) -> bool {
-    letter((column + across, row + down)) == b'#'
-}
-
-/// Which part of a wall is at a place, in the order of the pictures: the side
-/// towards the floor, the rim behind it or the top.
-fn wall_part(place: TilePlace) -> usize {
-    const SIDES: [(i64, i64); 4] = [(0, 1), (0, -1), (1, 0), (-1, 0)];
-    const CORNERS: [(i64, i64); 4] = [(1, 1), (-1, 1), (1, -1), (-1, -1)];
-    let open = |away: (i64, i64)| !is_wall(place, away);
-    if open(SIDES[0]) && !is_wall(place, (0, -1)) {
-        return 17;
-    }
-    let near = |ways: [(i64, i64); 4]| ways.iter().position(|&way| open(way));
-    let far = |ways: [(i64, i64); 4]| {
-        ways.iter()
-            .position(|&(across, down)| open((across * 2, down * 2)))
+/// Works out every tile of the map.
+fn lay(looks: &mut Looks, tiles: &Tiles) -> Vec<Tile> {
+    let masonry = Masonry::new("");
+    let is_pit = |letter: u8| matches!(letter, b' ' | b'a'..=b'c');
+    let tile = |(column, row): TilePlace| {
+        let near = |(across, down): (i64, i64)| letter((column + across, row + down));
+        let is_wall = |away| near(away) == b'#';
+        match near((0, 0)) {
+            b'#' => looks.still(Ground::Wall, masonry.wall(is_wall)),
+            own if is_pit(own) => {
+                let image = masonry.sunken(&picture("pit"), Lip::PIT, |away| is_pit(near(away)));
+                looks.still(Ground::Pit, image)
+            }
+            b'D' => tiles.door,
+            b'E' => tiles.clock,
+            b'1'..=b'3' => tiles.plate,
+            own if own == b'P' || near((0, -1)) == b'P' => {
+                let pillar = looks.piece("pillar", &masonry.ground(is_wall), &["#"; 2]);
+                let half = pillar.tile((0, i64::from(own != b'P')));
+                half.expect("its two halves")
+            }
+            _ => looks.still(Ground::Open, masonry.ground(is_wall)),
+        }
     };
-    // Around a corner the rim goes on straight until both rims meet.
-    let beside = || {
-        SIDES.iter().position(|&(across, down)| {
-            let ahead = (across * 2, down * 2);
-            open((ahead.0 + down, ahead.1 + across)) || open((ahead.0 - down, ahead.1 - across))
-        })
-    };
-    near(SIDES)
-        .map(|side| 1 + side)
-        .or_else(|| near(CORNERS).map(|corner| 9 + corner))
-        .or_else(|| far(SIDES).map(|side| 5 + side))
-        .or_else(|| beside().map(|side| 5 + side))
-        .or_else(|| far(CORNERS).map(|corner| 13 + corner))
-        .unwrap_or(0)
+    let places = (0..MAP.len() as i64).flat_map(|row| (0..WIDE).map(move |column| (column, row)));
+    places.map(tile).collect()
 }
 
 impl Land for Works {
     fn tile(&self, place: TilePlace) -> Tile {
-        let tiles = &self.tiles;
-        let above = letter((place.0, place.1 - 1));
-        let own = letter(place);
-        match own {
-            b'#' => tiles.walls[wall_part(place)],
-            b' ' | b'a'..=b'c' => tiles.pits[usize::from(!matches!(above, b' ' | b'a'..=b'c'))],
-            b'D' => tiles.door,
-            b'E' => tiles.clock,
-            b'1'..=b'3' => tiles.plate,
-            _ => {
-                let sides = [(0, -1), (0, 1), (-1, 0), (1, 0)];
-                let walls = (0..).zip(sides);
-                let walls = walls.map(|(bit, side)| usize::from(is_wall(place, side)) << bit);
-                let walls: usize = walls.sum();
-                let part = match (own, above) {
-                    (b'P', _) => tiles.pillars[walls].tile((0, 0)),
-                    (_, b'P') => tiles.pillars[walls].tile((0, 1)),
-                    _ => None,
-                };
-                part.unwrap_or(tiles.floors[walls])
-            }
+        let (column, row) = place;
+        if !(0..WIDE).contains(&column) || !(0..MAP.len() as i64).contains(&row) {
+            return self.outside;
         }
+        self.map[(row * WIDE + column) as usize]
     }
     fn look(&self, tile: Tile) -> &TileLook {
         self.looks.get(tile)
     }
+    fn name(&self, tile: Tile) -> Option<u64> {
+        self.looks.name(tile)
+    }
+    fn named(&self, name: u64) -> Option<Tile> {
+        self.looks.named(name)
+    }
     fn bounds(&self) -> Option<[Range<i64>; 2]> {
-        Some([0..26, 0..MAP.len() as i64])
+        Some([0..WIDE, 0..MAP.len() as i64])
     }
     fn inhabitants(&self, _tiles: [Range<i64>; 2]) -> Vec<Inhabitant> {
         self.gears.clone()
@@ -250,7 +218,7 @@ impl Quest for ClockworkPaths {
         true
     }
     fn sprite_stats(&self, _kind: u8) -> SpriteInitialProperties {
-        kit::thing()
+        stage::thing()
     }
 }
 
@@ -267,22 +235,22 @@ impl QuestScenes for Scenes {
         game: &mut Game<'_>,
         _module: u8,
     ) {
-        kit::begin(runner, game, &beginning());
+        stage::begin(runner, game, &beginning());
     }
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, _kind: u8) {
         let (x, y) = game.memory().character_place(slot);
         let image = &GEAR_PICTURES[usize::from(game.get_u8(at::FRAME_COUNTER) / 10 % 2)];
-        kit::stand(game.bytes_mut(), image, (x + 8, y + 16));
-        if kit::is_taken(host, game, slot) {
+        stage::stand(game.bytes_mut(), image, (x + 8, y + 16));
+        if stage::is_taken(host, game, slot) {
             let state = game.bytes_mut();
             state.set_flag(facts::SAVE, true);
         }
     }
 
     fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {
-        kit::end_turn(game, &beginning());
-        if kit::is_playing(game.memory()) {
+        stage::end_turn(game, &beginning());
+        if stage::is_playing(game.memory()) {
             run_plates(game.bytes_mut());
             run_door(game);
         }
@@ -291,16 +259,22 @@ impl QuestScenes for Scenes {
             return;
         }
         let found = gears_found(state);
-        kit::write(state, &format!("Gears {found}/{GEARS}"), 8, 20, kit::LIGHT);
+        stage::write(
+            state,
+            &format!("Gears {found}/{GEARS}"),
+            8,
+            20,
+            stage::LIGHT,
+        );
         let clocks = (0..TIMES.len() as u64).map(|number| state.clock(number));
         if let Some(turns) = clocks.filter(|&turns| turns > 0).min() {
             let color = if turns < 180 {
                 [250, 100, 90]
             } else {
-                kit::LIGHT
+                stage::LIGHT
             };
             let text = format!("{}.{}", turns / 60, turns % 60 / 6);
-            kit::write(state, &text, 222, 8, color);
+            stage::write(state, &text, 222, 8, color);
         }
     }
 }
@@ -319,17 +293,17 @@ fn beginning() -> Beginning {
 
 fn run_plates(state: &mut GameState) {
     let tiles = &WORKS.tiles;
-    let here = kit::hero_tile(state);
+    let here = stage::hero_tile(state);
     for (number, turns) in (0..).zip(TIMES) {
         let plates = find(b'1' + number as u8);
         let left = state.clock(number);
         if plates.contains(&here) {
             if left == 0 {
-                kit::play(state, sounds::OPENED);
+                stage::play(state, sounds::OPENED);
             }
             state.set_clock(number, turns);
         } else if left % 60 == 1 && left > 1 {
-            kit::play(state, sounds::TICK);
+            stage::play(state, sounds::TICK);
         }
         let open = state.clock(number) > 0 || state.flag(facts::WON);
         for plate in plates {
@@ -356,18 +330,18 @@ fn run_door(game: &mut Game<'_>) {
     if gears_found(state) == GEARS {
         for place in find(b'D') {
             if state.land_tile(place) == Some(WORKS.tiles.door) {
-                state.set_land_tile(0, place, WORKS.tiles.floors[0]);
-                kit::play(state, sounds::OPENED);
+                state.set_land_tile(0, place, WORKS.tiles.floor);
+                stage::play(state, sounds::OPENED);
             }
         }
     }
-    let (clock, here) = (find(b'E')[0], kit::hero_tile(state));
+    let (clock, here) = (find(b'E')[0], stage::hero_tile(state));
     let near = (clock.0 - here.0).abs() + (clock.1 - here.1).abs() <= 1;
     if near && !state.flag(facts::WON) {
         state.set_flag(facts::WON, true);
         state.set_flag(facts::SAVE, true);
-        kit::play(state, sounds::WON);
-        kit::say(game, 1);
+        stage::play(state, sounds::WON);
+        stage::say(game, 1);
     }
 }
 
@@ -384,7 +358,7 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
         return buttons;
     }
     const HALL: TilePlace = (12, 18);
-    let (column, row) = kit::hero_tile(state);
+    let (column, row) = stage::hero_tile(state);
     let gear = |rows: Range<i64>| {
         let mut left = WORKS
             .gears
@@ -415,4 +389,15 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
         _ => north,
     };
     pilot::walk_to(state, goal, turn)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_large_is_cut_off() {
+        let cuts = WORKS.looks.cuts(&*WORKS, [0..WIDE, 0..MAP.len() as i64]);
+        assert!(cuts.is_empty(), "{cuts:?}");
+    }
 }

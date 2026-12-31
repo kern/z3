@@ -32,6 +32,7 @@ pub struct Player {
     pub mixer: Mixer,
     /// The world whose outdoor blocks the painter has.
     blocks_of: Option<u64>,
+    margins: Margins,
     /// Optional improvements over the original's behavior.
     pub features: u32,
 }
@@ -92,17 +93,25 @@ impl Screen for Display<'_> {
     }
 }
 
+const fn reach_of(margins: Margins) -> Reach {
+    Reach {
+        side: if margins.left > margins.right {
+            margins.left as u16
+        } else {
+            margins.right as u16
+        },
+        above: margins.top as u16,
+        below: margins.bottom as u16,
+    }
+}
+
 impl Player {
     #[must_use]
     pub fn new(quest: ActiveQuest, sounds: SoundBook, margins: Margins) -> Self {
         let save_file = vec![0; SAVE_FILE_SIZE].into_boxed_slice();
         let mut state = GameState::filled_for(quest, 0);
         if margins.go_beyond(ORIGINAL_MOST) {
-            state.set_reach(Some(Reach {
-                side: margins.left.max(margins.right) as u16,
-                above: margins.top as u16,
-                below: margins.bottom as u16,
-            }));
+            state.set_reach(Some(reach_of(margins)));
         }
         Self {
             state,
@@ -112,6 +121,7 @@ impl Player {
             painter: Painter::new(margins),
             mixer: Mixer::new(sounds),
             features: 0,
+            margins,
         }
     }
 
@@ -148,6 +158,11 @@ impl Player {
         buttons: u16,
     ) {
         let world = self.state.current_world();
+        if self.state.reach().is_none() && self.state.has_lands() {
+            // However little wider the picture is than the original's, nobody
+            // on a land may appear inside it.
+            self.state.set_reach(Some(reach_of(self.margins)));
+        }
         if self.state.reach().is_some() && self.blocks_of != Some(world) {
             self.painter.blocks = assets.map16_to_map8().to_vec();
             self.blocks_of = Some(world);

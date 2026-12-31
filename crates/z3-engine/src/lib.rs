@@ -9,6 +9,7 @@ pub mod ancilla;
 pub mod ancilla_state;
 pub mod artwork;
 pub mod assets;
+pub mod bodies;
 pub mod canvas;
 pub mod cel;
 pub mod characters;

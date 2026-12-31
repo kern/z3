@@ -1860,7 +1860,13 @@ pub fn take_damage_from_pit(game: &mut Game<'_>) {
             42
         },
     );
-    game.lose_health(8);
+    let on_land = game.memory().current_land().is_some();
+    let damage = if on_land {
+        game.quest().pit_damage()
+    } else {
+        8
+    };
+    game.lose_health(damage);
 }
 
 pub fn force_nonbunny_status(game: &mut Game<'_>) {
