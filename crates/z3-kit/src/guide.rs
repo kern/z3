@@ -1,0 +1,447 @@
+//! Plays a whole [`Adventure`] by itself: plans ways with every weapon that the
+//! hero has, fights whoever is met, buys what is of use and searches each
+//! dungeon to its end.
+
+use z3_engine::game_state::GameState;
+use z3_engine::land::{Ground, TilePlace, WidePlace};
+use z3_engine::numbers::Amount;
+
+use crate::adventure::Adventure;
+use crate::dungeon::{self, ROOM, Room, Works, fact};
+use crate::foes::Rank;
+use crate::pilot::{self, A, B, DOWN, L, LEFT, RIGHT, UP, WAYS, Ways, X, Y};
+use crate::shop::Errand;
+use crate::stage::{self, facts, middle_of_character, tile_of};
+use crate::things::{self, What};
+
+#[derive(Debug)]
+pub struct Guide {
+    pub adventure: &'static Adventure,
+    /// What is worth its coins now.
+    pub errands: fn(&GameState) -> Vec<Errand>,
+}
+
+/// What the hero does to go on over a tile.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Step {
+    Walk,
+    /// Pushes a door open.
+    Push,
+    Use(u8),
+}
+
+/// Something to do in a dungeon.
+#[derive(Clone, Copy, Debug)]
+enum Goal {
+    Visit,
+    Open((i64, i64)),
+    Light((i64, i64)),
+}
+
+const fn toward((across, down): (i64, i64)) -> u16 {
+    match (across, down) {
+        (_, down) if down < 0 => UP,
+        (_, down) if down > 0 => DOWN,
+        (across, _) if across < 0 => LEFT,
+        _ => RIGHT,
+    }
+}
+
+/// Presses for a moment, again and again.
+const fn tap(button: u16, turn: u64) -> u16 {
+    if turn % 8 < 2 { button } else { 0 }
+}
+
+/// The buttons to the middle of the hero's tile, but only across the way that
+/// they are about to look.
+fn line_up(state: &GameState, here: TilePlace, way: (i64, i64), turn: u64) -> u16 {
+    let across = if way.0 == 0 { LEFT | RIGHT } else { UP | DOWN };
+    pilot::step_to(state, here, turn) & across
+}
+
+impl Guide {
+    /// How the hero comes over a tile, if at all.
+    fn step_over(&self, state: &GameState, place: TilePlace) -> Option<Step> {
+        let (tile, look) = (state.land_tile(place)?, state.land_look(place)?);
+        let with = |what: What| self.adventure.gear.sending(state, what).map(Step::Use);
+        let field = self.adventure.field(state);
+        if field.water.contains(&tile) {
+            return with(What::Frost);
+        }
+        if look.ground == Ground::Wall && field.burns.iter().any(|fuel| fuel.tile == tile) {
+            return with(What::Bolt);
+        }
+        if let Some((number, works)) = field.dungeon {
+            let tiles = &works.tiles;
+            if tile == tiles.cracked {
+                return with(What::Quake);
+            }
+            if tile == tiles.locked {
+                return (state.number(fact::keys(number)) > 0).then_some(Step::Push);
+            }
+            if tile == tiles.great {
+                return state.flag(fact::great_key(number)).then_some(Step::Push);
+            }
+            if tile == tiles.light {
+                return state.flag(fact::fell(number)).then_some(Step::Walk);
+            }
+        }
+        matches!(
+            look.ground,
+            Ground::Open | Ground::TallGrass | Ground::Bush | Ground::Soft
+        )
+        .then_some(Step::Walk)
+    }
+
+    /// The ways from here. Those over what has to be opened first are longer.
+    #[must_use]
+    pub fn ways(&self, state: &GameState) -> Ways {
+        Ways::new(state, self.adventure.field(state).grid.size, |place| {
+            let step = self.step_over(state, place)?;
+            Some(if step == Step::Walk { 1 } else { 5 })
+        })
+    }
+
+    /// Turns the hero one way, takes a weapon and uses it.
+    fn use_weapon(&self, state: &GameState, weapon: u8, way: (i64, i64), turn: u64) -> u16 {
+        let gear = self.adventure.gear;
+        if gear.chosen(state) != Some(weapon) {
+            return tap(X, turn);
+        }
+        if stage::facing(state) != way {
+            return toward(way);
+        }
+        if state.clock(gear.numbers.busy) > 0 {
+            return 0;
+        }
+        tap(Y, turn)
+    }
+
+    fn go(&self, state: &GameState, ways: &Ways, goal: TilePlace, turn: u64) -> u16 {
+        if goal == ways.from {
+            return pilot::step_to(state, goal, turn);
+        }
+        let next = ways.first_step(goal);
+        let way = (next.0 - ways.from.0, next.1 - ways.from.1);
+        let step = self.step_over(state, next);
+        if !matches!(step, Some(Step::Use(_) | Step::Push)) {
+            return pilot::step_to(state, next, turn);
+        }
+        // First to the middle of the tile, to hit the right one.
+        match (line_up(state, ways.from, way, turn), step) {
+            (0, Some(Step::Use(weapon))) => self.use_weapon(state, weapon, way, turn),
+            (0, _) => toward(way),
+            (aside, _) => aside,
+        }
+    }
+
+    /// The buttons to press now to win.
+    #[must_use]
+    pub fn buttons(&self, state: &GameState, turn: u64) -> u16 {
+        if let Some(buttons) = pilot::read_on(state, turn) {
+            return buttons;
+        }
+        let potions = state.number(self.adventure.gear.numbers.potions);
+        let hearts = state.amount(Amount::MaxHealth);
+        let low = state.amount(Amount::Health) * 5 < hearts * 2;
+        if low && potions > 0 {
+            return tap(L, turn);
+        }
+        if let Some(buttons) = dodge(state) {
+            return buttons;
+        }
+        let ways = self.ways(state);
+        if let Some(buttons) = self.fight(state, &ways, turn) {
+            return buttons;
+        }
+        if let Some(place) = find(state, &ways) {
+            return self.go(state, &ways, place, turn);
+        }
+        match self.adventure.dungeons.current(state) {
+            Some(dungeon) => self.explore(state, &ways, dungeon, turn),
+            None => self.travel(state, &ways, turn),
+        }
+    }
+
+    fn travel(&self, state: &GameState, ways: &Ways, turn: u64) -> u16 {
+        if state.flag(facts::WON) {
+            return 0;
+        }
+        let coins = state.amount(Amount::Money);
+        let errands = (self.errands)(state);
+        if let Some(errand) = errands.iter().find(|errand| coins >= errand.price) {
+            if errand.place != ways.from {
+                return self.go(state, ways, errand.place, turn);
+            }
+            let aside = pilot::step_to(state, errand.place, turn) & (LEFT | RIGHT);
+            return if aside != 0 {
+                aside
+            } else if stage::facing(state) != errand.way {
+                toward(errand.way)
+            } else {
+                tap(A, turn)
+            };
+        }
+        // The first dungeon whose ruler is left, or else the last.
+        let last = self.adventure.doors.len() - 1;
+        let next = (0..last).find(|&number| !state.flag(fact::fell(number)));
+        let door = self.adventure.doors[next.unwrap_or(last)].tiles[0];
+        if ways.far(door).is_none() {
+            return 0;
+        }
+        self.go(state, ways, door, turn)
+    }
+
+    fn fight(&self, state: &GameState, ways: &Ways, turn: u64) -> Option<u16> {
+        let Adventure {
+            gear,
+            foes,
+            dungeons,
+            ..
+        } = self.adventure;
+        let (x, y) = stage::middle(state);
+        let outdoors = dungeons.current(state).is_none();
+        let far =
+            |(other_x, other_y): WidePlace| (other_x + 8 - x).abs().max((other_y + 8 - y).abs());
+        let mut near = foes.awake(state);
+        near.retain(|&(_, _, place)| {
+            dungeons.share_room(state, tile_of(middle_of_character(place)))
+                && (!outdoors || far(place) < 48)
+        });
+        let &(slot, kind, place) = near.iter().min_by_key(|(_, _, place)| far(*place))?;
+        let (across, down) = (place.0 + 8 - x, place.1 + 8 - y);
+        let magic = state.amount(Amount::Magic);
+        let way = if across.abs() > down.abs() {
+            (across.signum(), 0)
+        } else {
+            (0, down.signum())
+        };
+        if foes.is_masked(state, slot)
+            && let Some(hammer) = gear.sending(state, What::Quake)
+        {
+            let cost = gear.weapons[usize::from(hammer)].cost;
+            if far(place) < 52 && magic >= cost {
+                return Some(self.use_weapon(state, hammer, way, turn));
+            }
+            if magic < cost {
+                // Out of its way until there is magic again.
+                return Some(toward((-way.0, -way.1)) | toward((way.1, way.0)));
+            }
+        }
+        let in_line = across.abs().min(down.abs()) < kind.size.reach() + 2;
+        let shoots = if foes.is_frozen(state, slot) || !in_line || magic < 3 {
+            None
+        } else if kind.is_strong() && far(place) < 90 && gear.sending(state, What::Frost).is_some()
+        {
+            gear.sending(state, What::Frost)
+        } else if far(place) > 26 && magic > 12 {
+            gear.sending(state, What::Bolt)
+        } else {
+            None
+        };
+        if let Some(weapon) = shoots {
+            return Some(self.use_weapon(state, weapon, way, turn));
+        }
+        let tile = tile_of(middle_of_character(place));
+        if ways.far(tile).is_none() && far(place) > 40 {
+            // Over a pit or water: they come by themselves.
+            return self.wait_for(state, ways, tile, turn);
+        }
+        if far(place) > 44 {
+            return Some(self.go(state, ways, tile, turn));
+        }
+        // The near edge of someone large is what counts.
+        let edge = kind.size.reach() - 8;
+        let near = |from: i64, to: i64| to + (from - to).clamp(-edge, edge);
+        let place = (near(x - 8, place.0), near(y - 8, place.1));
+        Some(pilot::fight(state, place, turn))
+    }
+
+    /// Goes as close as possible to a place out of reach in a dungeon.
+    fn wait_for(
+        &self,
+        state: &GameState,
+        ways: &Ways,
+        (column, row): TilePlace,
+        turn: u64,
+    ) -> Option<u16> {
+        let (_, works) = self.adventure.dungeons.current(state)?;
+        let room = works.plan.room_at(ways.from)?;
+        let near = dungeon::places(room).filter_map(|(place, _)| Some((place, ways.far(place)?)));
+        let (goal, _) = near
+            .filter(|(_, far)| *far < 40)
+            .min_by_key(|((x, y), far)| ((x - column).abs() + (y - row).abs(), *far, *x, *y))?;
+        if goal == ways.from {
+            return Some(if turn % 14 < 2 { B } else { 0 });
+        }
+        Some(self.go(state, ways, goal, turn))
+    }
+
+    /// Finds the next thing to do in a dungeon.
+    fn explore(
+        &self,
+        state: &GameState,
+        ways: &Ways,
+        (number, works): (usize, &Works),
+        turn: u64,
+    ) -> u16 {
+        let bow = self.adventure.gear.sending(state, What::Bolt);
+        let mut goals: Vec<(i64, TilePlace, Goal)> = Vec::new();
+        let mut add = |place: TilePlace, goal: Goal, more: i64| {
+            if let Some(far) = ways.far(place) {
+                goals.push((far + more, place, goal));
+            }
+        };
+        for room in works.plan.rooms {
+            if let Some(chest) = dungeon::chest_of(room)
+                && state.land_tile(chest) == Some(works.tiles.chest)
+            {
+                for way in WAYS {
+                    add((chest.0 - way.0, chest.1 - way.1), Goal::Open(way), 0);
+                }
+            }
+            if bow.is_some() {
+                for (place, way) in shots(state, works, room) {
+                    add(place, Goal::Light(way), 4);
+                }
+            }
+            if let Some((place, more)) = self.visit(state, ways, (number, works), room, turn) {
+                add(place, Goal::Visit, more);
+            }
+        }
+        if state.flag(fact::fell(number)) {
+            let mut all = works.plan.rooms.iter().flat_map(dungeon::places);
+            let light = Some(works.tiles.light);
+            if let Some((place, _)) = all.find(|(place, _)| state.land_tile(*place) == light) {
+                add(place, Goal::Visit, 1000);
+            }
+        }
+        goals.sort_by_key(|&(far, place, _)| (far, place));
+        let Some(&(_, place, goal)) = goals.first() else {
+            return 0;
+        };
+        if place != ways.from {
+            return self.go(state, ways, place, turn);
+        }
+        let aside = pilot::step_to(state, place, turn);
+        match (goal, bow) {
+            (Goal::Open(way), _) => match line_up(state, place, way, turn) {
+                0 => toward(way) | tap(A, turn),
+                aside => aside,
+            },
+            (Goal::Light(way), Some(bow)) if aside == 0 => self.use_weapon(state, bow, way, turn),
+            _ => aside,
+        }
+    }
+
+    /// Where to go in a room that was not seen or has someone to fight, and
+    /// how much later than others.
+    fn visit(
+        &self,
+        state: &GameState,
+        ways: &Ways,
+        (number, works): (usize, &Works),
+        room: &'static Room,
+        turn: u64,
+    ) -> Option<(TilePlace, i64)> {
+        let land = number as u64 + 1;
+        let is_here = works
+            .plan
+            .room_at(ways.from)
+            .is_some_and(|own| own.at == room.at);
+        let seen = is_here || state.flag(fact::seen(number, room.at));
+        if seen && !dungeon::has_foes(state, land, works, room) {
+            return None;
+        }
+        let foes = self.adventure.foes;
+        let has_ruler = dungeon::places(room).any(|(_, letter)| {
+            let kind = foes.named(letter).and_then(|kind| foes.get(kind));
+            kind.is_some_and(|kind| kind.rank == Rank::Ruler)
+        });
+        let (left, top) = dungeon::corner(room.at);
+        // Whoever is left may be anywhere, so look into the corners too.
+        let (across, down) = if is_here {
+            [(1, 1), (12, 8), (12, 1), (1, 8), (6, 5)][(turn / 200 % 5) as usize]
+        } else {
+            (6, 5)
+        };
+        let place = (0..ROOM.0 * ROOM.1)
+            .map(|place| (left + place % ROOM.0, top + place / ROOM.0))
+            .filter(|place| ways.far(*place).is_some())
+            .min_by_key(|(x, y)| (x - left - across).abs() + (y - top - down).abs())?;
+        let more = match (is_here, has_ruler) {
+            (true, _) => -100,
+            // The ruler comes last.
+            (_, true) => 500,
+            _ => 10,
+        };
+        Some((place, more))
+    }
+}
+
+/// Something to pick up that is worth the way.
+fn find(state: &GameState, ways: &Ways) -> Option<TilePlace> {
+    let hearts = state.amount(Amount::MaxHealth);
+    let hurt = state.amount(Amount::Health) * 3 < hearts * 2;
+    let wants =
+        |what: What| matches!(what, What::BigHeart | What::Shard) || hurt && what == What::Heart;
+    let finds = things::all(state).into_iter();
+    finds
+        .filter(|(_, thing)| wants(thing.what))
+        .map(|(_, thing)| tile_of(thing.dot()))
+        .filter(|place| ways.far(*place).is_some_and(|far| far < 30))
+        .min_by_key(|place| ways.far(*place))
+}
+
+/// Steps out of the way of what flies at the hero.
+fn dodge(state: &GameState) -> Option<u16> {
+    const NEAR: i64 = 38;
+    const MISSES_BY: f64 = 15.0;
+    let (x, y) = stage::middle(state);
+    things::all(state).into_iter().find_map(|(_, thing)| {
+        let (from, speed) = (thing.dot(), thing.speed);
+        let to = (x - from.0, y - from.1);
+        let comes = to.0 * speed.0 + to.1 * speed.1 > 0;
+        if !thing.what.hurts_hero() || !comes || to.0.abs().max(to.1.abs()) > NEAR {
+            return None;
+        }
+        // On which side of its way the hero is, and how far from it.
+        let side = to.0 * speed.1 - to.1 * speed.0;
+        let long = (speed.0 as f64).hypot(speed.1 as f64);
+        if side.abs() as f64 / long > MISSES_BY {
+            return None;
+        }
+        let away = if side >= 0 {
+            (speed.1, -speed.0)
+        } else {
+            (-speed.1, speed.0)
+        };
+        Some(if away.0.abs() > away.1.abs() {
+            toward((away.0, 0))
+        } else {
+            toward((0, away.1))
+        })
+    })
+}
+
+/// Places in line with a cold brazier, and the way to shoot from there.
+fn shots(state: &GameState, works: &Works, room: &'static Room) -> Vec<(TilePlace, (i64, i64))> {
+    const FAR: i64 = 9;
+    let is_cold = |place: TilePlace| state.land_tile(place) == Some(works.tiles.cold);
+    let is_free = |place: TilePlace| {
+        let own = works.plan.room_at(place);
+        own.is_some_and(|own| own.at == room.at)
+            && state
+                .land_tile(place)
+                .is_some_and(|tile| !works.grid.stops_shots(tile))
+    };
+    let mut shots = Vec::new();
+    for (brazier, _) in dungeon::places(room).filter(|(place, _)| is_cold(*place)) {
+        for way in WAYS {
+            let line = (1..=FAR).map(|away| (brazier.0 - way.0 * away, brazier.1 - way.1 * away));
+            let free = line.take_while(|place| is_free(*place));
+            shots.extend(free.map(|place| (place, way)));
+        }
+    }
+    shots
+}

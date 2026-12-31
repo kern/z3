@@ -18,10 +18,11 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
 use z3_kit::art::{self, scatter};
-use z3_kit::sheet::{flashing, picture, pictures};
+use z3_kit::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near};
+use z3_kit::sheet::{flashing, picture};
 use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
-use z3_kit::{habits, pilot, sounds};
+use z3_kit::{habits, panel, pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&FarShores);
 pub const PEARLS: u64 = 7;
@@ -141,18 +142,8 @@ const TRIES: i64 = 6;
 /// The numbers of the tiles.
 #[derive(Debug)]
 struct Tiles {
-    grass: [Tile; 4],
-    flowers: [Tile; 4],
-    dirt: [Tile; 4],
-    shallow: [Tile; 4],
-    deep: Tile,
-    ripples: [Tile; 2],
-    bank: [Tile; ALL + 1],
-    shoal: [Tile; ALL + 1],
-    path: [Tile; ALL + 1],
-    tall: Tile,
+    meadow: Meadow,
     tufts: [Tile; 4],
-    bush: Tile,
     rock: Tile,
     landmarks: Vec<Piece>,
     islands: Vec<Piece>,
@@ -190,39 +181,10 @@ static SEA: LazyLock<Sea> = LazyLock::new(|| {
 });
 
 fn tiles(looks: &mut Looks) -> Tiles {
-    const OPEN: u8 = 0;
-    const DEEP: u8 = 8;
-    const SHALLOW: u8 = 9;
-    let images = pictures("ripples");
-    let ripples = |first: usize| TileLook {
-        ground: Ground::DeepWater,
-        images: images[first..first + 3].to_vec(),
-        ..TileLook::default()
-    };
     let grass = picture("grass-1");
-    let stubble = looks.still(Ground::Open, picture("stubble"));
-    looks.call("stubble", stubble);
-    let mown = looks.still(Ground::Open, picture("mown"));
-    looks.call("mown", mown);
-    let cut = |ground: Ground, name: &str, becomes: Tile| TileLook {
-        ground,
-        images: vec![picture(name)],
-        becomes: Some(becomes),
-        ..TileLook::default()
-    };
     Tiles {
-        grass: looks.each(Ground::Open, "grass"),
-        flowers: looks.each(Ground::Open, "flowers"),
-        dirt: looks.each(Ground::Open, "sand"),
-        shallow: looks.each(Ground::ShallowWater, "shallow"),
-        deep: looks.still(Ground::DeepWater, picture("deep")),
-        ripples: [looks.add(ripples(0)), looks.add(ripples(3))],
-        bank: looks.border("bank", 0, [OPEN, SHALLOW]),
-        shoal: looks.border("shoal", 0, [DEEP, SHALLOW]),
-        path: looks.border("path", 0, [OPEN; 2]),
-        tall: looks.add(cut(Ground::TallGrass, "tall", mown)),
+        meadow: Meadow::new(looks, Water::Swim),
         tufts: looks.each(Ground::Open, "tuft"),
-        bush: looks.add(cut(Ground::Bush, "bush", stubble)),
         rock: looks.still(Ground::Wall, picture("rock")),
         landmarks: pieces(looks, &LANDMARKS, &grass),
         islands: pieces(looks, &ISLANDS, &grass),
@@ -253,38 +215,28 @@ fn hills((column, row): TilePlace, size: i64, seed: i64) -> f64 {
     above * (1.0 - y) + below * y
 }
 
-/// The levels of the land.
-const SEA_BED: u8 = 0;
-const SHOAL: u8 = 1;
-const DRY: u8 = 2;
-
 fn from_start(place: TilePlace) -> u64 {
     place.0.abs_diff(START.0).max(place.1.abs_diff(START.1))
 }
 
-fn own_level(corner: TilePlace) -> u8 {
+fn own_level(corner: TilePlace) -> Level {
     // The hero starts on an island.
     let home = (0.3 - from_start(corner) as f64 * 0.03).max(0.0);
     let height = hills(corner, 15, 0) * 0.75 + hills(corner, 6, 77) * 0.25 + home;
     match height {
-        ..0.42 => SEA_BED,
+        ..0.42 => BED,
         ..0.5 => SHOAL,
         _ => DRY,
     }
 }
 
-fn around((column, row): TilePlace, reach: i64) -> impl Iterator<Item = TilePlace> {
-    let rows = row - reach..=row + reach;
-    rows.flat_map(move |row| (column - reach..=column + reach).map(move |column| (column, row)))
-}
-
 /// The level at a tile's top left corner. No tile has more than two.
-fn level(corner: TilePlace) -> u8 {
+fn level(corner: TilePlace) -> Level {
     let own = own_level(corner);
     if own < DRY {
         return own;
     }
-    let deep_near = around(corner, 1).any(|near| own_level(near) == SEA_BED);
+    let deep_near = near(corner, 1).any(|near| own_level(near) == BED);
     if deep_near { SHOAL } else { DRY }
 }
 
@@ -292,7 +244,7 @@ fn level(corner: TilePlace) -> u8 {
 fn is_dirt(corner: TilePlace) -> bool {
     let worn = hills(corner, 9, 500) * 0.7 + hills(corner, 4, 900) * 0.3;
     let home = from_start(corner) <= 2;
-    (home || worn > 0.6) && around(corner, 1).all(|near| level(near) == DRY)
+    (home || worn > 0.6) && near(corner, 1).all(|near| level(near) == DRY)
 }
 
 fn is_grass(place: TilePlace) -> bool {
@@ -305,13 +257,6 @@ fn is_dirt_tile(place: TilePlace) -> bool {
 
 fn is_tall(place: TilePlace) -> bool {
     hills(place, 8, 3000) > 0.62 && from_start(place) > 5 && is_grass(place)
-}
-
-/// Bushes grow in twos and threes.
-fn has_bush((column, row): TilePlace) -> bool {
-    let chance = scatter(column.div_euclid(3), row.div_euclid(2) + 40_000) % 100;
-    let single = scatter(column, row + 70_000) % 100;
-    from_start((column, row)) > 3 && (chance < 9 && single < 75 || single < 2)
 }
 
 fn cell_of((column, row): TilePlace, size: i64) -> TilePlace {
@@ -342,7 +287,7 @@ impl Sea {
         };
         let fits = |place: TilePlace| {
             if island {
-                corners(place, |corner| level(corner) == SEA_BED) == ALL
+                corners(place, |corner| level(corner) == BED) == ALL
             } else {
                 is_grass(place) && from_start(place) > 4
             }
@@ -373,7 +318,7 @@ impl Sea {
 
     /// Tall grass leaves some room around trees and stones.
     fn has_tall(&self, place: TilePlace) -> bool {
-        is_tall(place) && !around(place, 1).any(|near| self.landmark(near, false).is_some())
+        is_tall(place) && !near(place, 1).any(|near| self.landmark(near, false).is_some())
     }
 
     fn grass_tile(&self, place: TilePlace) -> Tile {
@@ -381,11 +326,11 @@ impl Sea {
         if let Some(tile) = self.landmark(place, false) {
             return tile;
         }
-        if has_bush(place) {
-            return tiles.bush;
+        if from_start(place) > 3 && has_bush(place, 9) {
+            return tiles.meadow.bush;
         }
         if self.has_tall(place) {
-            return tiles.tall;
+            return tiles.meadow.tall;
         }
         // Tall grass on two sides reaches into the corner between them.
         let (column, row) = place;
@@ -398,16 +343,12 @@ impl Sea {
         {
             return tiles.tufts[corner];
         }
-        let chance = scatter(column, row);
-        let detail = (chance / 128 % 4) as usize;
-        // Flowers grow in beds.
-        let bed = scatter(column.div_euclid(4), row.div_euclid(3) + 90_000).is_multiple_of(6);
-        match chance % 100 {
-            0..45 if bed => tiles.flowers[detail],
-            0..2 if from_start(place) > 3 => tiles.rock,
-            2..14 => tiles.grass[detail],
-            _ => tiles.grass[0],
-        }
+        let rock = if from_start(place) > 3 {
+            tiles.rock
+        } else {
+            tiles.meadow.grass[0]
+        };
+        tiles.meadow.lawn(place, scatter(column, row), Some(rock))
     }
 
     /// Each pearl lies some way from the one before, on bare ground.
@@ -422,7 +363,7 @@ impl Sea {
                 from.0 + (across * away) as i64,
                 from.1 + (down * away) as i64,
             );
-            let mut near = (0..60).flat_map(|reach| around(middle, reach));
+            let mut near = (0..60).flat_map(|reach| near(middle, reach));
             let place = near.find(|&place| is_dirt_tile(place) && !places.contains(&place));
             places.push(place.expect("there is bare ground on every island"));
         }
@@ -432,29 +373,17 @@ impl Sea {
 
 impl Sea {
     fn new_tile(&self, place: TilePlace) -> Tile {
-        let tiles = &self.tiles;
+        let meadow = &self.tiles.meadow;
         let chance = scatter(place.1, place.0);
-        let detail = (chance / 128 % 4) as usize;
-        let (dry, wet) = (
-            corners(place, |corner| level(corner) == DRY),
-            corners(place, |corner| level(corner) > SEA_BED),
-        );
-        match (dry, wet) {
-            (0, 0) => match (self.landmark(place, true), chance % 100) {
-                (Some(tile), _) => tile,
-                (None, wave @ 0..8) => tiles.ripples[usize::from(wave < 3)],
-                _ => tiles.deep,
-            },
-            (0, ALL) => tiles.shallow[if chance.is_multiple_of(5) { detail } else { 0 }],
-            (0, _) => tiles.shoal[wet],
-            (ALL, _) => match corners(place, is_dirt) {
-                0 => self.grass_tile(place),
-                ALL => tiles.dirt[if chance.is_multiple_of(3) { detail } else { 0 }],
-                mixed => tiles.path[mixed],
-            },
-            // The border is between grass and the water in the other corners.
-            _ => tiles.bank[ALL - dry],
+        if level(place) == BED
+            && let Some(tile) = self.landmark(place, true)
+        {
+            return tile;
         }
+        meadow
+            .water_tile(place, chance, level)
+            .or_else(|| meadow.earth_tile(corners(place, is_dirt), chance))
+            .unwrap_or_else(|| self.grass_tile(place))
     }
 }
 
@@ -501,7 +430,7 @@ impl Land for Sea {
         let crabs = crabs.filter(|&(_, _, tile)| {
             let ground = |tile| self.look(self.tile(tile)).ground;
             let open = ground(tile) == Ground::Open;
-            let by_the_sea = around(tile, 4).any(|near| ground(near) == Ground::ShallowWater);
+            let by_the_sea = near(tile, 4).any(|near| ground(near) == Ground::ShallowWater);
             open && from_start(tile) > 6 && (by_the_sea || is_dirt_tile(tile))
         });
         pearls
@@ -614,45 +543,17 @@ impl QuestScenes for Scenes {
         );
         if let Some(goal) = nearest_pearl(state) {
             let here = stage::hero_tile(state);
-            show_needle(
+            panel::show_needle(
                 state,
                 (goal.0.saturating_sub(here.0), goal.1.saturating_sub(here.1)),
             );
         }
         let (column, row) = stage::hero_tile(state);
         stage::write(state, &format!("{column}, {row}"), 8, 210, [190, 214, 236]);
-        if found == PEARLS && !state.flag(facts::WON) && stage::is_playing(state) {
-            state.set_flag(facts::WON, true);
-            state.set_flag(facts::SAVE, true);
-            stage::play(state, sounds::WON);
-            stage::say(game, 1);
+        if found == PEARLS {
+            stage::win(game, 1);
         }
     }
-}
-
-fn show_needle(state: &mut GameState, (across, down): (i64, i64)) {
-    const RADIUS: f32 = 10.0;
-    let length = (across as f32).hypot(down as f32).max(1.0);
-    let way = (across as f32 / length, down as f32 / length);
-    let image = art::paint(24, 24, |x, y| {
-        let (x, y) = (x as f32 - 11.5, y as f32 - 11.5);
-        let along = x * way.0 + y * way.1;
-        let beside = (y * way.0 - x * way.1).abs();
-        let from_middle = x.hypot(y);
-        if along.abs() < RADIUS && beside < (RADIUS - along.abs()) * 0.3 {
-            if along > 0.0 {
-                [236, 60, 60, 255]
-            } else {
-                [230, 230, 240, 255]
-            }
-        } else if from_middle < 11.5 {
-            [24, 30, 60, if from_middle > 10.5 { 255 } else { 150 }]
-        } else {
-            [0; 4]
-        }
-    });
-    stage::show_on_screen(state, &image, 224, 6);
-    stage::write(state, &format!("{length:.0}"), 226, 32, stage::LIGHT);
 }
 
 #[must_use]

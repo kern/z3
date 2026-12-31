@@ -29,6 +29,26 @@ pub struct Offer {
     pub place: TilePlace,
 }
 
+/// Something worth its coins: where to stand for it and which way to look.
+#[derive(Clone, Copy, Debug)]
+pub struct Errand {
+    pub price: i64,
+    pub place: TilePlace,
+    pub way: (i64, i64),
+}
+
+impl Errand {
+    /// To someone or something, from right below.
+    #[must_use]
+    pub const fn below((column, row): TilePlace, price: i64) -> Self {
+        Self {
+            price,
+            place: (column, row + 1),
+            way: (0, -1),
+        }
+    }
+}
+
 /// The messages for a potion, a heart, too few coins and too many potions.
 #[derive(Clone, Copy, Debug)]
 pub struct Words {
@@ -65,6 +85,14 @@ impl Shop {
             Goods::Heart(sold) => !state.flag(sold),
         };
         self.offers.iter().filter(is_left)
+    }
+
+    /// What the hero could still use. Two potions are enough.
+    pub fn errands<'a>(&'a self, state: &'a GameState) -> impl Iterator<Item = Errand> + 'a {
+        let has_enough = state.number(self.gear.numbers.potions) >= 2;
+        self.left(state)
+            .filter(move |offer| !has_enough || !matches!(offer.goods, Goods::Potion(_)))
+            .map(|offer| Errand::below(offer.place, offer.price))
     }
 
     /// Shows the goods, clears `counter` from the place of what is sold, and

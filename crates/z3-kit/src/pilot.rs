@@ -15,6 +15,12 @@ pub const DOWN: u16 = 0x20;
 pub const LEFT: u16 = 0x40;
 pub const RIGHT: u16 = 0x80;
 pub const A: u16 = 0x100;
+pub const Y: u16 = 0x2;
+pub const X: u16 = 0x200;
+pub const L: u16 = 0x400;
+
+/// Down, up, right and left.
+pub const WAYS: [(i64, i64); 4] = [(0, 1), (0, -1), (1, 0), (-1, 0)];
 
 /// Waits for the land to appear, and presses the buttons that close a message.
 #[must_use]
@@ -166,8 +172,6 @@ fn way_to(state: &GameState, from: TilePlace, goal: TilePlace) -> Vec<TilePlace>
     }
     Vec::new()
 }
-
-const WAYS: [(i64, i64); 4] = [(0, 1), (0, -1), (1, 0), (-1, 0)];
 
 /// Every tile that the hero can come to, and the one before it.
 #[derive(Debug)]

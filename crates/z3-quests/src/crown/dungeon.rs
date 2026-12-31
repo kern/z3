@@ -3,34 +3,27 @@
 use std::sync::LazyLock;
 
 use z3_engine::game_state::GameState;
-use z3_kit::dungeon::{Customs, Treasure, Works, build};
+use z3_kit::dungeon::{Customs, Dungeons, Treasure, Works, build};
 use z3_kit::stage;
 
+use super::foes::FOES;
 use super::hero::GEAR;
-use super::maps::DUNGEONS;
-use super::{fact, foes, words};
+use super::maps;
+use super::{fact, words};
 
 const CUSTOMS: Customs = Customs {
-    kind_of: foes::kind_of,
-    counts: foes::counts,
+    kind_of: |letter| FOES.named(letter),
+    counts: |kind| FOES.counts(kind),
     give,
     key_messages: [words::GOT_KEY, words::GOT_GREAT_KEY],
 };
 
-/// The land of dungeon 0 is 1, and so on. Land 0 is the island.
-pub static WORKS: [LazyLock<Works>; 3] = [
-    LazyLock::new(|| build(&DUNGEONS[0], CUSTOMS)),
-    LazyLock::new(|| build(&DUNGEONS[1], CUSTOMS)),
-    LazyLock::new(|| build(&DUNGEONS[2], CUSTOMS)),
+pub static DUNGEONS: Dungeons = Dungeons(&WORKS);
+static WORKS: [LazyLock<Works>; 3] = [
+    LazyLock::new(|| build(&maps::DUNGEONS[0], CUSTOMS)),
+    LazyLock::new(|| build(&maps::DUNGEONS[1], CUSTOMS)),
+    LazyLock::new(|| build(&maps::DUNGEONS[2], CUSTOMS)),
 ];
-
-/// The dungeon that the hero is in, and its number.
-pub fn current(state: &GameState) -> Option<(usize, &'static Works)> {
-    let number = usize::try_from(state.current_land()?)
-        .ok()?
-        .checked_sub(1)?;
-    WORKS.get(number).map(|works| (number, &**works))
-}
 
 fn give(state: &mut GameState, treasure: Treasure) -> u16 {
     match treasure {

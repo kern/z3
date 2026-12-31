@@ -163,6 +163,18 @@ pub fn say(game: &mut Game<'_>, message: u16) {
     main_show_text_message(game);
 }
 
+/// The quest is won: saves the game and says so, once.
+pub fn win(game: &mut Game<'_>, message: u16) {
+    let state = game.bytes_mut();
+    if state.flag(facts::WON) || !is_playing(state) {
+        return;
+    }
+    state.set_flag(facts::WON, true);
+    state.set_flag(facts::SAVE, true);
+    play(state, sounds::WON);
+    say(game, message);
+}
+
 /// Whether the hero is out on the land, and not reading or falling.
 #[must_use]
 pub fn is_playing(state: &GameState) -> bool {

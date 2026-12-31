@@ -196,6 +196,13 @@ impl Gear {
         state.number(self.numbers.weapons) >> weapon & 1 != 0
     }
 
+    /// The weapon that sends something out, if the hero has it.
+    #[must_use]
+    pub fn sending(&self, state: &GameState, what: What) -> Option<u8> {
+        let weapon = self.weapons.iter().position(|weapon| weapon.what == what)? as u8;
+        self.has(state, weapon).then_some(weapon)
+    }
+
     #[must_use]
     pub fn chosen(&self, state: &GameState) -> Option<u8> {
         let chosen = state.number(self.numbers.chosen) as u8;

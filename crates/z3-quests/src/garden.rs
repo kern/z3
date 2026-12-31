@@ -17,12 +17,13 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite::{Sprite, SpriteSpawnInfo};
 use z3_engine::sprite_state::SpriteInitialProperties;
 
-use z3_kit::art::{self, scatter};
+use z3_kit::art::scatter;
 use z3_kit::habits::{self, Nature};
+use z3_kit::meadow::{Meadow, Water};
 use z3_kit::sheet::{flashing, picture};
 use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
-use z3_kit::{pilot, sounds};
+use z3_kit::{panel, pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&SlimeGarden);
 pub const QUEEN_HEALTH: i64 = 3000;
@@ -117,15 +118,8 @@ fn find(letters: &str) -> Vec<(char, TilePlace)> {
 /// The numbers of the tiles.
 #[derive(Debug)]
 struct Tiles {
-    grass: [Tile; 4],
-    flowers: [Tile; 4],
-    dirt: [Tile; 4],
-    water: [Tile; 4],
-    bank: [Tile; ALL + 1],
-    path: [Tile; ALL + 1],
+    meadow: Meadow,
     hedge: [Tile; 11],
-    tall: Tile,
-    bush: Tile,
     gate: Tile,
     large: [(u8, u8, Piece); 3],
 }
@@ -166,33 +160,12 @@ fn inhabitants() -> Vec<Inhabitant> {
 
 fn tiles(looks: &mut Looks) -> Tiles {
     let grass = picture("grass-1");
-    let stubble = looks.still(Ground::Open, picture("stubble"));
-    looks.call("stubble", stubble);
-    let mown = looks.still(Ground::Open, picture("mown"));
-    looks.call("mown", mown);
-    let mut cut = |ground: Ground, name: &str, becomes: Tile| {
-        looks.add(TileLook {
-            ground,
-            images: vec![picture(name)],
-            becomes: Some(becomes),
-            ..TileLook::default()
-        })
-    };
-    let bush = cut(Ground::Bush, "bush", stubble);
-    let tall = cut(Ground::TallGrass, "tall", mown);
-    let dirt = looks.each(Ground::Open, "sand");
-    looks.call("dirt", dirt[0]);
     // Nobody swims here, so all of the pond is in the way.
+    let meadow = Meadow::new(looks, Water::Closed);
+    looks.call("dirt", meadow.dirt[0]);
     Tiles {
-        grass: looks.each(Ground::Open, "grass"),
-        flowers: looks.each(Ground::Open, "flowers"),
-        dirt,
-        water: looks.each(Ground::Wall, "shallow"),
-        bank: looks.border("bank", 0, [1; 2]),
-        path: looks.border("path", 0, [0; 2]),
+        meadow,
         hedge: looks.each(Ground::Wall, "hedge"),
-        tall,
-        bush,
         gate: looks.still(Ground::Wall, picture("gate")),
         large: [
             (b'T', b't', looks.piece("big-tree", &grass, &["####"; 5])),
@@ -232,6 +205,7 @@ fn hedge_part((column, row): TilePlace) -> usize {
 impl Land for Garden {
     fn tile(&self, place: TilePlace) -> Tile {
         let tiles = &self.tiles;
+        let meadow = &tiles.meadow;
         let (column, row) = place;
         let own = letter(place);
         let chance = scatter(column, row);
@@ -243,13 +217,13 @@ impl Land for Garden {
             // Beyond the map, trees go on in the same rows.
             let (across, down) = (column.rem_euclid(piece.columns), row.rem_euclid(piece.rows));
             if corner == b'T' {
-                return piece.tile((across, down)).unwrap_or(tiles.grass[0]);
+                return piece.tile((across, down)).unwrap_or(meadow.grass[0]);
             }
             let parts = (0..piece.rows)
                 .flat_map(|down| (0..piece.columns).map(move |across| (across, down)));
             let mut parts = parts.filter(|part| letter((column - part.0, row - part.1)) == corner);
             let part = parts.next().and_then(|part| piece.tile(part));
-            return part.unwrap_or(tiles.grass[0]);
+            return part.unwrap_or(meadow.grass[0]);
         }
         // The pond's bank is inside its tiles, and that of bare ground around.
         let around = |(column, row): TilePlace| {
@@ -262,16 +236,15 @@ impl Land for Garden {
         match own {
             b'#' => tiles.hedge[hedge_part(place)],
             b'G' => tiles.gate,
-            b'o' => tiles.bush,
-            _ if in_tall => tiles.tall,
-            b',' => tiles.flowers[detail],
-            b'~' if water == ALL => tiles.water[detail],
-            b'~' => tiles.bank[water],
-            _ => match dirt {
-                0 if chance % 100 < 14 => tiles.grass[detail],
-                0 => tiles.grass[0],
-                ALL => tiles.dirt[if chance.is_multiple_of(3) { detail } else { 0 }],
-                dirt => tiles.path[dirt],
+            b'o' => meadow.bush,
+            _ if in_tall => meadow.tall,
+            b',' => meadow.flowers[detail],
+            b'~' if water == ALL => meadow.shallow[detail],
+            b'~' => meadow.bank[water],
+            _ => match meadow.earth_tile(dirt, chance) {
+                Some(tile) => tile,
+                None if chance % 100 < 14 => meadow.grass[detail],
+                None => meadow.grass[0],
             },
         }
     }
@@ -437,11 +410,8 @@ impl QuestScenes for Scenes {
         }
         open_gates(state);
         show_queen_health(state);
-        if queen_is_gone(state) && !state.flag(facts::WON) && stage::is_playing(state) {
-            state.set_flag(facts::WON, true);
-            state.set_flag(facts::SAVE, true);
-            stage::play(state, sounds::WON);
-            stage::say(game, 1);
+        if queen_is_gone(state) {
+            stage::win(game, 1);
         }
     }
 }
@@ -500,7 +470,7 @@ fn open_gates(state: &mut GameState) {
             matches!(someone.kind, SLIME | RED_SLIME) && someone.place.1 > place.1 * TILE_SIZE
         });
         if below.all(|someone| state.is_gone(0, someone.number)) {
-            state.set_land_tile(0, place, GARDEN.tiles.dirt[0]);
+            state.set_land_tile(0, place, GARDEN.tiles.meadow.dirt[0]);
             stage::play(state, sounds::OPENED);
             state.set_return_place(standing_on((place.0, place.1 + 2)));
             state.set_flag(facts::SAVE, true);
@@ -531,13 +501,8 @@ fn show_queen_health(state: &mut GameState) {
         return;
     };
     let health = state.amount(Amount::CharacterHealth(slot as u8));
-    let part = (health * 120 / QUEEN_HEALTH) as i32;
-    let bar = art::paint(124, 8, |x, y| match (x, y) {
-        (0 | 123, _) | (_, 0 | 7) => [20, 14, 30, 255],
-        _ if x <= part + 1 => art::shade([186, 90, 220], 30 - y * 8),
-        _ => [60, 50, 66, 255],
-    });
-    stage::show_on_screen(state, &bar, 66, 206);
+    let whole = (health, QUEEN_HEALTH);
+    panel::show_bar(state, (66, 206, 124), whole, [186, 90, 220]);
     stage::write(state, &format!("Queen {health}"), 66, 194, stage::LIGHT);
 }
 

@@ -1,10 +1,10 @@
 //! What the hero carries: four weapons besides the sword, magic and potions.
 
 use z3_engine::game_state::GameState;
-use z3_kit::gear::{Field, Gear, Numbers, Weapon};
+use z3_kit::gear::{Gear, Numbers, Weapon};
 use z3_kit::things::What;
 
-use super::{dungeon, fact, say_next, words, world};
+use super::{ADVENTURE, fact, words};
 
 pub const SUN_BOW: u8 = 0;
 pub const FROST_STAR: u8 = 1;
@@ -60,15 +60,8 @@ pub static GEAR: Gear = Gear {
 fn find(state: &mut GameState, what: What) {
     if what == What::Shard {
         state.add_number(fact::SHARDS, 1);
-        say_next(state, words::GOT_SHARD);
+        ADVENTURE.say_next(state, words::GOT_SHARD);
     } else {
-        say_next(state, words::GOT_HEART);
+        ADVENTURE.say_next(state, words::GOT_HEART);
     }
-}
-
-/// The land that the hero is on, as weapons see it.
-pub fn field(state: &GameState) -> Field<'static> {
-    dungeon::current(state).map_or_else(world::field, |(number, works)| {
-        Field::of_dungeon(number, works)
-    })
 }
