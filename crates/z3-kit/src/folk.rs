@@ -26,7 +26,12 @@ pub fn stand<S: QuestScenes>(
     let step = (stage::turns(state) / 40) as usize % bodies.len();
     stage::show(state, &picture("shadow"), (x, y + 11), Depth::Characters);
     stage::stand(state, &bodies[step], (x + 8, y + 17));
-    if !stage::is_playing(state) {
+    is_asked(host, game, slot)
+}
+
+/// Whether the hero talks to someone who stands in a place now.
+pub fn is_asked<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, slot: usize) -> bool {
+    if !stage::is_playing(game.memory()) {
         return false;
     }
     game.set_sprite_flags2(slot, HARMLESS);

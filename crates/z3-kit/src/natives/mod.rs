@@ -10,12 +10,14 @@
 //! about a character does so elsewhere.
 
 mod bosses;
+pub mod companion;
 mod crawlers;
 mod flyers;
 mod leapers;
 mod missiles;
 pub mod orbit;
 mod pickups;
+pub mod rooms;
 mod traps;
 mod walkers;
 

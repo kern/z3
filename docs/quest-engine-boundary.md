@@ -12,7 +12,7 @@ console, had leaked into the engine, and what stands there now.
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus, text | Any one adventure; addresses; the console |
 | `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings | Any one adventure; addresses; the console |
 | `z3-game` | The original adventure, on `z3-kit` | Addresses; the console |
-| `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, the original's creatures (`natives`), weapons, a shop, a panel, an autopilot | Any one adventure; addresses; the console |
+| `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, the original's creatures, room traps and companions (`natives`), weapons, a shop, a panel, an autopilot | Any one adventure; addresses; the console |
 | `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
 | `z3-quests` | Four more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
 | `z3-parity` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
@@ -379,7 +379,8 @@ written as plans, with keys, doors, chests, braziers and traps; `natives/`
 has what more than a hundred of the original's creatures do, for any quest to give to its own;
 `foes.rs` picks from them, and `habits.rs` has the small moves in between; `things.rs` and `looks.rs` have what flies or lies
 around; `gear.rs` runs weapons, magic and potions from a list of what the hero can
-find; `shop.rs` sells goods, and `folk.rs` has people and signs to talk to; `panel.rs` shows what the hero
+find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `partner.rs` someone who goes
+with the hero; `panel.rs` shows what the hero
 carries, a dungeon's map and darkness; `pilot.rs` finds ways, so a test
 can play the quest to its end.
 

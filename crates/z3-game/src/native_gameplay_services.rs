@@ -13,9 +13,7 @@ use crate::pond_scenes::PondScenes;
 use crate::{
     game::Game,
     integration::NativeGameServices,
-    sprite::{
-        DrawMultipleData, PrepCelCoordsRet, ProjectSpeedRet, Sprite, SpriteHitBox, SpriteSpawnInfo,
-    },
+    sprite::{DrawMultipleData, PrepCelCoordsRet, Sprite, SpriteHitBox, SpriteSpawnInfo},
     sprite_main_bank0::SpriteMainBank0Runtime,
 };
 use z3_engine::native_gameplay_services::{with_dungeon, with_gfx};
@@ -24,15 +22,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     fn draw_single_large(&mut self, game: &mut Game<'_>, k: usize) {
         let mut s = Sprite::new(game.bytes_mut(), self);
         s.sprite_draw_single_large(k);
-    }
-    fn check_damage_to_link_same_layer(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link_same_layer(k)
-    }
-    fn move_y(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_y(k);
-    }
-    fn move_x(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_x(k);
     }
     fn sfx2_with_pan(&mut self, game: &mut Game<'_>, k: usize, sound: u8) {
         crate::misc::sprite_sfx2_with_pan(game, self, k, sound);
@@ -55,9 +44,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         self.scenes.last_sprite_cel = v;
         visible.then_some((v.x as u8, v.y as u8, v.flags))
     }
-    fn nullify_hookshot_drag(&mut self, game: &mut Game<'_>) {
-        Sprite::new(game.bytes_mut(), self).sprite_nullify_hookshot_drag();
-    }
     fn repel_dash(&mut self, game: &mut Game<'_>) {
         crate::player::Player {
             game,
@@ -65,18 +51,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
             applied_movement_to_camera: false,
         }
         .sprite_repel_dash();
-    }
-    fn behave_as_barrier(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_behave_as_barrier(k);
-    }
-    fn track_body_to_head(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_track_body_to_head(k);
-    }
-    fn show_solicited_message(&mut self, game: &mut Game<'_>, k: usize, msg: u16) -> u16 {
-        Sprite::new(game.bytes_mut(), self).sprite_show_solicited_message(k, msg)
-    }
-    fn show_unconditional_message(&mut self, game: &mut Game<'_>, msg: u16) {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_unconditional(msg);
     }
     fn fish_overlaps_merchant(
         &mut self,
@@ -105,9 +79,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     }
     fn sprite_init_bump_damage(&mut self, kind: u8) -> u8 {
         crate::world_data::SPRITE_INIT_BUMP_DAMAGE[usize::from(kind)]
-    }
-    fn load_properties(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_prep_load_properties(k);
     }
     fn load_follower_graphics(&mut self, game: &mut Game<'_>) {
         with_gfx(self, game, |g| g.load_follower_graphics());
@@ -154,30 +125,12 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         })
         .dispatch_prep(k, kind);
     }
-    fn return_if_paused(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_paused(k)
-    }
-    fn apply_ricochet(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_apply_ricochet(k);
-    }
-    fn place_weapon_tink(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_place_weapon_tink(k);
-    }
     fn garnish_spawn_sparkle(&mut self, game: &mut Game<'_>, k: usize, a: u8, b: u8) {
         let _ = Sprite::new(game.bytes_mut(), self).sprite_garnish_spawn_sparkle(
             k,
             u16::from(a),
             u16::from(b),
         );
-    }
-    fn check_if_link_is_busy(&mut self, game: &mut Game<'_>) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_if_link_is_busy()
-    }
-    fn get_16bit_coords(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_get_16_bit_coords(k);
-    }
-    fn show_message_on_contact(&mut self, game: &mut Game<'_>, k: usize, msg: u16) -> u16 {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_on_contact(k, msg)
     }
     fn draw_single_small(&mut self, game: &mut Game<'_>, k: usize) {
         let mut s = Sprite::new(game.bytes_mut(), self);
@@ -253,9 +206,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         let v = Sprite::new(game.bytes_mut(), self)
             .sprite_project_speed_towards_location(k, x, y, speed);
         (v.x as i8, v.y as i8)
-    }
-    fn thrown_sprite_tile_and_sprite_interaction(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).thrown_sprite_tile_and_sprite_interaction(k);
     }
     fn palette_filter_wish_ponds(&mut self, game: &mut Game<'_>) {
         with_gfx(self, game, |g| g.palette_filter_wish_ponds());
@@ -429,21 +379,12 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         }
         .moldorm_draw(k);
     }
-    fn convert_velocity_to_angle(&mut self, x: u8, y: u8) -> u8 {
-        Sprite::<Self>::sprite_convert_velocity_to_angle(x, y)
-    }
     fn giant_moldorm_draw(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank2a::SpriteMainBank2a {
             game,
             runtime: self,
         }
         .giant_moldorm_draw(k);
-    }
-    fn check_damage_from_link(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_from_link(k)
-    }
-    fn check_damage_to_link(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link(k)
     }
     fn calculate_sfx_pan(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
         crate::misc::sprite_calculate_sfx_pan(game, self, k)
@@ -458,9 +399,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         }
         .sprite_draw_antfairy(k);
     }
-    fn bounce_from_tile_collision(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self).sprite_bounce_from_tile_collision(k)
-    }
     fn chicken_incr_subtype2(&mut self, game: &mut Game<'_>, k: usize, amount: u8) {
         crate::sprite_main_bank0::SpriteMainBank0 {
             game,
@@ -472,9 +410,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         Sprite::new(game.bytes_mut(), self).sprite_return_if_lifted(k);
         game.get_u8(at::SPRITE_STATE + k) == 0
     }
-    fn draw_distress(&mut self, game: &mut Game<'_>, x: u16, y: u16, time: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_distress_custom(x, y, time);
-    }
     fn direction_to_face_link_with_differences(
         &mut self,
         game: &mut Game<'_>,
@@ -482,9 +417,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     ) -> (u8, i8, i8) {
         let v = Sprite::new(game.bytes_mut(), self).sprite_direction_to_face_link(k);
         (v.0, v.1.a as i8, v.1.b as i8)
-    }
-    fn return_if_lifted_permissive(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_lifted_permissive(k);
     }
     fn set_cel_piece_character_and_low_flags(
         &mut self,
@@ -500,18 +432,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         entry.charnum = character;
         entry.flags = entry.flags & !flag_mask | low_flags;
         crate::cel::write(game, piece, entry);
-    }
-    fn throwable_scenery_interact(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).throwable_scenery_interact_with_sprites_and_tiles(k);
-    }
-    fn cel_allocate_region_a(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_a(bytes);
-    }
-    fn cel_allocate_region_b(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_b(bytes);
-    }
-    fn schedule_for_breakage(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_schedule_for_breakage(k);
     }
     fn draw_multiple_player_deferred(
         &mut self,
@@ -620,24 +540,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
             game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(1),
         );
     }
-    fn correct_cel_entries(&mut self, game: &mut Game<'_>, k: usize, last_entry: usize, size: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_correct_cel_entries(k, last_entry, size);
-    }
-    fn draw_absorbable_transient(&mut self, game: &mut Game<'_>, k: usize, shadow: bool) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_absorbable_transient(k, shadow)
-    }
-    fn check_absorption_by_player(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_check_absorption_by_player(k);
-    }
-    fn handle_dragging_by_ancilla(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_handle_dragging_by_ancilla(k)
-    }
-    fn draw_ripple_if_in_water(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_ripple_if_in_water(k);
-    }
-    fn bounce_off_wall(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_bounce_off_wall(k);
-    }
     fn spawn_small_splash(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
         let v = crate::sprite_main_bank0::SpriteMainBank0 {
             game,
@@ -683,12 +585,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         }
         .sprite_spawn_bomb(k)
     }
-    fn move_xyz(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_xyz(k);
-    }
-    fn show_message_minimal(&mut self, game: &mut Game<'_>) {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_minimal();
-    }
     fn overworld_draw_map16_persist(&mut self, game: &mut Game<'_>, pos: u16, tile: u16) {
         crate::overworld::draw_map16_persist(game, self.assets, pos, tile);
     }
@@ -717,21 +613,12 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         let v = PrepCelCoordsRet { x, y, flags, r4: 0 };
         Sprite::new(game.bytes_mut(), self).sprite_prep_and_draw_single_large_no_prep(k, &v);
     }
-    fn sprite_func3(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_func3(k);
-    }
     fn octoballoon_find(&mut self, game: &mut Game<'_>) -> bool {
         crate::sprite_main_bank0::SpriteMainBank0 {
             game,
             runtime: self,
         }
         .octoballoon_find()
-    }
-    fn apply_recoil_to_link(&mut self, game: &mut Game<'_>, k: usize, speed: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_apply_recoil_to_link(k, speed);
-    }
-    fn invert_speed_xy(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_invert_speed_xy(k);
     }
     fn sprite_uncle(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank0::SpriteMainBank0 {
@@ -767,14 +654,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
             runtime: self,
         }
         .tutorial_soldier_draw(k);
-    }
-    fn tutorial_guard_show_message_on_contact(
-        &mut self,
-        game: &mut Game<'_>,
-        k: usize,
-        msg: u16,
-    ) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_tutorial_guard_show_message_on_contact(k, msg)
     }
     fn medallion_tablet_main(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank0::SpriteMainBank0 {
@@ -860,17 +739,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         }
         .garnish_spawn_pyramid_debris(x, y, xv, yv);
     }
-    fn emit_absolute_cel(
-        &mut self,
-        game: &mut Game<'_>,
-        index: usize,
-        (x, y, character, flags, size): (i8, i8, u8, u8, u8),
-    ) {
-        crate::cel::set_plain(game, index, x as u8, y as u8, character, flags, size);
-    }
-    fn handle_absorption_by_player(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_handle_absorption_by_player(k);
-    }
     fn faerie_handle_movement(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank2b::SpriteMainBank2b {
             game,
@@ -885,9 +753,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         }
         .sprite_find_empty_bottle();
         (v >= 0).then_some(v as usize)
-    }
-    fn ancilla_check_damage_to_sprite_preset(&mut self, game: &mut Game<'_>, j: usize, preset: u8) {
-        Sprite::new(game.bytes_mut(), self).ancilla_check_damage_to_sprite_preset(j, preset);
     }
     fn fish_draw(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank2a::SpriteMainBank2a {
@@ -986,60 +851,8 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         );
     }
 
-    fn emit_cel(&mut self, game: &mut Game<'_>, _: usize, x: u8, y: u8, character: u8, flags: u8) {
-        let entry = crate::cel::current_index(game);
-        crate::cel::set_helper0(game, entry, u16::from(x), u16::from(y), character, flags, 0);
-        game.set_u16(
-            at::CEL_CUR_PTR,
-            game.get_u16(at::CEL_CUR_PTR).wrapping_add(4),
-        );
-        game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(1),
-        );
-    }
-
-    fn return_if_inactive(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_inactive(slot)
-    }
-
-    fn return_if_recoiling(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_recoiling(slot)
-    }
-
-    fn check_damage_to_and_from_link(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_and_from_link(slot);
-    }
-
-    fn apply_speed_towards_link(&mut self, game: &mut Game<'_>, slot: usize, speed: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_apply_speed_towards_link(slot, speed);
-    }
-
     fn random_number(&mut self, game: &mut Game<'_>) -> u8 {
         crate::misc::get_random_number(game)
-    }
-
-    fn move_xy(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_xy(slot);
-    }
-
-    fn move_z(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_z(slot);
-    }
-
-    fn check_tile_collision(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_tile_collision(slot) != 0
-    }
-
-    fn check_tile_collision2(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_check_tile_collision2(slot);
-    }
-
-    fn is_below_link(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_is_below_link(slot)
-            .a
-            != 0
     }
 
     fn is_right_of_link(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
@@ -1047,12 +860,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
             .sprite_is_right_of_link(slot)
             .a
             != 0
-    }
-
-    fn direction_to_face_link(&mut self, game: &mut Game<'_>, slot: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_direction_to_face_link(slot)
-            .0
     }
 
     fn draw_multiple(&mut self, game: &mut Game<'_>, slot: usize, pieces: &[(i8, i8, u16, u8)]) {
@@ -1098,14 +905,6 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         entry.flags = entry.flags & !0x40 | hflip;
         crate::cel::write(game, base + piece, entry);
     }
-
-    fn cel_allocate_defer_to_player(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_defer_to_player(slot);
-    }
-
-    fn cel_allocate_region_c(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_c(bytes);
-    }
 }
 
 impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'_> {
@@ -1118,9 +917,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             .sprite_direction_to_face_link(k)
             .1;
         (pair.a, pair.b)
-    }
-    fn approach_target_speed(&mut self, game: &mut Game<'_>, k: usize, x: u8, y: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_approach_target_speed(k, x, y);
     }
     fn spawn_dynamic(&mut self, game: &mut Game<'_>, source: usize, kind: u8) -> Option<usize> {
         let mut info = SpriteSpawnInfo::default();
@@ -1188,9 +984,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
     fn sfx1_with_pan(&mut self, game: &mut Game<'_>, k: usize, sound: u8) {
         crate::misc::sprite_sfx1_with_pan(game, self, k, sound);
     }
-    fn kill_friends(&mut self, game: &mut Game<'_>) {
-        Sprite::new(game.bytes_mut(), self).sprite_kill_friends();
-    }
     fn spawn_probe_always(&mut self, game: &mut Game<'_>, k: usize, direction: u8) {
         crate::sprite_main_bank0::SpriteMainBank0 {
             game,
@@ -1203,53 +996,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
     }
     fn sfx3_with_pan(&mut self, game: &mut Game<'_>, k: usize, sound: u8) {
         crate::misc::sprite_sfx3_with_pan(game, self, k, sound);
-    }
-    fn return_if_inactive(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_inactive(k)
-    }
-    fn return_if_recoiling(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_recoiling(k)
-    }
-    fn move_xy(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_xy(k);
-    }
-    fn move_y(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_y(k);
-    }
-    fn move_x(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_x(k);
-    }
-    fn move_z(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_z(k);
-    }
-    fn move_xyz(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_xyz(k);
-    }
-    fn check_tile_collision(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_tile_collision(k) != 0
-    }
-    fn check_damage_to_link(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link(k)
-    }
-    fn check_damage_to_link_same_layer(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link_same_layer(k)
-    }
-    fn check_damage_to_and_from_link(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_and_from_link(k);
-    }
-    fn check_damage_from_link(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_from_link(k) != 0
-    }
-    fn direction_to_face_link(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_direction_to_face_link(k)
-            .0
-    }
-    fn direction_to_face_location(&mut self, game: &mut Game<'_>, k: usize, x: u16, y: u16) -> u8 {
-        Sprite::new(game.bytes_mut(), self).sprite_direction_to_face_location(k, x, y)
-    }
-    fn apply_speed_towards_link(&mut self, game: &mut Game<'_>, k: usize, speed: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_apply_speed_towards_link(k, speed);
     }
     fn project_speed_towards_link(&mut self, game: &mut Game<'_>, k: usize, speed: u8) -> (u8, u8) {
         let speed = Sprite::new(game.bytes_mut(), self).sprite_project_speed_towards_link(k, speed);
@@ -1324,9 +1070,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             crate::cel::write(game, entry, cel);
         }
     }
-    fn show_message_minimal(&mut self, game: &mut Game<'_>) {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_minimal();
-    }
     fn extinguish_torch(&mut self, game: &mut Game<'_>, adjust: bool) {
         with_dungeon(self, game, |d| {
             if adjust {
@@ -1338,13 +1081,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
     }
     fn convert_velocity_to_angle(&mut self, x: u8, y: u8) -> u8 {
         Sprite::<Self>::sprite_convert_velocity_to_angle(x, y)
-    }
-    fn ganon_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
-            game,
-            runtime: self,
-        }
-        .ganon_draw(k);
     }
     fn garnish_alloc_overwrite_old(&mut self, game: &mut Game<'_>) -> usize {
         crate::sprite_main_bank0::SpriteMainBank0 {
@@ -1395,12 +1131,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         let mut o = crate::cel::read(game, base + entry);
         o.y = y;
         crate::cel::write(game, base + entry, o);
-    }
-    fn bounce_from_tile_collision(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_bounce_from_tile_collision(k) != 0
-    }
-    fn attempt_damage_to_link_plus_recoil(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_attempt_damage_to_link_plus_recoil(k);
     }
     fn draw_big_shadow(&mut self, game: &mut Game<'_>, k: usize, animation: u8) {
         const SHADOW: [DrawMultipleData; 15] = [
@@ -1502,9 +1232,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             None,
         );
     }
-    fn load_properties(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_prep_load_properties(k);
-    }
     fn transmute_to_bomb(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank1::SpriteMainBank1 {
             game,
@@ -1541,15 +1268,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             .sprite_garnish_spawn_sparkle(k, x as u16, y as u16)
             .max(0) as usize
     }
-    fn force_prize_drop(&mut self, game: &mut Game<'_>, k: usize, a: u8, b: u8) {
-        Sprite::new(game.bytes_mut(), self).force_prize_drop(k, a, usize::from(b));
-    }
-    fn show_solicited_message(&mut self, game: &mut Game<'_>, k: usize, msg: u16) -> u16 {
-        Sprite::new(game.bytes_mut(), self).sprite_show_solicited_message(k, msg)
-    }
-    fn show_message_unconditional(&mut self, game: &mut Game<'_>, msg: u16) {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_unconditional(msg);
-    }
     fn giant_moldorm_draw_segment(&mut self, game: &mut Game<'_>, k: usize, offset: u8) {
         crate::sprite_main_bank0::SpriteMainBank0 {
             game,
@@ -1570,9 +1288,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             runtime: self,
         }
         .sprite_draw_water_ripple_with_cel_adjust(k);
-    }
-    fn behave_as_barrier(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_behave_as_barrier(k);
     }
     fn initialize_secondary_item_minigame(&mut self, game: &mut Game<'_>, which: u8) {
         crate::sprite_main_bank1::SpriteMainBank1 {
@@ -1606,9 +1321,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         hitbox.r3 = 15;
         Sprite::<Self>::check_if_hit_boxes_overlap(&hitbox)
     }
-    fn manually_set_death_flag_uw(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_manually_set_death_flag_uw(k);
-    }
     fn trinexx_flash_shell_palette(&mut self, game: &mut Game<'_>, blue: bool, flash: bool) {
         with_gfx(self, game, |g| match (blue, flash) {
             (true, true) => g.trinexx_flash_shell_palette_blue(),
@@ -1632,9 +1344,6 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         sprite.sprite_draw_multiple(k, &pieces, Some(&mut result));
         self.scenes.last_sprite_cel = result;
     }
-    fn correct_cel_entries(&mut self, game: &mut Game<'_>, k: usize, count: usize, size: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_correct_cel_entries(k, count, size);
-    }
     fn last_draw_info(&self) -> PrepCelCoordsRet {
         self.scenes.last_sprite_cel
     }
@@ -1647,26 +1356,12 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         sprite.sprite_get_16_bit_coords(k);
         sprite.sprite_draw_single_small(k);
     }
-    fn get_16bit_coords(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_get_16_bit_coords(k);
-    }
     fn is_right_of_link(&mut self, game: &mut Game<'_>, k: usize) -> (u8, i8) {
         let v = Sprite::new(game.bytes_mut(), self).sprite_is_right_of_link(k);
         (v.a, v.b as i8)
     }
-    fn is_below_link(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_is_below_link(k)
-            .a
-    }
     fn cel_allocate_region_a(&mut self, game: &mut Game<'_>, bytes: u8) {
         Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_a(bytes);
-    }
-    fn cel_allocate_region_b(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_b(bytes);
-    }
-    fn cel_allocate_region_c(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_c(bytes);
     }
     fn pikit_draw(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank1::SpriteMainBank1 {
@@ -1699,38 +1394,8 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
 }
 
 impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'_> {
-    fn move_xyz(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_xyz(k);
-    }
-    fn check_if_link_is_busy(&mut self, game: &mut Game<'_>) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_if_link_is_busy()
-    }
-    fn check_if_room_is_clear(&mut self, game: &mut Game<'_>) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_if_room_is_clear()
-    }
-    fn check_if_screen_is_clear(&mut self, game: &mut Game<'_>) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_if_screen_is_clear()
-    }
-    fn player_setup_action_hit_box(
-        &mut self,
-        game: &mut Game<'_>,
-        hb: &mut crate::sprite::SpriteHitBox,
-    ) {
-        Sprite::new(game.bytes_mut(), self).player_setup_action_hit_box(hb);
-    }
     fn hit_boxes_overlap(&mut self, hb: &crate::sprite::SpriteHitBox) -> bool {
         Sprite::<Self>::check_if_hit_boxes_overlap(hb)
-    }
-    fn setup_sprite_hit_box(
-        &mut self,
-        game: &mut Game<'_>,
-        k: usize,
-        hb: &mut crate::sprite::SpriteHitBox,
-    ) {
-        Sprite::new(game.bytes_mut(), self).sprite_setup_hit_box(k, hb);
-    }
-    fn give_damage(&mut self, game: &mut Game<'_>, k: usize, damage: u8, hit_timer: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_give_damage(k, damage, hit_timer);
     }
     fn player_bee_hone_in_on_target(&mut self, game: &mut Game<'_>, target: usize, bee: usize) {
         crate::sprite_main_bank1::SpriteMainBank1 {
@@ -1739,10 +1404,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         }
         .player_bee_hone_in_on_target(target, bee);
     }
-    fn spawn_sparkle(&mut self, game: &mut Game<'_>, k: usize, x: i8, y: i8) {
-        let _ =
-            Sprite::new(game.bytes_mut(), self).sprite_garnish_spawn_sparkle(k, x as u16, y as u16);
-    }
     fn spawn_bee_sparkle(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank0::SpriteMainBank0 {
             game,
@@ -1750,19 +1411,12 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         }
         .sprite_spawn_sparkle_garnish(k);
     }
-    fn spawn_sparkle_limited(&mut self, game: &mut Game<'_>, k: usize, x: i8, y: i8) {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_garnish_spawn_sparkle_limited(k, x as u16, y as u16);
-    }
     fn spawn_poof_garnish(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank0::SpriteMainBank0 {
             game,
             runtime: self,
         }
         .sprite_spawn_poof_garnish(k);
-    }
-    fn get_tile_attribute(&mut self, game: &mut Game<'_>, x: &mut u16, y: u16) -> u8 {
-        Sprite::new(game.bytes_mut(), self).get_tile_attribute(0, x, y)
     }
     fn draw_distress(&mut self, game: &mut Game<'_>, k: usize) {
         let frame = game.get_u8(at::FRAME_COUNTER);
@@ -1774,9 +1428,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         if !sprite.sprite_prep_cel_coord_or_double_ret(k, &mut info) {
             sprite.sprite_draw_distress_custom(info.x, info.y, frame);
         }
-    }
-    fn convert_velocity_to_angle(&mut self, x: i8, y: i8) -> u8 {
-        Sprite::<Self>::sprite_convert_velocity_to_angle(x as u8, y as u8)
     }
     fn draw_large_shadow2(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank2a::SpriteMainBank2a {
@@ -1837,17 +1488,11 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         }
         .link_reset_properties_a();
     }
-    fn halt_all_movement(&mut self, game: &mut Game<'_>) {
-        Sprite::new(game.bytes_mut(), self).sprite_halt_all_movement();
-    }
     fn load_follower_graphics(&mut self, game: &mut Game<'_>) {
         with_gfx(self, game, |gfx| gfx.load_follower_graphics());
     }
     fn become_follower(&mut self, game: &mut Game<'_>, k: usize) {
         crate::tagalong::sprite_become_follower(game, self, k);
-    }
-    fn track_body_to_head(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_track_body_to_head(k);
     }
     fn set_enemy_damage(&mut self, game: &mut Game<'_>, index: usize, value: u8) {
         game.set_u8(at::ENEMY_DAMAGE_DATA + index, value);
@@ -1904,15 +1549,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         );
         (slot >= 0).then_some((slot as usize, info.r0_x, info.r2_y, info.r4_z))
     }
-    fn place_weapon_tink(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_place_weapon_tink(k);
-    }
-    fn apply_speed_towards_link(&mut self, game: &mut Game<'_>, k: usize, speed: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_apply_speed_towards_link(k, speed);
-    }
-    fn approach_target_speed(&mut self, game: &mut Game<'_>, k: usize, x: i8, y: i8) {
-        Sprite::new(game.bytes_mut(), self).sprite_approach_target_speed(k, x as u8, y as u8);
-    }
     fn link_reset_swimming(&mut self, game: &mut Game<'_>) {
         crate::player::Player {
             game,
@@ -1962,9 +1598,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
     }
     fn palette_filter_sp5f(&mut self, game: &mut Game<'_>) {
         with_gfx(self, game, |gfx| gfx.palette_filter_sp5f());
-    }
-    fn bank2b_place_rupulse_spark(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_place_rupulse_spark_2(k);
     }
     fn bank2b_spawn_big_splash(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank0::SpriteMainBank0 {
@@ -2098,13 +1731,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         }
         .wizzrobe_draw(k);
     }
-    fn laser_beam_build_up_garnish(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
-            game,
-            runtime: self,
-        }
-        .laser_beam_build_up_garnish(k);
-    }
     fn wallmaster_send_player_to_last_entrance(&mut self, game: &mut Game<'_>) {
         crate::misc::wallmaster_send_player_to_last_entrance(game, self);
     }
@@ -2169,27 +1795,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
             Sprite::new(game.bytes_mut(), self).sprite_spawn_dynamically(parent, kind, &mut info);
         (slot >= 0).then_some((slot as usize, info.r0_x, info.r2_y, info.r4_z))
     }
-    fn return_if_inactive(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_inactive(k)
-    }
-    fn return_if_recoiling(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_recoiling(k)
-    }
-    fn return_if_paused(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_paused(k)
-    }
-    fn move_xy(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_xy(k);
-    }
-    fn move_x(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_x(k);
-    }
-    fn move_z(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_z(k);
-    }
-    fn check_tile_collision(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self).sprite_check_tile_collision(k)
-    }
     fn random(&mut self, game: &mut Game<'_>) -> u8 {
         crate::misc::get_random_number(game)
     }
@@ -2208,36 +1813,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
     fn project_speed_towards_link(&mut self, game: &mut Game<'_>, k: usize, speed: u8) -> (i8, i8) {
         let v = Sprite::new(game.bytes_mut(), self).sprite_project_speed_towards_link(k, speed);
         (v.y as i8, v.x as i8)
-    }
-    fn check_damage_to_link(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link(k)
-    }
-    fn check_damage_same_layer(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link_same_layer(k)
-    }
-    fn check_damage_ignore_layer(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link_ignore_layer(k)
-    }
-    fn check_damage_to_and_from_link(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_and_from_link(k)
-    }
-    fn check_damage_from_link(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_from_link(k)
-    }
-    fn direction_to_face_link(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_direction_to_face_link(k)
-            .0
-    }
-    fn is_below_link(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_is_below_link(k)
-            .a
-    }
-    fn is_right_of_link(&mut self, game: &mut Game<'_>, k: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_is_right_of_link(k)
-            .a
     }
     fn prep_cel(&mut self, game: &mut Game<'_>, k: usize) {
         let mut v = PrepCelCoordsRet::default();
@@ -2309,15 +1884,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
     fn allocate_cel_region_b(&mut self, game: &mut Game<'_>, bytes: u8) {
         Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_b(bytes);
     }
-    fn allocate_cel_region_c(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_c(bytes);
-    }
-    fn allocate_cel_defer_to_player(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_defer_to_player(k);
-    }
-    fn get_16bit_coords(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_get_16_bit_coords(k);
-    }
     fn draw_shadow(&mut self, game: &mut Game<'_>, k: usize) {
         let mut info = self.scenes.last_sprite_cel;
         Sprite::new(game.bytes_mut(), self).sprite_draw_shadow(k, &mut info);
@@ -2325,31 +1891,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
     fn draw_shadow_custom(&mut self, game: &mut Game<'_>, k: usize, y: u8) {
         let mut info = self.scenes.last_sprite_cel;
         Sprite::new(game.bytes_mut(), self).sprite_draw_shadow_custom(k, &mut info, y);
-    }
-    fn correct_cel_entries(&mut self, game: &mut Game<'_>, k: usize, count: u8, value: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_correct_cel_entries(
-            k,
-            usize::from(count),
-            value,
-        );
-    }
-    fn behave_as_barrier(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_behave_as_barrier(k);
-    }
-    fn show_solicited_message(&mut self, game: &mut Game<'_>, k: usize, msg: u16) -> u16 {
-        Sprite::new(game.bytes_mut(), self).sprite_show_solicited_message(k, msg)
-    }
-    fn show_message_on_contact(&mut self, game: &mut Game<'_>, k: usize, msg: u16) -> u16 {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_on_contact(k, msg)
-    }
-    fn attempt_damage_to_link_plus_recoil(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_attempt_damage_to_link_plus_recoil(k);
-    }
-    fn manually_set_death_flag_uw(&mut self, game: &mut Game<'_>, k: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_manually_set_death_flag_uw(k);
-    }
-    fn nullify_hookshot_drag(&mut self, game: &mut Game<'_>, _: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_nullify_hookshot_drag();
     }
     fn repel_dash(&mut self, game: &mut Game<'_>, _: usize) {
         crate::player::Player {
@@ -2418,43 +1959,6 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
 }
 
 impl crate::tagalong::TagalongHooks for NativeGameServices<'_> {
-    fn enhanced_features0(&self) -> u32 {
-        self.enhanced_features0
-    }
-
-    fn project_speed_towards_player(
-        &mut self,
-        game: &mut Game<'_>,
-        ancilla: usize,
-        speed: u8,
-    ) -> crate::tagalong::ProjectSpeed {
-        let value = crate::ancilla::Ancilla {
-            game,
-            runtime: self,
-        }
-        .project_speed_towards_player(ancilla, speed);
-        crate::tagalong::ProjectSpeed {
-            x: value.x,
-            y: value.y,
-        }
-    }
-
-    fn ancilla_move_y(&mut self, game: &mut Game<'_>, ancilla: usize) {
-        crate::ancilla::Ancilla {
-            game,
-            runtime: self,
-        }
-        .move_y(ancilla);
-    }
-
-    fn ancilla_move_x(&mut self, game: &mut Game<'_>, ancilla: usize) {
-        crate::ancilla::Ancilla {
-            game,
-            runtime: self,
-        }
-        .move_x(ancilla);
-    }
-
     fn show_text_message(&mut self, game: &mut Game<'_>) {
         crate::misc::main_show_text_message(game);
     }
@@ -2487,53 +1991,6 @@ impl crate::tagalong::TagalongHooks for NativeGameServices<'_> {
 }
 
 impl crate::overlord::OverlordHooks for NativeGameServices<'_> {
-    fn random_number(&mut self, game: &mut Game<'_>) -> u8 {
-        crate::misc::get_random_number(game)
-    }
-
-    fn spawn_sprite(
-        &mut self,
-        game: &mut Game<'_>,
-        source: usize,
-        sprite_type: u8,
-        highest_slot: usize,
-    ) -> Option<(usize, crate::overlord::SpawnInfo)> {
-        let mut info = SpriteSpawnInfo::default();
-        let slot = Sprite::new(game.bytes_mut(), self).sprite_spawn_dynamically_ex(
-            source,
-            sprite_type,
-            &mut info,
-            highest_slot as i32,
-        );
-        (slot >= 0).then_some((
-            slot as usize,
-            crate::overlord::SpawnInfo {
-                overlord_x: info.r5_overlord_x,
-                overlord_y: info.r7_overlord_y,
-            },
-        ))
-    }
-
-    fn tile_attribute(&mut self, game: &mut Game<'_>, floor: u8, x: &mut u16, y: u16) -> u8 {
-        SpriteMainBank0Runtime::get_tile_attribute(self, game, floor, x, y)
-    }
-
-    fn garnish_alloc(&mut self, game: &mut Game<'_>) -> Option<usize> {
-        game.garnishes().find_free_slot()
-    }
-
-    fn calculate_sfx_pan(&mut self, game: &mut Game<'_>, x: u8) -> u8 {
-        crate::misc::calculate_sfx_pan_arbitrary(game, x)
-    }
-
-    fn queue_sfx2_with_pan(&mut self, game: &mut Game<'_>, sprite: usize, sfx: u8) {
-        SpriteMainBank0Runtime::queue_sfx2_with_pan(self, game, sprite, sfx);
-    }
-
-    fn queue_sfx3_with_pan(&mut self, game: &mut Game<'_>, sprite: usize, sfx: u8) {
-        SpriteMainBank0Runtime::queue_sfx3_with_pan(self, game, sprite, sfx);
-    }
-
     fn transmute_to_bomb(&mut self, game: &mut Game<'_>, sprite: usize) {
         game.set_u8(at::SPRITE_TYPE + sprite, 0x4a);
         game.set_u8(at::SPRITE_C + sprite, 1);
@@ -2569,14 +2026,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         .dispatch_active(slot, kind);
         assert!(is_known, "no routine for characters of kind {kind:#x}");
     }
-    fn sprite_prep_cross_bank(&mut self, game: &mut Game<'_>, slot: usize, kind: u8) {
-        let _ = kind;
-        crate::sprite_main_bank1::SpriteMainBank1 {
-            game,
-            runtime: self,
-        }
-        .sprite_module_initialize_after_properties(slot);
-    }
     fn draw_moldorm_segment(
         &mut self,
         game: &mut Game<'_>,
@@ -2585,21 +2034,12 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
     ) {
         self.draw_multiple(game, slot, pieces);
     }
-    fn show_solicited_message(&mut self, game: &mut Game<'_>, slot: usize, message: u16) -> u16 {
-        Sprite::new(game.bytes_mut(), self).sprite_show_solicited_message(slot, message)
-    }
-    fn show_message_unconditional(&mut self, game: &mut Game<'_>, message: u16) {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_unconditional(message);
-    }
     fn fortune_teller_perform_pseudo_science(&mut self, game: &mut Game<'_>, slot: usize) {
         crate::sprite_main_bank1::SpriteMainBank1 {
             game,
             runtime: self,
         }
         .fortune_teller_perform_pseudo_science(slot);
-    }
-    fn show_message_on_contact(&mut self, game: &mut Game<'_>, slot: usize, message: u16) -> u16 {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_on_contact(slot, message)
     }
     fn link_reset_properties_a(&mut self, game: &mut Game<'_>) {
         crate::player::Player {
@@ -2655,39 +2095,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
             applied_movement_to_camera: false,
         }
         .sprite_repel_dash();
-    }
-    fn draw_guard_head(
-        &mut self,
-        game: &mut Game<'_>,
-        slot: usize,
-        info: &PrepCelCoordsRet,
-        cel_offset: usize,
-    ) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
-            game,
-            runtime: self,
-        }
-        .sprite_draw_guard_head(slot, info, cel_offset);
-    }
-    fn draw_bnc_body(
-        &mut self,
-        game: &mut Game<'_>,
-        slot: usize,
-        info: &PrepCelCoordsRet,
-        cel_offset: usize,
-    ) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
-            game,
-            runtime: self,
-        }
-        .sprite_draw_bnc_body(slot, info, cel_offset);
-    }
-    fn draw_bnc_flail(&mut self, game: &mut Game<'_>, slot: usize, info: &PrepCelCoordsRet) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
-            game,
-            runtime: self,
-        }
-        .sprite_draw_bnc_flail(slot, info);
     }
     fn draw_shadow_custom(
         &mut self,
@@ -2793,9 +2200,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         }
         .archery_game_guy_draw(slot);
     }
-    fn sprite_show_message_minimal(&mut self, game: &mut Game<'_>) {
-        Sprite::new(game.bytes_mut(), self).sprite_show_message_minimal();
-    }
     fn sprite_initialize_secondary_item_minigame(&mut self, game: &mut Game<'_>, kind: u8) {
         crate::sprite_main_bank1::SpriteMainBank1 {
             game,
@@ -2806,13 +2210,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
     fn sprite_direction_and_deltas(&mut self, game: &mut Game<'_>, slot: usize) -> (u8, u8, u8) {
         let result = Sprite::new(game.bytes_mut(), self).sprite_direction_to_face_link(slot);
         (result.0, result.1.a, result.1.b)
-    }
-    fn sprite_check_damage_to_and_from_link_result(
-        &mut self,
-        game: &mut Game<'_>,
-        slot: usize,
-    ) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_and_from_link(slot)
     }
     fn sprite_spawn_fireball(&mut self, game: &mut Game<'_>, slot: usize) {
         let _ = crate::sprite_main_bank1::SpriteMainBank1 {
@@ -2848,9 +2245,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
             runtime: self,
         }
         .fireball_spawn_trail_garnish(slot);
-    }
-    fn sprite_place_repulse_spark_2(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_place_rupulse_spark_2(slot);
     }
     fn sprite_zora_regurgitate_flippers(&mut self, game: &mut Game<'_>, slot: usize) {
         crate::sprite_main_bank2a::SpriteMainBank2a {
@@ -3063,18 +2457,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         Sprite::new(game.bytes_mut(), self).sprite_setup_hit_box(slot, &mut hitbox);
         Sprite::<Self>::check_if_hit_boxes_overlap(&hitbox)
     }
-    fn sprite_return_if_lifted(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_lifted(slot);
-    }
-
-    fn draw_single_large(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_single_large(slot);
-    }
-
-    fn draw_single_small(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_single_small(slot);
-    }
-
     fn queue_sfx2_with_pan(&mut self, game: &mut Game<'_>, slot: usize, sound: u8) {
         let x = u16::from(game.get_u8(at::SPRITE_X_LO + slot))
             | (u16::from(game.get_u8(at::SPRITE_X_HI + slot)) << 8);
@@ -3091,142 +2473,14 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         });
     }
 
-    fn sprite_return_if_inactive(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_inactive(slot)
-    }
-
-    fn sprite_return_if_paused(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_paused(slot)
-    }
-
-    fn sprite_return_if_recoiling(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_return_if_recoiling(slot)
-    }
-
-    fn sprite_check_if_screen_is_clear(&mut self, game: &mut Game<'_>) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_if_screen_is_clear()
-    }
-
-    fn sprite_check_if_link_is_busy(&mut self, game: &mut Game<'_>) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_if_link_is_busy()
-    }
-
-    fn sprite_move_x(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_x(slot);
-    }
-
-    fn sprite_move_y(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_y(slot);
-    }
-
-    fn sprite_move_xy(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_xy(slot);
-    }
-
-    fn sprite_move_z(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_move_z(slot);
-    }
-
-    fn sprite_attempt_damage_to_link_plus_recoil(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_attempt_damage_to_link_plus_recoil(slot);
-    }
-
-    fn sprite_nullify_hookshot_drag(&mut self, game: &mut Game<'_>) {
-        Sprite::new(game.bytes_mut(), self).sprite_nullify_hookshot_drag();
-    }
-
-    fn sprite_check_damage_to_link_same_layer(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link_same_layer(slot)
-    }
-
-    fn sprite_check_damage_to_link(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_link(slot)
-    }
-
-    fn sprite_check_damage_from_link(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_from_link(slot);
-    }
-
-    fn sprite_check_damage_to_and_from_link(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_check_damage_to_and_from_link(slot);
-    }
-
-    fn sprite_check_tile_collision(&mut self, game: &mut Game<'_>, slot: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self).sprite_check_tile_collision(slot)
-    }
-
-    fn sprite_kill_self(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_kill_self(slot);
-    }
-
-    fn thrown_sprite_tile_and_sprite_interaction(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).thrown_sprite_tile_and_sprite_interaction(slot);
-    }
-
-    fn sprite_apply_speed_towards_link(&mut self, game: &mut Game<'_>, slot: usize, speed: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_apply_speed_towards_link(slot, speed);
-    }
-
-    fn sprite_project_speed_towards_location(
-        &mut self,
-        game: &mut Game<'_>,
-        slot: usize,
-        x: u16,
-        y: u16,
-        speed: u8,
-    ) -> ProjectSpeedRet {
-        Sprite::new(game.bytes_mut(), self).sprite_project_speed_towards_location(slot, x, y, speed)
-    }
-
-    fn sprite_get_16_bit_coords(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_get_16_bit_coords(slot);
-    }
-
-    fn sprite_prep_load_palette(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_prep_load_palette(slot);
-    }
-
-    fn sprite_correct_cel_entries(
-        &mut self,
-        game: &mut Game<'_>,
-        slot: usize,
-        last_entry: usize,
-        big: u8,
-    ) {
-        Sprite::new(game.bytes_mut(), self).sprite_correct_cel_entries(slot, last_entry, big);
-    }
-
-    fn sprite_draw_distress_custom(&mut self, game: &mut Game<'_>, x: u16, y: u16, frame: u8) {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_distress_custom(x, y, frame);
-    }
-
-    fn sprite_draw_thin_and_tall(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_thin_and_tall(slot);
-    }
-
     fn sprite_draw_shadow(&mut self, game: &mut Game<'_>, slot: usize, info: &PrepCelCoordsRet) {
         let mut info = *info;
         Sprite::new(game.bytes_mut(), self).sprite_draw_shadow(slot, &mut info);
     }
 
-    fn sprite_draw_shadow_with_info(
-        &mut self,
-        game: &mut Game<'_>,
-        slot: usize,
-        info: &mut PrepCelCoordsRet,
-    ) {
-        Sprite::new(game.bytes_mut(), self).sprite_draw_shadow(slot, info);
-    }
-
     fn sprite_direction_to_face_link(&mut self, game: &mut Game<'_>, slot: usize) -> (u8, u8) {
         let result = Sprite::new(game.bytes_mut(), self).sprite_direction_to_face_link(slot);
         (result.1.a, result.1.b)
-    }
-
-    fn sprite_direction_to_face_link_direction(&mut self, game: &mut Game<'_>, slot: usize) -> u8 {
-        Sprite::new(game.bytes_mut(), self)
-            .sprite_direction_to_face_link(slot)
-            .0
     }
 
     fn sprite_is_below_link(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
@@ -3243,35 +2497,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
             != 0
     }
 
-    fn sprite_add_xy(&mut self, game: &mut Game<'_>, slot: usize, x: i8, y: i8) {
-        Sprite::new(game.bytes_mut(), self).sprite_add_xy(slot, i16::from(x), i16::from(y));
-    }
-
-    fn sprite_behave_as_barrier(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).sprite_behave_as_barrier(slot);
-    }
-
-    fn sprite_track_body_to_head(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        Sprite::new(game.bytes_mut(), self).sprite_track_body_to_head(slot)
-    }
-
-    fn guard_parry_sword_attacks(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).guard_parry_sword_attacks(slot);
-    }
-
-    fn get_tile_attribute(&mut self, game: &mut Game<'_>, floor: u8, x: &mut u16, y: u16) -> u8 {
-        Sprite::new(game.bytes_mut(), self).get_tile_attribute(floor, x, y)
-    }
-
-    fn ancilla_check_damage_to_sprite_preset(
-        &mut self,
-        game: &mut Game<'_>,
-        slot: usize,
-        damage: u8,
-    ) {
-        Sprite::new(game.bytes_mut(), self).ancilla_check_damage_to_sprite_preset(slot, damage);
-    }
-
     fn prep_cel_coord(&mut self, game: &mut Game<'_>, slot: usize) -> PrepCelCoordsRet {
         let mut result = PrepCelCoordsRet::default();
         Sprite::new(game.bytes_mut(), self).sprite_prep_cel_coord(slot, &mut result);
@@ -3286,22 +2511,6 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         let mut result = PrepCelCoordsRet::default();
         let mut sprite = Sprite::new(game.bytes_mut(), self);
         (!sprite.sprite_prep_cel_coord_or_double_ret(slot, &mut result)).then_some(result)
-    }
-
-    fn cel_allocate_from_region_a(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_a(bytes);
-    }
-
-    fn cel_allocate_from_region_b(&mut self, game: &mut Game<'_>, bytes: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_b(bytes);
-    }
-
-    fn cel_allocate_from_region_c(&mut self, game: &mut Game<'_>, priority: u8) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_c(priority);
-    }
-
-    fn cel_allocate_defer_to_player(&mut self, game: &mut Game<'_>, slot: usize) {
-        Sprite::new(game.bytes_mut(), self).cel_allocate_defer_to_player(slot);
     }
 
     fn draw_multiple(&mut self, game: &mut Game<'_>, slot: usize, pieces: &[DrawMultipleData]) {

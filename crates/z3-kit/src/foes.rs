@@ -52,6 +52,8 @@ pub enum Act {
     Trap,
     /// Comes and goes, and casts spells.
     Phantom,
+    /// A tile of the floor. One after the other they get up and fly at the hero.
+    Loose,
     /// What the quest makes of the natives and the moves in
     /// [`rulers`](crate::rulers).
     Own,
@@ -200,7 +202,7 @@ pub const fn kind(
             },
             _ => Lift::Ground,
         },
-        shadow: !matches!(act, Act::Trap),
+        shadow: !matches!(act, Act::Trap | Act::Loose),
         guard: Guard::None,
         chill: 80,
     }
@@ -287,6 +289,9 @@ const PLANS: [SpriteField; 12] = [
 ];
 /// The stage of a phantom who can be hit.
 const THERE: u8 = 2;
+/// The stages of a tile that still lies in the floor, and of one that flies.
+const LIES: u8 = 0;
+const FLIES: u8 = 2;
 
 /// Someone's pictures: as they are, turned around, and frozen.
 type Forms = [Body; 3];
@@ -428,7 +433,7 @@ impl Foe {
         let flash = usize::from(sprite.object_priority() >> 1) % FLASHES;
         let up = self.lift(game);
         let state = game.bytes_mut();
-        if self.kind.shadow {
+        if self.kind.shadow || up > 0 {
             stage::show(state, &picture("shadow"), (x, y + 11), Depth::Characters);
         }
         let image = &body[pose][flash];
@@ -500,6 +505,7 @@ impl Foe {
             }
             Act::Trap => live(host, game, slot, |mind| mind.spike(slot)),
             Act::Phantom => return Some(self.haunts(host, game)),
+            Act::Loose => return Some(self.flies_up(host, game)),
             Act::Own => {}
         }
         None
@@ -532,6 +538,32 @@ impl Foe {
         }
     }
 
+    /// Waits for its turn, gets up and flies at the hero.
+    fn flies_up<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>) -> Look {
+        const FLAT: Look = Look::pose(0);
+        let slot = self.slot;
+        let sprite = game.sprite(slot);
+        let is_next = |&(other, kind, _): &(usize, &Kind, WidePlace)| {
+            let stage = game.sprite(other).field(STAGE);
+            kind.act == Act::Loose && (stage == 1 || stage == LIES && other < slot)
+        };
+        if sprite.field(STAGE) == LIES
+            && (sprite.main_delay() != 0 || self.foes.near(game.memory()).iter().any(is_next))
+        {
+            return FLAT;
+        }
+        live(host, game, slot, |mind| {
+            mind.loose_tile(slot, &mut |_, _| {}, &mut |mind, slot| {
+                let state = mind.game.bytes_mut();
+                let place = middle(state.character_place(slot));
+                things::add(state, What::Puff, place, (0, 0));
+                stage::play(state, sounds::CUT);
+                mind.game.set_sprite_state(slot, 0);
+            });
+        });
+        Look::pose(game.sprite(slot).graphics())
+    }
+
     /// Lets weapons hit, and works out how much each hit takes.
     fn take_blows<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>) {
         let Self { foes, kind, slot } = *self;
@@ -539,6 +571,7 @@ impl Foe {
         let is_out_of_reach = match kind.act {
             Act::Trap => true,
             Act::Phantom => sprite.field(STAGE) != THERE,
+            Act::Loose => sprite.field(STAGE) != FLIES,
             _ => self.look(game.memory()).hidden,
         };
         if sprite.hit_timer() != 0 || is_out_of_reach {
@@ -721,14 +754,19 @@ impl Foes {
             .collect()
     }
 
+    /// The same, but only who is in the hero's room.
+    fn near(&self, state: &GameState) -> Vec<(usize, &'static Kind, WidePlace)> {
+        let mut all = self.awake(state);
+        all.retain(|(_, _, place)| self.dungeons.share_room(state, tile_of(middle(*place))));
+        all
+    }
+
     /// The strong one who fights the hero now, and the health they have left.
     #[must_use]
     pub fn champion(&self, state: &GameState) -> Option<(&'static Kind, i64)> {
         self.dungeons.current(state)?;
-        let all = self.awake(state).into_iter();
-        let mut strong = all.filter(|(_, kind, _)| kind.is_strong());
-        let (slot, kind, _) = strong
-            .find(|(_, _, place)| self.dungeons.share_room(state, tile_of(middle(*place))))?;
+        let mut near = self.near(state).into_iter();
+        let (slot, kind, _) = near.find(|(_, kind, _)| kind.is_strong())?;
         Some((kind, state.amount(Amount::CharacterHealth(slot as u8))))
     }
 

@@ -2,12 +2,11 @@
 use crate::fields as at;
 use crate::swim_state::SwimAxis;
 use crate::{cel, game::Game, position::SplitCoordinate};
+use z3_kit::natives::companion::{self, CompanionHooks};
 
 const FLAGS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
 const HISTORY_X: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_X_LO, at::FOLLOWER_X_HI);
 const HISTORY_Y: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_Y_LO, at::FOLLOWER_Y_HI);
-const ANCILLA_X: SplitCoordinate = SplitCoordinate::new(at::ANCILLA_X_LO, at::ANCILLA_X_HI);
-const ANCILLA_Y: SplitCoordinate = SplitCoordinate::new(at::ANCILLA_Y_LO, at::ANCILLA_Y_HI);
 const SPRITE_X: SplitCoordinate = SplitCoordinate::new(at::SPRITE_X_LO, at::SPRITE_X_HI);
 const SPRITE_Y: SplitCoordinate = SplitCoordinate::new(at::SPRITE_Y_LO, at::SPRITE_Y_HI);
 
@@ -151,21 +150,7 @@ const SPR_INFO: [u8; 24] = [
 const SPR_OFFS0: [u16; 2] = [0x170, 0xc0];
 const SPR_OFFS1: [u16; 2] = [0x1c0, 0x110];
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct ProjectSpeed {
-    pub x: u8,
-    pub y: u8,
-}
-pub trait TagalongHooks {
-    fn enhanced_features0(&self) -> u32;
-    fn project_speed_towards_player(
-        &mut self,
-        game: &mut Game<'_>,
-        ancilla: usize,
-        speed: u8,
-    ) -> ProjectSpeed;
-    fn ancilla_move_y(&mut self, game: &mut Game<'_>, ancilla: usize);
-    fn ancilla_move_x(&mut self, game: &mut Game<'_>, ancilla: usize);
+pub trait TagalongHooks: CompanionHooks {
     fn show_text_message(&mut self, game: &mut Game<'_>);
     fn add_super_bomb_explosion(&mut self, game: &mut Game<'_>, kind: u8, arg: u8) -> i32;
     fn old_man_revert_to_sprite(&mut self, game: &mut Game<'_>, history: usize);
@@ -194,111 +179,23 @@ impl TagalongMessageInfo {
 
 #[must_use]
 pub fn is_following(r: &Game<'_>) -> bool {
-    r.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) == 0
-        && r.get_u8(at::SUBMODULE_INDEX) != 10
-        && !(r.get_u8(at::MAIN_MODULE_INDEX) == 9 && r.get_u8(at::SUBMODULE_INDEX) == 0x23)
-        && !(r.get_u8(at::MAIN_MODULE_INDEX) == 14
-            && matches!(r.get_u8(at::SUBMODULE_INDEX), 1 | 2))
+    companion::walks_along(r)
 }
 #[must_use]
 pub fn validate_message_freedom(r: &Game<'_>) -> bool {
-    matches!(r.get_u8(at::LINK_PLAYER_HANDLER_STATE), 0 | 4 | 17)
-        && (r.get_u8(at::BUTTON_MASK_B_Y) & 0x80
-            | r.get_u8(at::SWORD_RAISED_POSE)
-            | r.get_u8(at::LINK_ITEM_IN_HAND)
-            | r.get_u8(at::LINK_POSITION_MODE)
-            | r.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)
-            | r.get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP)
-            | r.get_u8(at::LINK_STATE_BITS)
-            | r.get_u8(at::LINK_GRABBING_WALL))
-            == 0
+    companion::can_listen(r)
 }
 
 pub fn initialize<H: TagalongHooks>(r: &mut Game<'_>, hooks: &H) {
-    let y = r.get_u16(at::LINK_Y_COORD);
-    let x = r.get_u16(at::LINK_X_COORD);
-    HISTORY_Y.set_pixels(r, 0, y);
-    HISTORY_X.set_pixels(r, 0, x);
-    r.set_u8(
-        at::FOLLOWER_LAYERBITS,
-        FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2
-            | r.get_u8(at::LINK_DIRECTION_FACING) >> 1,
-    );
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
-    for a in [
-        at::FOLLOWER_VAR2,
-        at::FOLLOWER_VAR1,
-        at::FOLLOWER_VAR3,
-        at::FOLLOWER_VAR4,
-        at::LINK_SPEED_SETTING,
-    ] {
-        r.set_u8(a, 0)
-    }
-    if hooks.enhanced_features0() & 4 != 0 {
-        r.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-        r.set_u8(at::LINK_IS_RUNNING, 0);
-    }
+    companion::begins(r, hooks);
 }
 
 pub fn move_towards_link<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    loop {
-        let j = usize::from(r.get_u8(at::FOLLOWER_VAR1));
-        for (dst, src) in [
-            (at::ANCILLA_Y_LO, at::FOLLOWER_Y_LO),
-            (at::ANCILLA_Y_HI, at::FOLLOWER_Y_HI),
-            (at::ANCILLA_X_LO, at::FOLLOWER_X_LO),
-            (at::ANCILLA_X_HI, at::FOLLOWER_X_HI),
-        ] {
-            r.set_u8(dst + 9, r.get_u8(src + j));
-        }
-        let speed = hooks.project_speed_towards_player(r, 9, 24);
-        r.set_u8(at::ANCILLA_X_VEL + 9, speed.x);
-        r.set_u8(at::ANCILLA_Y_VEL + 9, speed.y);
-        hooks.ancilla_move_y(r, 9);
-        hooks.ancilla_move_x(r, 9);
-        let x = ANCILLA_X.pixels(r, 9);
-        let y = ANCILLA_Y.pixels(r, 9);
-        if ad(x, r.get_u16(at::LINK_X_COORD)) < 2 && ad(y, r.get_u16(at::LINK_Y_COORD)) < 2 {
-            return;
-        }
-        let k = r.get_u8(at::FOLLOWER_VAR1).wrapping_add(1);
-        r.set_u8(at::FOLLOWER_VAR1, k);
-        if k == 18 {
-            return;
-        }
-        let k = usize::from(k);
-        HISTORY_Y.set_pixels(r, k, y);
-        HISTORY_X.set_pixels(r, k, x);
-        r.set_u8(
-            at::FOLLOWER_LAYERBITS + k,
-            FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2 | 1,
-        );
-    }
+    companion::comes_closer(r, hooks);
 }
 
 pub fn sprite_become_follower<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
-    r.set_u8(at::FOLLOWER_VAR5, 0);
-    let y = SPRITE_Y.pixels(r, k).wrapping_sub(6);
-    let x = SPRITE_X.pixels(r, k).wrapping_add(1);
-    HISTORY_Y.set_pixels(r, 0, y);
-    HISTORY_X.set_pixels(r, 0, x);
-    r.set_u8(
-        at::FOLLOWER_LAYERBITS,
-        FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2 | 1,
-    );
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
-    for a in [
-        at::FOLLOWER_VAR1,
-        at::FOLLOWER_VAR2,
-        at::FOLLOWER_VAR3,
-        at::FOLLOWER_VAR4,
-        at::LINK_SPEED_SETTING,
-        at::FOLLOWER_VAR5,
-        at::FOLLOWER_DROPPED,
-    ] {
-        r.set_u8(a, 0);
-    }
-    move_towards_link(r, hooks);
+    companion::joins(r, hooks, k);
 }
 
 pub fn main<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
@@ -400,51 +297,10 @@ pub fn check_for_trigger(r: &Game<'_>, i: &TagalongMessageInfo) -> bool {
 }
 #[must_use]
 pub fn check_proximity_to_link(r: &mut Game<'_>) -> bool {
-    let t = r.get_u8(at::TIMER_FOLLOWER_REACQUIRE).wrapping_sub(1);
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, t);
-    if (t as i8) >= 0 {
-        return true;
-    }
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 0);
-    let y = r.get_u16(at::SAVED_FOLLOWER_Y);
-    let x = r.get_u16(at::SAVED_FOLLOWER_X);
-    y.wrapping_sub(1) >= r.get_u16(at::LINK_Y_COORD)
-        || y.wrapping_add(19) < r.get_u16(at::LINK_Y_COORD)
-        || x.wrapping_sub(1) >= r.get_u16(at::LINK_X_COORD)
-        || x.wrapping_add(19) < r.get_u16(at::LINK_X_COORD)
+    companion::is_apart(r)
 }
 pub fn check_game_mode<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    if is_following(r) && (r.get_u8(at::LINK_X_VEL) | r.get_u8(at::LINK_Y_VEL)) != 0 {
-        let mut k = r.get_u8(at::FOLLOWER_VAR1).wrapping_add(1);
-        if k == 20 {
-            k = 0
-        }
-        r.set_u8(at::FOLLOWER_VAR1, k);
-        let mut z = r.get_u8(at::LINK_Z_COORD);
-        if z >= 0xf0 {
-            z = 0
-        }
-        let i = usize::from(k);
-        r.set_u8(at::FOLLOWER_Z + i, z);
-        HISTORY_Y.set_pixels(r, i, r.get_u16(at::LINK_Y_COORD).wrapping_sub(u16::from(z)));
-        HISTORY_X.set_pixels(r, i, r.get_u16(at::LINK_X_COORD));
-        let mut l = r.get_u8(at::LINK_DIRECTION_FACING) >> 1
-            | FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2;
-        if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 4 {
-            l |= 0x20
-        } else {
-            if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 19
-                && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0
-            {
-                l |= 0x10
-            }
-            let q = r.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS);
-            if q != 0 {
-                l |= if q == 1 { 0x80 } else { 0x40 }
-            }
-        }
-        r.set_u8(at::FOLLOWER_LAYERBITS + i, l)
-    }
+    companion::notes_step(r);
     match r.get_u8(at::FOLLOWER_INDICATOR) {
         2 | 4 => old_man(r, hooks),
         3 | 11 => old_man_unused(r, hooks),
@@ -458,15 +314,7 @@ pub fn disable(r: &mut Game<'_>) {
     }
 }
 pub fn drop_snapshot(r: &mut Game<'_>) {
-    let k = usize::from(r.get_u8(at::FOLLOWER_VAR2));
-    r.set_u16(at::SAVED_FOLLOWER_Y, HISTORY_Y.pixels(r, k));
-    r.set_u16(at::SAVED_FOLLOWER_X, HISTORY_X.pixels(r, k));
-    r.set_u8(
-        at::SAVED_FOLLOWER_FLOOR,
-        r.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-    );
-    r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.get_u8(at::PLAYER_IS_INDOORS));
-    r.set_u8(at::FOLLOWER_DROPPED, 128)
+    companion::waits(r);
 }
 pub fn old_man_unused_state(r: &mut Game<'_>) {
     r.set_u8(at::LINK_SPEED_SETTING, 16);
@@ -538,23 +386,9 @@ pub fn draw<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if r.get_u8(at::FOLLOWER_VAR5) != 0 {
         return;
     }
-    let raw_k = r.get_u8(at::FOLLOWER_VAR2);
-    // The original computes priority with the raw unsigned history index and
-    // only then treats a negative index as zero for coordinates/animation.
-    let priority_k = usize::from(raw_k);
-    let k = if (raw_k as i8) < 0 { 0 } else { priority_k };
-    let priority =
-        if r.get_u8(at::FOLLOWER_Z + priority_k) != 0 && r.get_u8(at::PLAYER_IS_INDOORS) == 0 {
-            0x20
-        } else if r.get_u8(at::SUBMODULE_INDEX) == 14 {
-            FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))]
-        } else {
-            (r.get_u8(at::FOLLOWER_LAYERBITS + priority_k) & 0xc) << 2
-        };
-    r.set_u16(at::CEL_PRIORITY_VALUE, u16::from(priority) << 8);
-    let x = HISTORY_X.pixels(r, k);
-    let y = HISTORY_Y.pixels(r, k);
-    animate_movement(r, hooks, r.get_u8(at::FOLLOWER_LAYERBITS + k), x, y);
+    let step = companion::step(r);
+    r.set_u16(at::CEL_PRIORITY_VALUE, u16::from(step.depth) << 8);
+    animate_movement(r, hooks, step.look, step.x, step.y);
 }
 
 pub fn animate_movement<H: TagalongHooks>(
@@ -827,40 +661,7 @@ pub fn basic_mover<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         r.set_u8(at::MUSIC_CONTROL, 21);
         return;
     }
-    // C has two distinct labels here: `label_e` performs the 15-entry lag
-    // check, while `label_d` advances unconditionally.  In particular,
-    // entering or remaining in the hookshot state jumps to `label_e` and must
-    // not itself advance the follower history cursor.
-    let mut check_lag = false;
-    let mut advance = false;
-    if r.get_u8(at::FOLLOWER_VAR3) == 0 {
-        if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 19 && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0 {
-            r.set_u8(at::FOLLOWER_VAR3, 1);
-            check_lag = true;
-        }
-    } else if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 19 {
-        check_lag = true;
-    } else if r.get_u8(at::FOLLOWER_VAR7) != r.get_u8(at::FOLLOWER_VAR2) {
-        advance = true;
-    } else {
-        r.set_u8(at::FOLLOWER_VAR3, 0);
-    }
-    let k = usize::from(r.get_u8(at::FOLLOWER_VAR2));
-    if !check_lag && !advance && r.get_i8(at::FOLLOWER_Z + k) > 0 {
-        if r.get_u8(at::FOLLOWER_VAR1) != r.get_u8(at::FOLLOWER_VAR2) {
-            advance = true;
-        } else {
-            r.set_u8(at::FOLLOWER_Z + k, 0);
-            HISTORY_Y.set_pixels(r, k, r.get_u16(at::LINK_Y_COORD));
-            HISTORY_X.set_pixels(r, k, r.get_u16(at::LINK_X_COORD));
-        }
-    }
-    if advance
-        || ((check_lag || (r.get_u8(at::LINK_X_VEL) | r.get_u8(at::LINK_Y_VEL)) != 0)
-            && history_minus(r.get_u8(at::FOLLOWER_VAR1), 15) == r.get_u8(at::FOLLOWER_VAR2))
-    {
-        r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
-    }
+    companion::follows(r);
     draw(r, hooks);
 }
 
@@ -941,16 +742,7 @@ pub fn old_man<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
             }
         }
     }
-    if r.get_u8(at::LINK_X_VEL) | r.get_u8(at::LINK_Y_VEL) != 0 {
-        if history_minus(r.get_u8(at::FOLLOWER_VAR1), 20) == r.get_u8(at::FOLLOWER_VAR2) {
-            r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
-        }
-    } else if r.get_u8(at::FRAME_COUNTER) & 3 == 0
-        && r.get_u8(at::FOLLOWER_VAR1) != r.get_u8(at::FOLLOWER_VAR2)
-        && history_minus(r.get_u8(at::FOLLOWER_VAR1), 9) != r.get_u8(at::FOLLOWER_VAR2)
-    {
-        r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
-    }
+    companion::follows_slowly(r);
     draw(r, hooks);
 }
 
@@ -1002,10 +794,6 @@ fn next_history(v: u8) -> u8 {
         v.wrapping_add(1)
     }
 }
-fn history_minus(v: u8, amount: u8) -> u8 {
-    let t = v.wrapping_sub(amount);
-    if (t as i8) < 0 { t.wrapping_add(20) } else { t }
-}
 fn add_i8(v: u16, delta: i8) -> u16 {
     v.wrapping_add(i16::from(delta) as u16)
 }
@@ -1013,6 +801,7 @@ fn add_i8(v: u16, delta: i8) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_kit::natives::companion::ProjectSpeed;
 
     const HOOKSHOT: usize = 0x37e;
 
@@ -1049,7 +838,7 @@ mod tests {
             }
         }
     }
-    impl TagalongHooks for Hooks {
+    impl CompanionHooks for Hooks {
         fn enhanced_features0(&self) -> u32 {
             self.features
         }
@@ -1063,6 +852,8 @@ mod tests {
         }
         fn ancilla_move_y(&mut self, _: &mut Game<'_>, _: usize) {}
         fn ancilla_move_x(&mut self, _: &mut Game<'_>, _: usize) {}
+    }
+    impl TagalongHooks for Hooks {
         fn show_text_message(&mut self, _: &mut Game<'_>) {
             self.messages += 1;
         }

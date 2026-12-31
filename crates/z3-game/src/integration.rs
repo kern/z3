@@ -1044,6 +1044,9 @@ mod tests {
     }
 
     impl crate::overlord::OverlordHooks for Services {
+        fn transmute_to_bomb(&mut self, _game: &mut Game<'_>, _sprite: usize) {}
+    }
+    impl crate::overlord::RoomHooks for Services {
         fn random_number(&mut self, _game: &mut Game<'_>) -> u8 {
             0
         }
@@ -1073,7 +1076,6 @@ mod tests {
         }
         fn queue_sfx2_with_pan(&mut self, _game: &mut Game<'_>, _sprite: usize, _sfx: u8) {}
         fn queue_sfx3_with_pan(&mut self, _game: &mut Game<'_>, _sprite: usize, _sfx: u8) {}
-        fn transmute_to_bomb(&mut self, _game: &mut Game<'_>, _sprite: usize) {}
     }
 
     impl SpotlightServices for Services {
