@@ -1,6 +1,7 @@
 use super::{frozen_boss::FrozenBoss, *};
 use crate::game_state::GameState;
 use crate::sprite_main_bank2a::{SpriteMainBank2a, SpriteMainBank2aRuntime};
+use z3_kit::natives::Mind;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Hooks {
@@ -19,18 +20,22 @@ impl Hooks {
         }
     }
 }
-impl z3_engine::sprite::SpriteHooks for Hooks {}
+impl z3_engine::sprite::SpriteHooks for Hooks {
+    fn sprite_sfx3_with_pan(&mut self, game: &mut Game<'_>, _: usize, _: u8) {
+        self.event(game, 0);
+    }
+}
+// The kit asks the engine itself about the hero and where a sound comes from.
 impl SpriteMainBank2aRuntime for Hooks {
     fn sfx3_with_pan(&mut self, game: &mut Game<'_>, _: usize, _: u8) {
         self.event(game, 0);
     }
-    fn is_right_of_link(&mut self, game: &mut Game<'_>, _: usize) -> (u8, i8) {
-        self.event(game, 1);
-        (0, 0)
+    fn is_right_of_link(&mut self, game: &mut Game<'_>, slot: usize) -> (u8, i8) {
+        let side = Mind::new(game, self).beside_link(slot);
+        (side.0, side.1.cast_signed())
     }
-    fn calculate_sfx_pan(&mut self, game: &mut Game<'_>, _: usize) -> u8 {
-        self.event(game, 2);
-        0x40
+    fn calculate_sfx_pan(&mut self, game: &mut Game<'_>, slot: usize) -> u8 {
+        Mind::new(game, self).sound_pan(slot)
     }
 }
 fn image() -> GameState {
@@ -126,4 +131,39 @@ fn frozen_helmasaur_swing_keeps_odd_words_and_live_callbacks() {
             }
         }
     }
+}
+
+#[test]
+fn the_kit_keeps_the_large_ones_where_the_original_looks() {
+    use crate::boss_state::*;
+    use z3_kit::natives::orbit::ring;
+    use z3_kit::natives::places::Places;
+    let mut bytes = image();
+    let mut game = Game::new(&mut bytes);
+    for i in 0..16 {
+        let (x, y) = (0x40 + i as u8, 0x80 + i as u8);
+        game.set_tail_x(i, x);
+        game.set_tail_y(i, y);
+        assert_eq!(game.boss_helmasaur_tail_x(i), x);
+        assert_eq!(game.boss_helmasaur_tail_y(i), y);
+    }
+    game.set_tail_phase(0x1234);
+    game.set_tail_next(7);
+    assert_eq!(game.boss_helmasaur_phase(), 0x1234);
+    assert_eq!(game.boss_helmasaur_next_tail(), 7);
+    game.set_shell_tail_phase(0x2345);
+    assert_eq!(game.boss_trinexx_tail_phase(), 0x2345);
+    // The high byte of the phase says as well whether the shell is ready.
+    game.set_shell_ready(9);
+    assert_eq!(game.boss_trinexx_ready(), 9);
+    assert_eq!(game.boss_trinexx_tail_phase(), 0x0945);
+    ring::set_phase(&mut game, 0x3456);
+    ring::set_radius(&mut game, 40);
+    ring::set_place(&mut game, 3, (0x0123, 0x0456));
+    assert_eq!(game.boss_orbit_phase(), 0x3456);
+    assert_eq!(game.boss_orbit_radius(), 40);
+    assert_eq!(game.boss_orbit_x_low(3), 0x23);
+    assert_eq!(game.boss_orbit_x_high(3), 0x01);
+    assert_eq!(game.boss_orbit_y_low(3), 0x56);
+    assert_eq!(game.boss_orbit_y_high(3), 0x04);
 }

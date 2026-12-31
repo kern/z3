@@ -1450,6 +1450,7 @@ dependencies = [
  "z3-core",
  "z3-engine",
  "z3-game",
+ "z3-kit",
  "z3-play",
  "z3-snes",
 ]

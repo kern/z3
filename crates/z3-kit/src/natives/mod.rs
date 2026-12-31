@@ -13,18 +13,33 @@ mod bosses;
 pub mod companion;
 mod crawlers;
 mod flyers;
+mod hooded;
 mod leapers;
+mod masked;
 mod missiles;
 pub mod orbit;
 mod people;
+mod phantom;
 mod pickups;
+pub mod places;
 pub mod rooms;
+mod shelled;
 mod traps;
+mod trident;
 mod walkers;
+mod warlock;
+
+pub use hooded::Hooded;
+pub use shelled::Head;
+pub use trident::{King, KingsCast};
+pub use warlock::Warlock;
 
 use z3_engine::fields as at;
 use z3_engine::game::Game;
-use z3_engine::sprite::{PairU8, ProjectSpeedRet, Sprite, SpriteHitBox, SpriteHooks};
+use z3_engine::sound::{SoundPort, SoundRequest};
+use z3_engine::sprite::{
+    PairU8, ProjectSpeedRet, Sprite, SpriteHitBox, SpriteHooks, SpriteSpawnInfo,
+};
 
 /// Speeds in 16 ways, clockwise from up. One of them is a dot off, as in the
 /// original.
@@ -147,6 +162,12 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
         self.body().sprite_is_right_of_link(slot).a
     }
 
+    /// The same, and how far to the right of someone the hero is.
+    pub fn beside_link(&mut self, slot: usize) -> (u8, u8) {
+        let PairU8 { a, b } = self.body().sprite_is_right_of_link(slot);
+        (a, b)
+    }
+
     /// 1 when the hero is above someone.
     pub fn is_below_link(&mut self, slot: usize) -> u8 {
         self.body().sprite_is_below_link(slot).a
@@ -187,6 +208,13 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
 
     pub fn nullify_hookshot_drag(&mut self) {
         self.body().sprite_nullify_hookshot_drag();
+    }
+
+    /// A sound that goes on, heard from where someone is.
+    pub fn sfx1(&mut self, slot: usize, sound: u8) {
+        let x = self.sprite_x(slot);
+        SoundPort::Ambient
+            .queue_if_idle_with(self.game, |game| SoundRequest::at_world_x(game, sound, x));
     }
 
     /// Two kinds of sounds, each heard from where someone is.
@@ -358,6 +386,29 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
     pub fn aim_at_signed(&mut self, slot: usize, x: u16, y: u16, speed: u8) -> (i8, i8) {
         let (across, down) = self.aim_at(slot, (x, y), speed);
         (across.cast_signed(), down.cast_signed())
+    }
+
+    /// Lets someone of a kind appear, and says where who made them stands.
+    pub fn spawn_from(&mut self, slot: usize, kind: u8) -> Option<(usize, SpriteSpawnInfo)> {
+        let mut info = SpriteSpawnInfo::default();
+        let new = self.body().sprite_spawn_dynamically(slot, kind, &mut info);
+        Some((usize::try_from(new).ok()?, info))
+    }
+
+    /// Lets someone of a kind appear where who makes them stands.
+    pub fn spawn(&mut self, slot: usize, kind: u8) -> Option<usize> {
+        self.spawn_below(slot, kind, 15)
+    }
+
+    /// The same, with a slot no higher than some.
+    pub fn spawn_below(&mut self, slot: usize, kind: u8, highest: i32) -> Option<usize> {
+        let mut info = SpriteSpawnInfo::default();
+        let new = self
+            .body()
+            .sprite_spawn_dynamically_ex(slot, kind, &mut info, highest);
+        let new = usize::try_from(new).ok()?;
+        self.body().sprite_set_spawned_coordinates(new, info);
+        Some(new)
     }
 
     /// Lets something glitter near someone.

@@ -11,6 +11,7 @@ z3-engine = { path = "../z3-engine", features = ["test-support"] }
 z3-play = { path = "../z3-play" }
 z3-console = { path = "../z3-console", features = ["test-support"] }
 z3-game = { path = "../z3-game" }
+z3-kit = { path = "../z3-kit" }
 z3-snes = { path = "../z3-snes" }
 
 [lints]

@@ -6,9 +6,9 @@ use std::{
 use z3_core::WRAM_SIZE;
 use z3_game::{
     assets::RuntimeAssets, integration::NativeGameServices, overlord, sprite::Sprite,
-    sprite_main_bank1::SpriteMainBank1, sprite_main_bank2a::SpriteMainBank2a,
-    sprite_main_bank2b::SpriteMainBank2b,
+    sprite_main_bank1::SpriteMainBank1, sprite_main_bank2b::SpriteMainBank2b,
 };
+use z3_kit::natives::Mind;
 use z3_verify::image_session::ImageSession;
 type Error = Box<dyn std::error::Error>;
 #[derive(Clone, Copy, Debug)]
@@ -129,11 +129,7 @@ impl Checker<'_> {
                 0
             }
             20 => {
-                SpriteMainBank2a {
-                    game: &mut ram,
-                    runtime: &mut hooks,
-                }
-                .ganon_handle_fire_bat_circle(slot);
+                Mind::new(&mut ram, &mut hooks).bats_circle(slot);
                 0
             }
             21 => {
