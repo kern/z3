@@ -316,6 +316,79 @@ fn a_saved_game_goes_on_where_it_was() {
     assert!(play(&mut second, 8_000).is_some());
 }
 
+/// Presses buttons one after the other on the first screen, and returns what
+/// was stored.
+fn press(session: &mut Session, buttons: &[u16]) -> Option<Vec<u8>> {
+    let mut stored = None;
+    for button in buttons {
+        for turn in 0..4 {
+            stored = session.turn(if turn < 2 { *button } else { 0 }).or(stored);
+        }
+    }
+    stored
+}
+
+/// Three games that are as good as alike keep apart, and one can be erased.
+#[test]
+fn three_games_are_kept_apart() {
+    use z3_kit::games::GAMES;
+    use z3_kit::pilot::A;
+    use z3_kit::stage::facts;
+    const NOTE: u64 = 1 << 40;
+    let mut file: Vec<u8> = Vec::new();
+    for number in 0..GAMES {
+        let mut game = session("crown");
+        if number > 0 {
+            assert!(game.open(&file, number == 2));
+        }
+        if number == 1 {
+            // Down to the second, which is new.
+            press(&mut game, &[0, DOWN, A]);
+        }
+        for _ in 0..60 {
+            game.turn(0);
+        }
+        let state = &mut game.player.state;
+        assert_eq!(state.number(facts::SLOT), number as i64);
+        state.set_number(NOTE, number as i64 + 7);
+        state.set_flag(facts::SAVE, true);
+        let turns = 0..600;
+        file = turns
+            .into_iter()
+            .find_map(|turn| game.turn(if turn % 16 == 8 { A } else { 0 }))
+            .expect("a saved game");
+    }
+    let note = |file: &[u8], buttons: &[u16]| {
+        let mut game = session("crown");
+        assert!(game.open(file, false));
+        press(&mut game, buttons);
+        for _ in 0..60 {
+            game.turn(0);
+        }
+        assert!(game.player.state.current_land().is_some());
+        game.player.state.number(NOTE)
+    };
+    let mut game = session("crown");
+    assert!(game.open(&file, false));
+    press(&mut game, &[0]);
+    let first = game.player.draw().dots.clone();
+    assert!(first.iter().any(|dot| dot[0] > 200), "the screen is dark");
+    press(&mut game, &[DOWN]);
+    assert_ne!(game.player.draw().dots, first, "the cursor moves");
+    assert_eq!(note(&file, &[0, A]), 7);
+    assert_eq!(note(&file, &[0, DOWN, A]), 8);
+    // Up from the first goes round to the last line.
+    assert_eq!(note(&file, &[0, UP, UP, A]), 9);
+    // Erases the second: the last line, the game, and once more.
+    let mut game = session("crown");
+    assert!(game.open(&file, false));
+    assert!(press(&mut game, &[0, UP, A, UP, UP, A]).is_none());
+    let file = press(&mut game, &[A]).expect("without the second");
+    assert_eq!(note(&file, &[0, A]), 7);
+    assert_eq!(note(&file, &[0, DOWN, A]), 0);
+    assert_eq!(note(&file, &[0, UP, UP, A]), 9);
+}
+
 #[test]
 fn places_reach_as_far_as_64_bits() {
     let mut session = session("shores");

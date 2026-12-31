@@ -60,6 +60,8 @@ pub struct Adventure {
     /// Whether the quest is won, and what to say then.
     pub is_won: fn(&GameState) -> bool,
     pub won: u16,
+    /// What rises over the land after that, line by line.
+    pub credits: &'static [&'static str],
     pub numbers: Numbers,
 }
 
@@ -104,9 +106,7 @@ impl Adventure {
         runner: &mut IntegratedGame<'_, '_, Host<'_, S>>,
         game: &mut Game<'_>,
     ) {
-        let is_new = game.memory().current_land().is_none();
-        stage::begin(runner, game, &self.beginning);
-        if is_new {
+        if stage::begin(runner, game, &self.beginning) {
             game.set_amount(Amount::Magic, self.gear.magic);
         }
     }
@@ -133,6 +133,7 @@ impl Adventure {
         if state.current_land().is_some() {
             looks::show_things(state);
             self.show(state);
+            stage::show_credits(state, self.credits);
         }
         if stage::is_playing(game.memory()) {
             self.speak(game);

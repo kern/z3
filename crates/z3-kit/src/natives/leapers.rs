@@ -888,4 +888,137 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             _ => {}
         }
     }
+
+    /// Wanders about, and bounces like a ball once the hero runs into it.
+    pub fn ball(
+        &mut self,
+        k: usize,
+        says: &mut impl FnMut(&mut Self, usize),
+        fears: &mut impl FnMut(&mut Self, usize),
+    ) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        says(self, k);
+        self.game.set_sprite_cel_flags(
+            k,
+            self.game.sprite(k).cel_flags() & !0x80 | self.game.sprite(k).head_direction(),
+        );
+        self.move_xyz(k);
+        let t = self.check_tile_collision(k);
+        if t != 0 {
+            let mut sound = false;
+            if t & 3 == 0 {
+                self.game.set_sprite_signed_field(
+                    k,
+                    SpriteField::VelocityY,
+                    self.game
+                        .sprite(k)
+                        .signed_field(SpriteField::VelocityY)
+                        .wrapping_neg(),
+                );
+                sound = self.game.sprite(k).scratch_e() != 0;
+            }
+            // C jumps straight to play_sound after a vertical bounce when E
+            // is set, leaving x velocity untouched.
+            if !sound {
+                self.game.set_sprite_signed_field(
+                    k,
+                    SpriteField::VelocityX,
+                    self.game
+                        .sprite(k)
+                        .signed_field(SpriteField::VelocityX)
+                        .wrapping_neg(),
+                );
+            }
+            if self.game.sprite(k).scratch_e() != 0 {
+                sound = true;
+            }
+            if sound {
+                self.ball_sounds(k);
+            }
+        }
+        let zv = self
+            .game
+            .sprite(k)
+            .signed_field(SpriteField::VelocityZ)
+            .wrapping_sub(1);
+        self.game
+            .set_sprite_signed_field(k, SpriteField::VelocityZ, zv);
+        if self.game.sprite(k).signed_field(SpriteField::Z) < 0 {
+            self.game.set_sprite_z(k, 0);
+            let z = (zv.wrapping_neg() as u8) >> 2;
+            self.game.set_sprite_velocity_z(k, z);
+            if z & 0xfc != 0 {
+                self.ball_sounds(k);
+            }
+            self.ball_slows(k);
+        }
+        let f = (k as u8) ^ self.game.get_u8(at::FRAME_COUNTER);
+        if self.game.sprite(k).scratch_e() == 0 {
+            if self.game.sprite(k).head_direction() == 0 {
+                fears(self, k);
+                self.game.set_sprite_graphics(k, f >> 3 & 1);
+                if f & 0x3f == 0 {
+                    let x = (self.game.get_u16(at::LINK_X_COORD) & 0xff00) | self.random() as u16;
+                    let y = (self.game.get_u16(at::LINK_Y_COORD) & 0xff00) | self.random() as u16;
+                    let (xv, yv) = self.aim_at_signed(k, x, y, 8);
+                    self.game
+                        .set_sprite_signed_field(k, SpriteField::ScratchB, xv);
+                    self.game
+                        .set_sprite_signed_field(k, SpriteField::ScratchA, yv);
+                    if yv != 0 {
+                        let q = (self.game.sprite(k).cel_flags() | 64)
+                            ^ (self.game.sprite(k).velocity_x() >> 1 & 64);
+                        self.game.set_sprite_cel_flags(k, q);
+                    }
+                }
+                self.game
+                    .set_sprite_velocity_x(k, self.game.sprite(k).scratch_b());
+                self.game
+                    .set_sprite_velocity_y(k, self.game.sprite(k).scratch_a());
+            } else {
+                fears(self, k);
+                if f != 0 {
+                    self.game.set_sprite_graphics(k, f >> 2 & 1);
+                    self.game
+                        .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
+                    self.game
+                        .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
+                } else {
+                    self.game.set_sprite_head_direction(k, 0);
+                }
+            }
+        } else if self.game.sprite(k).velocity_x() | self.game.sprite(k).velocity_y() == 0 {
+            self.game.set_sprite_scratch_e(k, 0);
+        } else {
+            self.game.set_sprite_graphics(k, f >> 2 & 1);
+            self.game.set_sprite_head_direction(k, f << 2 & 128);
+        }
+    }
+
+    /// What the ball sounds like on the ground.
+    pub fn ball_sounds(&mut self, k: usize) {
+        self.sfx3(k, 0x32);
+    }
+
+    /// Makes the ball a little slower.
+    pub fn ball_slows(&mut self, k: usize) {
+        let x = self.game.sprite(k).signed_field(SpriteField::VelocityX);
+        if x != 0 {
+            self.game.set_sprite_signed_field(
+                k,
+                SpriteField::VelocityX,
+                x.wrapping_add(if x < 0 { 2 } else { -2 }),
+            );
+        }
+        let y = self.game.sprite(k).signed_field(SpriteField::VelocityY);
+        if y != 0 {
+            self.game.set_sprite_signed_field(
+                k,
+                SpriteField::VelocityY,
+                y.wrapping_add(if y < 0 { 2 } else { -2 }),
+            );
+        }
+    }
 }

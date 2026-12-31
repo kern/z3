@@ -40,8 +40,98 @@ pub const fn swing(angle: u16, radius: u8) -> i8 {
     }
 }
 
+/// Where several are who go around in a circle, how large it is, and how fast
+/// they go. They keep it where the unseen controllers keep theirs, so a room has
+/// either these or those.
+pub mod ring {
+    use z3_engine::fields::CONTROLLER_SCRATCH;
+    use z3_engine::game::Game;
+
+    const PHASE: usize = 0x08;
+    const RADIUS: usize = 0x0a;
+    const COUNT: usize = 0x0b;
+    const SPEED: usize = 0x0c;
+    const PLACES: usize = 0x10;
+
+    #[must_use]
+    pub fn phase(game: &Game<'_>) -> u16 {
+        game.get_u16(CONTROLLER_SCRATCH + PHASE)
+    }
+    pub fn set_phase(game: &mut Game<'_>, phase: u16) {
+        game.set_u16(CONTROLLER_SCRATCH + PHASE, phase);
+    }
+    #[must_use]
+    pub fn radius(game: &Game<'_>) -> u8 {
+        game.get_u8(CONTROLLER_SCRATCH + RADIUS)
+    }
+    pub fn set_radius(game: &mut Game<'_>, radius: u8) {
+        game.set_u8(CONTROLLER_SCRATCH + RADIUS, radius);
+    }
+    #[must_use]
+    pub fn count(game: &Game<'_>) -> u8 {
+        game.get_u8(CONTROLLER_SCRATCH + COUNT)
+    }
+    pub fn set_count(game: &mut Game<'_>, count: u8) {
+        game.set_u8(CONTROLLER_SCRATCH + COUNT, count);
+    }
+    #[must_use]
+    pub fn speed(game: &Game<'_>) -> u8 {
+        game.get_u8(CONTROLLER_SCRATCH + SPEED)
+    }
+    pub fn set_speed(game: &mut Game<'_>, speed: u8) {
+        game.set_u8(CONTROLLER_SCRATCH + SPEED, speed);
+    }
+
+    /// The bytes of the place with a number: across and down, low and high.
+    const fn bytes(at: usize) -> [usize; 4] {
+        [at, at + 0x10, at + 0x20, at + 0x30]
+    }
+    fn read(game: &Game<'_>, at: usize) -> (u16, u16) {
+        let [x, x_high, y, y_high] = bytes(at).map(|at| game.get_u8(CONTROLLER_SCRATCH + at));
+        (
+            u16::from_le_bytes([x, x_high]),
+            u16::from_le_bytes([y, y_high]),
+        )
+    }
+    #[must_use]
+    pub fn place(game: &Game<'_>, number: usize) -> (u16, u16) {
+        read(game, PLACES + number)
+    }
+    /// The place of a character, when the one in the middle has slot 0.
+    #[must_use]
+    pub fn place_of(game: &Game<'_>, slot: usize) -> (u16, u16) {
+        read(game, PLACES - 1 + slot)
+    }
+    pub fn set_place(game: &mut Game<'_>, number: usize, (x, y): (u16, u16)) {
+        let ([x, x_high], [y, y_high]) = (x.to_le_bytes(), y.to_le_bytes());
+        for (at, value) in bytes(PLACES + number)
+            .into_iter()
+            .zip([x, x_high, y, y_high])
+        {
+            game.set_u8(CONTROLLER_SCRATCH + at, value);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_ring_keeps_every_place_apart() {
+        use super::ring;
+        let mut state = z3_engine::game_state::GameState::default();
+        let mut game = z3_engine::game::Game::new(&mut state);
+        let place = |number: usize| (0x0a00 + number as u16 * 0x101, 0x1f00 - number as u16);
+        for number in 0..13 {
+            ring::set_place(&mut game, number, place(number));
+        }
+        ring::set_phase(&mut game, 0x1234);
+        for number in 0..13 {
+            assert_eq!(ring::place(&game, number), place(number));
+            assert_eq!(ring::place_of(&game, number + 1), place(number));
+        }
+        assert_eq!(ring::phase(&game), 0x1234);
+    }
+
     use super::*;
 
     #[test]

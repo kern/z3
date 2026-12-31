@@ -26,7 +26,8 @@ pub const WAYS: [(i64, i64); 4] = [(0, 1), (0, -1), (1, 0), (-1, 0)];
 #[must_use]
 pub fn read_on(state: &GameState, turn: u64) -> Option<u16> {
     if state.current_land().is_none() {
-        return Some(0);
+        // The first game of the first screen, if there is one.
+        return Some(if turn % 16 == 8 { A } else { 0 });
     }
     let reading = state.get_u8(at::MAIN_MODULE_INDEX) == MESSAGE_MODULE;
     reading.then_some(if turn & 8 != 0 { A } else { 0 })

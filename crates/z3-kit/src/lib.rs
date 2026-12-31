@@ -5,16 +5,17 @@
 //! a hero and a panel to show, enemies' habits and an autopilot. A quest
 //! then says only what is its own: maps, who lives there, words and numbers.
 //!
-//! - [`stage`]: beginning a game, showing the hero, the panel and characters.
+//! - [`games`]: the first screen, with three games to go on with.
+//! - [`stage`]: beginning a game, credits at its end, showing the hero, the panel and characters.
 //! - [`sheet`]: every picture by name, from a sprite sheet, the original's
 //!   asset file or [`art`]. [`files`] finds and reads those.
 //! - [`terrain`], [`masonry`] and [`grid`]: tiles that join, and lands of them.
 //! - [`dungeon`]: rooms, keys, doors, chests and traps from a simple plan.
 //! - [`gear`], [`shop`] and [`folk`]: weapons and potions, goods for coins, and
-//!   people and signs to talk to.
+//!   people to talk to, signs, and questions with two answers.
 //! - [`habits`] and [`things`]: how enemies move, and what flies or lies about.
-//! - [`natives`]: what the creatures, traps and companions of the original
-//!   adventure do. It runs its own characters with them.
+//! - [`natives`]: what the creatures, bosses, guards, traps and companions of
+//!   the original adventure do. It runs its own characters with them.
 //! - [`partner`]: someone who goes with the hero and fetches things.
 //! - [`foes`] and [`rulers`]: a list of everyone in the way, and the moves that
 //!   rulers of dungeons are put together from.
@@ -32,6 +33,7 @@ pub mod dungeon;
 pub mod files;
 pub mod foes;
 pub mod folk;
+pub mod games;
 pub mod gear;
 pub mod grid;
 pub mod guide;

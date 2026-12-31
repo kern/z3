@@ -992,4 +992,102 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.sfx2(k, 7)
         }
     }
+
+    /// Slides to and fro between walls and statues.
+    pub fn sliding_block(
+        &mut self,
+        k: usize,
+        meets_statue: &mut impl FnMut(&mut Self, usize) -> bool,
+    ) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        self.check_damage_to_and_from_link(k);
+        self.move_xy(k);
+        self.check_tile_collision(k);
+        if self.game.sprite(k).main_delay() == 0
+            && (!meets_statue(self, k) || self.game.sprite(k).wall_collision() & 15 != 0)
+        {
+            self.game.set_sprite_main_delay(k, 4);
+            self.game.set_sprite_signed_field(
+                k,
+                SpriteField::VelocityX,
+                self.game
+                    .sprite(k)
+                    .signed_field(SpriteField::VelocityX)
+                    .wrapping_neg(),
+            );
+            self.sfx2(k, 5)
+        }
+    }
+
+    /// A block of the floor that trembles, shoots at the hero and comes back.
+    pub fn loose_block(&mut self, k: usize, changes_tile: &mut impl FnMut(&mut Self, usize, u8)) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        self.check_damage_to_and_from_link(k);
+        let state = self.game.sprite(k).ai_state();
+        let delay = self.game.sprite(k).main_delay();
+        if state == 0 {
+            changes_tile(self, k, 0);
+            self.game.set_sprite_ai_state(k, 1);
+            self.game.set_sprite_main_delay(k, 64);
+            self.game.set_sprite_aux1_delay(k, 105)
+        } else if delay != 0 {
+            if delay == 1 {
+                self.game
+                    .set_sprite_x_low(k, self.game.sprite(k).scratch_a());
+                self.game
+                    .set_sprite_y_low(k, self.game.sprite(k).scratch_b())
+            } else {
+                self.game.set_sprite_signed_field(
+                    k,
+                    SpriteField::VelocityX,
+                    if delay >> 1 & 1 != 0 { -8 } else { 8 },
+                );
+                self.move_x(k);
+                self.game.set_sprite_velocity_x(k, 0)
+            }
+        } else if state == 1 {
+            const XT: [i8; 4] = [32, -32, 0, 0];
+            const YT: [i8; 4] = [0, 0, 32, -32];
+            const XD: [i8; 4] = [1, -1, 0, 0];
+            const YD: [i8; 4] = [0, 0, 1, -1];
+            let d = self.game.sprite(k).scratch_d() as usize;
+            let x = self.game.sprite(k).signed_field(SpriteField::VelocityX);
+            if x != XT[d] {
+                self.game
+                    .set_sprite_signed_field(k, SpriteField::VelocityX, x.wrapping_add(XD[d]))
+            }
+            let y = self.game.sprite(k).signed_field(SpriteField::VelocityY);
+            if y != YT[d] {
+                self.game
+                    .set_sprite_signed_field(k, SpriteField::VelocityY, y.wrapping_add(YD[d]))
+            }
+            self.move_xy(k);
+            if self.game.sprite(k).aux1_delay() == 0 {
+                self.get_16bit_coords(k);
+                if self.check_tile_collision(k) != 0 {
+                    self.game.set_sprite_ai_state(k, 2);
+                    self.game.set_sprite_aux1_delay(k, 64)
+                }
+            }
+        } else if self.game.sprite(k).aux1_delay() == 0 {
+            const X: [i8; 4] = [-16, 16, 0, 0];
+            const Y: [i8; 4] = [0, 0, -16, 16];
+            let d = self.game.sprite(k).scratch_d() as usize;
+            self.game
+                .set_sprite_signed_field(k, SpriteField::VelocityX, X[d]);
+            self.game
+                .set_sprite_signed_field(k, SpriteField::VelocityY, Y[d]);
+            self.move_xy(k);
+            if self.game.sprite(k).x_low() == self.game.sprite(k).scratch_a()
+                && self.game.sprite(k).y_low() == self.game.sprite(k).scratch_b()
+            {
+                self.game.set_sprite_state(k, 0);
+                changes_tile(self, k, 2)
+            }
+        }
+    }
 }

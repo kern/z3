@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 
 use z3_engine::artwork::{Depth, Image, Origin, Placed};
 use z3_engine::cel::CelCursor;
-use z3_engine::content::ContentPack;
+use z3_engine::content::{ContentPack, POINTER, POINTER_MESSAGES};
 use z3_engine::cues::Cue;
 use z3_engine::fields as at;
 use z3_engine::frame_support::main_show_text_message;
@@ -22,6 +22,7 @@ use z3_engine::sprite_state::SpriteInitialProperties;
 
 use crate::art::{self, Color};
 use crate::blank::plain_content;
+use crate::games;
 use crate::sheet::{self, FLASHES, Hero};
 use crate::sounds;
 
@@ -38,6 +39,16 @@ pub mod facts {
     pub const SEEN_HEALTH: u64 = SAVE + 4;
     pub const SWINGING: u64 = SAVE + 5;
     pub const GREETED: u64 = SAVE + 6;
+    /// The number of the game that is played, and the line of the cursor before.
+    pub const SLOT: u64 = SAVE + 7;
+    /// What the first screen is about to do with a game.
+    pub const ERASING: u64 = SAVE + 8;
+    /// Set when a game was erased, for the program to store that.
+    pub const ERASED: u64 = SAVE + 9;
+    /// Set to begin a new game beside the kept ones without asking.
+    pub const ANEW: u64 = SAVE + 10;
+    /// The turn in which the credits began.
+    pub const CREDITS: u64 = SAVE + 11;
 }
 
 pub const HEART: i64 = 8;
@@ -56,6 +67,26 @@ pub struct Beginning {
     pub greeting: u16,
 }
 
+/// Names what a quest says: a constant for the number of each text, and `ALL`
+/// for [`content`]. The numbers that questions need stay free.
+///
+/// A text may end with two answers, each after a `>`. [`crate::folk`] asks.
+#[macro_export]
+macro_rules! words {
+    ($($name:ident = $text:expr;)*) => {
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        #[repr(u16)]
+        enum Number { Nothing, PointerFirst, PointerSecond, $($name,)* }
+        const _: () = assert!(
+            Number::Nothing as usize == 0
+                && Number::PointerFirst as usize == 1
+                && Number::PointerSecond as usize == 2
+        );
+        $(pub const $name: u16 = Number::$name as u16;)*
+        pub const ALL: &[&str] = &["", "", "", $($text,)*];
+    };
+}
+
 /// Content with the quest's messages. The rest are pictures and lands, which
 /// belong to the program.
 #[must_use]
@@ -65,22 +96,36 @@ pub fn content(messages: &[&str]) -> Vec<u8> {
     for (number, message) in messages.iter().enumerate() {
         pack.set_message(number, message);
     }
+    if messages.iter().any(|message| message.contains(POINTER)) {
+        let free = POINTER_MESSAGES.map(|number| messages[number].is_empty());
+        assert_eq!(free, [true; 2], "questions need these numbers");
+        pack.set_pointer_messages();
+    }
     // Every blow hurts everyone; a quest says how much.
     pack.replace(ENEMY_DAMAGE, vec![0x11; 0x800]);
     pack.build()
 }
 
-/// The first module: starts a new game, or the one that was loaded.
+/// The first module: lets the player choose between the kept [`games`], and
+/// starts a new one or the one that was loaded. True when a new one began.
 pub fn begin<S: QuestScenes>(
     runner: &mut IntegratedGame<'_, '_, Host<'_, S>>,
     game: &mut Game<'_>,
     beginning: &Beginning,
-) {
+) -> bool {
+    if !games::choose(game, runner.save_file) {
+        return false;
+    }
     runner.prepare_session(game);
     // The original does this on its title screen.
     decompress_enemy_damage_subclasses(game, runner.overworld_assets);
-    if game.memory().current_land().is_none() {
-        game.bytes_mut().clear_save_block();
+    let is_new = game.memory().current_land().is_none();
+    if is_new {
+        let state = game.bytes_mut();
+        let slot = state.number(facts::SLOT);
+        // This forgets every fact as well.
+        state.clear_save_block();
+        state.set_number(facts::SLOT, slot);
         game.set_amount(Amount::MaxHealth, beginning.hearts * HEART);
         game.set_u8(at::LINK_SWORD_TYPE, 1);
         game.bytes_mut().enter_land(beginning.arrival);
@@ -92,6 +137,32 @@ pub fn begin<S: QuestScenes>(
     state.set_number(facts::SEEN_HEALTH, full);
     state.set_u8(at::MAIN_MODULE_INDEX, LOAD_FILE);
     state.set_u8(at::SUBMODULE_INDEX, 0);
+    is_new
+}
+
+/// Shows who made a quest, once, after it was won. The lines rise over the
+/// land while the hero is free to go on.
+pub fn show_credits(state: &mut GameState, lines: &[&str]) {
+    const APART: i64 = 16;
+    if lines.is_empty() || !state.flag(facts::WON) {
+        return;
+    }
+    if state.number(facts::CREDITS) == 0 {
+        if !is_playing(state) {
+            return;
+        }
+        let now = turns(state).max(1);
+        state.set_number(facts::CREDITS, now);
+        state.set_flag(facts::SAVE, true);
+    }
+    let risen = (turns(state) - state.number(facts::CREDITS)) / 2;
+    for (number, line) in lines.iter().enumerate() {
+        let y = 224 + number as i64 * APART - risen;
+        if (-APART..224).contains(&y) {
+            let left = 128 - line.len() as i64 * 3;
+            write(state, line, left, y, LIGHT);
+        }
+    }
 }
 
 pub fn play(state: &mut GameState, sound: u64) {
@@ -635,6 +706,13 @@ pub fn turns(state: &GameState) -> i64 {
 /// Breaks a text into lines. After three of them the panel waits for a button.
 #[must_use]
 pub fn lines(text: &str) -> String {
+    let (asked, answers) = text.split_at(text.find(POINTER).unwrap_or(text.len()));
+    let answers = answers.split(POINTER).skip(1).map(str::trim);
+    let answers = answers.map(|answer| format!("\n{POINTER} {answer}"));
+    wrapped(asked) + &answers.collect::<String>()
+}
+
+fn wrapped(text: &str) -> String {
     const LETTERS: usize = 22;
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {

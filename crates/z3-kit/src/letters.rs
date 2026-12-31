@@ -1,7 +1,7 @@
 //! The letters of the quest's words: five columns of seven dots each, with the
 //! top dot in the lowest bit.
 
-use z3_engine::content::ContentPack;
+use z3_engine::content::{ContentPack, POINTER};
 
 pub const LETTERS: [(char, [u8; 5]); 68] = [
     ('!', [0x00, 0x00, 0x5f, 0x00, 0x00]),
@@ -76,6 +76,8 @@ pub const LETTERS: [(char, [u8; 5]); 68] = [
 
 const LINE: u8 = 3;
 const SHADOW: u8 = 1;
+/// How wide a blank is.
+const BLANK: u8 = 6;
 
 pub fn write_letters(pack: &mut ContentPack) {
     for (letter, columns) in LETTERS {
@@ -88,4 +90,11 @@ pub fn write_letters(pack: &mut ContentPack) {
         }
         pack.set_letter(letter, 7, &dots);
     }
+    // The pointer of a question moves into the place of a blank.
+    let mut dots = [[0; 8]; 16];
+    for (y, width) in [1, 2, 3, 4, 3, 2, 1].into_iter().enumerate() {
+        dots[y + 4][1..=width].fill(LINE);
+    }
+    pack.set_letter(POINTER, BLANK, &dots);
+    pack.set_letter(' ', BLANK, &[[0; 8]; 16]);
 }

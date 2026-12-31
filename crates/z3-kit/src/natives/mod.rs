@@ -16,6 +16,7 @@ mod flyers;
 mod leapers;
 mod missiles;
 pub mod orbit;
+mod people;
 mod pickups;
 pub mod rooms;
 mod traps;
@@ -38,6 +39,14 @@ pub const RING_Y: [i8; 16] = [
 /// first of them its own.
 pub const CHAIN_X: at::Field = at::TRAIL_SCRATCH.at(0x1a4);
 pub const CHAIN_Y: at::Field = at::TRAIL_SCRATCH.at(0x2a4);
+
+/// Where the serpents are going, six of each: across and down, low and high.
+pub const SERPENT_AIMS: [at::Field; 4] = [
+    at::TRAIL_SCRATCH.at(0x300),
+    at::TRAIL_SCRATCH.at(0x306),
+    at::TRAIL_SCRATCH.at(0x30c),
+    at::TRAIL_SCRATCH.at(0x312),
+];
 
 /// Someone's mind for a turn: the game and what the quest answers the engine.
 pub struct Mind<'a, 'r, H> {
