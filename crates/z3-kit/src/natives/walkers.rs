@@ -1,4 +1,4 @@
-use super::Mind;
+use super::{CHAIN_X, CHAIN_Y, Mind, RING_X, RING_Y};
 use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
@@ -1676,5 +1676,324 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             _ => {}
         }
+    }
+
+    /// Walks about, and is a rock for a while after a blow.
+    pub fn rock_beast(&mut self, k: usize, stops_dash: &mut impl FnMut(&mut Self)) {
+        const Y_VELOCITY: [i8; 4] = [0, 0, 32, -32];
+        const X_VELOCITY: [i8; 4] = [32, -32, 0, 0];
+        if self.return_if_inactive(k) {
+            return;
+        }
+        let f = self.game.sprite(k).scratch_f();
+        if f == 0
+            && self.check_damage_from_link(k) & 1 != 0
+            && self.game.get_u8(at::SOUND_EFFECT_1) == 0
+        {
+            self.sfx2(k, 0x0b);
+        }
+        if self.check_damage_same_layer(k) {
+            self.nullify_hookshot_drag();
+            stops_dash(self);
+        }
+        if f == 14 {
+            self.game.set_sprite_ai_state(k, 2);
+            self.game.set_sprite_aux1_delay(k, 255);
+            self.game.set_sprite_aux2_delay(k, 64);
+        }
+        if self.return_if_recoiling(k) {
+            return;
+        }
+        match self.game.sprite(k).ai_state() {
+            0 if self.game.sprite(k).main_delay() == 0 => {
+                self.game
+                    .set_sprite_flags2(k, self.game.sprite(k).flags2() & !0x80);
+                self.game
+                    .set_sprite_deflection_bits(k, self.game.sprite(k).deflection_bits() & !4);
+                self.game
+                    .set_sprite_flags3(k, self.game.sprite(k).flags3() & !0x40);
+                self.game.set_sprite_ai_state(k, 1);
+                let delay = (self.random() & 31).wrapping_add(32);
+                self.game.set_sprite_main_delay(k, delay);
+                let b = self.game.sprite(k).scratch_b().wrapping_add(1);
+                let direction = if b == 4 {
+                    self.game.set_sprite_scratch_b(k, 0);
+                    self.direction_to_face_link(k)
+                } else {
+                    self.game.set_sprite_scratch_b(k, b);
+                    self.random() & 3
+                };
+                self.rock_beast_goes(k, direction, &X_VELOCITY, &Y_VELOCITY);
+            }
+            1 => {
+                if self.game.sprite(k).main_delay() == 0 {
+                    self.game.set_sprite_ai_state(k, 0);
+                    self.game.set_sprite_main_delay(k, 32);
+                } else {
+                    self.move_xy(k);
+                    if self.check_tile_collision(k) != 0 {
+                        let direction = self.game.sprite(k).scratch_d() ^ 1;
+                        self.rock_beast_goes(k, direction, &X_VELOCITY, &Y_VELOCITY);
+                        // C jumps to the `set_dir` label in case 0, whose
+                        // trailing `break` skips the walking-animation update.
+                        return;
+                    }
+                    let subtype = self.game.sprite(k).subtype2().wrapping_add(1);
+                    self.game.set_sprite_subtype2(k, subtype);
+                    self.game.set_sprite_scratch_a(
+                        k,
+                        (self.game.sprite(k).scratch_d() << 1) | ((subtype >> 2) & 1),
+                    );
+                }
+            }
+            2 => {
+                self.game
+                    .set_sprite_flags2(k, self.game.sprite(k).flags2() | 0x80);
+                self.game
+                    .set_sprite_deflection_bits(k, self.game.sprite(k).deflection_bits() | 4);
+                self.game
+                    .set_sprite_flags3(k, self.game.sprite(k).flags3() | 0x40);
+                if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+                    let aux1 = self.game.sprite(k).aux1_delay();
+                    if aux1 == 0 {
+                        self.game.set_sprite_ai_state(k, 0);
+                        self.game.set_sprite_main_delay(k, 16);
+                    } else if aux1 == 0x20 {
+                        self.game.set_sprite_aux2_delay(k, 0x40);
+                    }
+                } else {
+                    self.game
+                        .set_sprite_aux1_delay(k, self.game.sprite(k).aux1_delay().wrapping_add(1));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn rock_beast_goes(
+        &mut self,
+        k: usize,
+        direction: u8,
+        x_velocity: &[i8; 4],
+        y_velocity: &[i8; 4],
+    ) {
+        self.game.set_sprite_scratch_d(k, direction);
+        let j = usize::from(direction);
+        self.game.set_sprite_velocity_x(k, x_velocity[j] as u8);
+        self.game.set_sprite_velocity_y(k, y_velocity[j] as u8);
+    }
+
+    /// Strains at its chain, and lunges at the hero as far as that goes.
+    pub fn chained_beast(&mut self, k: usize) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        self.check_damage_to_and_from_link(k);
+        self.chain_follows(k);
+        if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0
+            && (self.game.sprite(k).velocity_x() | self.game.sprite(k).velocity_y()) != 0
+        {
+            let a = Self::convert_velocity_to_angle(
+                self.game.sprite(k).velocity_x(),
+                self.game.sprite(k).velocity_y(),
+            ) & 15;
+            self.game.set_sprite_scratch_d(k, a);
+        }
+        self.move_xyz(k);
+        self.game
+            .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
+        if (self.game.sprite(k).z() as i8) < 0 {
+            self.game.set_sprite_z(k, 0);
+            self.game.set_sprite_velocity_z(k, 0);
+        }
+        self.get_16bit_coords(k);
+        let x = u16::from_le_bytes([
+            self.game.sprite(k).scratch_a(),
+            self.game.sprite(k).scratch_b(),
+        ]);
+        let y = u16::from_le_bytes([
+            self.game.sprite(k).scratch_c(),
+            self.game.sprite(k).scratch_g(),
+        ]);
+        let close = self
+            .game
+            .get_u16(at::CUR_SPRITE_X)
+            .wrapping_sub(x)
+            .wrapping_add(48)
+            < 96
+            && self
+                .game
+                .get_u16(at::CUR_SPRITE_Y)
+                .wrapping_sub(y)
+                .wrapping_add(48)
+                < 96;
+        self.game.set_sprite_animation_clock(k, u8::from(close));
+        match self.game.sprite(k).ai_state() {
+            0 => {
+                if self.game.sprite(k).main_delay() == 0 {
+                    let s = self.game.sprite(k).subtype2().wrapping_add(1);
+                    self.game.set_sprite_subtype2(k, s);
+                    if s == 4 {
+                        let j = (self.random() & 15) as usize;
+                        self.game.set_sprite_subtype2(k, 0);
+                        self.game.set_sprite_ai_state(k, 2);
+                        self.game
+                            .set_sprite_velocity_x(k, RING_X[j].wrapping_mul(4) as u8);
+                        self.game
+                            .set_sprite_velocity_y(k, RING_Y[j].wrapping_mul(4) as u8);
+                        let _ = self.random();
+                        self.apply_speed_towards_link(k, 64);
+                        self.sfx3(k, 4);
+                    } else {
+                        let delay = (self.random() & 31) + 16;
+                        let j = (self.random() & 15) as usize;
+                        self.game.set_sprite_main_delay(k, delay);
+                        self.game.set_sprite_velocity_x(k, RING_X[j] as u8);
+                        self.game.set_sprite_velocity_y(k, RING_Y[j] as u8);
+                        self.game.set_sprite_ai_state(k, 1);
+                    }
+                } else {
+                    self.game.set_sprite_velocity_x(k, 0);
+                    self.game.set_sprite_velocity_y(k, 0);
+                }
+            }
+            1 => {
+                if self.game.sprite(k).main_delay() == 0 {
+                    self.game.set_sprite_main_delay(k, 32);
+                    self.game.set_sprite_ai_state(k, 0);
+                }
+                if self.game.sprite(k).main_delay() & 15 == 0 {
+                    self.chain_settles(k);
+                }
+                if self.game.sprite(k).z() == 0 {
+                    self.game.set_sprite_velocity_z(k, 16);
+                }
+                if !close {
+                    let (xv, yv) = self.aim_at(k, (x, y), 16);
+                    self.game.set_sprite_velocity_x(k, xv);
+                    self.game.set_sprite_velocity_y(k, yv);
+                    self.move_xy(k);
+                    self.game.set_sprite_main_delay(k, 12);
+                }
+            }
+            2 => {
+                if !close {
+                    self.game.set_sprite_velocity_x(
+                        k,
+                        (0u8).wrapping_sub(self.game.sprite(k).velocity_x()),
+                    );
+                    self.game.set_sprite_velocity_y(
+                        k,
+                        (0u8).wrapping_sub(self.game.sprite(k).velocity_y()),
+                    );
+                    self.move_xy(k);
+                    self.game.set_sprite_velocity_x(k, 0);
+                    self.game.set_sprite_velocity_y(k, 0);
+                    self.game.set_sprite_ai_state(k, 3);
+                    self.game.set_sprite_aux1_delay(k, 48);
+                }
+                self.chain_settles(k);
+                self.chain_settles(k);
+            }
+            3 => {
+                if self.game.sprite(k).aux1_delay() == 0 {
+                    self.game.set_sprite_ai_state(k, 0);
+                    self.game.set_sprite_main_delay(k, 48);
+                }
+                self.chain_settles(k);
+                self.chain_settles(k);
+            }
+            _ => {}
+        }
+    }
+
+    fn chain_settles(&mut self, k: usize) {
+        const M: [u8; 6] = [205, 154, 102, 51, 8, 0xbd];
+        let x = u16::from_le_bytes([
+            self.game.sprite(k).scratch_a(),
+            self.game.sprite(k).scratch_b(),
+        ]);
+        let y = u16::from_le_bytes([
+            self.game.sprite(k).scratch_c(),
+            self.game.sprite(k).scratch_g(),
+        ]);
+        let mut p = k * 8;
+        let dx = self.chain_hist_x(p).wrapping_sub(x);
+        let dy = self.chain_hist_y(p).wrapping_sub(y);
+        p += 1;
+        for _ in 0..6 {
+            let x3 = x.wrapping_add(share(dx, M[(p & 7) - 1]));
+            let y3 = y.wrapping_add(share(dy, M[(p & 7) - 1]));
+            let d = self.chain_hist_x(p).wrapping_sub(x3);
+            if d != 0 {
+                self.set_chain_hist_x(
+                    p,
+                    self.chain_hist_x(p)
+                        .wrapping_add(if (d as i16) < 0 { 1 } else { u16::MAX }),
+                );
+            }
+            let d = self.chain_hist_y(p).wrapping_sub(y3);
+            if d != 0 {
+                self.set_chain_hist_y(
+                    p,
+                    self.chain_hist_y(p)
+                        .wrapping_add(if (d as i16) < 0 { 1 } else { u16::MAX }),
+                );
+            }
+            p += 1;
+        }
+    }
+
+    fn chain_follows(&mut self, k: usize) {
+        let mut p = k * 8;
+        self.set_chain_hist_x(p, self.game.get_u16(at::CUR_SPRITE_X));
+        self.set_chain_hist_y(p, self.game.get_u16(at::CUR_SPRITE_Y));
+        for _ in 0..6 {
+            let x = self.chain_hist_x(p).wrapping_sub(self.chain_hist_x(p + 1));
+            if (x.wrapping_sub(8) as i16) >= 0 {
+                self.set_chain_hist_x(p + 1, self.chain_hist_x(p).wrapping_sub(8));
+            } else if (x.wrapping_add(8) as i16) < 0 {
+                self.set_chain_hist_x(p + 1, self.chain_hist_x(p).wrapping_add(8));
+            }
+            let y = self.chain_hist_y(p).wrapping_sub(self.chain_hist_y(p + 1));
+            if (y.wrapping_sub(8) as i16) >= 0 {
+                self.set_chain_hist_y(p + 1, self.chain_hist_y(p).wrapping_sub(8));
+            } else if (y.wrapping_add(8) as i16) < 0 {
+                self.set_chain_hist_y(p + 1, self.chain_hist_y(p).wrapping_add(8));
+            }
+            p += 1;
+        }
+    }
+
+    fn set_chain_hist_x(&mut self, p: usize, v: u16) {
+        self.game.set_u16(CHAIN_X + p * 2, v)
+    }
+
+    fn set_chain_hist_y(&mut self, p: usize, v: u16) {
+        self.game.set_u16(CHAIN_Y + p * 2, v)
+    }
+
+    fn chain_hist_x(&self, p: usize) -> u16 {
+        self.game.get_u16(CHAIN_X + p * 2)
+    }
+
+    fn chain_hist_y(&self, p: usize) -> u16 {
+        self.game.get_u16(CHAIN_Y + p * 2)
+    }
+}
+
+/// A part of a short way, where 256 is all of it.
+fn share(a: u16, b: u8) -> u16 {
+    let lo = a as u8;
+    let magnitude = if (lo as i8) < 0 {
+        (0u8).wrapping_sub(lo)
+    } else {
+        lo
+    };
+    let product = ((magnitude as u16 * b as u16) >> 8) as u8;
+    if (lo as i8) < 0 {
+        !(product as u16)
+    } else {
+        product as u16
     }
 }

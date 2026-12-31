@@ -32,6 +32,11 @@ pub const RING_Y: [i8; 16] = [
     -16, -14, -11, -8, 0, 8, 11, 14, 16, 14, 11, 8, 0, -9, -11, -14,
 ];
 
+/// Where the links of every chain are: eight places for each character, the
+/// first of them its own.
+pub const CHAIN_X: at::Field = at::TRAIL_SCRATCH.at(0x1a4);
+pub const CHAIN_Y: at::Field = at::TRAIL_SCRATCH.at(0x2a4);
+
 /// Someone's mind for a turn: the game and what the quest answers the engine.
 pub struct Mind<'a, 'r, H> {
     pub game: &'a mut Game<'r>,
@@ -349,6 +354,15 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
         let _ = self
             .body()
             .sprite_garnish_spawn_sparkle(slot, x as u16, y as u16);
+    }
+
+    /// The side a sound comes from.
+    pub fn sound_pan(&mut self, slot: usize) -> u8 {
+        z3_engine::misc::calculate_sfx_pan(self.game, self.sprite_x(slot))
+    }
+
+    fn misc_bug_fixes_enabled(&self) -> bool {
+        self.host.enhanced_features0() & z3_core::config::FEATURE_MISC_BUG_FIXES != 0
     }
 
     /// Stops a hero who dashes.
