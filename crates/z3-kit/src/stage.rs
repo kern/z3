@@ -22,6 +22,7 @@ use z3_engine::sprite_state::SpriteInitialProperties;
 
 use crate::art::{self, Color};
 use crate::blank::plain_content;
+use crate::games;
 use crate::sheet::{self, FLASHES, Hero};
 use crate::sounds;
 
@@ -38,6 +39,16 @@ pub mod facts {
     pub const SEEN_HEALTH: u64 = SAVE + 4;
     pub const SWINGING: u64 = SAVE + 5;
     pub const GREETED: u64 = SAVE + 6;
+    /// The number of the game that is played, and the line of the cursor before.
+    pub const SLOT: u64 = SAVE + 7;
+    /// What the first screen is about to do with a game.
+    pub const ERASING: u64 = SAVE + 8;
+    /// Set when a game was erased, for the program to store that.
+    pub const ERASED: u64 = SAVE + 9;
+    /// Set to begin a new game beside the kept ones without asking.
+    pub const ANEW: u64 = SAVE + 10;
+    /// The turn in which the credits began.
+    pub const CREDITS: u64 = SAVE + 11;
 }
 
 pub const HEART: i64 = 8;
@@ -95,17 +106,26 @@ pub fn content(messages: &[&str]) -> Vec<u8> {
     pack.build()
 }
 
-/// The first module: starts a new game, or the one that was loaded.
+/// The first module: lets the player choose between the kept [`games`], and
+/// starts a new one or the one that was loaded. True when a new one began.
 pub fn begin<S: QuestScenes>(
     runner: &mut IntegratedGame<'_, '_, Host<'_, S>>,
     game: &mut Game<'_>,
     beginning: &Beginning,
-) {
+) -> bool {
+    if !games::choose(game, runner.save_file) {
+        return false;
+    }
     runner.prepare_session(game);
     // The original does this on its title screen.
     decompress_enemy_damage_subclasses(game, runner.overworld_assets);
-    if game.memory().current_land().is_none() {
-        game.bytes_mut().clear_save_block();
+    let is_new = game.memory().current_land().is_none();
+    if is_new {
+        let state = game.bytes_mut();
+        let slot = state.number(facts::SLOT);
+        // This forgets every fact as well.
+        state.clear_save_block();
+        state.set_number(facts::SLOT, slot);
         game.set_amount(Amount::MaxHealth, beginning.hearts * HEART);
         game.set_u8(at::LINK_SWORD_TYPE, 1);
         game.bytes_mut().enter_land(beginning.arrival);
@@ -117,6 +137,32 @@ pub fn begin<S: QuestScenes>(
     state.set_number(facts::SEEN_HEALTH, full);
     state.set_u8(at::MAIN_MODULE_INDEX, LOAD_FILE);
     state.set_u8(at::SUBMODULE_INDEX, 0);
+    is_new
+}
+
+/// Shows who made a quest, once, after it was won. The lines rise over the
+/// land while the hero is free to go on.
+pub fn show_credits(state: &mut GameState, lines: &[&str]) {
+    const APART: i64 = 16;
+    if lines.is_empty() || !state.flag(facts::WON) {
+        return;
+    }
+    if state.number(facts::CREDITS) == 0 {
+        if !is_playing(state) {
+            return;
+        }
+        let now = turns(state).max(1);
+        state.set_number(facts::CREDITS, now);
+        state.set_flag(facts::SAVE, true);
+    }
+    let risen = (turns(state) - state.number(facts::CREDITS)) / 2;
+    for (number, line) in lines.iter().enumerate() {
+        let y = 224 + number as i64 * APART - risen;
+        if (-APART..224).contains(&y) {
+            let left = 128 - line.len() as i64 * 3;
+            write(state, line, left, y, LIGHT);
+        }
+    }
 }
 
 pub fn play(state: &mut GameState, sound: u64) {

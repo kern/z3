@@ -83,6 +83,7 @@ static ADVENTURE: Adventure = Adventure {
     foes: &FOES,
     is_won: |state| state.flag(fact::KING_FELL),
     won: words::WON,
+    credits: words::CREDITS,
     numbers: Numbers {
         say: fact::SAY,
         song: fact::SONG,

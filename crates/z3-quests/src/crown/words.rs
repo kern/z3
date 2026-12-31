@@ -33,3 +33,15 @@ z3_kit::words! {
     BEAST_FELL = "The guardian fell! Above, the Hollow King is waiting for you.";
     WON = "The Hollow King is free at last, and the crown is whole. Peace returns!";
 }
+
+pub const CREDITS: &[&str] = &[
+    "THE HOLLOW CROWN",
+    "",
+    "The elder, who knew the way",
+    "The smith, who kept the edge",
+    "Pip, who fetched the coins",
+    "",
+    "and the hero, who carried it all",
+    "",
+    "The isle thanks you",
+];

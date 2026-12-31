@@ -24,7 +24,7 @@ Plays quests made for the engine of the original game.
 
 QUEST is crown, shores, garden, clockwork or lamp. Without it, choose in the window.
 
-  --new          start over instead of continuing the saved game
+  --new          begin a new game without asking, if one of three is free
   --watch        let the quest play itself
   --plain        show the original's 256 by 224 dots instead of a wide picture
   --saves DIR    where saved games are kept
@@ -380,9 +380,8 @@ impl Program {
             ..Margins::default()
         };
         let mut session = Session::new(entry, margins);
-        if !self.options.new
-            && let Ok(saved) = fs::read(self.save_path())
-            && !session.continue_from(&saved)
+        if let Ok(saved) = fs::read(self.save_path())
+            && !session.open(&saved, self.options.new)
         {
             eprintln!(
                 "The saved game cannot be read, so {} starts over.",

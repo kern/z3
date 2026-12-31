@@ -141,7 +141,20 @@ impl Session {
         }
     }
 
-    /// Continues from what [`Self::saved`] returned. False if it cannot.
+    /// Takes what [`Self::turn`] returned to store. The quest then begins with
+    /// the choice of a game, or `anew` with a new one if there is room. False
+    /// if it cannot be read.
+    pub fn open(&mut self, saved: &[u8], anew: bool) -> bool {
+        if self.entry.name == "lamp" {
+            // That quest has one game.
+            return anew || self.continue_from(saved);
+        }
+        self.player.state.set_flag(stage::facts::ANEW, anew);
+        self.player.load_saved_games(saved)
+    }
+
+    /// Continues the first game of what [`Self::turn`] returned to store.
+    /// False if it cannot.
     pub fn continue_from(&mut self, saved: &[u8]) -> bool {
         self.player.load_saved_games(saved)
             && self
@@ -170,11 +183,16 @@ impl Session {
         let Player {
             state, save_file, ..
         } = &mut self.player;
+        if state.flag(stage::facts::ERASED) {
+            state.set_flag(stage::facts::ERASED, false);
+            return Some(self.player.saved_games());
+        }
         if !state.flag(stage::facts::SAVE) || state.get_u8(at::MAIN_MODULE_INDEX) != 9 {
             return None;
         }
         state.set_flag(stage::facts::SAVE, false);
-        state.save_game(0, &mut save_file[..]);
+        let number = state.number(stage::facts::SLOT) as usize;
+        state.save_game(number, &mut save_file[..]);
         Some(self.player.saved_games())
     }
 }

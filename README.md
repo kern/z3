@@ -52,9 +52,9 @@ cargo run --release -p z3-quests -- crown
 | Q | Drink a potion (The Hollow Crown) |
 | P, F, Escape | Pause, fullscreen, back |
 
-A game controller works too. Add `--watch` to let a quest play itself, `--new`
-to start over, and `--help` for everything else. Games are saved in `.z3-play` in your
-home folder.
+A game controller works too. Each quest keeps three games in `.z3-play` in your
+home folder, and asks which one goes on. Add `--watch` to let a quest play itself,
+`--new` to begin another game without asking, and `--help` for everything else.
 
 ### Change the pictures
 
@@ -134,7 +134,7 @@ flowchart LR
 | --- | --- |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus and text |
 | `z3-play` | Plays any quest: paints pictures of any size and mixes sound |
-| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, an autopilot. The original's creatures, bosses, guards, room traps and companions live here too, so every quest can use them |
+| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, a choice of three games, credits, an autopilot. The original's creatures, bosses, guards, room traps and companions live here too, so every quest can use them |
 | `z3-quests`, `z3-demo` | The example quests, and the window program `z3-play` |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-native` | The original adventure's window program, `z3` |

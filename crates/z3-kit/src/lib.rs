@@ -5,7 +5,8 @@
 //! a hero and a panel to show, enemies' habits and an autopilot. A quest
 //! then says only what is its own: maps, who lives there, words and numbers.
 //!
-//! - [`stage`]: beginning a game, showing the hero, the panel and characters.
+//! - [`games`]: the first screen, with three games to go on with.
+//! - [`stage`]: beginning a game, credits at its end, showing the hero, the panel and characters.
 //! - [`sheet`]: every picture by name, from a sprite sheet, the original's
 //!   asset file or [`art`]. [`files`] finds and reads those.
 //! - [`terrain`], [`masonry`] and [`grid`]: tiles that join, and lands of them.
@@ -32,6 +33,7 @@ pub mod dungeon;
 pub mod files;
 pub mod foes;
 pub mod folk;
+pub mod games;
 pub mod gear;
 pub mod grid;
 pub mod guide;

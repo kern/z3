@@ -247,7 +247,11 @@ impl GameState {
     /// Panics if there is no such number.
     pub fn save_game(&mut self, number: usize, save_file: &mut [u8]) {
         assert!(number < SLOTS, "there are {SLOTS} saved games");
-        let block = self.save_block();
+        let mut block = self.save_block();
+        // Games that are alike otherwise must differ, as what is kept beside
+        // them is found by their blocks. The original's sum of the block is
+        // here, which only its own save screen writes and checks.
+        block[SAVE_BLOCK_SIZE - 1] = number as u8 + 1;
         save_file[number * SAVE_BLOCK_SIZE..][..SAVE_BLOCK_SIZE].copy_from_slice(&block);
         self.keep_save(&block, save_file);
     }
@@ -261,6 +265,27 @@ impl GameState {
         };
         self.load_saved_game(block);
         true
+    }
+
+    /// A game kept with [`Self::save_game`] as it would go on, to tell something
+    /// about it. This game stays as it is.
+    #[must_use]
+    pub fn kept_game(&self, number: usize, save_file: &[u8]) -> Option<Self> {
+        let mut game = Self::filled_for(self.active_quest(), 0);
+        game.saves = self.saves.clone();
+        game.continue_game(number, save_file).then_some(game)
+    }
+
+    /// Forgets a game kept with [`Self::save_game`].
+    ///
+    /// # Panics
+    /// Panics if there is no such number.
+    pub fn erase_game(&mut self, number: usize, save_file: &mut [u8]) {
+        assert!(number < SLOTS, "there are {SLOTS} saved games");
+        save_file[number * SAVE_BLOCK_SIZE..][..SAVE_BLOCK_SIZE].fill(0);
+        let games = save_file.as_chunks::<SAVE_BLOCK_SIZE>().0;
+        let kept = |entry: &Entry| games.iter().take(SLOTS).any(|game| game[..] == entry.block);
+        self.saves.0.retain(kept);
     }
 
     /// Continues the saved game `block`.
