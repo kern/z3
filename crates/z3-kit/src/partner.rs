@@ -1,9 +1,9 @@
-//! Someone who goes with the hero and brings them what lies about.
+//! Someone who goes with the hero and picks up what they walk over.
 //!
 //! A quest says who, lets them [stand](Partner::waits) somewhere until the hero
 //! talks to them, and [runs](Partner::run) them from then on.
 
-use z3_engine::artwork::{Depth, Image};
+use z3_engine::artwork::Image;
 use z3_engine::bodies::{Facing, Gait};
 use z3_engine::fields as at;
 use z3_engine::game::Game;
@@ -16,15 +16,15 @@ use std::sync::{Arc, OnceLock};
 use crate::art;
 use crate::folk;
 use crate::natives::companion;
-use crate::sheet::{flashing, picture};
+use crate::sheet::flashing;
 use crate::sounds;
-use crate::stage::{self, Host, middle_of_character, toward, turns};
+use crate::stage::{self, Host, middle_of_character, turns};
 use crate::things::{self, FINE, What};
 
-/// How far around them they see what lies about, in dots.
-const SIGHT: i64 = 48;
-/// How fast they bring it, in dots a turn.
-const HASTE: i64 = 2;
+/// How near something is that they pick up, in dots.
+const REACH: i64 = 13;
+/// Turns that something lies there before they do.
+const RESTS: i64 = 24;
 /// A hero who is so far from their last step came another way.
 const JUMP: i64 = 32;
 
@@ -62,7 +62,7 @@ impl Partner {
         state.flag(self.joined)
     }
 
-    fn show(&self, state: &mut GameState, (x, y): WidePlace, facing: Facing, turn: i64) {
+    fn show(&self, state: &mut GameState, place: WidePlace, facing: Facing, turn: i64) {
         let body = self.body.get_or_init(|| {
             let bodies = flashing(self.pictures).into_iter();
             let own = bodies.map(|colors| colors[self.colors].clone());
@@ -71,8 +71,7 @@ impl Partner {
         });
         let pose = usize::from(self.gait.pose(facing, turn as u8)) % body.len();
         let image = &body[pose][usize::from(self.gait.turns == Some(facing))];
-        stage::show(state, &picture("shadow"), (x, y + 11), Depth::Characters);
-        stage::stand(state, image, (x + 8, y + 17));
+        stage::stand_on_shadow(state, image, place);
     }
 
     /// Runs them while they stand somewhere. They come along once the hero
@@ -121,10 +120,10 @@ impl Partner {
         let turn = if walks { turns(state) } else { 0 };
         // Nobody sees them where they would hide the hero.
         if far(away) >= 6 {
-            self.show(state, place, Facing::from_number(step.look & 3), turn);
+            self.show(state, place, step.facing(), turn);
         }
         if stage::is_playing(state) {
-            fetch(state, middle_of_character(place));
+            pick_up(state, middle_of_character(place));
         }
     }
 }
@@ -135,18 +134,16 @@ fn from_hero(game: &Game<'_>, (x, y): (u16, u16)) -> (i64, i64) {
     (away(x, at::LINK_X_COORD), away(y, at::LINK_Y_COORD))
 }
 
-/// Brings the hero what lies near.
-fn fetch(state: &mut GameState, near: WidePlace) {
-    const RESTS: i64 = 24;
-    let hero = stage::middle(state);
+/// Picks up for the hero what they walk over. What lies apart stays there.
+fn pick_up(state: &mut GameState, near: WidePlace) {
+    let (x, y) = stage::middle(state);
     for (number, mut thing) in things::all(state) {
         let is_small = matches!(
             thing.what,
             What::Coin | What::RedCoin | What::Heart | What::Jar
         );
-        if is_small && thing.age > RESTS && thing.is_near(near, SIGHT) {
-            let (across, down) = toward(thing.dot(), hero, HASTE * FINE);
-            thing.place = (thing.place.0 + across, thing.place.1 + down);
+        if is_small && thing.age > RESTS && thing.is_near(near, REACH) {
+            thing.place = (x * FINE, y * FINE);
             things::set(state, number, Some(thing));
         }
     }

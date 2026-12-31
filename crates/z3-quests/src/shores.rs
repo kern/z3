@@ -514,8 +514,8 @@ impl QuestScenes for Scenes {
         if kind == PEARL {
             let height = i64::from(turn / 8 % 4 % 3);
             let state = game.bytes_mut();
-            stage::show(state, &art::SHADOW, (x + 1, y + 11), Depth::Characters);
-            stage::stand(state, &pictures.pearl, (x + 8, y + 13 - height));
+            stage::show(state, &art::SHADOW, (x + 1, y + 11), Depth::SHADOW);
+            stage::hover(state, &pictures.pearl, (x + 8, y + 13), height);
             if stage::is_taken(host, game, slot) {
                 let state = game.bytes_mut();
                 state.set_return_place(standing_on(stage::hero_tile(state)));

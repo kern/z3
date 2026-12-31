@@ -1,13 +1,12 @@
 //! People who stand around and talk, and signs.
 
-use z3_engine::artwork::Depth;
 use z3_engine::game::Game;
 use z3_engine::land::TilePlace;
 use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite::Sprite;
 
 use crate::natives::Mind;
-use crate::sheet::{picture, pictures};
+use crate::sheet::pictures;
 use crate::stage::{self, Host};
 
 /// How far around someone the hero can talk to them.
@@ -24,11 +23,10 @@ pub fn stand<S: QuestScenes>(
     name: &str,
 ) -> bool {
     let state = game.bytes_mut();
-    let (x, y) = state.character_place(slot);
+    let place = state.character_place(slot);
     let bodies = pictures(name);
     let step = (stage::turns(state) / 40) as usize % bodies.len();
-    stage::show(state, &picture("shadow"), (x, y + 11), Depth::Characters);
-    stage::stand(state, &bodies[step], (x + 8, y + 17));
+    stage::stand_on_shadow(state, &bodies[step], place);
     is_asked(host, game, slot)
 }
 

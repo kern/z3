@@ -176,5 +176,5 @@ fn show(state: &mut GameState, offer: &Offer) {
     stage::stand(state, &looks::image(offer.picture), (x, y));
     let label = art::words(&offer.price.to_string(), stage::LIGHT);
     let left = x - label.width() as i64 / 2;
-    stage::show(state, &label, (left, y + 1), Depth::Characters);
+    stage::show(state, &label, (left, y + 1), Depth::Standing(y));
 }

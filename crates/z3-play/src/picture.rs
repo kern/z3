@@ -119,6 +119,8 @@ impl Painter {
         let off = canvas.view.brightness & 0x80 != 0;
         let outdoors = game.get_u8(at::MAIN_MODULE_INDEX) == 9 && !self.blocks.is_empty();
         let ground = GroundView::new(game, &wanted);
+        let mut artwork = game.memory().artwork().to_vec();
+        artwork.sort_by_key(|picture| picture.depth.order());
         for row in 0..height {
             let line = row as i32 - wanted.top as i32;
             if let Ok(line) = usize::try_from(line) {
@@ -129,14 +131,13 @@ impl Painter {
                 let row = &mut self.picture.dots[row * width..][..width];
                 let row = &mut row[wanted.left - shown.left..width - (wanted.right - shown.right)];
                 let area = outdoors.then(|| (game.memory(), &self.blocks[..]));
-                let artwork = game.memory().artwork();
                 let state = &self.state;
                 let ground = ground.as_ref();
                 paint_line(
                     canvas,
                     state,
                     (area, ground),
-                    artwork,
+                    &artwork,
                     (line, shown.left),
                     row,
                 );
@@ -164,6 +165,7 @@ fn paint_line(
     canvas: &Canvas,
     state: &LineState,
     (area, ground): (Option<Area<'_>>, Option<&GroundView>),
+    // In order, from back to front.
     artwork: &[Placed],
     (line, left): (i32, usize),
     row: &mut [[u8; 3]],
@@ -190,13 +192,16 @@ fn paint_line(
     if let Some(ground) = ground {
         ground.paint(&layers, line, row, Depth::Backdrop);
     }
-    for depth in [Depth::Backdrop, Depth::Characters, Depth::Front] {
-        for picture in artwork.iter().filter(|picture| picture.depth == depth) {
-            layers.paint_artwork(picture, i64::from(line), row);
-        }
-        if let Some(ground) = ground.filter(|_| depth == Depth::Characters) {
-            ground.paint(&layers, line, row, depth);
-        }
+    let front = artwork.partition_point(|picture| picture.depth != Depth::Front);
+    let (artwork, front) = artwork.split_at(front);
+    for picture in artwork {
+        layers.paint_artwork(picture, i64::from(line), row);
+    }
+    if let Some(ground) = ground {
+        ground.paint(&layers, line, row, Depth::Characters);
+    }
+    for picture in front {
+        layers.paint_artwork(picture, i64::from(line), row);
     }
 }
 
@@ -462,7 +467,7 @@ impl Line<'_> {
         let shows = |layer: usize| visible & 1 << layer != 0;
         match depth {
             Depth::Front => true,
-            Depth::Characters => !RAISED.iter().any(|&(layer, priority)| {
+            Depth::Characters | Depth::Standing(_) => !RAISED.iter().any(|&(layer, priority)| {
                 let dot = self.layers[layer].get(column);
                 let covers = |dot: &Dot| dot.color != 0 && dot.priority == priority;
                 shows(layer) && dot.is_some_and(covers)
