@@ -72,7 +72,7 @@ that one to yourself.
 
 ## Play the original adventure
 
-The game's pictures, rooms, music and text are not in this repository. You need
+The ROM and the files taken out of it are not in this repository. You need
 your own ROM of the US version, with this SHA-256:
 
 ```text
@@ -205,5 +205,7 @@ the C version in [`c/`](c/README.md). That project used the picture and sound ch
 game.
 
 The code is under the [MIT license](LICENSE.txt). The Legend of Zelda belongs to
-Nintendo. This project has no connection with Nintendo and includes none of the
-game's pictures, music or text files.
+Nintendo, and this project has no connection with Nintendo. The ROM and the files
+taken out of it are not included, and git ignores them. The recordings in `saves/ref/`,
+which come from the C project, are snapshots of the console's memory and so hold some of
+the game's data.

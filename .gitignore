@@ -1,3 +1,13 @@
+# The original game, and what is taken out of it. Never commit these.
+*.sfc
+*.smc
+*.zspr
+*.spc
+*.pcm
+*.brr
+zelda3_assets.*
+/saves/save_file.*
+
 /.vscode/
 /.venv/
 .DS_Store
@@ -7,8 +17,6 @@
 /extract/dungeon/*.yaml
 /extract/img/
 /extract/old/
-/zelda3.sfc
-/zelda3.smc
 /saves/*.sav
 /saves/sram.dat
 /saves/sram.bak
@@ -20,7 +28,6 @@ __pycache__
 /msu/
 /tmp/
 /target/
-/zelda3_assets.dat
 /c/zelda3.*.ini
 /z3.toml
 /zelda3.wiki
