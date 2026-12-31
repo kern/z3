@@ -919,4 +919,77 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
         }
     }
+
+    /// A tile of the floor gets up, spins, flies at the hero and breaks on
+    /// whatever it meets. `gets_up` leaves a gap in the floor.
+    pub fn loose_tile(
+        &mut self,
+        k: usize,
+        gets_up: &mut impl FnMut(&mut Self, usize),
+        breaks: &mut impl FnMut(&mut Self, usize),
+    ) {
+        if self.return_if_paused(k) {
+            return;
+        }
+        let mut shatter = self.game.sprite(k).hit_timer() != 0;
+        if !shatter {
+            self.game.set_sprite_ignore_projectile(k, 1);
+            match self.game.sprite(k).ai_state() {
+                0 => {
+                    gets_up(self, k);
+                    self.game.set_sprite_ai_state(k, 1);
+                    self.game.set_sprite_main_delay(k, 128)
+                }
+                1 => {
+                    let delay = self.game.sprite(k).main_delay();
+                    if delay == 0 {
+                        self.game.set_sprite_ai_state(k, 2);
+                        self.game.set_sprite_main_delay(k, 16);
+                        self.apply_speed_towards_link(k, 32)
+                    } else {
+                        if delay >= 0x40 {
+                            self.game
+                                .set_sprite_signed_field(k, SpriteField::VelocityZ, 4);
+                            self.move_z(k)
+                        }
+                        self.tile_spins(k)
+                    }
+                }
+                2 => {
+                    self.game.set_sprite_ignore_projectile(k, 0);
+                    let delay = self.game.sprite(k).main_delay();
+                    if delay != 0 && delay & 3 == 0 {
+                        self.apply_speed_towards_link(k, 32)
+                    }
+                    if !self.check_damage_to_and_from_link(k) {
+                        self.move_xy(k);
+                        self.game.set_u16(
+                            at::CUR_SPRITE_Y,
+                            self.game
+                                .get_u16(at::CUR_SPRITE_Y)
+                                .wrapping_sub(self.game.sprite(k).z() as u16),
+                        );
+                        if self.check_tile_collision(k) == 0 {
+                            self.tile_spins(k);
+                            return;
+                        }
+                    }
+                    shatter = true
+                }
+                _ => {}
+            }
+        }
+        if shatter {
+            breaks(self, k);
+        }
+    }
+
+    fn tile_spins(&mut self, k: usize) {
+        let s = self.game.sprite(k).subtype2().wrapping_add(1);
+        self.game.set_sprite_subtype2(k, s);
+        self.game.set_sprite_graphics(k, s >> 2 & 1);
+        if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0 {
+            self.sfx2(k, 7)
+        }
+    }
 }

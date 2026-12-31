@@ -8,7 +8,7 @@
 /// and its number there, `x` or `y` if it is turned around, and its place.
 pub type Poses = (&'static str, (usize, usize), &'static [&'static str]);
 
-pub const POSES: [Poses; 30] = [
+pub const POSES: [Poses; 31] = [
     (
         "spitter",
         (24, 22),
@@ -149,6 +149,14 @@ pub const POSES: [Poses; 30] = [
         ],
     ),
     ("trap", (24, 16), &["85/140 S82.38@2,0"]),
+    (
+        "loose-tile",
+        (16, 16),
+        &[
+            "84/14 s82.3@0,0 s82.3x@8,0 s82.3y@0,8 s82.3xy@8,8",
+            "84/14 s82.19@0,0 s82.19x@8,0 s82.19y@0,8 s82.19xy@8,8",
+        ],
+    ),
     (
         "bonelord",
         (24, 38),

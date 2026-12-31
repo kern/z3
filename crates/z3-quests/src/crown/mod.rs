@@ -57,6 +57,8 @@ pub(crate) mod fact {
     pub const CAME: u64 = 12;
     /// Where the hero came to this land, across and down.
     pub const ENTRY: [u64; 2] = [13, 14];
+    /// Whether the penguin goes along.
+    pub const PIP: u64 = 15;
     /// A clock that runs while a weapon is used.
     pub const BUSY: u64 = 1;
 }
@@ -206,6 +208,10 @@ impl QuestScenes for Scenes {
         } else {
             FOES.run(host, game, (slot, kind), rulers::run);
         }
+    }
+
+    fn run_follower(host: &mut Host<'_, Self>, game: &mut Game<'_>) {
+        world::PIP.run(host, game);
     }
 
     fn finish_sprite_death(

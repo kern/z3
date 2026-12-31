@@ -4,6 +4,7 @@
 
 use std::sync::LazyLock;
 
+use z3_engine::bodies::Gait;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::TilePlace;
@@ -14,6 +15,7 @@ use super::hero::GEAR;
 use super::{fact, hero, words};
 use z3_kit::adventure::Door;
 use z3_kit::island::{Building, Chart, Island, Villager, Wild};
+use z3_kit::partner::Partner;
 use z3_kit::shop::{self, Errand, Goods, Offer, Shop, Words};
 use z3_kit::stage::{self, Host, facts};
 
@@ -120,6 +122,7 @@ const MERCHANT: u8 = FOLK + 2;
 const VILLAGER: u8 = FOLK + 3;
 const HOODED: u8 = FOLK + 4;
 const WANDERER: u8 = FOLK + 5;
+const STRAY: u8 = FOLK + 6;
 const SMITHY: TilePlace = (39, 83);
 
 const fn villager(kind: u8, picture: &'static str, place: TilePlace) -> Villager {
@@ -152,6 +155,7 @@ static CHART: Chart = Chart {
         villager(VILLAGER, "villager", (39, 75)),
         villager(HOODED, "hooded", (106, 96)),
         villager(WANDERER, "villager", (92, 56)),
+        villager(STRAY, "penguin", (22, 82)),
     ],
     shop: &SHOP,
     wild: Wild {
@@ -193,13 +197,20 @@ static SHOP: Shop = Shop {
 const EDGE_PRICE: i64 = 40;
 const MOST_EDGE: i64 = 1;
 
+/// A penguin far from home, in colors of its own.
+pub static PIP: Partner = Partner::new(("penguin", 2), &Gait::LOOKS_LEFT, fact::PIP);
+
 /// Runs one of the village.
 pub fn run_folk<S: QuestScenes>(
     host: &mut Host<'_, S>,
     game: &mut Game<'_>,
     (slot, kind): (usize, u8),
 ) {
-    if ISLAND.run_villager(host, game, (slot, kind)) {
+    if kind == STRAY {
+        if PIP.waits(host, game, slot) {
+            stage::say(game, words::PIP);
+        }
+    } else if ISLAND.run_villager(host, game, (slot, kind)) {
         let said = say(game.bytes_mut(), kind);
         stage::say(game, said);
     }

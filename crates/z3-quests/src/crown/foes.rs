@@ -40,6 +40,7 @@ const KINDS: &[Kind] = &[
     kind(b'f', "firebat", 14, (4, 1), Act::Flutter(Some(What::Fire))),
     kind(b'q', "penguin", 24, (8, 1), Act::Slide),
     kind(b't', "trap", 16, (1, 1), Act::Trap),
+    kind(b'l', "loose-tile", 16, (1, 1), Act::Loose),
     kind(b'w', "wizard", 16, (6, 1), Act::Phantom),
     Kind {
         guard: Guard::HardIn(rulers::ASLEEP),

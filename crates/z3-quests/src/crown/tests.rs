@@ -12,11 +12,15 @@ use super::foes::FOES;
 use super::world::{self, ISLAND};
 use super::{GUIDE, fact, hero, words};
 use crate::shelf::{SHELF, Session};
+use z3_engine::fields as at;
+use z3_engine::numbers::Amount;
 use z3_kit::dungeon as works;
 use z3_kit::dungeon::{Dungeon, Link, Treasure, Way, chest_of};
+use z3_kit::foes::Act;
 use z3_kit::pilot;
 use z3_kit::stage;
 use z3_kit::stage::{hero_tile, standing_on};
+use z3_kit::things::{self, What};
 
 /// How many tiles across and down, and the letter of each.
 type Letters = ((i64, i64), Vec<u8>);
@@ -315,4 +319,89 @@ fn saved_tiles_outlast_new_numbers() {
     restored.import_beyond(&copy);
     assert_eq!(restored.tile_of_land(0, thorn), Some(island.thorn));
     assert_eq!(restored.tile_of_land(1, chest), opened);
+}
+
+/// A game on the shelf that has begun.
+fn begun() -> Session {
+    let entry = SHELF.iter().find(|entry| entry.name == "crown");
+    let mut session = Session::new(*entry.expect("the quest"), Margins::default());
+    for turn in 0..200 {
+        let buttons = (session.entry.autopilot)(&session.player.state, turn);
+        session.turn(buttons);
+    }
+    session
+}
+
+fn go_to(session: &mut Session, land: u64, place: TilePlace) {
+    let place = standing_on(place);
+    let arrival = Arrival { land, place };
+    session.player.state.enter_land(arrival);
+    for _ in 0..40 {
+        session.turn(0);
+    }
+}
+
+/// The penguin comes along, stays behind the hero and brings a coin.
+#[test]
+fn a_penguin_goes_with_the_hero() {
+    let mut session = begun();
+    let stray = ISLAND
+        .chart
+        .folk
+        .iter()
+        .find(|one| one.picture == "penguin");
+    let (column, row) = stray.expect("a penguin").place;
+    go_to(&mut session, 0, (column, row + 1));
+    assert!(!world::PIP.is_along(&session.player.state));
+    for turn in 0..200 {
+        let talk = if turn % 20 < 2 { pilot::A } else { 0 };
+        session.turn(if turn < 10 { pilot::UP } else { talk });
+    }
+    assert!(world::PIP.is_along(&session.player.state));
+    for _ in 0..90 {
+        session.turn(pilot::RIGHT);
+    }
+    let state = &mut session.player.state;
+    let (x, y) = stage::middle(state);
+    // Too far away for the hero, and near for the penguin.
+    things::add(state, What::RedCoin, (x - 48, y), (0, 0));
+    let coins = state.amount(Amount::Money);
+    for _ in 0..90 {
+        session.turn(0);
+    }
+    let state = &session.player.state;
+    assert_eq!(state.amount(Amount::Money), coins + 5);
+    // And everywhere else.
+    go_to(&mut session, 1, DUNGEONS.0[0].plan.doorway());
+    assert!(world::PIP.is_along(&session.player.state));
+}
+
+/// The tiles get up one at a time, and the chest appears after the last.
+#[test]
+fn a_floor_gets_up() {
+    let mut session = begun();
+    let works = &DUNGEONS.0[2];
+    let room = works.plan.room((0, 3));
+    let (left, top) = works::corner(room.at);
+    go_to(&mut session, 3, (left + 7, top + 5));
+    let mut most = 0;
+    let mut solved = None;
+    for turn in 0..2400 {
+        let state = &mut session.player.state;
+        state.set_amount(Amount::Health, state.amount(Amount::MaxHealth));
+        let rising = |slot: &usize| {
+            state.get_u8(at::SPRITE_STATE + *slot) == 9
+                && FOES
+                    .get(state.get_u8(at::SPRITE_TYPE + *slot))
+                    .is_some_and(|kind| kind.act == Act::Loose)
+                && state.get_u8(at::SPRITE_AI_STATE + *slot) == 1
+        };
+        most = most.max((0..16).filter(rising).count());
+        if solved.is_none() && works::is_solved(state, 3, works, room) {
+            solved = Some(turn);
+        }
+        session.turn(0);
+    }
+    assert_eq!(most, 1);
+    assert!(solved.is_some_and(|turn| turn > 700), "{solved:?}");
 }

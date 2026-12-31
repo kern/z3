@@ -9,6 +9,7 @@ use crate::game::Game;
 use crate::sprite_main_bank0::SPRITE_SIMPLIFIED_TILE_ATTRIBUTE;
 use crate::story_state::StoryAccess;
 use z3_engine::numbers::Amount;
+use z3_engine::sprite::Sprite;
 use z3_kit::natives::Mind;
 
 pub const DASH_TREE_TOP_CHAR_FLAGS: [u16; 16] = [
@@ -193,16 +194,6 @@ pub const FLUTE_AARDVARK_DRAW: [(i8, i8, u16, u8); 8] = [
 
 pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     fn draw_single_large(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn return_if_inactive(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
-        false
-    }
-    fn check_damage_to_link_same_layer(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
-        false
-    }
-    fn move_xy(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn move_y(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn move_x(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn move_z(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sfx2_with_pan(&mut self, _game: &mut Game<'_>, _k: usize, _sound: u8) {}
     fn random_number(&mut self, _game: &mut Game<'_>) -> u8 {
         0
@@ -223,8 +214,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     ) -> Option<(u16, u16, u8)> {
         None
     }
-    fn emit_cel(&mut self, _game: &mut Game<'_>, _k: usize, _x: u8, _y: u8, _char: u8, _flags: u8) {
-    }
     fn emit_cel_wide(
         &mut self,
         _game: &mut Game<'_>,
@@ -235,7 +224,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
         _flags: u8,
     ) {
     }
-    fn nullify_hookshot_drag(&mut self, _game: &mut Game<'_>) {}
     fn repel_dash(&mut self, _game: &mut Game<'_>) {}
     fn spawn_dynamic(&mut self, _game: &mut Game<'_>, _source: usize, _kind: u8) -> Option<usize> {
         None
@@ -251,15 +239,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     }
     fn draw_multiple(&mut self, _game: &mut Game<'_>, _k: usize, _pieces: &[(i8, i8, u16, u8)]) {}
     fn draw_shadow(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn behave_as_barrier(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn track_body_to_head(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn direction_to_face_link(&mut self, _game: &mut Game<'_>, _k: usize) -> u8 {
-        0
-    }
-    fn show_solicited_message(&mut self, _game: &mut Game<'_>, _k: usize, _msg: u16) -> u16 {
-        0
-    }
-    fn show_unconditional_message(&mut self, _game: &mut Game<'_>, _msg: u16) {}
     fn fish_overlaps_merchant(
         &mut self,
         _game: &mut Game<'_>,
@@ -273,7 +252,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     fn sprite_init_bump_damage(&mut self, _kind: u8) -> u8 {
         0
     }
-    fn apply_speed_towards_link(&mut self, _game: &mut Game<'_>, _k: usize, _speed: u8) {}
     fn is_right_of_link(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
         false
     }
@@ -286,7 +264,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     fn spawn_bully(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn trinexx_components_initialize(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn helmasaur_king_initialize(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn load_properties(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn prep_snitches(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn heart_upgrade_check_obtained(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn load_follower_graphics(&mut self, _game: &mut Game<'_>) {}
@@ -299,10 +276,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     fn priest_spawn_mantle(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn prep_cross_bank(&mut self, _game: &mut Game<'_>, _k: usize, _kind: u8) {}
     fn vulture_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn return_if_recoiling(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
-        false
-    }
-    fn check_damage_to_and_from_link(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn project_speed_towards_link(
         &mut self,
         _game: &mut Game<'_>,
@@ -311,10 +284,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     ) -> (i8, i8, i16, i16) {
         (0, 0, 0, 0)
     }
-    fn check_tile_collision(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
-        false
-    }
-    fn check_tile_collision2(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn spawn_dynamic_ex(
         &mut self,
         _game: &mut Game<'_>,
@@ -325,23 +294,11 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
         None
     }
     fn moldorm_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn convert_velocity_to_angle(&mut self, _x_velocity: u8, _y_velocity: u8) -> u8 {
-        0
-    }
     fn giant_moldorm_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn check_damage_from_link(&mut self, _game: &mut Game<'_>, _k: usize) -> u8 {
-        0
-    }
-    fn check_damage_to_link(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
-        false
-    }
     fn calculate_sfx_pan(&mut self, _game: &mut Game<'_>, _k: usize) -> u8 {
         0
     }
     fn misc_bug_fixes_enabled(&self) -> bool {
-        false
-    }
-    fn is_below_link(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
         false
     }
     fn hide_cel_piece_if_small(&mut self, _game: &mut Game<'_>, _piece: usize) {}
@@ -354,14 +311,10 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     ) {
     }
     fn antfairy_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn bounce_from_tile_collision(&mut self, _game: &mut Game<'_>, _k: usize) -> u8 {
-        0
-    }
     fn chicken_incr_subtype2(&mut self, _game: &mut Game<'_>, _k: usize, _amount: u8) {}
     fn return_if_lifted(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
         false
     }
-    fn draw_distress(&mut self, _game: &mut Game<'_>, _x: u16, _y: u16, _time: u8) {}
     fn direction_to_face_link_with_differences(
         &mut self,
         _game: &mut Game<'_>,
@@ -369,7 +322,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     ) -> (u8, i8, i8) {
         (0, 0, 0)
     }
-    fn return_if_lifted_permissive(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn set_cel_piece_character_and_low_flags(
         &mut self,
         _game: &mut Game<'_>,
@@ -379,10 +331,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
         _flag_mask: u8,
     ) {
     }
-    fn throwable_scenery_interact(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn cel_allocate_region_a(&mut self, _game: &mut Game<'_>, _bytes: u8) {}
-    fn cel_allocate_region_b(&mut self, _game: &mut Game<'_>, _bytes: u8) {}
-    fn schedule_for_breakage(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn draw_multiple_player_deferred(
         &mut self,
         _game: &mut Game<'_>,
@@ -406,49 +354,13 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     fn palette_filter_restore_sp5f(&mut self, _game: &mut Game<'_>) {}
     fn palette_revert_translucency_swap(&mut self, _game: &mut Game<'_>) {}
     fn become_follower(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn return_if_paused(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
-        false
-    }
-    fn apply_ricochet(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn place_weapon_tink(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn garnish_spawn_sparkle(&mut self, _game: &mut Game<'_>, _k: usize, _a: u8, _b: u8) {}
-    fn cel_allocate_defer_to_player(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn check_if_link_is_busy(&mut self, _game: &mut Game<'_>) -> bool {
-        false
-    }
     fn hobo_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn cel_allocate_region_c(&mut self, _game: &mut Game<'_>, _bytes: u8) {}
-    fn get_16bit_coords(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn show_message_on_contact(&mut self, _game: &mut Game<'_>, _k: usize, _msg: u16) -> u16 {
-        0
-    }
     fn elder_wife_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn elder_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_sahasrahla(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_aginah(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn emit_cel_sized(&mut self, _game: &mut Game<'_>, _k: usize, _piece: (u8, u8, u8, u8, u8)) {}
-    fn correct_cel_entries(
-        &mut self,
-        _game: &mut Game<'_>,
-        _k: usize,
-        _last_entry: usize,
-        _size: u8,
-    ) {
-    }
-    fn draw_absorbable_transient(
-        &mut self,
-        _game: &mut Game<'_>,
-        _k: usize,
-        _shadow: bool,
-    ) -> bool {
-        false
-    }
-    fn check_absorption_by_player(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn handle_dragging_by_ancilla(&mut self, _game: &mut Game<'_>, _k: usize) -> bool {
-        false
-    }
-    fn draw_ripple_if_in_water(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn bounce_off_wall(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn spawn_small_splash(&mut self, _game: &mut Game<'_>, _k: usize) -> Option<usize> {
         None
     }
@@ -465,8 +377,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
     fn spawn_bomb(&mut self, _game: &mut Game<'_>, _k: usize) -> Option<usize> {
         None
     }
-    fn move_xyz(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn show_message_minimal(&mut self, _game: &mut Game<'_>) {}
     fn overworld_draw_map16_persist(&mut self, _game: &mut Game<'_>, _pos: u16, _tile: u16) {}
     fn thief_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn fortune_teller_light_or_dark_world(&mut self, _game: &mut Game<'_>, _k: usize, _dark: bool) {
@@ -480,25 +390,14 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
         _flags: u8,
     ) {
     }
-    fn sprite_func3(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn octoballoon_find(&mut self, _game: &mut Game<'_>) -> bool {
         false
     }
-    fn apply_recoil_to_link(&mut self, _game: &mut Game<'_>, _k: usize, _speed: u8) {}
-    fn invert_speed_xy(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_uncle(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_priest(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_sanctuary_mantle(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_evil_barrier(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn tutorial_soldier_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn tutorial_guard_show_message_on_contact(
-        &mut self,
-        _game: &mut Game<'_>,
-        _k: usize,
-        _msg: u16,
-    ) -> bool {
-        false
-    }
     fn medallion_tablet_main(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_dust_cloud(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn rupee_pull_spawn_prize(&mut self, _game: &mut Game<'_>, _k: usize) {}
@@ -534,24 +433,9 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
         _y_vel: i8,
     ) {
     }
-    fn emit_absolute_cel(
-        &mut self,
-        _game: &mut Game<'_>,
-        _index: usize,
-        _piece: (i8, i8, u8, u8, u8),
-    ) {
-    }
-    fn handle_absorption_by_player(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn faerie_handle_movement(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn find_empty_bottle(&mut self, _game: &mut Game<'_>) -> Option<usize> {
         None
-    }
-    fn ancilla_check_damage_to_sprite_preset(
-        &mut self,
-        _game: &mut Game<'_>,
-        _j: usize,
-        _preset: u8,
-    ) {
     }
     fn get_tile_attribute(&mut self, _game: &mut Game<'_>, _floor: u8, _x: u16, _y: u16) -> u8 {
         0
@@ -570,7 +454,6 @@ pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
         (0, 0)
     }
     fn fish_draw(&mut self, _game: &mut Game<'_>, _k: usize) {}
-    fn thrown_sprite_tile_and_sprite_interaction(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn draw_single_small(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sprite_wish_pond3(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn link_reset_properties_a(&mut self, _game: &mut Game<'_>) {}
@@ -591,6 +474,11 @@ pub struct SpriteMainBank1<'a, 'r, R: SpriteMainBank1Runtime> {
 }
 
 impl<'a, 'r, R: SpriteMainBank1Runtime> SpriteMainBank1<'a, 'r, R> {
+    /// Asks the engine about the characters.
+    fn body(&mut self) -> Sprite<'_, '_, R> {
+        Sprite::new(self.game.bytes_mut(), self.runtime)
+    }
+
     /// The original's own part of what the kit's routines do.
     const fn of(mind: &'a mut Mind<'_, 'r, R>) -> Self {
         Self {
@@ -623,16 +511,16 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_book_of_mudora(&mut self, k: usize) {
         self.runtime.draw_single_large(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        if self.runtime.check_damage_to_link_same_layer(self.game, k) {
+        if self.body().sprite_check_damage_to_link_same_layer(k) {
             self.game.set_sprite_ai_state(k, 3);
         }
-        self.runtime.move_xy(self.game, k);
+        self.body().sprite_move_xy(k);
         self.game
             .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(1));
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_z(k);
         if (self.game.sprite(k).z() as i8) < 0 {
             self.game.set_sprite_velocity_y(k, 0);
             self.game.set_sprite_z(k, 0);
@@ -687,18 +575,18 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.game.set_sprite_flags2(k, 0x8f);
         self.game.set_sprite_flags4(k, 0x47);
         self.dash_tree_top_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        if self.runtime.check_damage_to_link_same_layer(self.game, k) {
-            self.runtime.nullify_hookshot_drag(self.game);
+        if self.body().sprite_check_damage_to_link_same_layer(k) {
+            self.body().sprite_nullify_hookshot_drag();
             self.game.set_u8(at::LINK_SPEED_SETTING, 0);
             self.runtime.repel_dash(self.game);
         }
-        self.runtime.move_xy(self.game, k);
+        self.body().sprite_move_xy(k);
         self.game
             .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(1));
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_z(k);
         if (self.game.sprite(k).z() as i8) < 0 {
             self.game.set_sprite_z(k, 0);
             self.game
@@ -803,24 +691,24 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 },
             );
         }
-        self.runtime.correct_cel_entries(self.game, k, 15, 2);
+        self.body().sprite_correct_cel_entries(k, 15, 2);
     }
 
     pub fn sprite_trough_boy(&mut self, k: usize) {
         self.trough_boy_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
-        self.runtime.track_body_to_head(self.game, k);
-        let head_direction = self.runtime.direction_to_face_link(self.game, k) ^ 3;
+        self.body().sprite_behave_as_barrier(k);
+        self.body().sprite_track_body_to_head(k);
+        let head_direction = self.body().sprite_direction_to_face_link(k).0 ^ 3;
         self.game.set_sprite_head_direction(k, head_direction);
         if self.game.story().map_marker < 3 {
-            if self.runtime.show_solicited_message(self.game, k, 0x147) & 0x100 != 0 {
+            if self.body().sprite_show_solicited_message(k, 0x147) & 0x100 != 0 {
                 self.game.story_mut().map_marker = 2;
             }
         } else {
-            self.runtime.show_solicited_message(self.game, k, 0x148);
+            self.body().sprite_show_solicited_message(k, 0x148);
         }
     }
     pub fn trough_boy_draw(&mut self, k: usize) {
@@ -1195,13 +1083,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_prep_spike(&mut self, k: usize) {
         self.game.set_sprite_velocity_x(k, 32);
         self.game.set_sprite_velocity_y(k, (-16i8) as u8);
-        self.runtime.move_y(self.game, k);
+        self.body().sprite_move_y(k);
         self.game.set_sprite_velocity_y(k, 0);
     }
 
     pub fn sprite_prep_rock_stal(&mut self, k: usize) {
         self.game.set_sprite_velocity_y(k, (-16i8) as u8);
-        self.runtime.move_y(self.game, k);
+        self.body().sprite_move_y(k);
         self.game.set_sprite_velocity_y(k, 0);
     }
 
@@ -1407,7 +1295,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.game.set_sprite_cel_flags(k, CEL_FLAGS[j]);
         self.game.set_sprite_health(k, HEALTH[j]);
         self.game.set_sprite_bump_damage(k, BUMP_DAMAGE[j]);
-        self.runtime.apply_speed_towards_link(self.game, k, 16);
+        self.body().sprite_apply_speed_towards_link(k, 16);
         self.game.set_sprite_velocity_z(k, 32);
         self.game
             .set_sprite_ai_state(k, self.game.sprite(k).ai_state().wrapping_add(1));
@@ -1762,7 +1650,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_prep_fire_debirando(&mut self, k: usize) {
         self.game.set_sprite_kind(k, 0x63);
-        self.runtime.load_properties(self.game, k);
+        self.body().sprite_prep_load_properties(k);
         self.game
             .set_sprite_scratch_g(k, self.game.sprite(k).scratch_g().wrapping_sub(1));
         self.sprite_prep_debirando_pit(k);
@@ -1796,7 +1684,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         for i in (1..8).rev() {
             self.game.set_sprite_kind(i, 0x65);
             self.game.set_sprite_state(i, 9);
-            self.runtime.load_properties(self.game, i);
+            self.body().sprite_prep_load_properties(i);
             self.game
                 .set_sprite_x_high(i, self.game.get_u8(at::ATTRACT_SEQUENCE));
             self.game.set_sprite_x_low(i, X[i]);
@@ -2017,7 +1905,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         }
         self.sprite_prep_ignore_projectiles(k);
-        let direction = self.runtime.direction_to_face_link(self.game, k) ^ 3;
+        let direction = self.body().sprite_direction_to_face_link(k).0 ^ 3;
         self.game.set_sprite_scratch_d(k, direction);
         self.game.set_sprite_head_direction(k, direction);
         let follower = self.game.get_u8(at::FOLLOWER_INDICATOR);
@@ -2250,7 +2138,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_state(k, 0);
             }
             self.game.set_sprite_graphics(k, c >> 3);
-            self.runtime.cel_allocate_region_c(self.game, 4);
+            self.body().cel_allocate_from_region_c(4);
             self.runtime.draw_single_small(self.game, k);
             return;
         }
@@ -2281,7 +2169,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_wish_pond2(&mut self, k: usize) {
         self.wish_pond2_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         if self.game.get_u8(at::DUNGEON_ROOM_INDEX) != 21 {
@@ -2379,7 +2267,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     SIZE[j],
                 );
             }
-            self.runtime.correct_cel_entries(self.game, k, 11, 0xff);
+            self.body().sprite_correct_cel_entries(k, 11, 0xff);
         } else {
             self.runtime
                 .draw_multiple(self.game, k, &D[g * 10..g * 10 + 10]);
@@ -2393,8 +2281,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             0 => {
                 self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
                 if self.game.sprite(k).main_delay() == 0
-                    && !self.runtime.check_if_link_is_busy(self.game)
-                    && self.runtime.show_message_on_contact(self.game, k, 0x89) & 0x100 != 0
+                    && !self.body().sprite_check_if_link_is_busy()
+                    && self.body().sprite_show_message_on_contact(k, 0x89) & 0x100 != 0
                 {
                     self.game.set_sprite_ai_state(k, 1);
                     self.runtime.link_reset_properties_a(self.game);
@@ -2412,7 +2300,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     self.game.set_sprite_graphics(k, i as u8);
                     self.game.set_u8(at::DIALOGUE_NUMBER, HEX[i]);
                     self.game.set_u8(at::DIALOGUE_NUMBER + 0x1, HEX[i + 1]);
-                    self.runtime.show_unconditional_message(self.game, 0x14e);
+                    self.body().sprite_show_message_unconditional(0x14e);
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
                 } else {
@@ -2454,7 +2342,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             }
             4 => {
                 if self.game.sprite(k).main_delay() == 0 {
-                    self.runtime.show_unconditional_message(self.game, 0x94);
+                    self.body().sprite_show_message_unconditional(0x94);
                     self.game.set_sprite_ai_state(k, 13);
                 }
             }
@@ -2478,7 +2366,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
                     self.runtime.palette_filter_sp5f(self.game);
                     if self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN) == 0 {
-                        self.runtime.show_unconditional_message(self.game, 0x95);
+                        self.body().sprite_show_message_unconditional(0x95);
                         self.runtime.palette_revert_translucency_swap(self.game);
                         self.game.set_u8(at::BLEND_LAYERS, 0);
                         self.game.set_u8(at::BLEND_MODE, 0x20);
@@ -2524,11 +2412,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                         },
                         value,
                     );
-                    self.runtime
-                        .show_unconditional_message(self.game, if bomb { 0x96 } else { 0x97 });
+                    self.body()
+                        .sprite_show_message_unconditional(if bomb { 0x96 } else { 0x97 });
                 } else {
                     self.game.add_amount(Amount::Money, 100);
-                    self.runtime.show_unconditional_message(self.game, 0x98);
+                    self.body().sprite_show_message_unconditional(0x98);
                 }
                 self.game.set_sprite_ai_state(k, 9);
             }
@@ -2561,7 +2449,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_main_delay(k, 255);
             }
             13 => {
-                self.runtime.show_unconditional_message(self.game, 0x154);
+                self.body().sprite_show_message_unconditional(0x154);
                 self.game.set_sprite_ai_state(k, 14);
             }
             14 => {
@@ -2570,7 +2458,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 let i = usize::from(self.runtime.random_number(self.game) & 3);
                 self.game.set_u8(at::ITEM_DROP_LUCK, L[i]);
                 self.game.set_u8(at::LUCK_KILL_COUNTER, 0);
-                self.runtime.show_unconditional_message(self.game, MSG[i]);
+                self.body().sprite_show_message_unconditional(MSG[i]);
                 self.game.set_sprite_ai_state(k, 0);
                 self.game.set_sprite_main_delay(k, 255);
             }
@@ -2578,7 +2466,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
     }
     fn happiness_pond_later(&mut self, k: usize) {
-        self.runtime.show_unconditional_message(self.game, 0x14c);
+        self.body().sprite_show_message_unconditional(0x14c);
         self.game.set_sprite_ai_state(k, 0);
         self.game.set_sprite_main_delay(k, 255);
     }
@@ -2590,29 +2478,29 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
                 self.game.set_sprite_object_priority(k, 48);
             }
-            if self.runtime.draw_absorbable_transient(self.game, k, true) {
+            if self.body().sprite_draw_absorbable_transient(k, true) {
                 return;
             }
         }
         self.fairy_check_if_touchable(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         match state {
             0 => {
                 if self.game.sprite(k).aux4_delay() == 0 {
-                    if self.runtime.check_damage_to_link(self.game, k) {
-                        self.runtime.handle_absorption_by_player(self.game, k);
-                    } else if self.runtime.check_damage_from_link(self.game, k) & 2 != 0 {
+                    if self.body().sprite_check_damage_to_link(k) {
+                        self.body().sprite_handle_absorption_by_player(k);
+                    } else if self.body().sprite_check_damage_from_link(k) & 2 != 0 {
                         self.game.set_sprite_ai_state(k, 1);
-                        self.runtime.show_unconditional_message(self.game, 0xc9);
+                        self.body().sprite_show_message_unconditional(0xc9);
                         return;
                     }
                 }
                 if self.game.sprite(k).state() == 0 && self.runtime.misc_bug_fixes_enabled() {
                     return;
                 }
-                if self.runtime.handle_dragging_by_ancilla(self.game, k) {
+                if self.body().sprite_handle_dragging_by_ancilla(k) {
                     return;
                 }
                 self.runtime.faerie_handle_movement(self.game, k);
@@ -2625,7 +2513,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                         self.game.set_sprite_state(k, 0);
                         return;
                     }
-                    self.runtime.show_unconditional_message(self.game, 0xca);
+                    self.body().sprite_show_message_unconditional(0xca);
                 }
                 self.game.set_sprite_aux4_delay(k, 48);
                 self.game.set_sprite_ai_state(k, 0);
@@ -2739,7 +2627,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.game
             .set_sprite_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
         if self.game.sprite(k).aux1_delay() != 0 {
-            self.runtime.cel_allocate_region_c(self.game, 8);
+            self.body().cel_allocate_from_region_c(8);
         }
         let j = usize::from(self.game.sprite(k).subtype2() >> 3 & 3);
         self.game
@@ -2826,13 +2714,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.game
                 .set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x17a + u16::from(subtype & 1));
             self.game.set_sprite_subtype(k, subtype.wrapping_add(1));
-            self.runtime.show_message_minimal(self.game);
+            self.body().sprite_show_message_minimal();
         }
         let old = self.game.sprite(k).cel_flags() & 0xf0;
         self.game.set_sprite_cel_flags(k, old | 8);
         self.cukeman_draw(k);
         self.game.set_sprite_cel_flags(k, old | 0xd);
-        self.runtime.cel_allocate_region_a(self.game, 0x10);
+        self.body().cel_allocate_from_region_a(0x10);
     }
 
     pub fn cukeman_draw(&mut self, k: usize) {
@@ -2919,10 +2807,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn waterfall(&mut self, k: usize) {
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        if self.runtime.check_damage_to_link_same_layer(self.game, k) {
+        if self.body().sprite_check_damage_to_link_same_layer(k) {
             if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) == 0x43 {
                 self.runtime.ancilla_add_gt_cutscene(self.game);
             } else {
@@ -2936,10 +2824,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const YP: [u16; 4] = [0x62e, 0x636, 0x630, 0x5e0];
         const DELAY: [u8; 5] = [4, 3, 4, 6, 0];
         self.retreat_bat_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.move_xy(self.game, k);
+        self.body().sprite_move_xy(k);
         self.bat_crash_draw_hardcoded_garbage(k);
         self.game.set_u16(at::BG1_Y_OFFSET, 0);
         let shake = self.game.sprite(k).aux3_delay();
@@ -3184,7 +3072,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             (0, 0, 0xca, 0x20),
         ];
         const WH: [u8; 16] = [8, 6, 16, 16, 16, 8, 16, 8, 16, 8, 16, 8, 16, 3, 16, 8];
-        self.runtime.cel_allocate_defer_to_player(self.game, k);
+        self.body().cel_allocate_defer_to_player(k);
         let Some((_x, _y, _prep_flags)) = self.runtime.prep_cel_with_flags(self.game, k) else {
             return;
         };
@@ -3223,7 +3111,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         self.game.set_u16(at::CEL_CUR_PTR, cel_start);
         self.game.set_u16(at::CEL_EXT_CUR_PTR, ext_start);
-        self.runtime.correct_cel_entries(self.game, k, 4, 0xff);
+        self.body().sprite_correct_cel_entries(k, 4, 0xff);
         if self.game.sprite(k).floor() != self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) {
             return;
         }
@@ -3240,15 +3128,15 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         if overlaps {
             let old_y = self.sprite_y(k);
             self.set_sprite_y(k, old_y.wrapping_add(19));
-            let direction = self.runtime.direction_to_face_link(self.game, k);
+            let direction = self.body().sprite_direction_to_face_link(k).0;
             self.set_sprite_y(k, old_y);
             if direction == 0 && self.game.get_u8(at::LINK_DIRECTION_FACING) == 4 {
                 self.game.set_sprite_scratch_c(k, 1);
             }
-        } else if !self.runtime.check_damage_to_link_same_layer(self.game, k) {
+        } else if !self.body().sprite_check_damage_to_link_same_layer(k) {
             return;
         }
-        self.runtime.nullify_hookshot_drag(self.game);
+        self.body().sprite_nullify_hookshot_drag();
         self.game.set_u8(at::LINK_SPEED_SETTING, 0);
         self.runtime.repel_dash(self.game);
     }
@@ -3512,7 +3400,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             } else {
                 self.game.set_sprite_velocity_x(k, 255);
                 self.game.set_sprite_subtype(k, 255);
-                self.runtime.check_tile_collision2(self.game, k);
+                self.body().sprite_check_tile_collision2(k);
                 self.game.set_sprite_subtype(k, 0);
                 let t = self.game.get_u8(at::SPRITE_TILETYPE);
                 if t == 0 {
@@ -3648,7 +3536,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.runtime.draw_single_large(self.game, k);
         if self.game.sprite(k).head_direction() != 0 {
             self.game.set_sprite_kind(k, 0x3d);
-            self.runtime.load_properties(self.game, k);
+            self.body().sprite_prep_load_properties(k);
             self.game
                 .set_sprite_subtype(k, self.game.sprite(k).subtype().wrapping_add(1));
             self.game.set_sprite_main_delay(k, 48);
@@ -3666,17 +3554,17 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
             }
         }
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         if self.game.sprite(k).scratch_c() != 0 {
             self.game
                 .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() | 0x10);
-            self.runtime.move_xy(self.game, k);
+            self.body().sprite_move_xy(k);
             self.game.set_sprite_z(k, 12);
             self.game.set_sprite_ignore_projectile(k, 12);
             if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 7 == 0 {
-                self.runtime.check_damage_to_link(self.game, k);
+                self.body().sprite_check_damage_to_link(k);
             }
             self.runtime.chicken_incr_subtype2(self.game, k, 4);
             return;
@@ -3694,7 +3582,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             }
             self.game.set_sprite_ai_state(k, 2);
         }
-        self.runtime.check_damage_from_link(self.game, k);
+        self.body().sprite_check_damage_from_link(k);
         match self.game.sprite(k).ai_state() {
             0 => self.cucco_calm(k),
             1 => self.chicken_hopping(k),
@@ -3730,7 +3618,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         {
             self.game.set_sprite_ai_state(k, 0);
         }
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_z(k);
         self.game
             .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
         if (self.game.sprite(k).z() as i8) < 0 {
@@ -3765,11 +3653,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         };
         let frame = self.game.get_u8(at::FRAME_COUNTER);
-        self.runtime.draw_distress(self.game, x, y, frame);
+        self.body().sprite_draw_distress_custom(x, y, frame);
     }
 
     pub fn cucco_carried(&mut self, k: usize) {
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_z(k);
         if self.cucco_do_movement_xy(k) {
             self.game.set_sprite_velocity_x(
                 k,
@@ -3779,7 +3667,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 k,
                 (self.game.sprite(k).velocity_y() as i8).wrapping_neg() as u8,
             );
-            self.runtime.move_xy(self.game, k);
+            self.body().sprite_move_xy(k);
             for _ in 0..2 {
                 self.game.set_sprite_velocity_x(
                     k,
@@ -3811,8 +3699,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn cucco_do_movement_xy(&mut self, k: usize) -> bool {
-        self.runtime.move_xy(self.game, k);
-        self.runtime.check_tile_collision(self.game, k)
+        self.body().sprite_move_xy(k);
+        self.body().sprite_check_tile_collision(k) != 0
     }
 
     pub fn cucco_summon_avenger(&mut self, k: usize) {
@@ -3838,7 +3726,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         self.set_sprite_x(j, x);
         self.set_sprite_y(j, y);
-        self.runtime.apply_speed_towards_link(self.game, j, 32);
+        self.body().sprite_apply_speed_towards_link(j, 32);
         self.bawk_bawk(k);
     }
 
@@ -3985,7 +3873,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 2,
             );
         }
-        self.runtime.cel_allocate_region_b(self.game, 12);
+        self.body().cel_allocate_from_region_b(12);
         let world_y =
             u16::from_le_bytes([self.game.sprite(k).y_low(), self.game.sprite(k).y_high()]);
         let screen_y = world_y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
@@ -4023,7 +3911,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.set_sprite_x(j, x);
                 self.set_sprite_y(j, y);
                 self.game.set_sprite_scratch_c(j, 1);
-                self.runtime.schedule_for_breakage(self.game, j);
+                self.body().sprite_schedule_for_breakage(j);
                 self.game
                     .set_sprite_cel_flags(j, if scenery < 7 { 12 } else { 0 });
             }
@@ -4055,17 +3943,17 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn dark_world_hint_npc_idle(&mut self, k: usize) {
-        if self.runtime.show_solicited_message(self.game, k, 0xfe) & 0x100 != 0 {
+        if self.body().sprite_show_solicited_message(k, 0xfe) & 0x100 != 0 {
             self.game.set_sprite_ai_state(k, 1);
         }
     }
 
     pub fn sprite_28_dark_world_hint_npc(&mut self, k: usize) {
         self.storyteller_1_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
         if self.game.sprite(k).main_delay() == 0 {
             self.game
                 .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 4) & 1);
@@ -4083,11 +3971,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     self.game.set_sprite_main_delay(k, 32);
                 }
             }
-            self.runtime.show_solicited_message(self.game, k, 0x149);
+            self.body().sprite_show_solicited_message(k, 0x149);
         } else if subtype == 4 {
             self.game
                 .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 1) & 1);
-            self.runtime.move_z(self.game, k);
+            self.body().sprite_move_z(k);
             if (self.game.sprite(k).z() as i8) < 0 {
                 self.game.set_sprite_z(k, 0);
             }
@@ -4109,11 +3997,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0
                     && self.dark_world_hint_npc_handle_payment()
                 {
-                    self.runtime
-                        .show_unconditional_message(self.game, success_message);
+                    self.body()
+                        .sprite_show_message_unconditional(success_message);
                     self.game.set_sprite_ai_state(k, 2);
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0x100);
+                    self.body().sprite_show_message_unconditional(0x100);
                     self.game.set_sprite_ai_state(k, 0);
                 }
             }
@@ -4168,7 +4056,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             let offscreen = self.flute_boy_draw(k);
             self.game.set_sprite_scratch_c(k, offscreen);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         if self.game.sprite(k).scratch_c() == 0 && self.game.sprite(k).scratch_b() == 0 {
@@ -4232,22 +4120,22 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             -1, -1, -1, 16, 2, 12, 6, 8, 10, 4, 14, 2, 10, 6, 6, 10, 2, 14, 2,
         ];
         self.flute_aardvark_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         match self.game.sprite(k).ai_state() {
             0 => match self.game.get_u8(at::LINK_ITEM_FLUTE) & 3 {
                 0 => {
-                    if self.runtime.show_solicited_message(self.game, k, 0xe5) & 0x100 != 0 {
+                    if self.body().sprite_show_solicited_message(k, 0xe5) & 0x100 != 0 {
                         self.game.set_sprite_ai_state(k, 1);
                     }
                 }
                 1 => {
-                    self.runtime.show_solicited_message(self.game, k, 0xe8);
+                    self.body().sprite_show_solicited_message(k, 0xe8);
                 }
                 2 => {
                     self.game.set_sprite_graphics(k, 1);
-                    if self.runtime.show_solicited_message(self.game, k, 0xe9) & 0x100 != 0 {
+                    if self.body().sprite_show_solicited_message(k, 0xe9) & 0x100 != 0 {
                         self.game.set_sprite_ai_state(k, 3);
                     }
                 }
@@ -4256,10 +4144,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             },
             1 => {
                 if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                    self.runtime.show_unconditional_message(self.game, 0xe6);
+                    self.body().sprite_show_message_unconditional(0xe6);
                     self.game.set_sprite_ai_state(k, 2);
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0xe7);
+                    self.body().sprite_show_message_unconditional(0xe7);
                     self.game.set_sprite_ai_state(k, 0);
                 }
             }
@@ -4311,11 +4199,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_flute_kid_quaver(&mut self, k: usize) {
         self.runtime.draw_single_small(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.move_xy(self.game, k);
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_xy(k);
+        self.body().sprite_move_z(k);
         if self.game.sprite(k).main_delay() == 0 {
             self.game.set_sprite_state(k, 0);
         }
@@ -4350,7 +4238,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn flute_boy_draw(&mut self, k: usize) -> u8 {
-        self.runtime.cel_allocate_region_b(self.game, 0x10);
+        self.body().cel_allocate_from_region_b(0x10);
         let start = usize::from(self.game.sprite(k).scratch_d()) * 8
             + usize::from(self.game.sprite(k).graphics()) * 4;
         self.runtime.draw_multiple_and_get_offscreen(
@@ -4381,7 +4269,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn smithy_homecoming(&mut self, k: usize) {
         self.returning_smithy_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         match self.game.sprite(k).ai_state() {
@@ -4390,7 +4278,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 const DIR: [i8; 3] = [0, 2, -1];
                 const XV: [i8; 4] = [0, 0, -13, 13];
                 const YV: [i8; 4] = [-13, 13, 0, 0];
-                self.runtime.move_xy(self.game, k);
+                self.body().sprite_move_xy(k);
                 self.game
                     .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 3) & 1);
                 if self.game.sprite(k).main_delay() != 0 {
@@ -4409,8 +4297,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
             }
             1 => {
-                self.runtime.behave_as_barrier(self.game, k);
-                self.runtime.show_solicited_message(self.game, k, 0xe3);
+                self.body().sprite_behave_as_barrier(k);
+                self.body().sprite_show_solicited_message(k, 0xe3);
                 self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
                 self.game.set_sprite_scratch_d(k, 1);
                 self.game.story_mut().side_events = self.game.story().side_events | 32;
@@ -4421,20 +4309,20 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn smithy_frog(&mut self, k: usize) {
         self.smithy_frog_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
         self.game
             .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_z(k);
         if (self.game.sprite(k).z() as i8) < 0 {
             self.game.set_sprite_z(k, 0);
             self.game.set_sprite_velocity_z(k, 16);
         }
         if self.game.sprite(k).ai_state() == 0 {
             self.game.set_sprite_scratch_d(k, 1);
-            if self.runtime.show_solicited_message(self.game, k, 0xe1) & 0x100 != 0 {
+            if self.body().sprite_show_solicited_message(k, 0xe1) & 0x100 != 0 {
                 self.game.set_sprite_ai_state(k, 1);
             }
         } else {
@@ -4476,12 +4364,12 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.smithy_draw(k);
         self.game
             .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_z(k);
         if (self.game.sprite(k).z() as i8) < 0 {
             self.game.set_sprite_z(k, 0);
             self.game.set_sprite_velocity_z(k, 0);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         let partner = usize::from(self.game.sprite(k).scratch_e());
@@ -4516,19 +4404,19 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_scratch_c(k, 0);
                 if self.game.get_u8(at::FOLLOWER_INDICATOR) != 8 {
                     if self.smithy_listen_for_hammer(k) {
-                        self.runtime.show_unconditional_message(self.game, 0xe4);
+                        self.body().sprite_show_message_unconditional(0xe4);
                         self.game.set_sprite_aux1_delay(k, 96);
                         self.game.set_sprite_scratch_c(k, 1);
                     } else if self.game.story().side_events & 0x20 != 0 {
-                        if self.runtime.show_solicited_message(self.game, k, 0xd8) & 0x100 != 0 {
+                        if self.body().sprite_show_solicited_message(k, 0xd8) & 0x100 != 0 {
                             self.game.set_sprite_ai_state(k, 1);
                             self.game.set_sprite_scratch_c(k, 1);
                         }
                     } else {
-                        self.runtime.show_solicited_message(self.game, k, 0xdf);
+                        self.body().sprite_show_solicited_message(k, 0xdf);
                     }
                 } else if self.game.get_u8(at::LINK_Y_COORD) < 0xc2 {
-                    self.runtime.show_unconditional_message(self.game, 0xe0);
+                    self.body().sprite_show_message_unconditional(0xe0);
                     self.game.set_sprite_ai_state(k, 10);
                     self.game.set_u8(
                         at::FLAG_IS_LINK_IMMOBILIZED,
@@ -4540,33 +4428,33 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             }
             1 => {
                 if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
-                    self.runtime.show_unconditional_message(self.game, 0xd9);
+                    self.body().sprite_show_message_unconditional(0xd9);
                     self.game.set_sprite_ai_state(k, 2);
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0xdc);
+                    self.body().sprite_show_message_unconditional(0xdc);
                     self.game.set_sprite_ai_state(k, 0);
                 }
             }
             2 => {
                 if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
                     if self.game.get_u8(at::LINK_SWORD_TYPE) < 3 {
-                        self.runtime.show_unconditional_message(self.game, 0xda);
+                        self.body().sprite_show_message_unconditional(0xda);
                         self.game.set_sprite_ai_state(k, 3);
                     } else {
-                        self.runtime.show_unconditional_message(self.game, 0xdb);
+                        self.body().sprite_show_message_unconditional(0xdb);
                         self.game.set_sprite_ai_state(k, 0);
                     }
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0xdc);
+                    self.body().sprite_show_message_unconditional(0xdc);
                     self.game.set_sprite_ai_state(k, 0);
                 }
             }
             3 => {
                 if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) != 0 || !self.game.pay(10) {
-                    self.runtime.show_unconditional_message(self.game, 0xdc);
+                    self.body().sprite_show_message_unconditional(0xdc);
                     self.game.set_sprite_ai_state(k, 0);
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0xdd);
+                    self.body().sprite_show_message_unconditional(0xdd);
                     self.game.set_sprite_ai_state(partner, 5);
                     self.game.set_sprite_ai_state(k, 5);
                     self.game.set_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE, 0);
@@ -4577,16 +4465,16 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             4 | 5 => {
                 self.game.set_sprite_scratch_c(k, 0);
                 if self.smithy_listen_for_hammer(k) {
-                    self.runtime.show_unconditional_message(self.game, 0xe4);
+                    self.body().sprite_show_message_unconditional(0xe4);
                     self.game.set_sprite_aux1_delay(k, 96);
                     self.game.set_sprite_scratch_c(k, 1);
                 } else if self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) != 0 {
-                    if self.runtime.show_solicited_message(self.game, k, 0xde) & 0x100 != 0 {
+                    if self.body().sprite_show_solicited_message(k, 0xde) & 0x100 != 0 {
                         self.game.set_sprite_ai_state(k, state.wrapping_add(1));
                         self.game.set_sprite_graphics(k, 4);
                     }
                 } else {
-                    self.runtime.show_solicited_message(self.game, k, 0xe2);
+                    self.body().sprite_show_solicited_message(k, 0xe2);
                 }
             }
             6 => {
@@ -4609,7 +4497,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_graphics(k, 4);
             }
             11 => {
-                self.runtime.show_solicited_message(self.game, k, 0xe3);
+                self.body().sprite_show_solicited_message(k, 0xe3);
             }
             _ => {}
         }
@@ -4620,7 +4508,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             && self.game.get_u8(at::HUD_CUR_ITEM) == 3
             && self.game.get_u8(at::LINK_ITEM_IN_HAND) & 2 != 0
             && self.game.get_u8(at::PLAYER_HANDLER_TIMER) == 2
-            && self.runtime.check_damage_to_link_same_layer(self.game, k)
+            && self.body().sprite_check_damage_to_link_same_layer(k)
     }
 
     pub fn smithy_draw(&mut self, k: usize) {
@@ -4657,7 +4545,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const GFX: [i8; 7] = [0, 1, 2, 1, 2, 1, -1];
         const DELAY: [u8; 6] = [4, 1, 3, 2, 1, 1];
         self.smithy_spark_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         if self.game.sprite(k).main_delay() == 0 {
@@ -4698,7 +4586,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             (-5, -2, 0x0191, 0),
             (13, -2, 0x0191, 0),
         ];
-        self.runtime.cel_allocate_region_b(self.game, 8);
+        self.body().cel_allocate_from_region_b(8);
         let start = usize::from(self.game.sprite(k).graphics()) * 2;
         self.runtime
             .draw_multiple(self.game, k, &P[start..start + 2]);
@@ -4709,7 +4597,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const YV: [i8; 8] = [16, 16, 0, 0, -16, -16, 0, 0];
         const DIR: [u8; 4] = [0, 2, 1, 3];
         self.enemy_arrow_draw(k);
-        if self.runtime.return_if_paused(self.game, k) {
+        if self.body().sprite_return_if_paused(k) {
             return;
         }
         if self.game.sprite(k).state() == 9 {
@@ -4725,29 +4613,29 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     );
                     self.game.set_sprite_velocity_x(k, XV[n] as u8);
                     self.game.set_sprite_velocity_y(k, YV[n] as u8);
-                    self.runtime.move_xy(self.game, k);
+                    self.body().sprite_move_xy(k);
                 }
                 return;
             }
-            self.runtime.check_damage_to_link_same_layer(self.game, k);
+            self.body().sprite_check_damage_to_link_same_layer(k);
             if self.game.sprite(k).scratch_e() == 0
-                && self.runtime.check_tile_collision(self.game, k)
+                && (self.body().sprite_check_tile_collision(k) != 0)
             {
                 if self.game.sprite(k).scratch_a() != 0 {
                     self.runtime.sfx2_with_pan(self.game, k, 5);
-                    self.runtime.schedule_for_breakage(self.game, k);
-                    self.runtime.place_weapon_tink(self.game, k);
+                    self.body().sprite_schedule_for_breakage(k);
+                    self.body().sprite_place_weapon_tink(k);
                 } else {
                     self.game.set_sprite_main_delay(k, 48);
                     self.game.set_sprite_scratch_a(k, 2);
                     self.runtime.sfx2_with_pan(self.game, k, 8);
                 }
             } else {
-                self.runtime.move_xy(self.game, k);
+                self.body().sprite_move_xy(k);
             }
         } else {
             if self.game.sprite(k).ai_state() == 0 {
-                self.runtime.apply_ricochet(self.game, k);
+                self.body().sprite_apply_ricochet(k);
                 self.game.set_sprite_velocity_z(k, 24);
                 self.game.set_sprite_main_delay(k, 255);
                 self.game.set_sprite_ai_state(k, 1);
@@ -4757,8 +4645,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 k,
                 DIR[usize::from((self.game.sprite(k).main_delay() >> 3) & 3)],
             );
-            self.runtime.move_z(self.game, k);
-            self.runtime.move_xy(self.game, k);
+            self.body().sprite_move_z(k);
+            self.body().sprite_move_xy(k);
             self.game
                 .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
             if (self.game.sprite(k).z() as i8) < 0 {
@@ -4807,7 +4695,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         let pal = [2u8, 4][usize::from(self.game.get_u16(at::ORANGE_BLUE_BARRIER_STATE) & 1)];
         self.game
             .set_sprite_cel_flags(k, (self.game.sprite(k).cel_flags() & !0xe) | pal);
-        self.runtime.cel_allocate_defer_to_player(self.game, k);
+        self.body().cel_allocate_defer_to_player(k);
         self.runtime.draw_single_large(self.game, k);
         Mind::new(self.game, self.runtime).switch(
             k,
@@ -4822,13 +4710,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const GFX: [i8; 8] = [0, 1, 0, 1, 0, 1, 2, -1];
         const DELAY: [u8; 7] = [8, 12, 8, 12, 8, 96, 16];
         self.bug_net_kid_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         match self.game.sprite(k).ai_state() {
             0 => {
-                if self.runtime.check_if_link_is_busy(self.game)
-                    || !self.runtime.check_damage_to_link_same_layer(self.game, k)
+                if self.body().sprite_check_if_link_is_busy()
+                    || !self.body().sprite_check_damage_to_link_same_layer(k)
                 {
                     return;
                 }
@@ -4837,7 +4725,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     | self.game.get_u8(at::LINK_BOTTLE_INFO + 0x2)
                     | self.game.get_u8(at::LINK_BOTTLE_INFO + 0x3);
                 if bottles < 2 {
-                    self.runtime.show_solicited_message(self.game, k, 0x104);
+                    self.body().sprite_show_solicited_message(k, 0x104);
                 } else {
                     self.game.set_u8(
                         at::FLAG_IS_LINK_IMMOBILIZED,
@@ -4856,7 +4744,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     self.game.set_sprite_main_delay(k, DELAY[usize::from(a)]);
                     self.game.set_sprite_scratch_a(k, a.wrapping_add(1));
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0x105);
+                    self.body().sprite_show_message_unconditional(0x105);
                     self.game.set_sprite_ai_state(k, 2);
                 }
             }
@@ -4868,7 +4756,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             }
             3 => {
                 self.game.set_sprite_graphics(k, 1);
-                self.runtime.show_solicited_message(self.game, k, 0x106);
+                self.body().sprite_show_solicited_message(k, 0x106);
             }
             _ => {}
         }
@@ -4902,36 +4790,36 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_78_mrs_sahasrahla(&mut self, k: usize) {
         self.runtime.elder_wife_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
         match self.game.sprite(k).ai_state() {
             0 => {
                 if self.game.get_u8(at::LINK_SWORD_TYPE) < 2 {
-                    if self.runtime.show_solicited_message(self.game, k, 0x2b) & 0x100 != 0 {
+                    if self.body().sprite_show_solicited_message(k, 0x2b) & 0x100 != 0 {
                         self.game.set_sprite_ai_state(k, 1);
                     }
                 } else {
-                    self.runtime.show_solicited_message(self.game, k, 0x2e);
+                    self.body().sprite_show_solicited_message(k, 0x2e);
                 }
                 self.game
                     .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 4) & 1);
             }
             1 => {
-                self.runtime.show_unconditional_message(self.game, 0x2c);
+                self.body().sprite_show_message_unconditional(0x2c);
                 self.game.set_sprite_ai_state(k, 2);
             }
             2 => {
                 if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
                     self.game.set_sprite_ai_state(k, 3);
-                    self.runtime.show_unconditional_message(self.game, 0x2d);
+                    self.body().sprite_show_message_unconditional(0x2d);
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0x2c);
+                    self.body().sprite_show_message_unconditional(0x2c);
                 }
             }
             3 => {
-                self.runtime.show_solicited_message(self.game, k, 0x2d);
+                self.body().sprite_show_solicited_message(k, 0x2d);
                 self.game
                     .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 4) & 1);
             }
@@ -4941,10 +4829,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_16_elder_bounce(&mut self, k: usize) {
         self.runtime.elder_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
         match self.game.sprite(k).subtype2() {
             0 => self.runtime.sprite_sahasrahla(self.game, k),
             1 => self.runtime.sprite_aginah(self.game, k),
@@ -4958,7 +4846,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_1d_flute_quest(&mut self, k: usize) {
         let _ = self.runtime.prep_cel(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         let flute = self.game.get_u8(at::LINK_ITEM_FLUTE);
@@ -5035,7 +4923,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_d8_heart(&mut self, k: usize) {
-        if self.runtime.draw_absorbable_transient(self.game, k, true) {
+        if self.body().sprite_draw_absorbable_transient(k, true) {
             return;
         }
         Mind::new(self.game, self.runtime).falling_heart(k);
@@ -5050,16 +4938,16 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.game.set_sprite_state(k, 0);
             return;
         }
-        self.runtime.draw_ripple_if_in_water(self.game, k);
-        if self.runtime.draw_absorbable_transient(self.game, k, false) {
+        self.body().sprite_draw_ripple_if_in_water(k);
+        if self.body().sprite_draw_absorbable_transient(k, false) {
             return;
         }
         self.sprite_absorbable_main(k);
     }
 
     pub fn sprite_d9_green_rupee(&mut self, k: usize) {
-        self.runtime.draw_ripple_if_in_water(self.game, k);
-        if self.runtime.draw_absorbable_transient(self.game, k, true) {
+        self.body().sprite_draw_ripple_if_in_water(k);
+        if self.body().sprite_draw_absorbable_transient(k, true) {
             return;
         }
         self.sprite_absorbable_main(k);
@@ -5251,12 +5139,12 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_chicken_lady(&mut self, k: usize) {
         self.game.set_sprite_scratch_d(k, 1);
         self.lady_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         if self.game.sprite(k).main_delay() == 1 {
             self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x17d);
-            self.runtime.show_message_minimal(self.game);
+            self.body().sprite_show_message_minimal();
         }
         self.game
             .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 4) & 1);
@@ -5462,7 +5350,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         ];
         const UPPER: [u8; 8] = [8, 8, 0, 0, 6, 6, 0, 0];
         const LOWER: [u8; 8] = [0, 0, 0, 0, 4, 4, 0, 0x8b];
-        self.runtime.cel_allocate_region_b(self.game, 0x18);
+        self.body().cel_allocate_from_region_b(0x18);
         let d = usize::from(self.game.sprite(k).scratch_d());
         let g = usize::from(self.game.sprite(k).graphics());
         let j = d * 2 + g;
@@ -5568,8 +5456,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.game.set_sprite_scratch_e(j, (k + 1) as u8);
             return;
         }
-        self.runtime
-            .ancilla_check_damage_to_sprite_preset(self.game, j, 1);
+        self.body().ancilla_check_damage_to_sprite_preset(j, 1);
         self.game.set_sprite_scratch_f(j, 15);
         self.game
             .set_sprite_recoil_x(j, self.game.sprite(k).velocity_x() << 1);
@@ -5595,7 +5482,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.game.set_sprite_flags4(j, 0x54);
         self.game.set_sprite_scratch_e(j, 0x54);
         self.game.set_sprite_flags2(j, 0x20);
-        self.runtime.apply_speed_towards_link(self.game, j, 0x20);
+        self.body().sprite_apply_speed_towards_link(j, 0x20);
         self.game.set_sprite_main_delay(j, 20);
         self.game.set_sprite_aux1_delay(j, 16);
         self.game.set_sprite_flags5(j, 0);
@@ -5650,7 +5537,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const Y: [u8; 6] = [0, 0, 0, 16, 16, 16];
         const CH: [u8; 6] = [0xc, 0xe, 0xc, 0x2c, 0x2e, 0x2c];
         const FL: [u8; 6] = [0x31, 0x31, 0x71, 0x31, 0x31, 0x71];
-        self.runtime.cel_allocate_region_b(self.game, 0x20);
+        self.body().cel_allocate_from_region_b(0x20);
         let Some((x, y, _)) = self.runtime.prep_cel_with_flags(self.game, k) else {
             return;
         };
@@ -5669,7 +5556,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 },
             );
         }
-        self.runtime.correct_cel_entries(self.game, k, 5, 2);
+        self.body().sprite_correct_cel_entries(k, 5, 2);
     }
 
     pub fn mothula_draw(&mut self, k: usize) {
@@ -5832,7 +5719,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             .emit_cel_sized(self.game, k, (x, y, 0xfe, flags, 0));
         self.game.set_u16(at::CEL_CUR_PTR, cel_ptr);
         self.game.set_u16(at::CEL_EXT_CUR_PTR, cel_ext_ptr);
-        self.runtime.correct_cel_entries(self.game, k, 5, 0);
+        self.body().sprite_correct_cel_entries(k, 5, 0);
     }
 
     pub fn sprite_draw_pikit_loot(&mut self, k: usize) {
@@ -5855,7 +5742,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         if g == 3 {
             g = usize::from(self.game.sprite(k).subtype()) + 2;
         }
-        self.runtime.cel_allocate_region_c(self.game, 0x10);
+        self.body().cel_allocate_from_region_c(0x10);
         let cel_ptr = self.game.get_u16(at::CEL_CUR_PTR);
         let cel_ext_ptr = self.game.get_u16(at::CEL_EXT_CUR_PTR);
         let x = self.game.get_u8(at::TMP_COUNTER);
@@ -5876,7 +5763,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         self.game.set_u16(at::CEL_CUR_PTR, cel_ptr);
         self.game.set_u16(at::CEL_EXT_CUR_PTR, cel_ext_ptr);
-        self.runtime.correct_cel_entries(self.game, k, 3, 0);
+        self.body().sprite_correct_cel_entries(k, 3, 0);
     }
 
     pub fn archery_game_guy_draw(&mut self, k: usize) {
@@ -5887,7 +5774,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const CH: [u8; 15] = [0x26, 6, 6, 8, 6, 0x3a, 0x26, 6, 6, 0x26, 6, 6, 0x26, 6, 6];
         const FL: [u8; 15] = [8, 6, 6, 8, 6, 8, 8, 6, 6, 8, 6, 6, 8, 6, 6];
         const SIZE: [u8; 15] = [2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2];
-        self.runtime.cel_allocate_defer_to_player(self.game, k);
+        self.body().cel_allocate_defer_to_player(k);
         // Drawn even where it cannot be seen, and without moving the drawing
         // position, which the shadow starts from again.
         let flags = self.game.sprite(k).cel_flags() ^ self.game.sprite(k).object_priority();
@@ -6239,7 +6126,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn landmine_draw(&mut self, k: usize) {
         const P: [(i8, i8, u16, u8); 2] = [(0, 4, 0x0070, 0), (8, 4, 0x4070, 0)];
-        self.runtime.cel_allocate_region_b(self.game, 8);
+        self.body().cel_allocate_from_region_b(8);
         if self.game.get_u8(at::LOADED_PICTURE_THEME) < 3 {
             self.runtime.draw_multiple(self.game, k, &P);
         }
@@ -6248,7 +6135,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_d3_stal(&mut self, k: usize) {
         if self.game.get_u8(at::LOADED_PICTURE_THEME) < 3 {
             if self.game.sprite(k).ai_state() == 0 {
-                self.runtime.cel_allocate_region_b(self.game, 4);
+                self.body().cel_allocate_from_region_b(4);
             }
             self.stal_draw(k);
         }
@@ -6288,13 +6175,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_blinds_hut_guy(&mut self, k: usize) {
         self.blind_hideout_guy_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
-        self.runtime.track_body_to_head(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
+        self.body().sprite_track_body_to_head(k);
         self.game.set_sprite_head_direction(k, 0);
-        let j = self.runtime.show_solicited_message(self.game, k, 0x172);
+        let j = self.body().sprite_show_solicited_message(k, 0x172);
         if j & 0x100 != 0 {
             self.game.set_sprite_scratch_d(k, j as u8);
             self.game.set_sprite_head_direction(k, j as u8);
@@ -6304,41 +6191,41 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_thief_hideout_guy(&mut self, k: usize) {
         if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
             self.game.set_sprite_graphics(k, 2);
-            let d = self.runtime.direction_to_face_link(self.game, k);
+            let d = self.body().sprite_direction_to_face_link(k).0;
             self.game
                 .set_sprite_head_direction(k, if d == 3 { 2 } else { d });
         }
         self.game.set_sprite_cel_flags(k, 15);
-        self.runtime.cel_allocate_defer_to_player(self.game, k);
+        self.body().cel_allocate_defer_to_player(k);
         self.runtime.thief_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
-        self.runtime.show_solicited_message(self.game, k, 0x171);
+        self.body().sprite_behave_as_barrier(k);
+        self.body().sprite_show_solicited_message(k, 0x171);
         self.game.set_sprite_graphics(k, 2);
     }
 
     pub fn sprite_flute_dad(&mut self, k: usize) {
         self.flute_boy_father_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
         let frame = self.game.get_u8(at::FRAME_COUNTER);
         self.game
             .set_sprite_graphics(k, if frame < 48 { 2 } else { (frame >> 7) & 1 });
         if self.game.sprite(k).ai_state() != 0 {
-            self.runtime.show_solicited_message(self.game, k, 0xa3);
+            self.body().sprite_show_solicited_message(k, 0xa3);
             self.game.set_sprite_graphics(k, 2);
         } else if self.game.get_u8(at::LINK_ITEM_FLUTE) < 2 {
-            self.runtime.show_solicited_message(self.game, k, 0xa1);
-        } else if self.runtime.show_solicited_message(self.game, k, 0xa4) & 0x100 == 0
+            self.body().sprite_show_solicited_message(k, 0xa1);
+        } else if self.body().sprite_show_solicited_message(k, 0xa4) & 0x100 == 0
             && self.game.get_u8(at::HUD_CUR_ITEM) == 13
             && self.game.get_u8(at::BUTTONS_HELD) & 0x40 != 0
-            && self.runtime.check_damage_to_link_same_layer(self.game, k)
+            && self.body().sprite_check_damage_to_link_same_layer(k)
         {
-            self.runtime.show_unconditional_message(self.game, 0xa2);
+            self.body().sprite_show_message_unconditional(0xa2);
             self.game.set_sprite_ai_state(k, 1);
             self.game.set_sprite_graphics(k, 2);
         }
@@ -6387,11 +6274,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_sweeping_lady(&mut self, k: usize) {
         self.sweeping_lady_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.show_solicited_message(self.game, k, 0xa5);
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_show_solicited_message(k, 0xa5);
+        self.body().sprite_behave_as_barrier(k);
         self.game
             .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 4) & 1);
     }
@@ -6412,21 +6299,21 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_lumberjacks(&mut self, k: usize) {
         const MSG: [u16; 4] = [0x12c, 0x12d, 0x12e, 0x12d];
         self.lumberjacks_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         if self.lumberjack_check_proximity(k, 0) {
-            self.runtime.nullify_hookshot_drag(self.game);
+            self.body().sprite_nullify_hookshot_drag();
             self.game.set_u8(at::LINK_SPEED_SETTING, 0);
             self.runtime.link_cancel_dash(self.game);
         }
-        if !self.runtime.check_if_link_is_busy(self.game)
+        if !self.body().sprite_check_if_link_is_busy()
             && self.lumberjack_check_proximity(k, 1)
             && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
         {
             let i = usize::from(self.game.get_u8(at::LINK_X_COORD) >= self.game.sprite(k).x_low())
                 + usize::from(self.game.get_u8(at::LINK_SWORD_TYPE) >= 2) * 2;
-            self.runtime.show_unconditional_message(self.game, MSG[i]);
+            self.body().sprite_show_message_unconditional(MSG[i]);
         }
         self.game
             .set_sprite_graphics(k, (self.game.get_u8(at::FRAME_COUNTER) >> 5) & 1);
@@ -6492,7 +6379,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         match self.game.sprite(k).subtype2() {
             0 => {
                 self.fortune_teller_draw(k);
-                if self.runtime.return_if_inactive(self.game, k) {
+                if self.body().sprite_return_if_inactive(k) {
                     return;
                 }
                 let dark = (self.game.world_state().world >> 6) & 1 != 0;
@@ -6500,11 +6387,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     .fortune_teller_light_or_dark_world(self.game, k, dark);
             }
             1 => {
-                if self.runtime.return_if_inactive(self.game, k) {
+                if self.body().sprite_return_if_inactive(k) {
                     return;
                 }
-                if self.runtime.check_damage_to_link_same_layer(self.game, k) {
-                    self.runtime.nullify_hookshot_drag(self.game);
+                if self.body().sprite_check_damage_to_link_same_layer(k) {
+                    self.body().sprite_nullify_hookshot_drag();
                     self.game.set_u8(at::LINK_SPEED_SETTING, 0);
                     self.runtime.link_cancel_dash(self.game);
                 }
@@ -6553,8 +6440,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         let flags = self.game.story().events ^ 0x40;
         self.game.story_mut().events = flags;
-        self.runtime
-            .show_unconditional_message(self.game, READINGS[slots[usize::from(flags & 0x40 != 0)]]);
+        self.body()
+            .sprite_show_message_unconditional(READINGS[slots[usize::from(flags & 0x40 != 0)]]);
     }
 
     pub fn fortune_teller_draw(&mut self, k: usize) {
@@ -6636,8 +6523,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn octoballoon_recoil_link(&mut self, k: usize) {
         if self.game.get_u8(at::LINK_INCAPACITATED_TIMER) == 0 {
             self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 4);
-            self.runtime.apply_recoil_to_link(self.game, k, 16);
-            self.runtime.invert_speed_xy(self.game, k);
+            self.body().sprite_apply_recoil_to_link(k, 16);
+            self.body().sprite_invert_speed_xy(k);
         }
     }
 
@@ -6689,30 +6576,29 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             .set_sprite_graphics(k, GFX[usize::from(self.game.sprite(k).scratch_d())]);
         self.runtime.tutorial_soldier_draw(self.game, k);
         self.game.set_sprite_scratch_d(k, old);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.check_damage_from_link(self.game, k);
+        self.body().sprite_check_damage_from_link(k);
         let y = self.game.sprite(k).y_low();
         if self.game.get_u8(at::OVERWORLD_AREA_INDEX) == 0x1b && (y == 0x50 || y == 0x90) {
-            self.runtime.tutorial_guard_show_message_on_contact(
-                self.game,
+            self.body().sprite_tutorial_guard_show_message_on_contact(
                 k,
                 if y == 0x50 { 0xb2 } else { 0xb3 },
             );
         } else {
             let v = self.game.get_u8(at::BLIND_MAIDEN_STATE);
             if self
-                .runtime
-                .tutorial_guard_show_message_on_contact(self.game, k, u16::from(v) + 0xf)
+                .body()
+                .sprite_tutorial_guard_show_message_on_contact(k, u16::from(v) + 0xf)
             {
                 self.game
                     .set_u8(at::BLIND_MAIDEN_STATE, if v != 6 { v + 1 } else { 0 });
             }
         }
-        self.runtime.check_damage_to_and_from_link(self.game, k);
+        self.body().sprite_check_damage_to_and_from_link(k);
         if (k as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 0x1f == 0 {
-            let d = self.runtime.direction_to_face_link(self.game, k);
+            let d = self.body().sprite_direction_to_face_link(k).0;
             self.game.set_sprite_scratch_d(k, d);
             if d != old && (d ^ old) & 2 == 0 {
                 self.game.set_sprite_aux1_delay(k, 12);
@@ -6730,12 +6616,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_33_rupee_pull(&mut self, k: usize) {
         let _ = self.runtime.prep_cel(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.check_if_link_is_busy(self.game)
-        {
+        if self.body().sprite_return_if_inactive(k) || self.body().sprite_check_if_link_is_busy() {
             return;
         }
-        if self.runtime.check_damage_to_link_same_layer(self.game, k) {
+        if self.body().sprite_check_damage_to_link_same_layer(k) {
             self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 1);
             self.game.set_sprite_scratch_a(k, 1);
         } else if self.game.sprite(k).scratch_a() != 0 {
@@ -6750,12 +6634,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_14_thieves_town_grate(&mut self, k: usize) {
         let _ = self.runtime.prep_cel(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k)
-            || self.runtime.check_if_link_is_busy(self.game)
-        {
+        if self.body().sprite_return_if_inactive(k) || self.body().sprite_check_if_link_is_busy() {
             return;
         }
-        if self.runtime.check_damage_to_link_same_layer(self.game, k) {
+        if self.body().sprite_check_damage_to_link_same_layer(k) {
             self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 1);
             self.game.set_sprite_scratch_a(k, 1);
             return;
@@ -6794,15 +6676,15 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         if self.game.sprite(k).ai_state() != 0 {
             self.runtime.draw_single_large(self.game, k);
         }
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.move_xy(self.game, k);
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_xy(k);
+        self.body().sprite_move_z(k);
         match self.game.sprite(k).ai_state() {
             0 => {
                 if self.game.get_u8(at::LINK_MAGIC_CONSUMPTION) >= 2
-                    || !self.runtime.check_damage_to_link_same_layer(self.game, k)
+                    || !self.body().sprite_check_damage_to_link_same_layer(k)
                 {
                     return;
                 }
@@ -6835,7 +6717,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                         self.game
                             .set_sprite_graphics(k, self.game.sprite(k).graphics() ^ 1);
                     } else {
-                        self.runtime.show_unconditional_message(self.game, 0x110);
+                        self.body().sprite_show_message_unconditional(0x110);
                         self.game.set_sprite_ai_state(k, 2);
                         self.game.set_sprite_graphics(k, 0);
                         self.game.set_sprite_velocity_z(k, 0);
@@ -6862,7 +6744,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             3 => {
                 let d = self.game.sprite(k).aux1_delay();
                 if d == 0 {
-                    self.runtime.show_unconditional_message(self.game, 0x111);
+                    self.body().sprite_show_message_unconditional(0x111);
                     self.runtime.palette_restore_bg_and_hud(self.game);
                     self.game.set_u8(
                         at::COLORS_CHANGED,
@@ -6906,11 +6788,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_maze_game_lady(&mut self, k: usize) {
         self.lady_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.track_body_to_head(self.game, k);
-        let head = self.runtime.direction_to_face_link(self.game, k) ^ 3;
+        self.body().sprite_track_body_to_head(k);
+        let head = self.body().sprite_direction_to_face_link(k).0 ^ 3;
         self.game.set_sprite_head_direction(k, head);
         match self.game.sprite(k).ai_state() {
             0 => {
@@ -6919,7 +6801,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 } else {
                     0xd0
                 };
-                let result = self.runtime.show_message_on_contact(self.game, k, message);
+                let result = self.body().sprite_show_message_on_contact(k, message);
                 if message == 0xcc && result & 0x100 != 0 {
                     self.game.set_sprite_scratch_d(k, result as u8);
                     self.game.set_sprite_head_direction(k, result as u8);
@@ -6953,16 +6835,16 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_maze_game_guy(&mut self, k: usize) {
         self.maze_game_guy_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.track_body_to_head(self.game, k);
+        self.body().sprite_track_body_to_head(k);
         self.game.set_sprite_head_direction(k, 0);
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
         self.game
             .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
         if self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) != 0 {
-            self.runtime.show_message_on_contact(self.game, k, 0xd0);
+            self.body().sprite_show_message_on_contact(k, 0xd0);
             return;
         }
         match self.game.sprite(k).ai_state() {
@@ -6984,7 +6866,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     .set_u8(at::DIALOGUE_NUMBER, t as u8 | (c as u8) << 4);
                 self.game
                     .set_u8(at::DIALOGUE_NUMBER + 0x1, b as u8 | (a as u8) << 4);
-                let result = self.runtime.show_message_on_contact(self.game, k, 0xcb);
+                let result = self.body().sprite_show_message_on_contact(k, 0xcb);
                 if result & 0x100 != 0 {
                     self.game.set_sprite_scratch_d(k, result as u8);
                     self.game.set_sprite_head_direction(k, result as u8);
@@ -7004,7 +6886,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 } else {
                     (0xce, 2)
                 };
-                self.runtime.show_unconditional_message(self.game, message);
+                self.body().sprite_show_message_unconditional(message);
                 self.game.set_sprite_ai_state(k, state);
                 if state != 4 {
                     let handler = self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE);
@@ -7015,9 +6897,9 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             state @ 2..=4 => {
                 let message = [0, 0, 0xce, 0xcd, 0xcf][usize::from(state)];
                 let result = if state == 2 {
-                    self.runtime.show_message_on_contact(self.game, k, message)
+                    self.body().sprite_show_message_on_contact(k, message)
                 } else {
-                    self.runtime.show_solicited_message(self.game, k, message)
+                    self.body().sprite_show_solicited_message(k, message)
                 };
                 if result & 0x100 != 0 {
                     self.game.set_sprite_scratch_d(k, result as u8);
@@ -7056,19 +6938,19 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_39_locksmith(&mut self, k: usize) {
         self.middle_aged_man_draw(k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.behave_as_barrier(self.game, k);
+        self.body().sprite_behave_as_barrier(k);
         match self.game.sprite(k).ai_state() {
             0 => {
-                self.runtime.show_solicited_message(self.game, k, 0x107);
+                self.body().sprite_show_solicited_message(k, 0x107);
                 let old_x = self.game.sprite(k).x_low();
                 self.game.set_sprite_x_low(k, old_x.wrapping_sub(16));
-                self.runtime.get_16bit_coords(self.game, k);
+                self.body().sprite_get_16_bit_coords(k);
                 self.game.set_sprite_velocity_x(k, 1);
                 self.game.set_sprite_velocity_y(k, 1);
-                if !self.runtime.check_tile_collision(self.game, k) {
+                if !(self.body().sprite_check_tile_collision(k) != 0) {
                     self.game.set_sprite_ai_state(k, 1);
                     if self.game.get_u8(at::FOLLOWER_INDICATOR) != 0 {
                         self.game.set_sprite_ai_state(k, 5);
@@ -7085,13 +6967,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_state(k, 0);
             }
             2 => {
-                if self.runtime.check_if_link_is_busy(self.game) {
+                if self.body().sprite_check_if_link_is_busy() {
                     return;
                 }
                 let result = if self.game.get_u8(at::FOLLOWER_DROPPED) != 0 {
-                    self.runtime.show_solicited_message(self.game, k, 0x109)
+                    self.body().sprite_show_solicited_message(k, 0x109)
                 } else {
-                    self.runtime.show_message_on_contact(self.game, k, 0x109)
+                    self.body().sprite_show_message_on_contact(k, 0x109)
                 };
                 if result & 0x100 != 0 {
                     self.game.set_sprite_ai_state(k, 3);
@@ -7100,7 +6982,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             3 => {
                 if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0 {
                     if self.game.get_u8(at::FOLLOWER_DROPPED) != 0 {
-                        self.runtime.show_unconditional_message(self.game, 0x10c);
+                        self.body().sprite_show_message_unconditional(0x10c);
                         self.game.set_sprite_ai_state(k, 2);
                     } else {
                         self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
@@ -7110,15 +6992,15 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                         self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
                     }
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0x10a);
+                    self.body().sprite_show_message_unconditional(0x10a);
                     self.game.set_sprite_ai_state(k, 2);
                 }
             }
             4 => {
-                self.runtime.show_solicited_message(self.game, k, 0x10b);
+                self.body().sprite_show_solicited_message(k, 0x10b);
             }
             5 => {
-                self.runtime.show_solicited_message(self.game, k, 0x107);
+                self.body().sprite_show_solicited_message(k, 0x107);
             }
             _ => {}
         }
@@ -7134,12 +7016,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         if self.game.sprite(k).scratch_b() != 0 {
             return;
         }
-        if self.runtime.prep_cel(self.game, k).is_none()
-            || self.runtime.return_if_inactive(self.game, k)
+        if self.runtime.prep_cel(self.game, k).is_none() || self.body().sprite_return_if_inactive(k)
         {
             return;
         }
-        if self.runtime.direction_to_face_link(self.game, k) == 2
+        if self.body().sprite_direction_to_face_link(k).0 == 2
             && self.game.sprite(k).unknown2() == 9
         {
             self.game.set_u8(
@@ -7164,19 +7045,19 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_hobo_bum(&mut self, k: usize) {
         self.runtime.hobo_draw(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         self.game.set_sprite_flags4(k, 3);
-        if self.runtime.check_damage_to_link_same_layer(self.game, k) {
-            self.runtime.nullify_hookshot_drag(self.game);
+        if self.body().sprite_check_damage_to_link_same_layer(k) {
+            self.body().sprite_nullify_hookshot_drag();
             self.game.set_u8(at::LINK_SPEED_SETTING, 0);
             self.runtime.link_cancel_dash(self.game);
         }
         match self.game.sprite(k).ai_state() {
             0 => {
                 self.game.set_sprite_flags4(k, 7);
-                if self.runtime.check_damage_to_link_same_layer(self.game, k)
+                if self.body().sprite_check_damage_to_link_same_layer(k)
                     && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
                 {
                     self.game.set_sprite_ai_state(k, 1);
@@ -7199,7 +7080,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     self.game.set_sprite_main_delay(k, DELAY[usize::from(a)]);
                     self.game.set_sprite_scratch_a(k, a.wrapping_add(1));
                 } else {
-                    self.runtime.show_unconditional_message(self.game, 0xd7);
+                    self.body().sprite_show_message_unconditional(0xd7);
                     self.game.set_sprite_ai_state(k, 2);
                 }
             }
@@ -7228,9 +7109,9 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_hobo_bubble(&mut self, k: usize) {
-        self.runtime.cel_allocate_region_c(self.game, 4);
+        self.body().cel_allocate_from_region_c(4);
         self.runtime.draw_single_small(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         self.game
@@ -7238,7 +7119,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         if self.game.sprite(k).aux1_delay() == 0 {
             self.game
                 .set_sprite_graphics(k, self.game.sprite(k).graphics().wrapping_add(1));
-            self.runtime.move_z(self.game, k);
+            self.body().sprite_move_z(k);
             if self.game.sprite(k).main_delay() == 0 {
                 self.game.set_sprite_state(k, 0);
             }
@@ -7262,7 +7143,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_hobo_fire(&mut self, k: usize) {
         self.runtime.draw_single_small(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
         self.game
@@ -7279,11 +7160,11 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const FLAGS: [u8; 4] = [0, 64, 128, 192];
         self.game.set_sprite_graphics(k, 6);
         self.runtime.draw_single_small(self.game, k);
-        if self.runtime.return_if_inactive(self.game, k) {
+        if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.runtime.move_xy(self.game, k);
-        self.runtime.move_z(self.game, k);
+        self.body().sprite_move_xy(k);
+        self.body().sprite_move_z(k);
         let flag = FLAGS[usize::from((self.game.get_u8(at::FRAME_COUNTER) >> 4) & 3)];
         self.game
             .set_sprite_cel_flags(k, (self.game.sprite(k).cel_flags() & 0x3f) | flag);
@@ -7344,7 +7225,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_module_initialize(&mut self, k: usize) {
-        self.runtime.load_properties(self.game, k);
+        self.body().sprite_prep_load_properties(k);
         self.game
             .set_sprite_state(k, self.game.sprite(k).state().wrapping_add(1));
         self.sprite_module_initialize_after_properties(k);
@@ -7533,7 +7414,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         self.game.set_sprite_ai_state(k, 1);
         self.game.set_sprite_main_delay(k, 112);
-        let direction = self.runtime.direction_to_face_link(self.game, k);
+        let direction = self.body().sprite_direction_to_face_link(k).0;
         self.game.set_sprite_scratch_d(k, direction);
         self.game.set_sprite_head_direction(k, direction);
         self.sprite_prep_trooper_and_archer_soldier(k);
@@ -7559,7 +7440,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_graphics(k, 0);
                 0usize
             } else {
-                let direction = self.runtime.direction_to_face_link(self.game, k) ^ 3;
+                let direction = self.body().sprite_direction_to_face_link(k).0 ^ 3;
                 self.game.set_sprite_scratch_d(k, direction);
                 self.game.set_sprite_head_direction(k, direction);
                 if self.game.get_u8(at::FOLLOWER_INDICATOR) == 1 {
@@ -7704,6 +7585,7 @@ mod tests {
     fn book_fall_state_uses_signed_bounce_and_quarter_velocity() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
+        game.set_sprite_state(0, 9);
         let mut rt = Rt;
         game.set_sprite_ai_state(0, 2);
         game.set_sprite_z(0, 0xff);
@@ -7737,6 +7619,7 @@ mod tests {
     fn lumberjack_tree_landing_enters_leaf_phase_with_wrapping_velocity() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
+        game.set_sprite_state(0, 9);
         let mut rt = Rt;
         game.set_sprite_ai_state(0, 1);
         game.set_sprite_velocity_z(0, 1);
@@ -7861,6 +7744,7 @@ mod tests {
     fn flute_quaver_uses_wrapping_signed_horizontal_acceleration() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
+        game.set_sprite_state(0, 9);
         let mut rt = Rt;
         game.set_u8(at::FRAME_COUNTER, 0x20);
         game.set_u8(at::CUR_OBJECT_INDEX, 0);
@@ -7878,6 +7762,7 @@ mod tests {
     fn smithy_hammer_cycle_preserves_postdecrement_zero_trigger() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
+        game.set_sprite_state(0, 9);
         let mut rt = Rt;
         game.set_sprite_ai_state(0, 7);
         game.set_sprite_scratch_a(0, 4);
@@ -7896,6 +7781,7 @@ mod tests {
     fn hobo_smoke_rotates_only_high_cel_flag_bits() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
+        game.set_sprite_state(0, 9);
         let mut rt = Rt;
         game.set_u8(at::FRAME_COUNTER, 0x20);
         game.set_sprite_cel_flags(0, 0x2a);
@@ -7930,6 +7816,7 @@ mod tests {
     fn maze_timer_carries_from_low_word_after_exact_sixty_three_ticks() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
+        game.set_sprite_state(0, 9);
         let mut rt = Rt;
         game.set_sprite_ai_state(0, 2);
         game.set_sprite_scratch_a(0, 62);

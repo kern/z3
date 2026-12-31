@@ -37,6 +37,7 @@ words! {
     GOT_COINS = "Twenty coins! The village smith would love those.";
     GOT_POTION = "A red potion! Press L to drink it. It fills up all of your hearts.";
     GOT_SHARD = "A shard of the crown! The elder in the village will know what is next.";
+    PIP = "Peep! A small penguin who lost its way. It goes with you and fetches things!";
     BEAST_FELL = "The guardian fell! Above, the Hollow King is waiting for you.";
     WON = "The Hollow King is free at last, and the crown is whole. Peace returns!";
 }

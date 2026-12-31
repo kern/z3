@@ -970,6 +970,23 @@ pub(crate) fn being(name: &str, (width, height): (usize, usize), step: i32) -> A
                 }
             });
         }
+        // A slab of the floor, and the same while it spins.
+        "loose-tile" => {
+            return paint(width, height, |x, y| {
+                let (across, down) = ((2 * x + 1 - wide).abs(), (2 * y + 1 - high).abs());
+                let edge = if step == 0 {
+                    across.max(down) + 2
+                } else {
+                    (across + down) * 7 / 8
+                };
+                match edge {
+                    ..9 => shade([176, 168, 190], (wide - x - y) * 2),
+                    9..13 => shade([176, 168, 190], if x + y < wide { 44 } else { -52 }),
+                    13..16 => [40, 32, 52, 255],
+                    _ => [0; 4],
+                }
+            });
+        }
         _ => {}
     }
     let flies = matches!(name, "bat" | "firebat" | "moth");
