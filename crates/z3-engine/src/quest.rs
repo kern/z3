@@ -9,6 +9,7 @@ use core::fmt;
 
 use core::any::Any;
 
+use crate::bodies::Gait;
 use crate::characters::{CharacterRules, HiddenFind, OverlordStart, PowderEffect};
 use crate::game_state::GameState;
 use crate::land::{Arrival, Land, Tile};
@@ -64,6 +65,23 @@ pub trait Quest: Sync {
     /// A tool or a blow changed a tile, which was `tile` until now. The place
     /// counts in tiles.
     fn on_tile_worked(&self, _memory: &mut GameState, _place: Arrival, _tile: Tile) {}
+
+    /// The health that falling into a pit takes on a land. The hero comes out
+    /// where they last stood firmly.
+    fn pit_damage(&self) -> i64 {
+        8
+    }
+
+    /// Whether the hero cannot walk through characters of a kind on a land.
+    fn is_solid(&self, _kind: u8) -> bool {
+        false
+    }
+
+    /// The pictures of a kind for each way they can go. With it
+    /// [`Game::face_ahead`](crate::game::Game::face_ahead) chooses them.
+    fn gait(&self, _kind: u8) -> Option<&'static Gait> {
+        None
+    }
 
     /// The rules of one of the quest's worlds, if they differ from these.
     fn in_world(&self, _world: u64) -> Option<ActiveQuest> {

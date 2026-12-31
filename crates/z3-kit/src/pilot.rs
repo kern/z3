@@ -7,7 +7,7 @@ use z3_engine::fields as at;
 use z3_engine::game_state::GameState;
 use z3_engine::land::{Ground, TilePlace, WidePlace};
 
-use crate::kit::{MESSAGE_MODULE, hero_tile, standing_on};
+use crate::stage::{MESSAGE_MODULE, hero_tile, standing_on};
 
 pub const B: u16 = 0x1;
 pub const UP: u16 = 0x10;
@@ -35,6 +35,14 @@ pub fn walk_to(state: &GameState, goal: TilePlace, turn: u64) -> u16 {
     if state.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0 {
         return swim(state, &way);
     }
+    step_to(state, next, turn)
+}
+
+/// The buttons to hold on the way to a tile next to the hero's, or to the
+/// middle of their own.
+#[must_use]
+pub fn step_to(state: &GameState, next: TilePlace, turn: u64) -> u16 {
+    let here = hero_tile(state);
     let bush = |place| {
         let look = state.land_look(place);
         look.is_some_and(|look| look.ground == Ground::Bush)
@@ -124,6 +132,8 @@ pub fn fight(state: &GameState, (x, y): WidePlace, turn: u64) -> u16 {
 fn way_to(state: &GameState, from: TilePlace, goal: TilePlace) -> Vec<TilePlace> {
     const STEPS: usize = 4;
     const FAR: i64 = 60;
+    let around = |place: i64| place - FAR..place + FAR + 1;
+    let occupied = state.occupied_tiles([around(from.0), around(from.1)]);
     let mut before = HashMap::from([(goal, goal)]);
     let mut waiting = VecDeque::from([goal]);
     // From the goal back to here, so that the last step is the first.
@@ -136,6 +146,7 @@ fn way_to(state: &GameState, from: TilePlace, goal: TilePlace) -> Vec<TilePlace>
             let next = (place.0 + across, place.1 + down);
             if (next.0 - from.0).abs().max((next.1 - from.1).abs()) > FAR
                 || before.contains_key(&next)
+                || next != from && occupied.contains(&next)
             {
                 continue;
             }
@@ -154,4 +165,84 @@ fn way_to(state: &GameState, from: TilePlace, goal: TilePlace) -> Vec<TilePlace>
         }
     }
     Vec::new()
+}
+
+const WAYS: [(i64, i64); 4] = [(0, 1), (0, -1), (1, 0), (-1, 0)];
+
+/// Every tile that the hero can come to, and the one before it.
+#[derive(Debug)]
+pub struct Ways {
+    /// Where the hero is.
+    pub from: TilePlace,
+    size: (i64, i64),
+    before: Vec<Option<(TilePlace, i64)>>,
+}
+
+impl Ways {
+    /// `cost` says how long a step onto a tile takes, if it is possible.
+    #[must_use]
+    pub fn new(
+        state: &GameState,
+        size: (i64, i64),
+        cost: impl Fn(TilePlace) -> Option<i64>,
+    ) -> Self {
+        let from = hero_tile(state);
+        let mut ways = Self {
+            from,
+            size,
+            before: vec![None; (size.0 * size.1) as usize],
+        };
+        let Some(start) = ways.cell(from) else {
+            return ways;
+        };
+        ways.before[start] = Some((from, 0));
+        let mut steps = vec![None; ways.before.len()];
+        for place in state.occupied_tiles([0..size.0, 0..size.1]) {
+            if let Some(cell) = ways.cell(place) {
+                steps[cell] = Some(None);
+            }
+        }
+        // Ways over what has to be opened first are longer.
+        let mut waiting = VecDeque::from([from]);
+        while let Some(place) = waiting.pop_front() {
+            let far = ways.far(place).expect("it was found before");
+            for (across, down) in WAYS {
+                let next = (place.0 + across, place.1 + down);
+                let Some(cell) = ways.cell(next) else {
+                    continue;
+                };
+                let step = *steps[cell].get_or_insert_with(|| cost(next));
+                let Some(step) = step else {
+                    continue;
+                };
+                let far = far + step;
+                if ways.before[cell].is_none_or(|(_, known)| far < known) {
+                    ways.before[cell] = Some((place, far));
+                    waiting.push_back(next);
+                }
+            }
+        }
+        ways
+    }
+    fn cell(&self, (column, row): TilePlace) -> Option<usize> {
+        let inside = (0..self.size.0).contains(&column) && (0..self.size.1).contains(&row);
+        inside.then_some((row * self.size.0 + column) as usize)
+    }
+    /// How long the way to a tile is, if there is one.
+    #[must_use]
+    pub fn far(&self, goal: TilePlace) -> Option<i64> {
+        self.before[self.cell(goal)?].map(|(_, far)| far)
+    }
+    /// The first tile on the way to another.
+    #[must_use]
+    pub fn first_step(&self, goal: TilePlace) -> TilePlace {
+        let mut place = goal;
+        while let Some((before, _)) = self.cell(place).and_then(|cell| self.before[cell]) {
+            if before == self.from {
+                break;
+            }
+            place = before;
+        }
+        place
+    }
 }

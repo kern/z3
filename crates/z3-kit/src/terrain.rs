@@ -4,10 +4,12 @@
 //! of fourteen pictures has the border run through it, straight, around a
 //! corner or across. Large things such as trees and cliffs cover many tiles.
 
+use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use z3_engine::artwork::Image;
-use z3_engine::land::{Ground, Tile, TileLook};
+use z3_engine::land::{Ground, Land, Tile, TileLook, TilePlace};
 
 use crate::sheet::{picture, pictures};
 
@@ -47,18 +49,55 @@ impl Piece {
 
 /// Collects how the tiles of a land look. A tile's number is its place here.
 #[derive(Debug, Default)]
-pub struct Looks(Vec<TileLook>);
+pub struct Looks {
+    looks: Vec<TileLook>,
+    names: BTreeMap<u64, Tile>,
+    pieces: Vec<(String, Piece)>,
+}
+
+/// A number for a name that stays the same for good.
+fn code(name: &str) -> u64 {
+    let mix = |code: u64, byte: u8| (code ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, mix)
+}
 
 impl Looks {
     #[must_use]
     pub fn get(&self, tile: Tile) -> &TileLook {
-        &self.0[tile as usize]
+        &self.looks[tile as usize]
+    }
+
+    /// Gives a tile the name that saved games know it by. Every tile that
+    /// something turns into needs one.
+    ///
+    /// # Panics
+    /// Panics if another tile has that name.
+    pub fn call(&mut self, name: &str, tile: Tile) -> Tile {
+        let other = self.names.insert(code(name), tile);
+        assert!(other.is_none(), "two tiles are called {name}");
+        tile
+    }
+
+    #[must_use]
+    pub fn name(&self, tile: Tile) -> Option<u64> {
+        let mut names = self.names.iter();
+        names.find(|(_, own)| **own == tile).map(|(name, _)| *name)
+    }
+
+    #[must_use]
+    pub fn named(&self, name: u64) -> Option<Tile> {
+        self.names.get(&name).copied()
     }
 
     /// Adds a tile and returns its number.
+    ///
+    /// # Panics
+    /// Panics if it turns into a tile without a name.
     pub fn add(&mut self, look: TileLook) -> Tile {
-        self.0.push(look);
-        self.0.len() as u64 - 1
+        let known = look.becomes.is_none_or(|tile| self.name(tile).is_some());
+        assert!(known, "saved games need a name for what a tile turns into");
+        self.looks.push(look);
+        self.looks.len() as u64 - 1
     }
 
     /// Adds a tile that always looks the same.
@@ -103,7 +142,7 @@ impl Looks {
             moments.push(picture(name));
         }
         let (columns, rows) = (solid[0].len(), solid.len());
-        let first = self.0.len() as u64;
+        let first = self.looks.len() as u64;
         for (row, line) in solid.iter().enumerate() {
             for (column, letter) in line.bytes().enumerate() {
                 let part = |image: &Arc<Image>| part(image, (column, row), (columns, rows), ground);
@@ -119,11 +158,41 @@ impl Looks {
                 });
             }
         }
-        Piece {
+        let piece = Piece {
             columns: columns as i64,
             rows: rows as i64,
             first,
-        }
+        };
+        self.pieces.push((name.to_owned(), piece));
+        piece
+    }
+
+    /// Where something large is cut off, among some tiles across and down.
+    #[must_use]
+    pub fn cuts(&self, land: &dyn Land, [columns, rows]: [Range<i64>; 2]) -> Vec<TilePlace> {
+        // The name of what a tile belongs to, and which part it is.
+        let part_at = |place: TilePlace| {
+            let tile = land.tile(place);
+            let mut pieces = self.pieces.iter();
+            pieces.find_map(|(name, piece)| {
+                let part = tile.checked_sub(piece.first)? as i64;
+                let part = (part % piece.columns, part / piece.columns);
+                (part.1 < piece.rows).then_some((name, piece, part))
+            })
+        };
+        let is_whole = |(column, row): TilePlace| {
+            let Some((name, piece, part)) = part_at((column, row)) else {
+                return true;
+            };
+            let mut parts = (0..piece.rows)
+                .flat_map(|down| (0..piece.columns).map(move |across| (across, down)));
+            parts.all(|other| {
+                let place = (column - part.0 + other.0, row - part.1 + other.1);
+                part_at(place).is_some_and(|(own, _, part)| own == name && part == other)
+            })
+        };
+        let places = rows.flat_map(|row| columns.clone().map(move |column| (column, row)));
+        places.filter(|place| !is_whole(*place)).collect()
     }
 }
 

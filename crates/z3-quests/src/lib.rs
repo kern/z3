@@ -1,7 +1,9 @@
 //! Example quests on [`z3_engine`]. None needs a file of the original game,
 //! but with the asset file extracted from it they show its pictures. See
-//! [`sheet`].
+//! [`z3_kit::sheet`].
 //!
+//! - [`crown`]: an adventure on an isle with a village, three dungeons, their
+//!   rulers and four weapons.
 //! - [`shores`]: an endless sea with islands, billions of steps from the
 //!   corner of its world, made up as the hero goes.
 //! - [`garden`]: fights with slimes, up to one with thousands of hearts.
@@ -9,15 +11,8 @@
 //!
 //! [`shelf`] lists them, together with the Lamp Keeper.
 
-pub mod art;
 pub mod clockwork;
-pub mod files;
+pub mod crown;
 pub mod garden;
-pub mod kit;
-pub mod original;
-pub mod pilot;
-pub mod sheet;
 pub mod shelf;
 pub mod shores;
-pub mod sounds;
-pub mod terrain;

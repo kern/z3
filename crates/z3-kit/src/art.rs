@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use z3_demo::letters::LETTERS;
+use crate::letters::LETTERS;
 use z3_engine::artwork::Image;
 
 pub type Color = [u8; 3];
@@ -511,8 +511,7 @@ pub(crate) fn isle((width, height): (i32, i32)) -> Images {
 }
 
 /// The walls of a hall. First comes the top. Then, for floor below, above, to
-/// the right and to the left, the side near it and the rim behind; then the
-/// same for floor beyond each corner; and last a wall one tile thick.
+/// the right and to the left, the side near it, and then the rims behind.
 pub(crate) fn walls() -> Images {
     const DARK: Color = [84, 74, 104];
     let brick = |along: i32, away: i32| {
@@ -534,7 +533,6 @@ pub(crate) fn walls() -> Images {
         |x: i32, y: i32| (y, x),
         |x: i32, y: i32| (y, 15 - x),
     ];
-    let corners = [(0, 2), (0, 3), (1, 2), (1, 3)];
     let mut images = vec![paint(16, 16, |x, y| {
         shade(
             [112, 102, 134],
@@ -549,18 +547,6 @@ pub(crate) fn walls() -> Images {
             })
         }));
     }
-    for part in [&brick as &dyn Fn(i32, i32) -> [u8; 4], &rim] {
-        images.extend(corners.map(|(upright, level)| {
-            paint(16, 16, |x, y| {
-                let (first, second) = (sides[upright](x, y), sides[level](x, y));
-                let (along, away) = if first.1 < second.1 { first } else { second };
-                part(along, away)
-            })
-        }));
-    }
-    images.push(paint(16, 16, |x, y| {
-        if y < 8 { rim(x, y) } else { brick(x, y - 8) }
-    }));
     images
 }
 
@@ -750,4 +736,344 @@ pub(crate) fn timber() -> Images {
         let seam = y % 8 == 0 || (x + y / 8 * 8) % 16 == 0;
         shade([82, 80, 104], if seam { -38 } else { 0 })
     })]
+}
+
+fn over_floor(dot: impl Fn(i32, i32) -> [u8; 4]) -> Images {
+    vec![paint(16, 16, |x, y| match dot(x, y) {
+        [_, _, _, 0] => floor_dot(x, y),
+        color => color,
+    })]
+}
+
+pub(crate) fn chests() -> Images {
+    let chest = |open: bool| {
+        over_floor(move |x, y| match (x, y) {
+            (1..15, 3..15) if x == 1 || x == 14 || y == 3 || y == 14 => [40, 24, 20, 255],
+            (2..14, 5..8) if open => [24, 18, 30, 255],
+            (7 | 8, 8..11) => [250, 214, 90, 255],
+            (2..7 | 9..14, 9) => [214, 160, 60, 255],
+            (2..14, 4..14) => shade([160, 92, 48], 20 - y * 3),
+            _ => [0; 4],
+        })
+    };
+    [chest(false), chest(true)].concat()
+}
+
+/// A bowl of stone with a fire in it.
+pub(crate) fn brazier() -> Images {
+    let burning = |step: i32| {
+        paint(16, 16, |x, y| {
+            const WIDE: [i32; 11] = [0, 2, 4, 5, 7, 9, 10, 11, 10, 7, 3];
+            let sway = [0, 1, 0, -1][((step + y / 3) % 4) as usize];
+            let sway = if y < 5 { sway } else { 0 };
+            let across = (2 * (x - sway) - 15).abs();
+            let top = [0, 1, 0, 1][step as usize];
+            let wide = WIDE.get((y - top) as usize).map_or(-1, |wide| *wide);
+            let rim = (2 * x - 15).abs();
+            match (y, wide - across) {
+                (_, 7..) => [255, 250, 206, 255],
+                (_, 4..7) => [255, 208, 80, 255],
+                (_, 0..4) => [236, 104, 36, 255],
+                (8..10, _) if rim < 14 => shade([176, 170, 190], 30 - rim * 3),
+                (10..13, _) if rim < 14 - (y - 9) * 2 => shade([128, 120, 146], 20 - rim * 4),
+                (13..15, _) if rim < 8 => shade([96, 90, 114], -rim * 3),
+                (8..15, _) if rim < 16 - (y - 9).max(0) * 2 => [30, 24, 38, 255],
+                _ => [0; 4],
+            }
+        })
+    };
+    (0..4).map(burning).collect()
+}
+
+/// The same without the fire.
+pub(crate) fn cold_brazier() -> Images {
+    vec![paint(16, 16, |x, y| {
+        let rim = (2 * x - 15).abs();
+        match y {
+            7 if rim < 12 => shade([176, 170, 190], 30 - rim * 3),
+            8 if rim < 10 => [26, 20, 32, 255],
+            8..10 if rim < 14 => shade([176, 170, 190], 30 - rim * 3),
+            10..13 if rim < 14 - (y - 9) * 2 => shade([128, 120, 146], 20 - rim * 4),
+            13..15 if rim < 8 => shade([96, 90, 114], -rim * 3),
+            7..15 if rim < 16 - (y - 9).max(0) * 2 => [30, 24, 38, 255],
+            _ => [0; 4],
+        }
+    })]
+}
+
+/// Bars that fall into a doorway.
+pub(crate) fn shutter() -> Images {
+    vec![paint(16, 16, |x, y| {
+        let (bar, band) = (x % 5, y % 7);
+        match (bar, band) {
+            (0, 0) => [240, 240, 250, 255],
+            (0..3, _) => shade([128, 130, 150], 50 - bar * 40),
+            (_, 0..2) => shade([128, 130, 150], 10 - band * 40),
+            _ => [16, 14, 26, 255],
+        }
+    })]
+}
+
+/// The door to a dungeon's ruler.
+pub(crate) fn great_door() -> Images {
+    vec![paint(16, 16, |x, y| {
+        let (across, down) = ((2 * x - 15).abs(), 2 * y - 14);
+        let eye = (across - 5).abs() < 3 && (-4..1).contains(&down);
+        let edge = x == 0 || x == 15 || y == 0 || y == 15;
+        match across * across + down * down {
+            _ if edge => shade([220, 170, 70], if x == 0 || y == 0 { 30 } else { -50 }),
+            _ if eye => [180, 30, 40, 255],
+            0..95 => shade([232, 224, 200], -down * 3),
+            _ => shade([110, 50, 58], -(y * 4)),
+        }
+    })]
+}
+
+/// Cracks, to lie on a wall.
+pub(crate) fn crack() -> Images {
+    vec![draw(
+        &[
+            "......d.........",
+            "......dl........",
+            ".....dd.........",
+            "....ddl...d.....",
+            "....d.d..dd.....",
+            "...dl..ddl......",
+            "...d...dd.......",
+            "..dd..dddl......",
+            "..l...d.ddd.....",
+            ".....dd...ddd...",
+            ".....dl.....dd..",
+            "....dd.......dl.",
+            "....d.d.........",
+            "...dl.dd........",
+            "...d...dl.......",
+            ".......d........",
+        ],
+        &[('d', [16, 12, 24]), ('l', [170, 160, 190])],
+    )]
+}
+
+pub(crate) fn ice() -> Images {
+    vec![paint(16, 16, |x, y| {
+        let streak = (x + y) % 11 == 0 && x % 7 > 1;
+        let edge = x == 0 || y == 0 || x == 15 || y == 15;
+        shade(
+            [150, 206, 240],
+            match (streak, edge) {
+                (true, _) => 80,
+                (_, true) => -34,
+                _ => (x * 5 + y * 3) % 7,
+            },
+        )
+    })]
+}
+
+pub(crate) fn stairs() -> Images {
+    vec![paint(16, 16, |x, y| {
+        let step = y / 4;
+        match (x, y % 4) {
+            (0 | 15, _) => [90, 84, 104, 255],
+            (_, 0) => shade([190, 184, 204], -step * 34),
+            _ => shade([130, 124, 146], -step * 34),
+        }
+    })]
+}
+
+pub(crate) fn sign() -> Images {
+    let grass = grass()[0].clone();
+    vec![paint(16, 16, |x, y| match (x, y) {
+        (1..15, 2..11) if x == 1 || x == 14 || y == 2 || y == 10 => [60, 36, 22, 255],
+        (3..13, 5 | 7) => [90, 56, 34, 255],
+        (1..15, 2..11) => [190, 138, 80, 255],
+        (7 | 8, 11..15) => [110, 70, 40, 255],
+        _ => grass.row(y as usize)[x as usize],
+    })]
+}
+
+pub(crate) fn fence() -> Images {
+    let grass = grass()[0].clone();
+    vec![paint(16, 16, |x, y| match (x % 8, y) {
+        (1..6, 3..14) => shade([170, 120, 70], 30 - x % 8 * 14),
+        (_, 6 | 7 | 11) => [110, 74, 44, 255],
+        _ => grass.row(y as usize)[x as usize],
+    })]
+}
+
+/// A building seen from its door, which is in the middle at the bottom.
+pub(crate) fn house((width, height): (usize, usize), roof: Color) -> Images {
+    let (wide, high) = (width as i32, height as i32);
+    vec![paint(width, height, |x, y| {
+        let front = high - high / 3;
+        let from_side = x.min(wide - 1 - x);
+        let door = (2 * x + 1 - wide).abs() < 24 && y >= high - 20;
+        if (from_side < 3 && y < 3) || from_side < (4 - y).max(0) {
+            [0; 4]
+        } else if from_side == 0 || y == 0 || y == high - 1 || y == front {
+            [30, 22, 26, 255]
+        } else if door {
+            [40, 28, 34, 255]
+        } else if y < front {
+            shade(
+                roof,
+                if (y + x / 8 % 2 * 3) % 6 == 0 {
+                    -34
+                } else {
+                    16 - y / 4
+                },
+            )
+        } else {
+            shade(
+                [206, 178, 130],
+                if y % 8 == 0 || (x + y / 8 * 4) % 12 == 0 {
+                    -40
+                } else {
+                    0
+                },
+            )
+        }
+    })]
+}
+
+/// Light that fades towards its edge.
+pub(crate) fn glow() -> Images {
+    vec![paint(48, 48, |x, y| {
+        let far = ((2 * x - 47).pow(2) + (2 * y - 47).pow(2)) as f32;
+        let light = 1.0 - far.sqrt() / 48.0;
+        [255, 214, 130, (light.max(0.0) * 110.0) as u8]
+    })]
+}
+
+/// Someone whom only their name, size and step are known of.
+pub(crate) fn being(name: &str, (width, height): (usize, usize), step: i32) -> Arc<Image> {
+    let seed = name
+        .bytes()
+        .fold(7, |seed, byte| seed * 31 + i64::from(byte));
+    let part = |number: i64| 80 + (scatter(seed, number) % 150) as i32;
+    let color = [part(1), part(2), part(3)].map(|part| part as u8);
+    let (wide, high) = (width as i32, height as i32);
+    match name {
+        "coin" | "red-coin" | "jar" | "key" | "potion" => {
+            let color = match name {
+                "coin" => [90, 200, 90],
+                "red-coin" | "potion" => [224, 70, 70],
+                "key" => [240, 200, 80],
+                _ => [120, 220, 120],
+            };
+            return paint(width, height, |x, y| {
+                let across = (2 * x + 1 - wide).abs() * if name == "key" && y > 6 { 3 } else { 1 };
+                let down = (2 * y + 1 - high).abs();
+                match across * 2 + down {
+                    ..12 => shade(color, 40 - y * 4),
+                    12..15 => [30, 20, 30, 255],
+                    _ => [0; 4],
+                }
+            });
+        }
+        _ => {}
+    }
+    let flies = matches!(name, "bat" | "firebat" | "moth");
+    paint(width, height, |x, y| {
+        let across = (2 * x + 1 - wide) as f32 / wide as f32;
+        let down = (2 * y + 1 - high) as f32 / high as f32;
+        // Wings beat and legs step.
+        let phase = step % 3;
+        let body = if flies { across * 4.0 } else { across * 1.25 };
+        let head = body.powi(2) + ((down + 0.45) * 2.1).powi(2);
+        let trunk = (body * 1.15).powi(2) + ((down - 0.3) * 1.7).powi(2);
+        let wing = flies && (down + 0.3 * phase as f32 - 0.2).abs() < 0.5 - across.abs() * 0.4;
+        let leg = !flies
+            && down > 0.6
+            && (across.abs() - 0.35).abs() < 0.16
+            && (x < wide / 2) == (phase == 0);
+        let eye = (body.abs() - 0.38).abs() < 0.14 && (down + 0.42).abs() < 0.1;
+        match head.min(trunk) {
+            _ if eye => [250, 240, 200, 255],
+            ..0.72 => shade(color, 34 - (down * 40.0) as i32),
+            0.72..1.0 => shade(color, -84),
+            _ if wing || leg => shade(color, -30),
+            _ => [0; 4],
+        }
+    })
+}
+
+/// Colors of the letters in [`PERSON`]. Any other is see-through.
+pub const WANDERER: [(char, Color); 4] = [
+    ('h', [92, 56, 28]),
+    ('s', [240, 196, 150]),
+    ('c', [40, 120, 88]),
+    ('b', [60, 44, 40]),
+];
+const KEEPER: [(char, Color); 4] = [
+    ('h', [226, 226, 232]),
+    ('s', [226, 178, 134]),
+    ('c', [120, 60, 140]),
+    ('b', [58, 36, 76]),
+];
+const ONLOOKER: [(char, Color); 4] = [
+    ('h', [44, 40, 60]),
+    ('s', [206, 156, 118]),
+    ('c', [176, 112, 52]),
+    ('b', [72, 50, 40]),
+];
+const PERSON: [&str; 24] = [
+    "................",
+    ".....hhhhhh.....",
+    "....hhhhhhhh....",
+    "...hhhhhhhhhh...",
+    "...hhsssssshh...",
+    "...hssssssssh...",
+    "...hsbssssbsh...",
+    "....ssssssss....",
+    "....ssssssss....",
+    ".....ssssss.....",
+    "....cccccccc....",
+    "...cccccccccc...",
+    "..cccccccccccc..",
+    "..cccccccccccc..",
+    "..cc.cccccc.cc..",
+    "..ss.cccccc.ss..",
+    ".....bbbbbb.....",
+    ".....cccccc.....",
+    "....cccccccc....",
+    "....cccccccc....",
+    "....cccccccc....",
+    ".....bb..bb.....",
+    "....bbb..bbb....",
+    "................",
+];
+
+/// Someone who stands and looks at the viewer, in some colors.
+#[must_use]
+pub fn person(colors: &[(char, Color)]) -> Arc<Image> {
+    draw(&PERSON, colors)
+}
+
+#[must_use]
+pub fn keeper() -> Arc<Image> {
+    person(&KEEPER)
+}
+
+#[must_use]
+pub fn onlooker() -> Arc<Image> {
+    person(&ONLOOKER)
+}
+
+/// A picture looking the other way.
+#[must_use]
+pub fn turned(image: &Image) -> Arc<Image> {
+    let rows = (0..image.height()).flat_map(|row| image.row(row).iter().rev().copied());
+    Arc::new(Image::new(image.width(), rows.collect()))
+}
+
+/// A picture in the colors of ice.
+#[must_use]
+pub fn frozen(image: &Image) -> Arc<Image> {
+    let rows = (0..image.height()).flat_map(|row| image.row(row).iter().copied());
+    let dots = rows.map(|[red, green, blue, alpha]| {
+        let light = (u16::from(red) + u16::from(green) * 2 + u16::from(blue)) / 4;
+        let part = |least: u16| (least + light * (255 - least) / 255) as u8;
+        [part(60), part(130), part(200), alpha]
+    });
+    Arc::new(Image::new(image.width(), dots.collect()))
 }

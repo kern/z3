@@ -17,11 +17,11 @@ use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
-use crate::art::{self, scatter};
-use crate::kit::{self, Beginning, Host, facts, standing_on};
-use crate::sheet::{flashing, picture, pictures};
-use crate::terrain::{ALL, Looks, Piece, corners};
-use crate::{pilot, sounds};
+use z3_kit::art::{self, scatter};
+use z3_kit::sheet::{flashing, picture, pictures};
+use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
+use z3_kit::terrain::{ALL, Looks, Piece, corners};
+use z3_kit::{habits, pilot, sounds};
 
 pub const QUEST: ActiveQuest = ActiveQuest::new(&FarShores);
 pub const PEARLS: u64 = 7;
@@ -50,7 +50,7 @@ const BEGINNING: Beginning = Beginning {
 
 #[must_use]
 pub fn content() -> Vec<u8> {
-    kit::content(&[GREETING, DONE])
+    stage::content(&[GREETING, DONE])
 }
 
 /// Something large and how it is placed: 1 in `rare` cells of the land has it.
@@ -149,7 +149,7 @@ struct Tiles {
     ripples: [Tile; 2],
     bank: [Tile; ALL + 1],
     shoal: [Tile; ALL + 1],
-    paths: [[Tile; ALL + 1]; 2],
+    path: [Tile; ALL + 1],
     tall: Tile,
     tufts: [Tile; 4],
     bush: Tile,
@@ -201,7 +201,9 @@ fn tiles(looks: &mut Looks) -> Tiles {
     };
     let grass = picture("grass-1");
     let stubble = looks.still(Ground::Open, picture("stubble"));
+    looks.call("stubble", stubble);
     let mown = looks.still(Ground::Open, picture("mown"));
+    looks.call("mown", mown);
     let cut = |ground: Ground, name: &str, becomes: Tile| TileLook {
         ground,
         images: vec![picture(name)],
@@ -217,7 +219,7 @@ fn tiles(looks: &mut Looks) -> Tiles {
         ripples: [looks.add(ripples(0)), looks.add(ripples(3))],
         bank: looks.border("bank", 0, [OPEN, SHALLOW]),
         shoal: looks.border("shoal", 0, [DEEP, SHALLOW]),
-        paths: [0, 14].map(|first| looks.border("path", first, [OPEN; 2])),
+        path: looks.border("path", 0, [OPEN; 2]),
         tall: looks.add(cut(Ground::TallGrass, "tall", mown)),
         tufts: looks.each(Ground::Open, "tuft"),
         bush: looks.add(cut(Ground::Bush, "bush", stubble)),
@@ -448,7 +450,7 @@ impl Sea {
             (ALL, _) => match corners(place, is_dirt) {
                 0 => self.grass_tile(place),
                 ALL => tiles.dirt[if chance.is_multiple_of(3) { detail } else { 0 }],
-                mixed => tiles.paths[detail % 2][mixed],
+                mixed => tiles.path[mixed],
             },
             // The border is between grass and the water in the other corners.
             _ => tiles.bank[ALL - dry],
@@ -471,6 +473,12 @@ impl Land for Sea {
 
     fn look(&self, tile: Tile) -> &TileLook {
         self.looks.get(tile)
+    }
+    fn name(&self, tile: Tile) -> Option<u64> {
+        self.looks.name(tile)
+    }
+    fn named(&self, name: u64) -> Option<Tile> {
+        self.looks.named(name)
     }
 
     fn inhabitants(&self, [columns, rows]: [Range<i64>; 2]) -> Vec<Inhabitant> {
@@ -524,9 +532,9 @@ impl Quest for FarShores {
     }
     fn sprite_stats(&self, kind: u8) -> SpriteInitialProperties {
         if kind == PEARL {
-            kit::thing()
+            stage::thing()
         } else {
-            kit::enemy(1)
+            stage::enemy(1)
         }
     }
     fn character_health(&self, kind: u8) -> Option<i64> {
@@ -539,7 +547,7 @@ impl Quest for FarShores {
         2
     }
     fn on_tile_worked(&self, memory: &mut GameState, _place: Arrival, _tile: Tile) {
-        kit::play(memory, sounds::CUT);
+        stage::play(memory, sounds::CUT);
     }
 }
 
@@ -548,7 +556,7 @@ pub struct Scenes;
 
 struct Pictures {
     pearl: Arc<Image>,
-    crab: kit::Body,
+    crab: stage::Body,
 }
 
 static PICTURES: LazyLock<Pictures> = LazyLock::new(|| Pictures {
@@ -564,7 +572,7 @@ impl QuestScenes for Scenes {
         game: &mut Game<'_>,
         _module: u8,
     ) {
-        kit::begin(runner, game, &BEGINNING);
+        stage::begin(runner, game, &BEGINNING);
         // The hero can swim.
         game.set_u8(at::LINK_ITEM_FLIPPERS, 1);
     }
@@ -576,48 +584,48 @@ impl QuestScenes for Scenes {
         if kind == PEARL {
             let height = i64::from(turn / 8 % 4 % 3);
             let state = game.bytes_mut();
-            kit::show(state, &art::SHADOW, (x + 1, y + 11), Depth::Characters);
-            kit::stand(state, &pictures.pearl, (x + 8, y + 13 - height));
-            if kit::is_taken(host, game, slot) {
+            stage::show(state, &art::SHADOW, (x + 1, y + 11), Depth::Characters);
+            stage::stand(state, &pictures.pearl, (x + 8, y + 13 - height));
+            if stage::is_taken(host, game, slot) {
                 let state = game.bytes_mut();
-                state.set_return_place(standing_on(kit::hero_tile(state)));
+                state.set_return_place(standing_on(stage::hero_tile(state)));
                 state.set_flag(facts::SAVE, true);
             }
             return;
         }
         let image = usize::from(game.sprite(slot).graphics() & 1);
-        kit::stand_hit(game, slot, &pictures.crab[image], (x + 8, y + 16));
-        kit::scuttle(host, game, slot);
+        stage::stand_hit(game, slot, &pictures.crab[image], (x + 8, y + 16));
+        habits::scuttle(host, game, slot);
     }
 
     fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {
-        kit::end_turn(game, &BEGINNING);
+        stage::end_turn(game, &BEGINNING);
         let state = game.bytes_mut();
         if state.current_land().is_none() {
             return;
         }
         let found = pearls_found(state);
-        kit::write(
+        stage::write(
             state,
             &format!("Pearls {found}/{PEARLS}"),
             8,
             20,
-            kit::LIGHT,
+            stage::LIGHT,
         );
         if let Some(goal) = nearest_pearl(state) {
-            let here = kit::hero_tile(state);
+            let here = stage::hero_tile(state);
             show_needle(
                 state,
                 (goal.0.saturating_sub(here.0), goal.1.saturating_sub(here.1)),
             );
         }
-        let (column, row) = kit::hero_tile(state);
-        kit::write(state, &format!("{column}, {row}"), 8, 210, [190, 214, 236]);
-        if found == PEARLS && !state.flag(facts::WON) && kit::is_playing(state) {
+        let (column, row) = stage::hero_tile(state);
+        stage::write(state, &format!("{column}, {row}"), 8, 210, [190, 214, 236]);
+        if found == PEARLS && !state.flag(facts::WON) && stage::is_playing(state) {
             state.set_flag(facts::WON, true);
             state.set_flag(facts::SAVE, true);
-            kit::play(state, sounds::WON);
-            kit::say(game, 1);
+            stage::play(state, sounds::WON);
+            stage::say(game, 1);
         }
     }
 }
@@ -643,8 +651,8 @@ fn show_needle(state: &mut GameState, (across, down): (i64, i64)) {
             [0; 4]
         }
     });
-    kit::show_on_screen(state, &image, 224, 6);
-    kit::write(state, &format!("{length:.0}"), 226, 32, kit::LIGHT);
+    stage::show_on_screen(state, &image, 224, 6);
+    stage::write(state, &format!("{length:.0}"), 226, 32, stage::LIGHT);
 }
 
 #[must_use]
@@ -655,7 +663,7 @@ pub fn pearls_found(state: &GameState) -> u64 {
 }
 
 fn nearest_pearl(state: &GameState) -> Option<TilePlace> {
-    let here = kit::hero_tile(state);
+    let here = stage::hero_tile(state);
     let left = (0..)
         .zip(&SEA.pearls)
         .filter(|&(number, _)| !state.is_gone(0, number));
@@ -668,4 +676,17 @@ fn nearest_pearl(state: &GameState) -> Option<TilePlace> {
 pub fn autopilot(state: &GameState, turn: u64) -> u16 {
     pilot::read_on(state, turn)
         .unwrap_or_else(|| nearest_pearl(state).map_or(0, |goal| pilot::walk_to(state, goal, turn)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_large_is_cut_off() {
+        for far in [0, 5_000_000_000] {
+            let cuts = SEA.looks.cuts(&*SEA, [far - 200..far + 200, -200..200]);
+            assert!(cuts.is_empty(), "{cuts:?}");
+        }
+    }
 }

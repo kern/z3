@@ -1,4 +1,5 @@
-//! What the example quests have in common.
+//! What all adventures on a land have in common: how a game begins, what is
+//! shown of the hero and characters, and enemies' simplest habits.
 
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
@@ -12,7 +13,7 @@ use z3_engine::frame_support::main_show_text_message;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::integration::{IntegratedGame, NativeGameServices};
-use z3_engine::land::{Arrival, WidePlace};
+use z3_engine::land::{Arrival, TILE_SIZE, TilePlace, WidePlace};
 use z3_engine::numbers::Amount;
 use z3_engine::overworld::decompress_enemy_damage_subclasses;
 use z3_engine::scenes::QuestScenes;
@@ -20,6 +21,7 @@ use z3_engine::sprite::Sprite;
 use z3_engine::sprite_state::SpriteInitialProperties;
 
 use crate::art::{self, Color};
+use crate::blank::plain_content;
 use crate::sheet::{self, FLASHES, Hero};
 use crate::sounds;
 
@@ -32,10 +34,10 @@ pub mod facts {
     pub const WON: u64 = SAVE + 1;
     /// Turns played.
     pub const TURNS: u64 = SAVE + 2;
-    pub(crate) const SONG: u64 = SAVE + 3;
-    pub(crate) const SEEN_HEALTH: u64 = SAVE + 4;
-    pub(crate) const SWINGING: u64 = SAVE + 5;
-    pub(crate) const GREETED: u64 = SAVE + 6;
+    pub const SONG: u64 = SAVE + 3;
+    pub const SEEN_HEALTH: u64 = SAVE + 4;
+    pub const SWINGING: u64 = SAVE + 5;
+    pub const GREETED: u64 = SAVE + 6;
 }
 
 pub const HEART: i64 = 8;
@@ -59,7 +61,7 @@ pub struct Beginning {
 #[must_use]
 pub fn content(messages: &[&str]) -> Vec<u8> {
     const ENEMY_DAMAGE: usize = 56;
-    let mut pack: ContentPack = z3_demo::plain_content();
+    let mut pack: ContentPack = plain_content();
     for (number, message) in messages.iter().enumerate() {
         pack.set_message(number, message);
     }
@@ -280,7 +282,7 @@ fn show_hero(state: &mut GameState) {
 }
 
 /// Shows the hero of the chosen pictures, if they have one.
-pub(crate) fn show_chosen_hero(state: &mut GameState) {
+pub fn show_chosen_hero(state: &mut GameState) {
     if let Some(hero) = &sheet::chosen().hero
         && matches!(state.get_u8(at::MAIN_MODULE_INDEX), 7 | MESSAGE_MODULE)
     {
@@ -486,84 +488,6 @@ pub fn is_taken<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, slo
     true
 }
 
-/// Lets someone move at some speed, turn at walls, fight and be thrown back.
-/// `chase` says from how close they come after the hero.
-pub fn prowl<S: QuestScenes>(
-    host: &mut Host<'_, S>,
-    game: &mut Game<'_>,
-    slot: usize,
-    (speed, chase): (u8, i64),
-) {
-    const THINK: u8 = 48;
-    let hit = game.sprite(slot).hit_timer();
-    let mut body = Sprite::new(game.bytes_mut(), host);
-    if body.sprite_return_if_inactive(slot) || body.sprite_return_if_recoiling(slot) {
-        return;
-    }
-    if body.sprite_check_damage_from_link(slot) != 0 && hit == 0 {
-        play(game.bytes_mut(), sounds::HIT);
-    }
-    let mut body = Sprite::new(game.bytes_mut(), host);
-    body.sprite_check_damage_to_link(slot);
-    let blocked = body.sprite_check_tile_collision(slot) != 0;
-    if game.sprite(slot).aux1_delay() == 0 || blocked {
-        let (own, hero) = (
-            game.memory().character_place(slot),
-            game.memory().hero_place(),
-        );
-        let near = (own.0 - hero.0).abs().max((own.1 - hero.1).abs()) < chase;
-        if near && !blocked {
-            let mut body = Sprite::new(game.bytes_mut(), host);
-            body.sprite_apply_speed_towards_link(slot, speed);
-            game.set_sprite_aux1_delay(slot, THINK / 3);
-        } else {
-            use z3_engine::sprite::SpriteHooks as _;
-            let way = host.random_u8(game);
-            let (ahead, back) = (speed / 2, (speed / 2).wrapping_neg());
-            let (x, y) = [(ahead, 0), (back, 0), (0, ahead), (0, back)][usize::from(way & 3)];
-            game.set_sprite_velocity_x(slot, x);
-            game.set_sprite_velocity_y(slot, y);
-            game.set_sprite_aux1_delay(slot, THINK + (way >> 3));
-        }
-        if blocked {
-            return;
-        }
-    }
-    Sprite::new(game.bytes_mut(), host).sprite_move_xy(slot);
-}
-
-/// Lets someone run like the original's crabs: fast to the sides, slowly up
-/// and down, and another way at every wall.
-pub fn scuttle<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, slot: usize) {
-    use z3_engine::sprite::SpriteHooks as _;
-    use z3_engine::sprite_state::SpriteField;
-    const ACROSS: [i8; 4] = [28, -28, 0, 0];
-    const DOWN: [i8; 4] = [0, 0, 12, -12];
-    let hit = game.sprite(slot).hit_timer();
-    let mut body = Sprite::new(game.bytes_mut(), host);
-    if body.sprite_return_if_inactive(slot) || body.sprite_return_if_recoiling(slot) {
-        return;
-    }
-    if body.sprite_check_damage_from_link(slot) != 0 && hit == 0 {
-        play(game.bytes_mut(), sounds::HIT);
-    }
-    let mut body = Sprite::new(game.bytes_mut(), host);
-    body.sprite_check_damage_to_link(slot);
-    body.sprite_move_xy(slot);
-    let blocked = body.sprite_check_tile_collision(slot) != 0;
-    if blocked || game.sprite(slot).main_delay() == 0 {
-        let delay = (host.random_u8(game) & 63) + 32;
-        game.set_sprite_main_delay(slot, delay);
-        game.set_sprite_scratch_d(slot, delay & 3);
-    }
-    let way = usize::from(game.sprite(slot).scratch_d() & 3);
-    game.set_sprite_signed_field(slot, SpriteField::VelocityX, ACROSS[way]);
-    game.set_sprite_signed_field(slot, SpriteField::VelocityY, DOWN[way]);
-    let step = game.sprite(slot).subtype2().wrapping_add(1);
-    game.set_sprite_subtype2(slot, step);
-    game.set_sprite_graphics(slot, step >> if way < 2 { 1 } else { 3 } & 1);
-}
-
 /// Whether the hero's feet stand on a tile.
 #[must_use]
 pub fn hero_tile(state: &GameState) -> (i64, i64) {
@@ -575,4 +499,140 @@ pub fn hero_tile(state: &GameState) -> (i64, i64) {
 #[must_use]
 pub const fn standing_on((column, row): (i64, i64)) -> WidePlace {
     (column * 16, row * 16 - 8)
+}
+
+/// The buttons, as the engine tells which were pressed just now.
+#[derive(Clone, Copy, Debug)]
+pub struct Button(at::Field, u8);
+pub const USE: Button = Button(at::BUTTONS_PRESSED, 0x40);
+pub const TALK: Button = Button(at::BUTTONS_PRESSED_2, 0x80);
+pub const NEXT: Button = Button(at::BUTTONS_PRESSED_2, 0x40);
+pub const DRINK: Button = Button(at::BUTTONS_PRESSED_2, 0x20);
+pub const BACK: Button = Button(at::BUTTONS_PRESSED_2, 0x10);
+
+#[must_use]
+pub fn presses(state: &GameState, Button(place, bit): Button) -> bool {
+    state.get_u8(place) & bit != 0
+}
+
+/// Gives the hero one more heart, and fills all.
+pub fn grow(state: &mut GameState) {
+    state.add_amount(Amount::MaxHealth, HEART);
+    heal(state, i64::MAX / 2);
+}
+
+/// Gives coins to the hero.
+pub fn earn(state: &mut GameState, coins: i64) {
+    state.add_amount(Amount::Money, coins);
+}
+
+/// The middle of the hero.
+#[must_use]
+pub fn middle(state: &GameState) -> WidePlace {
+    let (x, y) = state.hero_place();
+    (x + 8, y + 14)
+}
+
+/// The way that the hero faces, a tile across or down.
+#[must_use]
+pub fn facing(state: &GameState) -> (i64, i64) {
+    match state.get_u8(at::LINK_DIRECTION_FACING) >> 1 & 3 {
+        0 => (0, -1),
+        1 => (0, 1),
+        2 => (-1, 0),
+        _ => (1, 0),
+    }
+}
+
+/// The tile that the hero faces, if they stand close to it.
+#[must_use]
+pub fn tile_ahead(state: &GameState) -> Option<TilePlace> {
+    const CLOSE: i64 = 14;
+    let (column, row) = hero_tile(state);
+    let (across, down) = facing(state);
+    let ahead = (column + across, row + down);
+    let (x, y) = middle(state);
+    let far = if across == 0 {
+        (ahead.1 * TILE_SIZE + 8 - y).abs()
+    } else {
+        (ahead.0 * TILE_SIZE + 8 - x).abs()
+    };
+    (far < CLOSE + 10).then_some(ahead)
+}
+
+#[must_use]
+pub fn is_swinging(state: &GameState) -> bool {
+    (1..9).contains(&state.get_u8(at::BUTTON_B_FRAMES))
+}
+
+/// Takes health from the hero and throws them back.
+pub fn hurt(state: &mut GameState, from: WidePlace, damage: u8) {
+    if state.get_u8(at::COUNTDOWN_FOR_BLINK) | state.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE) != 0 {
+        return;
+    }
+    let (across, down) = toward(from, middle(state), 24);
+    state.set_u8(at::LINK_INCAPACITATED_TIMER, 14);
+    state.set_u8(at::LINK_ACTUAL_VEL_X, across as i8 as u8);
+    state.set_u8(at::LINK_ACTUAL_VEL_Y, down as i8 as u8);
+    state.set_u8(at::LINK_AUXILIARY_STATE, 1);
+    state.set_u8(at::LINK_GIVE_DAMAGE, damage);
+}
+
+/// The tile that a dot is on.
+#[must_use]
+pub const fn tile_of((x, y): WidePlace) -> TilePlace {
+    (x.div_euclid(TILE_SIZE), y.div_euclid(TILE_SIZE))
+}
+
+/// The middle of a character at a place.
+#[must_use]
+pub const fn middle_of_character((x, y): WidePlace) -> WidePlace {
+    (x + TILE_SIZE / 2, y + TILE_SIZE / 2)
+}
+
+/// The dot in the middle of a tile.
+#[must_use]
+pub const fn middle_of((column, row): TilePlace) -> WidePlace {
+    (column * TILE_SIZE + 8, row * TILE_SIZE + 8)
+}
+
+/// The speed from one place to another.
+#[must_use]
+pub fn toward(from: WidePlace, to: WidePlace, speed: i64) -> (i64, i64) {
+    let (across, down) = ((to.0 - from.0) as f64, (to.1 - from.1) as f64);
+    let far = across.hypot(down).max(1.0);
+    let part = |way: f64| (way / far * speed as f64).round() as i64;
+    (part(across), part(down))
+}
+
+/// A speed in one of so many directions around.
+#[must_use]
+pub fn around(number: i64, count: i64, speed: i64) -> (i64, i64) {
+    let turn = std::f64::consts::TAU * number as f64 / count as f64;
+    let (down, across) = turn.sin_cos();
+    let part = |way: f64| (way * speed as f64).round() as i64;
+    (part(across), part(down))
+}
+
+/// How many turns were played.
+#[must_use]
+pub fn turns(state: &GameState) -> i64 {
+    state.number(facts::TURNS)
+}
+
+/// Breaks a text into lines. After three of them the panel waits for a button.
+#[must_use]
+pub fn lines(text: &str) -> String {
+    const LETTERS: usize = 22;
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.len() + 1 + word.len() <= LETTERS => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines.join("\n")
 }

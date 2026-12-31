@@ -2,6 +2,7 @@
 members = [
   "crates/z3-core",
   "crates/z3-demo",
+  "crates/z3-kit",
   "crates/z3-engine",
   "crates/z3-mapping",
   "crates/z3-game",

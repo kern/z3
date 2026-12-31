@@ -1,5 +1,6 @@
 //! All quests that the program offers.
 
+use std::sync::Arc;
 use z3_engine::assets::RuntimeAssets;
 use z3_engine::fields as at;
 use z3_engine::game_state::GameState;
@@ -9,7 +10,10 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::screen::Margins;
 use z3_play::player::Player;
 
-use crate::{clockwork, garden, kit, shores, sounds};
+use z3_kit::sheet::{self, Artwork};
+use z3_kit::{sounds, stage};
+
+use crate::{clockwork, crown, garden, shores};
 
 /// Runs one turn of a quest with its own scenes.
 type RunTurn = fn(&mut Player, &RuntimeAssets<'_>, u16);
@@ -37,10 +41,20 @@ where
 }
 
 fn is_won(state: &GameState) -> bool {
-    state.flag(kit::facts::WON)
+    state.flag(stage::facts::WON)
 }
 
-pub const SHELF: [Entry; 4] = [
+pub const SHELF: [Entry; 5] = [
+    Entry {
+        name: "crown",
+        title: "The Hollow Crown",
+        about: "Three dungeons, four weapons, one king",
+        quest: crown::QUEST,
+        content: crown::content,
+        autopilot: crown::autopilot,
+        is_won,
+        run: run::<crown::Scenes>,
+    },
     Entry {
         name: "shores",
         title: "Far Shores",
@@ -83,6 +97,32 @@ pub const SHELF: [Entry; 4] = [
     },
 ];
 
+/// Chooses the pictures for all quests. Only possible before the first is
+/// shown. Returns whether it was.
+pub fn choose(artwork: Artwork) -> bool {
+    // The Lamp Keeper has a room of its own drawing, which stays with it.
+    let lamp = artwork.hero.is_none() || z3_demo::art::choose(lamp_pictures(&artwork));
+    lamp && sheet::choose(artwork)
+}
+
+/// The Lamp Keeper's pictures. Its room is laid out from tiles.
+fn lamp_pictures(artwork: &Artwork) -> z3_demo::art::Pictures {
+    let get = |name| artwork.get(name).expect("a picture of the list");
+    let (boards, timber) = (get("boards"), get("timber"));
+    let tile = |x: usize, y: usize, wall: bool| {
+        let tile = if wall { &timber } else { &boards };
+        tile.row(y % 16)[x % 16]
+    };
+    let room = |lit| Arc::new(z3_demo::art::room(lit, tile));
+    z3_demo::art::Pictures {
+        dark: room(false),
+        lit: room(true),
+        hero: None,
+        keeper: get("keeper"),
+        onlooker: get("onlooker"),
+    }
+}
+
 /// A quest being played.
 pub struct Session {
     pub entry: Entry,
@@ -93,9 +133,10 @@ pub struct Session {
 impl Session {
     #[must_use]
     pub fn new(entry: Entry, margins: Margins) -> Self {
+        let player = Player::new(entry.quest, sounds::book(), margins);
         Self {
             entry,
-            player: Player::new(entry.quest, sounds::book(), margins),
+            player,
             content: (entry.content)(),
         }
     }
@@ -124,15 +165,15 @@ impl Session {
         (self.entry.run)(&mut self.player, &assets, buttons);
         if has_menu {
             // That quest leaves the hero to whoever chose its pictures.
-            kit::show_chosen_hero(&mut self.player.state);
+            stage::show_chosen_hero(&mut self.player.state);
         }
         let Player {
             state, save_file, ..
         } = &mut self.player;
-        if !state.flag(kit::facts::SAVE) || state.get_u8(at::MAIN_MODULE_INDEX) != 9 {
+        if !state.flag(stage::facts::SAVE) || state.get_u8(at::MAIN_MODULE_INDEX) != 9 {
             return None;
         }
-        state.set_flag(kit::facts::SAVE, false);
+        state.set_flag(stage::facts::SAVE, false);
         state.save_game(0, &mut save_file[..]);
         Some(self.player.saved_games())
     }

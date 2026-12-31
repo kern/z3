@@ -136,9 +136,12 @@ impl GameState {
     }
 
     pub(crate) fn choose_rules(&mut self) {
-        let world = self.worlds.current;
-        let rules = self.quest.rules().in_world(world);
-        self.rules = rules.unwrap_or(self.quest);
+        self.rules = self.rules_in(self.worlds.current);
+    }
+
+    /// The rules that this adventure has in a world.
+    pub(crate) fn rules_in(&self, world: u64) -> ActiveQuest {
+        self.quest.rules().in_world(world).unwrap_or(self.quest)
     }
 
     /// Selects the adventure. Every stored value stays: what the new quest does

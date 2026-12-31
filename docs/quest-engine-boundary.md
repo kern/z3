@@ -12,12 +12,15 @@ console, had leaked into the engine, and what stands there now.
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus, text | Any one adventure; addresses; the console |
 | `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings | Any one adventure; addresses; the console |
 | `z3-game` | The original adventure | Addresses; the console |
-| `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-play` | `z3-game`; addresses; the console |
-| `z3-quests` | Three more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
+| `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, dungeons, enemies' habits, a panel, an autopilot | Any one adventure; addresses; the console |
+| `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
+| `z3-quests` | Four more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
 | `z3-parity` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
 | `z3-verify` | How to compare all of this with the C version | |
 
-Dependencies point one way: quest → player → engine → mapping. `z3-parity` sits
+Dependencies point one way: quest → kit → player → engine → mapping. A quest is a
+small composition of those: what a second quest could use belongs in the engine,
+as a rule with a neutral default, or in `z3-kit`. `z3-parity` sits
 beside the player on top of the engine. Only the original adventure's window
 program and the comparison with C use it, with `z3-snes` and `z3-opus`.
 `cargo tree -p z3-quests` shows none of the three.
@@ -41,13 +44,14 @@ program and the comparison with C use it, with `z3-snes` and `z3-opus`.
   replacement: OAM is `cel`, VRAM `canvas`, HDMA `raster`, DMA `transfer`,
   NMI `refresh`, PPU `display`, SRAM `save_file`.
 
-## Questions the engine asks a quest (152)
+## Questions the engine asks a quest (155)
 
 Each was a room, screen, item, character or chapter number, or a table, inside
 the engine. They are methods of `Quest` in `z3-engine/src/quest.rs`, return
 plain data, and default to something neutral. A few are not former leaks but new
 abilities: `limits`, `character_health`, `hit_strength`, `in_world`, `name`, `new_state`, `new_item`, `on_new_item`, `item_name`,
-`menu_pages`, `menu_tool`, `character_groups`, `land`, `land_outside` and `on_tile_worked`.
+`menu_pages`, `menu_tool`, `character_groups`, `land`, `land_outside`, `on_tile_worked`, `pit_damage`,
+`is_solid` and `gait`.
 
 | Question | What the quest decides | Asked in |
 | --- | --- | --- |
@@ -59,6 +63,9 @@ abilities: `limits`, `character_health`, `hit_strength`, `in_world`, `name`, `ne
 | `land` | One of the quest's lands: outdoors of any size. | `land.rs` |
 | `land_outside` | Where on a land the hero comes out when they leave a room. | `land.rs` |
 | `on_tile_worked` | A tool or a blow changed a tile of a land. | `land.rs` |
+| `pit_damage` | The health that a fall into a pit takes on a land. The hero climbs out where they last stood firmly. | `overworld.rs` |
+| `is_solid` | Characters that the hero cannot walk through on a land. | `land.rs`, `bodies.rs` |
+| `gait` | The pictures of a kind for each way it can walk. | `bodies.rs` |
 | `in_world` | The rules of one of the quest's worlds, if they differ. | `game_state.rs` |
 | `bombed_floor_flag` | Room-state bit recording that this room's cracked floor was bombed open. | `dungeon.rs` |
 | `rain_is_loud_on_entry` | Whether rain is heard at full volume when entering through a door. | `dungeon.rs` |
@@ -310,8 +317,8 @@ from them sounds alike but is not compared with C.
 
     cargo run --release -p z3-quests
 
-opens a window with a list of quests. Give a name (`shores`, `garden`,
-`clockwork`, `lamp`) to start one at once, and `--help` for the keys and
+opens a window with a list of quests. Give a name (`crown`, `shores`,
+`garden`, `clockwork`, `lamp`) to start one at once, and `--help` for the keys and
 options. `--watch` lets a quest play itself. Saved games go to `.z3-play` in the
 home folder, or to `--saves DIR`.
 
@@ -356,6 +363,7 @@ flashes in the original's colors, or tinted ones for a sheet's own characters.
 
 | Quest | Shows |
 | --- | --- |
+| The Hollow Crown (`crown/`) | A whole adventure: an isle with a village, a shop and a smith; three dungeons with keys, darkness, ice and cracked walls; four weapons and 18 kinds of foes, among them four rulers |
 | Far Shores (`shores.rs`) | An endless land made up from its places' numbers, billions of tiles from its corner |
 | Slime Garden (`garden.rs`) | Fights, health in the thousands, gates that open for good |
 | Clockwork Paths (`clockwork.rs`) | Clocks, plates and tiles that change by the quest's own rules |
@@ -363,8 +371,19 @@ flashes in the original's colors, or tinted ones for a sheet's own characters.
 
 To make one, start from `clockwork.rs`, the shortest: a `Quest` with the rules,
 a `Land` with the tiles, and `QuestScenes` with what characters do. Add it to
-`SHELF` in `shelf.rs`. `kit.rs` has the hero's picture, hearts, saving and waking
-up after fainting; `terrain.rs` has borders and large pieces; `pilot.rs` finds ways, so a test can play the quest to its end.
+`SHELF` in `shelf.rs`. The parts are in `z3-kit`: `stage.rs` has the hero's picture, hearts, saving and waking
+up after fainting; `terrain.rs` has borders and large pieces; `masonry.rs` draws walls, pits and water
+whose edges meet at every corner; `dungeon.rs` runs dungeons that are
+written as plans, with keys, doors, chests, braziers and traps; `habits.rs` lets enemies
+walk, hop, fly, slide, dart and haunt; `things.rs` and `looks.rs` have what flies or lies
+around; `gear.rs` runs weapons, magic and potions from a list of what the hero can
+find; `shop.rs` sells goods, and `folk.rs` has people and signs to talk to; `panel.rs` shows what the hero
+carries, a dungeon's map and darkness; `pilot.rs` finds ways, so a test
+can play the quest to its end.
+
+Saved games know a changed tile by its name, not its number: `Looks::call` names
+every tile that something turns into. New pictures may renumber tiles; a name must
+stay. A place whose tile has a name nobody knows is as it was in the beginning.
 
 ## How it is checked
 
@@ -378,7 +397,7 @@ and the asset file. It never touches the `saves` folder of the person who runs i
 | `check_rules` | Every row of every rule table the original quest answers matters and equals C's: in play where a wrong row makes play go wrong, otherwise by asking C's own table |
 | `check_scenes` | Every character, effect, controller, garnish, hero state, item, room rule, room step and land step acts as in C from random moments, for 48 turns with random buttons |
 | The other `check_*` programs | Single parts, such as tile detection and the sound processor, on their own |
-| `crates/z3-quests/tests` | Every example quest can be won, also from a saved game; the engine's 16-bit window on a land cannot be noticed; whoever is left far behind falls asleep |
+| `crates/z3-quests/tests` | Every example quest can be won, also from a saved game; no order of using keys closes the way through a dungeon; the engine's 16-bit window on a land cannot be noticed; whoever is left far behind falls asleep; nothing large is cut off on any land; saved tiles outlast new numbers |
 | `test-gpu.sh` | The graphics card draws every dot as expected. A machine without one reports this as skipped |
 | `audit-quest-boundary.rb` | No quest rule inside the engine, no console words outside the parity crates |
 

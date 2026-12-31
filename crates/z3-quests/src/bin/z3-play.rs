@@ -9,10 +9,9 @@ use std::time::{Duration, Instant};
 
 use z3_engine::artwork::Image;
 use z3_engine::screen::Margins;
-use z3_quests::art::{self, Color};
-use z3_quests::files::{Wish, write_png};
-use z3_quests::sheet;
-use z3_quests::shelf::{SHELF, Session};
+use z3_kit::art::{self, Color};
+use z3_kit::files::{Wish, write_png};
+use z3_quests::shelf::{SHELF, Session, choose};
 use z3_sdl::{
     AudioDevice, Event, GameController, INIT_AUDIO, INIT_GAME_CONTROLLER, INIT_VIDEO, Renderer,
     Sdl, WINDOW_RESIZABLE, WINDOWPOS_CENTERED, Window, key_from_name,
@@ -23,7 +22,7 @@ Plays quests made for the engine of the original game.
 
   z3-play [QUEST] [OPTIONS]
 
-QUEST is shores, garden, clockwork or lamp. Without it, choose in the window.
+QUEST is crown, shores, garden, clockwork or lamp. Without it, choose in the window.
 
   --new          start over instead of continuing the saved game
   --watch        let the quest play itself
@@ -44,7 +43,8 @@ it is in this folder, a folder above or the one with saved games.
                  write all pictures to a sheet to change, and end
 
 Keys: arrows walk, X sword or swim faster, Z action and reading on, Escape back,
-F fullscreen, P pause. A game controller works too.
+F fullscreen, P pause. In The Hollow Crown A uses the weapon in the frame, S and
+W choose another, and Q drinks a potion. A game controller works too.
 ";
 
 const AUDIO_RATE: i32 = 48_000;
@@ -125,7 +125,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     println!("Pictures: {source}");
-    sheet::choose(artwork);
+    choose(artwork);
     Program::new(options)?.run()
 }
 

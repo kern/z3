@@ -6,11 +6,11 @@ use z3_engine::fields as at;
 use z3_engine::land::{Arrival, Ground};
 use z3_engine::numbers::Amount;
 use z3_engine::screen::Margins;
-use z3_quests::art::scatter;
-use z3_quests::kit::{facts, hero_tile, standing_on};
-use z3_quests::pilot::RIGHT;
+use z3_kit::art::scatter;
+use z3_kit::pilot::{DOWN, RIGHT, UP};
+use z3_kit::stage::{facts, hero_tile, is_playing, standing_on};
 use z3_quests::shelf::{SHELF, Session};
-use z3_quests::{garden, shores};
+use z3_quests::{crown, garden, shores};
 
 const WIDE: Margins = Margins {
     left: 72,
@@ -45,6 +45,176 @@ fn is_won_within(name: &str, turns: u64) {
 #[test]
 fn far_shores_can_be_won() {
     is_won_within("shores", 8_000);
+}
+
+/// The whole adventure: three dungeons with all their doors, chests and rulers.
+#[test]
+fn the_hollow_crown_can_be_won() {
+    let mut session = session("crown");
+    let won = play(&mut session, 90_000);
+    assert!(
+        won.is_some(),
+        "{:?}",
+        crown::progress(&session.player.state)
+    );
+    let progress = crown::progress(&session.player.state);
+    // The keep's ruler has no shard, but the crown.
+    assert!(
+        progress.shards >= 2 && progress.weapons >= 3,
+        "{progress:?}"
+    );
+    assert!(progress.felled > 50 && progress.hearts > 6, "{progress:?}");
+}
+
+#[test]
+fn a_saved_adventure_keeps_what_was_found() {
+    let mut first = session("crown");
+    let mut saved = None;
+    for turn in 0..30_000 {
+        let buttons = (first.entry.autopilot)(&first.player.state, turn);
+        if let Some(file) = first.turn(buttons) {
+            let progress = crown::progress(&first.player.state);
+            saved = Some((progress, file));
+            if progress.shards == 1 && progress.land == Some(0) {
+                break;
+            }
+        }
+    }
+    let (before, file) = saved.expect("a saved game");
+    assert_eq!((before.shards, before.land), (1, Some(0)));
+    let mut second = session("crown");
+    assert!(second.continue_from(&file));
+    for _ in 0..60 {
+        second.turn(0);
+    }
+    assert_eq!(crown::progress(&second.player.state), before);
+}
+
+/// In a picture wider than the original's, too, whoever comes into view walks
+/// in from outside.
+#[test]
+fn nobody_appears_out_of_nowhere() {
+    const TOO_FAR: i64 = 24;
+    for name in ["crown", "shores"] {
+        let mut session = session(name);
+        let mut known = std::collections::BTreeSet::new();
+        let mut before = None;
+        let mut met = 0;
+        for turn in 0..9_000 {
+            let buttons = (session.entry.autopilot)(&session.player.state, turn);
+            session.turn(buttons);
+            let state = &session.player.state;
+            let (left, top) = state.camera_place();
+            let land = state.current_land();
+            let awake = (0..16).filter_map(|slot| Some((state.inhabitant(0, slot)?, slot)));
+            let awake: Vec<_> = awake.collect();
+            let went_on = before.is_some_and(|(own, (x, y)): (_, (i64, i64))| {
+                own == land && (x - left).abs() < TOO_FAR && (y - top).abs() < TOO_FAR
+            });
+            for (number, slot) in &awake {
+                if known.contains(number) || !went_on {
+                    continue;
+                }
+                let (x, y) = state.character_place(*slot);
+                let (x, y) = (x - left, y - top);
+                let seen = (-72 - 16..256 + 72).contains(&x) && (-16..224).contains(&y);
+                assert!(
+                    !seen,
+                    "{name}: {number} appeared at {x}, {y} in turn {turn}"
+                );
+                met += 1;
+            }
+            known = awake.into_iter().map(|(number, _)| number).collect();
+            before = Some((land, (left, top)));
+        }
+        assert!(met > 10, "{name}: {met}");
+    }
+}
+
+/// Whoever falls into a pit climbs out where they stood, and keeps what
+/// happened around them.
+#[test]
+fn a_fall_costs_half_a_heart_and_not_the_way() {
+    let mut session = session("crown");
+    play(&mut session, 200);
+    // Beside the pit in the first dungeon's treasure room.
+    let beside = (44, 36);
+    session.player.state.enter_land(Arrival {
+        land: 1,
+        place: standing_on(beside),
+    });
+    for _ in 0..40 {
+        session.turn(0);
+    }
+    // Falling again at once, before finding firm ground, is no different.
+    for _ in 0..4 {
+        let health = session.player.state.amount(Amount::Health);
+        let fell = (0..200).any(|_| {
+            session.turn(RIGHT);
+            session.player.state.amount(Amount::Health) < health
+        });
+        assert!(fell, "{:?}", hero_tile(&session.player.state));
+        let climbed = (0..40).any(|_| {
+            session.turn(RIGHT);
+            is_playing(&session.player.state)
+        });
+        assert!(climbed);
+        let state = &session.player.state;
+        assert_eq!(state.amount(Amount::Health), health - 4);
+        assert_eq!(state.current_land(), Some(1));
+        let (column, row) = hero_tile(state);
+        assert!(
+            (column - beside.0).abs() <= 1 && row == beside.1,
+            "{column}, {row}"
+        );
+    }
+}
+
+/// Whoever strolled away from home and fell asleep wakes up where they were.
+#[test]
+fn sleepers_stay_where_they_fell_asleep() {
+    let mut session = session("crown");
+    play(&mut session, 200);
+    let doorway = standing_on((28, 41));
+    session.player.state.enter_land(Arrival {
+        land: 1,
+        place: (doorway.0 + 8, doorway.1),
+    });
+    let awake = |session: &Session| {
+        let state = &session.player.state;
+        (0..16).find_map(|slot| Some((slot, state.inhabitant(0, slot)?)))
+    };
+    for _ in 0..30 {
+        session.turn(0);
+    }
+    let (slot, number) = awake(&session).expect("someone in the first room");
+    let lived = session.player.state.character_place(slot);
+    // They flew into a corner of the room, and stay there.
+    let corner = standing_on((23, 42));
+    let walk = |session: &mut Session, buttons: u16| {
+        let state = &mut session.player.state;
+        state.set_u8(at::COUNTDOWN_FOR_BLINK, 60);
+        let found = (0..16).find(|&slot| state.inhabitant(0, slot) == Some(number));
+        if let Some(slot) = found {
+            state.place_character(slot, corner);
+        }
+        session.turn(buttons);
+        found.is_some()
+    };
+    let slept = (0..600).any(|_| !walk(&mut session, UP));
+    let state = &session.player.state;
+    assert!(slept, "awake with the hero at {:?}", hero_tile(state));
+    assert!(!state.is_gone(1, number));
+    let woken = (0..600).find_map(|_| {
+        session.turn(DOWN);
+        let state = &session.player.state;
+        let slot = (0..16).find(|&slot| state.inhabitant(0, slot) == Some(number))?;
+        Some(state.character_place(slot))
+    });
+    let woken = woken.expect("awake again");
+    let away = |from: (i64, i64)| (woken.0 - from.0).abs().max((woken.1 - from.1).abs());
+    assert!(away(corner) < 16, "{woken:?} is not near {corner:?}");
+    assert!(away(lived) > 48, "{woken:?} is near where they lived");
 }
 
 /// Those whom the hero left far behind fall asleep, or there would be no room
@@ -99,7 +269,7 @@ fn the_lamp_keeper_can_be_won() {
 /// show in any picture, sound or place.
 #[test]
 fn nobody_notices_the_window_moving() {
-    for name in ["shores", "garden", "clockwork"] {
+    for name in ["crown", "shores", "garden", "clockwork"] {
         let mut still = session(name);
         let mut moving = session(name);
         for turn in 0..2_500u64 {
@@ -201,12 +371,13 @@ fn long_countdowns_and_changed_tiles_last() {
     // Tiles far from the hero can change as well.
     let far = (14, 5);
     let before = state.land_tile(far);
-    state.set_land_tile(0, far, 3);
+    // Mown grass.
+    state.set_land_tile(0, far, 1);
     assert_ne!(state.land_tile(far), before);
     let copy = state.export_beyond();
     let mut restored = z3_engine::game_state::GameState::filled_for(garden::QUEST, 0);
     restored.import_beyond(&copy);
-    assert_eq!(restored.land_tile(far), Some(3));
+    assert_eq!(restored.land_tile(far), Some(1));
 }
 
 #[test]
@@ -222,7 +393,7 @@ fn fainting_brings_the_hero_back_healthy() {
     for _ in 0..120 {
         session.turn(0);
         heard |= session.player.state.cues().contains(&Cue::Play {
-            sound: z3_quests::sounds::FAINTED,
+            sound: z3_kit::sounds::FAINTED,
             sides: [100; 2],
         });
     }

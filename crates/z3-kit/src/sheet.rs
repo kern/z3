@@ -4,13 +4,15 @@
 //! player's own, the asset file extracted from the original, and drawings by
 //! the program itself. So every quest works with any part of them.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
 
 use z3_engine::artwork::Image;
 
 use crate::art;
-use crate::original::{Original, poses, recipe};
+use crate::original::{DUNGEONS, Original, poses, recipe};
+use crate::poses::POSES as POSES_OF_ALL;
 
 /// The hero's part of a sheet: tiles as the original has them, 16 to a row.
 pub const POSES: (usize, usize) = (128, 448);
@@ -24,30 +26,104 @@ const SHEET_WIDTH: usize = 1080;
 const POSES_NAME: &str = "hero";
 const SWORD_NAME: &str = "sword";
 
-type Draw = fn() -> Vec<Arc<Image>>;
+/// The program's own drawing of a group.
+enum Draw {
+    Images(fn() -> Vec<Arc<Image>>),
+    /// The same as another group in the colors of a dungeon.
+    Dungeon(&'static str, usize),
+    /// Someone from [`POSES_OF_ALL`].
+    Being,
+}
 
 /// Pictures that belong together, such as the steps of a movement.
 struct Group {
-    name: &'static str,
+    name: Cow<'static, str>,
     /// Several get numbers after the name, from 1.
     count: usize,
     /// The room for each on a sheet.
     size: (usize, usize),
+    /// Tiles always have the same size.
+    is_tile: bool,
     draw: Draw,
 }
 
 const TILE: (usize, usize) = (16, 16);
 
-const fn group(name: &'static str, count: usize, size: (usize, usize), draw: Draw) -> Group {
+const fn group(
+    name: &'static str,
+    count: usize,
+    size: (usize, usize),
+    draw: fn() -> Vec<Arc<Image>>,
+) -> Group {
     Group {
-        name,
+        name: Cow::Borrowed(name),
         count,
         size,
-        draw,
+        is_tile: false,
+        draw: Draw::Images(draw),
     }
 }
 
-static GROUPS: [Group; 50] = [
+impl Group {
+    fn names(&self) -> impl Iterator<Item = String> {
+        (1..=self.count).map(|number| {
+            if self.count == 1 {
+                self.name.to_string()
+            } else {
+                format!("{}-{number}", self.name)
+            }
+        })
+    }
+
+    fn drawn(&self) -> Vec<Arc<Image>> {
+        match self.draw {
+            Draw::Images(draw) => draw(),
+            Draw::Dungeon(name, tint) => {
+                let like = GROUPS.iter().find(|group| group.name == name);
+                let like = like.expect("a group to be like").drawn();
+                like.iter().map(|image| tinted(image, tint)).collect()
+            }
+            Draw::Being => (0..self.count)
+                .map(|step| art::being(&self.name, self.size, step as i32))
+                .collect(),
+        }
+    }
+}
+
+/// Everything that quests show.
+static GROUPS: LazyLock<Vec<Group>> = LazyLock::new(|| {
+    /// What each dungeon has in its own colors.
+    const INDOORS: [&str; 7] = [
+        "floor", "wall", "trim", "pit-edge", "pillar", "chest", "plate",
+    ];
+    /// The colors in the program's own drawings.
+    const TINTS: [usize; DUNGEONS.len()] = [2, 3, 7];
+    let mut groups = Vec::from(OWN_GROUPS);
+    for (number, group) in groups.iter_mut().enumerate() {
+        group.is_tile = number < TILES;
+    }
+    let beings = POSES_OF_ALL.iter().map(|&(name, size, poses)| Group {
+        draw: Draw::Being,
+        ..group(name, poses.len(), size, Vec::new)
+    });
+    groups.extend(beings);
+    for ((prefix, _), tint) in DUNGEONS.into_iter().zip(TINTS) {
+        for name in INDOORS {
+            let like = groups.iter().find(|group| group.name == name);
+            let like = like.expect("a group to be like");
+            groups.push(Group {
+                name: Cow::Owned(format!("{prefix}{name}")),
+                count: like.count,
+                size: like.size,
+                is_tile: like.size == TILE,
+                draw: Draw::Dungeon(name, tint),
+            });
+        }
+    }
+    groups
+});
+
+const OWN_GROUPS: [Group; 67] = [
     group("grass", 4, TILE, art::grass),
     group("flowers", 4, TILE, art::flowers),
     group("sand", 4, TILE, art::sand),
@@ -71,7 +147,7 @@ static GROUPS: [Group; 50] = [
     group("hedge", 11, TILE, art::hedge),
     group("gate", 1, TILE, art::gate),
     group("floor", 1, TILE, art::floor),
-    group("wall", 18, TILE, art::walls),
+    group("wall", 9, TILE, art::walls),
     group("trim", 4, TILE, art::trims),
     group("pit", 1, TILE, art::pit),
     group("pit-edge", 1, TILE, art::pit_edge),
@@ -111,9 +187,36 @@ static GROUPS: [Group; 50] = [
     group("slime", 2, (24, 16), || art::slime([90, 200, 120])),
     group("red-slime", 2, (24, 16), || art::slime([224, 96, 84])),
     group("queen", 2, (48, 48), art::queen),
-    group("keeper", 1, (16, 24), || vec![z3_demo::art::keeper()]),
-    group("onlooker", 1, (16, 24), || vec![z3_demo::art::onlooker()]),
+    group("keeper", 1, (16, 24), || vec![art::keeper()]),
+    group("onlooker", 1, (16, 24), || vec![art::onlooker()]),
     group("shadow", 1, (16, 8), art::shadow),
+    group("chest", 2, TILE, art::chests),
+    group("brazier", 4, TILE, art::brazier),
+    group("cold-brazier", 1, TILE, art::cold_brazier),
+    group("shutter", 1, TILE, art::shutter),
+    group("great-door", 1, TILE, art::great_door),
+    group("crack", 1, TILE, art::crack),
+    group("ice", 1, TILE, art::ice),
+    group("stairs", 1, TILE, art::stairs),
+    group("sign", 1, TILE, art::sign),
+    group("fence", 1, TILE, art::fence),
+    group("red-house", 1, (96, 80), || {
+        art::house((96, 80), [150, 70, 74])
+    }),
+    group("blue-house", 1, (96, 96), || {
+        art::house((96, 96), [64, 100, 140])
+    }),
+    group("hut", 1, (64, 64), || art::house((64, 64), [130, 96, 60])),
+    group("cave", 1, (160, 80), || {
+        art::house((160, 80), [120, 92, 60])
+    }),
+    group("chapel", 1, (128, 96), || {
+        art::house((128, 96), [120, 100, 160])
+    }),
+    group("temple", 1, (240, 176), || {
+        art::house((240, 176), [150, 150, 110])
+    }),
+    group("glow", 1, (48, 48), art::glow),
     group("effects", 1, EFFECTS, art::effects),
 ];
 
@@ -153,27 +256,7 @@ static CHOSEN: OnceLock<Artwork> = OnceLock::new();
 /// Chooses the pictures for all quests. Only possible before the first is
 /// shown. Returns whether it was.
 pub fn choose(artwork: Artwork) -> bool {
-    // The Lamp Keeper has a room of its own drawing, which stays with it.
-    let lamp = artwork.hero.is_none() || z3_demo::art::choose(lamp_pictures(&artwork));
-    lamp && CHOSEN.set(artwork).is_ok()
-}
-
-/// The Lamp Keeper's pictures. Its room is laid out from tiles.
-fn lamp_pictures(artwork: &Artwork) -> z3_demo::art::Pictures {
-    let get = |name| artwork.get(name).expect("a picture of the list");
-    let (boards, timber) = (get("boards"), get("timber"));
-    let tile = |x: usize, y: usize, wall: bool| {
-        let tile = if wall { &timber } else { &boards };
-        tile.row(y % 16)[x % 16]
-    };
-    let room = |lit| Arc::new(z3_demo::art::room(lit, tile));
-    z3_demo::art::Pictures {
-        dark: room(false),
-        lit: room(true),
-        hero: None,
-        keeper: get("keeper"),
-        onlooker: get("onlooker"),
-    }
+    CHOSEN.set(artwork).is_ok()
 }
 
 #[must_use]
@@ -195,7 +278,12 @@ pub fn picture(name: &str) -> Arc<Image> {
 #[must_use]
 pub fn pictures(name: &str) -> Vec<Arc<Image>> {
     let numbered = (1..).map_while(|number| chosen().get(&format!("{name}-{number}")));
-    numbered.collect()
+    let numbered: Vec<_> = numbered.collect();
+    if numbered.is_empty() {
+        vec![picture(name)]
+    } else {
+        numbered
+    }
 }
 
 /// The pictures of a group, each in all the colors it has when hit.
@@ -203,6 +291,7 @@ pub fn pictures(name: &str) -> Vec<Arc<Image>> {
 pub fn flashing(name: &str) -> Vec<[Arc<Image>; FLASHES]> {
     let step = |(number, own): (usize, Arc<Image>)| {
         let hit = chosen().flashes.get(&format!("{name}-{}", number + 1));
+        let hit = hit.or_else(|| chosen().flashes.get(name));
         std::array::from_fn(|flash| match (flash, hit) {
             (0, _) => own.clone(),
             (_, Some(hit)) => hit[flash - 1].clone(),
@@ -257,17 +346,12 @@ fn places() -> &'static [(String, [usize; 4])] {
         // The rest is in rows to the right of the hero.
         let left = POSES.0 + 16;
         let (mut x, mut y, mut tallest) = (left, 0, 0);
-        for group in &GROUPS {
+        for group in GROUPS.iter() {
             let (width, height) = group.size;
             if x + (width + 8) * group.count > SHEET_WIDTH {
                 (x, y, tallest) = (left, y + tallest + 8, 0);
             }
-            for number in 1..=group.count {
-                let name = if group.count == 1 {
-                    group.name.to_owned()
-                } else {
-                    format!("{}-{number}", group.name)
-                };
+            for name in group.names() {
                 places.push((name, [x, y, width, height]));
                 x += width + 8;
             }
@@ -330,15 +414,8 @@ impl Artwork {
     #[must_use]
     pub fn drawn() -> Self {
         let mut pictures = HashMap::new();
-        for group in &GROUPS {
-            for (number, image) in (1..).zip((group.draw)()) {
-                let name = if group.count == 1 {
-                    group.name.to_owned()
-                } else {
-                    format!("{}-{number}", group.name)
-                };
-                pictures.insert(name, image);
-            }
+        for group in GROUPS.iter() {
+            pictures.extend(group.names().zip(group.drawn()));
         }
         Self {
             pictures,
@@ -366,6 +443,16 @@ impl Artwork {
                     .insert(name.clone(), original.picture(recipe));
                 let hit = (1..FLASHES).map(|flash| original.picture(recipe.flashing(flash)));
                 artwork.flashes.insert(name.clone(), hit.collect());
+            }
+        }
+        for (name, size, poses) in POSES_OF_ALL {
+            let group = GROUPS.iter().find(|group| group.name == name);
+            let names = group.expect("a group for everyone").names();
+            for (name, pose) in names.zip(poses) {
+                let mut flashes = (0..FLASHES).map(|flash| original.pose(pose, size, flash));
+                let own = flashes.next().expect("their own colors");
+                artwork.flashes.insert(name.clone(), flashes.collect());
+                artwork.pictures.insert(name, own);
             }
         }
         let effects = Arc::new(original.effects());
@@ -417,7 +504,7 @@ impl Artwork {
                     }
                 }
                 _ => {
-                    let tile = GROUPS[..TILES].iter().any(|group| group.is(name));
+                    let tile = GROUPS.iter().any(|group| group.is_tile && group.is(name));
                     let image = if tile {
                         resized(&image, TILE)
                     } else if name == "effects" {
@@ -506,7 +593,7 @@ const TILES: usize = 29;
 
 impl Group {
     fn is(&self, name: &str) -> bool {
-        let rest = name.strip_prefix(self.name);
+        let rest = name.strip_prefix(&*self.name);
         rest.is_some_and(|rest| {
             rest.is_empty()
                 || rest

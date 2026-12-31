@@ -16,7 +16,7 @@ use z3_engine::content::{ContentPack, Sheet, Tile};
 use crate::sheet::{EFFECTS, Hero, POSES, SWORD, colors_of, is_empty};
 
 /// Seven colors in a row: their name below, the entry and the first byte.
-const PALETTES: [(&str, usize, usize); 25] = [
+const PALETTES: [(&str, usize, usize); 26] = [
     ("grass", 87, 0),
     ("sand", 87, 14),
     ("flower", 87, 42),
@@ -30,6 +30,7 @@ const PALETTES: [(&str, usize, usize); 25] = [
     ("brass", 79, 30),
     ("pillar", 79, 210),
     ("roof", 79, 346),
+    ("chest", 79, 300),
     ("boards", 79, 466),
     ("timber", 79, 376),
     ("heart", 92, 10),
@@ -79,6 +80,8 @@ pub struct Recipe {
     scale: usize,
     /// How far to go in [`ROWS`] from the colors in the recipe.
     flash: usize,
+    /// Which dungeon's colors its indoor palettes are, instead of the usual.
+    set: Option<usize>,
 }
 
 const fn tile(tiles: &'static str) -> Recipe {
@@ -89,6 +92,7 @@ const fn tile(tiles: &'static str) -> Recipe {
         across: 2,
         scale: 1,
         flash: 0,
+        set: None,
     }
 }
 
@@ -115,10 +119,19 @@ impl Recipe {
     pub const fn flashing(self, flash: usize) -> Self {
         Self { flash, ..self }
     }
+
+    /// The same picture in a dungeon's colors.
+    #[must_use]
+    pub const fn in_colors(self, set: usize) -> Self {
+        Self {
+            set: Some(set),
+            ..self
+        }
+    }
 }
 
 /// The walls of a hall, in the order of [`crate::art::walls`].
-const WALLS: [&str; 18] = [
+const WALLS: [&str; 9] = [
     "roof b0.21 b0.21 b0.21 b0.21",
     "brick b1.33 b1.32 b1.32 b1.32",
     "brick b1.32y b1.32y b1.33y b1.32y",
@@ -128,15 +141,6 @@ const WALLS: [&str; 18] = [
     "brick b1.16y b1.17y b16.34y b16.35y",
     "brick b16.36 b1.3 b16.37 b1.3",
     "brick b1.3x b16.36x b1.3x b16.37x",
-    "brick b1.7 b1.33 b1.20 b1.8",
-    "brick b1.32 b1.7x b1.8x b1.20x",
-    "brick b1.4 b1.8y b1.7y b1.33y",
-    "brick b1.8xy b1.4x b1.32y b1.7xy",
-    "brick b16.38 b16.35 b16.37 b1.6",
-    "brick b16.34 b16.38x b1.6x b16.37x",
-    "brick b16.36 b1.6y b16.38y b16.35y",
-    "brick b1.6xy b16.36x b16.34y b16.38xy",
-    "brick b16.34 b16.35 b1.32 b1.32",
 ];
 const TRIMS: [&str; 4] = [
     "hall b16.44 b16.44x b3.21 b3.21",
@@ -145,9 +149,22 @@ const TRIMS: [&str; 4] = [
     "hall b3.21 b16.45x b3.21 b16.45xy",
 ];
 
+/// The dungeons that have colors of their own: what the names of their pictures
+/// begin with, and the original's number for the colors.
+pub const DUNGEONS: [(&str, usize); 3] = [("root-", 5), ("tide-", 4), ("keep-", 7)];
+/// The palettes above are from this set, and each set has so many bytes.
+const USUAL_SET: usize = 1;
+const SET_BYTES: usize = 180;
+const INDOORS: usize = 79;
+
 /// How the named picture is made, if the original has one.
 #[must_use]
 pub fn recipe(name: &str) -> Option<Recipe> {
+    for (prefix, set) in DUNGEONS {
+        if let Some(name) = name.strip_prefix(prefix) {
+            return recipe(name).map(|recipe| recipe.in_colors(set));
+        }
+    }
     let recipe = match name {
         "flowers-1" => on(GRASS, "flower b90.59 grass b60.11x b60.11 flower b90.59"),
         "flowers-2" => on(GRASS, "flower b91.27 grass b60.11x b60.11 flower b91.27"),
@@ -160,6 +177,8 @@ pub fn recipe(name: &str) -> Option<Recipe> {
         "bridge" => tile("wood b81.59 b81.59 b81.59 b81.59"),
         "door" => on(FLOOR, "s7 s82.40 s82.41 s82.56 s82.57"),
         "clock" => on(FLOOR, "s7 s96.40 s96.41 s96.56 s96.57"),
+        "chest-1" => on(FLOOR, "chest b15.33 b15.33x b15.49 b15.49x"),
+        "chest-2" => on(FLOOR, "chest b15.34 b15.34x b15.50 b15.50x"),
         "plate" => on(FLOOR, "brass b13.10 b13.11 b13.26 b13.27"),
         "plate-down" => on(FLOOR, "brick b13.10 b13.11 b13.26 b13.27"),
         "pearl" => tile("s2 s91.12 s91.13 s91.28 s91.29"),
@@ -224,6 +243,16 @@ pub const VILLAGE: Theme = Theme {
     sheets: 0x23,
     colors: [0, 8, 7],
 };
+/// Around a chapel in the woods.
+pub const CHAPEL: Theme = Theme {
+    sheets: 0x29,
+    colors: [0, 1, 7],
+};
+/// Ruins on a mountain.
+pub const TEMPLE: Theme = Theme {
+    sheets: 0x25,
+    colors: [0, 9, 7],
+};
 /// Around a lake, with cliffs and meadows.
 pub const LAKE: Theme = Theme {
     sheets: 0x27,
@@ -233,7 +262,7 @@ pub const LAKE: Theme = Theme {
 /// Where the pictures of a group of tiles are among the outdoor blocks. Two
 /// kinds of ground that meet have a picture for each choice of corners. The
 /// original has none for two opposite corners, which is 0 here.
-const BLOCKS: [(&str, Theme, &[u16]); 13] = [
+const BLOCKS: [(&str, Theme, &[u16]); 15] = [
     ("grass", LAKE, &[0x34, 0x34, 0x35, 0xe2]),
     ("sand", LAKE, &[0xc6, 0xc6, 0x385, 0xc6]),
     ("shallow", LAKE, &[0x2c7, 0x2c7, 0x2da, 0x2dd]),
@@ -261,6 +290,8 @@ const BLOCKS: [(&str, Theme, &[u16]); 13] = [
         ],
     ),
     ("hedge", VILLAGE, &HEDGE),
+    ("sign", VILLAGE, &[0x101]),
+    ("fence", VILLAGE, &[0x338]),
 ];
 
 /// A hedge's parts, in the order of [`crate::art::hedge`].
@@ -275,7 +306,83 @@ const RIPPLES: [u16; 2] = [0x2d6, 0x2e4];
 /// grass around it is left out, and the blocks.
 type Large = (&'static str, Theme, usize, bool, &'static [u16]);
 
-const LARGE: [Large; 7] = [
+const LARGE: [Large; 13] = [
+    (
+        "red-house",
+        VILLAGE,
+        6,
+        true,
+        &[
+            0x3f7, 0x3f8, 0x3f9, 0x3f9, 0x3fa, 0x3fb, 0x3fc, 0x3fd, 0x3fe, 0x3fe, 0x3ff, 0x400,
+            0x402, 0x403, 0x404, 0x404, 0x405, 0x406, 0x40a, 0x40b, 0x40c, 0x40d, 0x40b, 0x40e,
+            0xf9, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe,
+        ],
+    ),
+    (
+        "blue-house",
+        VILLAGE,
+        6,
+        true,
+        &[
+            0x5ac, 0x5ad, 0x5ae, 0x5ae, 0x5af, 0x5b0, 0x5b1, 0x5b2, 0x5b3, 0x5b3, 0x5b4, 0x5b5,
+            0x5b1, 0x5b6, 0x5b3, 0x5b3, 0x5b7, 0x5b5, 0x5b8, 0x5b9, 0x5ba, 0x5ba, 0x5bb, 0x5bc,
+            0x5bd, 0x5be, 0x5bf, 0x5c0, 0x5be, 0x5c1, 0xf9, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe,
+        ],
+    ),
+    (
+        "hut",
+        VILLAGE,
+        4,
+        true,
+        &[
+            0xe9, 0xea, 0xea, 0xeb, 0xed, 0xee, 0xee, 0xef, 0xf3, 0xf4, 0xf4, 0xf7, 0x434, 0xdb4,
+            0xdb5, 0x5c3,
+        ],
+    ),
+    (
+        "cave",
+        VILLAGE,
+        5,
+        true,
+        &[
+            0x35, 0x34, 0x34, 0x1e7, 0x273, 0x14e, 0x139, 0x1e7, 0x274, 0x275, 0x3e0, 0x393, 0x1eb,
+            0x276, 0x34, 0xe0, 0xc9, 0x153, 0x277, 0x34, 0xe5, 0xe3, 0x186, 0x34, 0x34,
+        ],
+    ),
+    (
+        "chapel",
+        CHAPEL,
+        8,
+        true,
+        &[
+            0x33a, 0x33b, 0x33c, 0x33c, 0x33d, 0x33d, 0x33e, 0x33f, 0x33a, 0x33b, 0x341, 0x342,
+            0x343, 0x344, 0x33e, 0x33f, 0x33a, 0x346, 0x347, 0x348, 0x349, 0x34a, 0x34b, 0x33f,
+            0x34d, 0x34e, 0x34f, 0xdb0, 0xdb1, 0x352, 0x353, 0x354, 0x356, 0x357, 0x358, 0xdb2,
+            0xdb3, 0x35b, 0x35c, 0x35d, 0x35e, 0x35f, 0x360, 0x361, 0x362, 0x360, 0x363, 0x364,
+        ],
+    ),
+    (
+        "temple",
+        TEMPLE,
+        15,
+        true,
+        &[
+            0x57a, 0x57b, 0x57b, 0x57b, 0x57b, 0x57b, 0x57b, 0x57b, 0x57b, 0x57b, 0x57b, 0x57b,
+            0x57b, 0x57b, 0x57c, 0x57e, 0x57f, 0x57f, 0x580, 0x57f, 0x57f, 0x581, 0x57b, 0x582,
+            0x57f, 0x57f, 0x580, 0x57f, 0x57f, 0x583, 0x585, 0x586, 0x587, 0x585, 0x586, 0x587,
+            0x588, 0x57f, 0x589, 0x586, 0x587, 0x585, 0x586, 0x587, 0x585, 0x58c, 0x58d, 0x58e,
+            0x58c, 0x58d, 0x58e, 0x58c, 0x58f, 0x58c, 0x58d, 0x58e, 0x58c, 0x58d, 0x58e, 0x58c,
+            0x591, 0x592, 0x593, 0x594, 0x592, 0x593, 0x591, 0x595, 0x591, 0x592, 0x593, 0x594,
+            0x592, 0x593, 0x591, 0x591, 0x56d, 0x56d, 0x56d, 0x56d, 0x56d, 0x591, 0x595, 0x591,
+            0x56d, 0x56d, 0x56d, 0x56d, 0x56d, 0x591, 0x599, 0x56d, 0x56d, 0x59a, 0x59a, 0x59a,
+            0x591, 0x595, 0x591, 0x59a, 0x59a, 0x59a, 0x56d, 0x56d, 0x599, 0x590, 0x56d, 0x56d,
+            0x59a, 0x56d, 0x56d, 0x5a1, 0x530, 0x5a1, 0x56d, 0x56d, 0x59a, 0x56d, 0x56d, 0x584,
+            0x590, 0x56d, 0x56d, 0x59a, 0x56d, 0x56d, 0x599, 0x530, 0x599, 0x56d, 0x56d, 0x59a,
+            0x56d, 0x56d, 0x584, 0x590, 0x56d, 0x56d, 0x59a, 0x56d, 0x56d, 0x56d, 0x56d, 0x56d,
+            0x56d, 0x56d, 0x59a, 0x56d, 0x56d, 0x584, 0x590, 0x56d, 0x56d, 0x59a, 0x59a, 0x59a,
+            0x59a, 0x59a, 0x59a, 0x59a, 0x59a, 0x59a, 0x56d, 0x56d, 0x584,
+        ],
+    ),
     (
         "big-tree",
         VILLAGE,
@@ -410,11 +517,20 @@ impl<'a> Original<'a> {
             .clone()
     }
 
-    fn colors(&self, name: &str, flash: usize) -> [[u8; 4]; 8] {
-        let (_, entry, start) = PALETTES
-            .into_iter()
-            .find(|(palette, ..)| *palette == name)
-            .expect("a palette of the list");
+    fn colors(&self, name: &str, flash: usize, set: Option<usize>) -> [[u8; 4]; 8] {
+        let (entry, mut start) = if let Some((entry, start)) = name.split_once('/') {
+            let number = |word: &str| word.parse().expect("a number");
+            (number(entry), number(start))
+        } else {
+            let mut palettes = PALETTES.into_iter();
+            let palette = palettes.find(|(palette, ..)| *palette == name);
+            let (_, entry, start) = palette.expect("a palette of the list");
+            (entry, start)
+        };
+        // The flames and lids that are the same everywhere stay as they are.
+        if let Some(set) = set.filter(|_| entry == INDOORS && start >= SET_BYTES) {
+            start = start - USUAL_SET * SET_BYTES + set * SET_BYTES;
+        }
         let row = ROWS.iter().position(|&row| row == (entry, start));
         let (entry, start) = row.map_or((entry, start), |row| ROWS[row ^ flash]);
         let mut colors = [[0; 4]; 8];
@@ -426,12 +542,12 @@ impl<'a> Original<'a> {
     }
 
     /// Tiles with their colors, from the words of a recipe.
-    fn tiles(&self, words: &str, flash: usize) -> Vec<Dots> {
+    fn tiles(&self, words: &str, flash: usize, set: Option<usize>) -> Vec<Dots> {
         let mut colors = [[0; 4]; 8];
         let mut tiles = Vec::new();
         for word in words.split_whitespace() {
             let Some((sheet, rest)) = word.split_once('.') else {
-                colors = self.colors(word, flash);
+                colors = self.colors(word, flash, set);
                 continue;
             };
             let (kind, sheet) = sheet.split_at(1);
@@ -461,10 +577,10 @@ impl<'a> Original<'a> {
     #[must_use]
     pub fn picture(&self, recipe: Recipe) -> Arc<Image> {
         const NECK: usize = 8;
-        let tiles = self.tiles(recipe.tiles, recipe.flash);
-        let behind = self.tiles(recipe.behind, 0);
+        let tiles = self.tiles(recipe.tiles, recipe.flash, recipe.set);
+        let behind = self.tiles(recipe.behind, 0, recipe.set);
         let width = recipe.across * 8;
-        let body = self.tiles(recipe.body, recipe.flash);
+        let body = self.tiles(recipe.body, recipe.flash, recipe.set);
         let height = tiles.len() / recipe.across * 8 + if body.is_empty() { 0 } else { NECK };
         let part = |tiles: &[Dots], x: usize, y: usize| {
             let tile = tiles.get(y / 8 * recipe.across + x / 8);
@@ -488,6 +604,47 @@ impl<'a> Original<'a> {
         Arc::new(Image::new(width * recipe.scale, rows.collect()))
     }
 
+    /// One of the pictures of [`crate::poses::POSES`].
+    ///
+    /// # Panics
+    /// Panics if the words are not as said there.
+    #[must_use]
+    pub fn pose(&self, words: &str, (width, height): (usize, usize), flash: usize) -> Arc<Image> {
+        let mut dots = vec![[0; 4]; width * height];
+        let mut colors = [[0; 4]; 8];
+        for word in words.split_whitespace() {
+            let Some((tile, place)) = word.split_once('@') else {
+                colors = self.colors(word, flash, None);
+                continue;
+            };
+            let number = |word: &str| word.parse::<usize>().expect("a number");
+            let (kind, tile) = tile.split_at(1);
+            let (sheet, tile) = tile.split_once('.').expect("a sheet and a tile");
+            let first = tile.trim_end_matches(['x', 'y']);
+            let flips = &tile[first.len()..];
+            let (left, top) = place.split_once(',').expect("two numbers");
+            let size = if kind == "S" { 16 } else { 8 };
+            let sheet = self.sheet(Sheet::Sprite(number(sheet)));
+            let turned = |at: usize, way: char| {
+                if flips.contains(way) {
+                    size - 1 - at
+                } else {
+                    at
+                }
+            };
+            for dot in 0..size * size {
+                let (x, y) = (turned(dot % size, 'x'), turned(dot / size, 'y'));
+                let tile = sheet[number(first) + y / 8 * 16 + x / 8];
+                let color = colors[usize::from(tile[y % 8][x % 8] & 7)];
+                let (x, y) = (number(left) + dot % size, number(top) + dot / size);
+                if color[3] != 0 && x < width && y < height {
+                    dots[y * width + x] = color;
+                }
+            }
+        }
+        Arc::new(Image::new(width, dots))
+    }
+
     /// The small pictures that effects are made of, sixteen in a row: leaves,
     /// splashes, ripples, shadows, sparks and puffs.
     #[must_use]
@@ -506,7 +663,7 @@ impl<'a> Original<'a> {
         let tiles: Vec<_> = (0..ACROSS * EFFECTS.1 / 8)
             .map(|number| {
                 let dots = self.sheet(Sheet::Sprite(SHEETS[number / 64]))[number % 64];
-                (dots, self.colors(colors(number), 0))
+                (dots, self.colors(colors(number), 0, None))
             })
             .collect();
         let dots = (0..EFFECTS.1).flat_map(|y| (0..EFFECTS.0).map(move |x| (x, y)));
@@ -534,7 +691,14 @@ impl<'a> Original<'a> {
         if let Some(&(_, theme, across, apart, blocks)) =
             LARGE.iter().find(|(own, ..)| *own == group)
         {
-            return Some(self.large(theme, across, apart, blocks, moment));
+            let image = self.large(theme, across, apart, blocks, moment);
+            // Only one half of this one stands alone in the original.
+            return Some(match group {
+                "cave" => both_halves(&image),
+                "temple" => with_curb(&with_eaves(&image, 5)),
+                "chapel" => with_eaves(&image, 7),
+                _ => image,
+            });
         }
         let (_, theme, blocks) = BLOCKS.iter().find(|(own, ..)| *own == group)?;
         let block = |number: usize| self.block(*theme, blocks[number], 0);
@@ -681,6 +845,66 @@ impl<'a> Original<'a> {
         })
     }
 }
+
+/// A picture whose right half is given.
+fn both_halves(right: &Image) -> Arc<Image> {
+    let rows = (0..right.height()).flat_map(|row| {
+        let row = right.row(row);
+        row.iter().rev().chain(row).copied()
+    });
+    Arc::new(Image::new(right.width() * 2, rows.collect()))
+}
+
+/// A building with an edge along the top of its roof, which goes on beyond the
+/// picture in the original. It is the one on the left, turned, and so wide.
+fn with_eaves(building: &Image, wide: usize) -> Arc<Image> {
+    /// The row that the edge on the left is taken from.
+    const PLAIN: usize = 20;
+    const CUT: usize = 3;
+    let width = building.width();
+    let dots = (0..width * building.height()).map(|dot| {
+        let (x, y) = (dot % width, dot / width);
+        let side = x.min(width - 1 - x);
+        match () {
+            () if side + y < CUT => [0; 4],
+            () if side + y == CUT => building.row(PLAIN)[0],
+            () if y < wide && y <= side => building.row(PLAIN)[y],
+            () => building.row(y)[x],
+        }
+    });
+    Arc::new(Image::new(width, dots.collect()))
+}
+
+/// The temple with an edge around its terrace, which goes on in the original.
+fn with_curb(temple: &Image) -> Arc<Image> {
+    const TERRACE: usize = 112;
+    const CURB: [[u8; 4]; 6] = [
+        [40, 48, 40, 255],
+        [148, 152, 104, 255],
+        [226, 230, 184, 255],
+        [206, 212, 160, 255],
+        [148, 152, 104, 255],
+        [96, 104, 72, 255],
+    ];
+    let (width, height) = (temple.width(), temple.height());
+    let dots = (0..width * height).map(|dot| {
+        let (x, y) = (dot % width, dot / width);
+        let side = x.min(width - 1 - x);
+        let edge = side.min(height - 1 - y);
+        if y < TERRACE || side >= TILE_SIDE && edge >= CURB.len() {
+            return temple.row(y)[x];
+        }
+        // Its last tiles on both sides are of what lies around it.
+        let floor = temple.row(y)[if x < width / 2 {
+            TILE_SIDE + x % TILE_SIDE
+        } else {
+            width - 2 * TILE_SIDE + x % TILE_SIDE
+        }];
+        CURB.get(edge).copied().unwrap_or(floor)
+    });
+    Arc::new(Image::new(width, dots.collect()))
+}
+const TILE_SIDE: usize = 16;
 
 /// The hero's sheet, from tiles in the original's format with 15 colors.
 #[must_use]

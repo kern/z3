@@ -5,7 +5,7 @@
 require 'open3'
 
 ROOT = File.expand_path('..', __dir__)
-CLEAN = %w[z3-engine z3-play z3-game z3-demo z3-quests].freeze
+CLEAN = %w[z3-engine z3-play z3-kit z3-game z3-demo z3-quests].freeze
 TEST_FILE = %r{/tests/|/examples/|_tests?/|tests?\.rs\z|frozen|original_(?:image|access)\.rs\z}
 
 # Words of the console's hardware.
@@ -72,8 +72,9 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
   'z3-engine' => %w[z3-core z3-mapping],
   'z3-play' => %w[z3-core z3-engine],
   'z3-game' => %w[z3-core z3-engine],
-  'z3-demo' => %w[z3-core z3-engine z3-play],
-  'z3-quests' => %w[png z3-core z3-demo z3-engine z3-play z3-sdl]
+  'z3-kit' => %w[png z3-core z3-engine z3-play],
+  'z3-demo' => %w[z3-core z3-engine z3-kit z3-play],
+  'z3-quests' => %w[z3-core z3-demo z3-engine z3-kit z3-play z3-sdl]
 }.each do |crate, allowed|
   manifest = File.read(File.join(ROOT, "crates/#{crate}/Cargo.toml"))
   section = manifest[/^\[dependencies\]\n(.*?)(?=^\[|\z)/m, 1].to_s
@@ -110,10 +111,11 @@ trait = File.read(File.join(ROOT, 'crates/z3-engine/src/quest.rs'))[/^pub trait 
 decisions = trait.scan(/^    fn (\w+)/).flatten
 checked = File.read(File.join(ROOT, 'crates/z3-verify/src/rule_probe/rules.rs')).scan(/^    (?:pure|live|acts) (\w+)\(/).flatten
 # Not decisions about play: what the quest is called and what it saves. The
-# rest is what the original does not have at all: worlds with other rules, lands,
-# and numbers of more than two bytes. With their defaults nothing changes, so the
+# rest is what the original does not have at all: worlds with other rules, lands
+# with their pits and solid characters, and numbers of more than two bytes. With their defaults nothing changes, so the
 # original adventure must not answer them.
-wide = %w[in_world limits character_health hit_strength land land_outside on_tile_worked]
+wide = %w[in_world limits character_health hit_strength land land_outside on_tile_worked
+          pit_damage is_solid gait]
 other = %w[name new_state chapter_save] + wide
 answered = scan(%w[z3-game], /^\s*fn (?:#{wide.join('|')})\(/)
 abort_with('The original adventure answers questions that C does not have', answered) unless answered.empty?
@@ -125,7 +127,7 @@ puts "Rules: all #{checked.size} decisions of a quest are compared with C"
 
 # The compiler is the real proof: these builds have no access by address. The
 # demo's tests play whole quests without the parity layer.
-{ 'z3-engine' => [], 'z3-play' => [], 'z3-game' => [], 'z3-demo' => %w[--all-targets] }.each do |crate, options|
+{ 'z3-engine' => [], 'z3-play' => [], 'z3-kit' => [], 'z3-game' => [], 'z3-demo' => %w[--all-targets] }.each do |crate, options|
   output, status = Open3.capture2e('cargo', 'check', '-q', '-p', crate, *options, chdir: ROOT)
   abort_with("#{crate} does not build on its own", output.lines) unless status.success?
 end
