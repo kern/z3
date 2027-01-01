@@ -5147,7 +5147,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 return;
             }
             for slot in 0..2 {
-                self.game.set_u8(at::WORK + 14, slot as u8);
+                at::put_low(slot as u8, &mut self.game.work_mut().walls);
                 self.run_room_tag(self.game.room().tags[slot], slot);
             }
         }
@@ -5681,7 +5681,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             return;
         }
         self.game.room_mut().load_mark = 0;
-        self.game.set_u8(at::WORK + 12, 0);
+        at::put_low(0, &mut self.game.work_mut().slopes);
         self.game.room_mut().door_step = 0;
         let door_x2 = self.game.room().blown_wall_width;
         self.game.room_mut().door = door_x2;

@@ -668,8 +668,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         };
         let x = x.wrapping_sub(0x20);
         let y = y.wrapping_sub(0x20);
-        self.game.set_u8(at::DUNGMAP_VAR7, x);
-        self.game.set_u8(at::DUNGMAP_VAR7 + 0x1, y);
+        self.game.work_mut().drawn_at[0] = x;
+        self.game.work_mut().drawn_at[1] = y;
         let phase = self.game.sprite(k).subtype2();
         let first = crate::cel::current_index(self.game);
         for offset in 0..16 {
@@ -2602,8 +2602,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         };
         // The C loop advances a local cel pointer, leaving the global cel
         // pointer unchanged for SpriteDraw_Shadow. Its coordinates are 16-bit.
-        let x = self.game.get_u16(at::WORK);
-        let y = self.game.get_u16(at::WORK + 2);
+        let x = self.game.work().first;
+        let y = self.game.work().second;
         let base = crate::cel::current_index(self.game);
         for i in (0..4).rev() {
             let j = d + i;
@@ -2901,7 +2901,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         };
         self.game.set_sprite_cel_flags(k, flags);
         let r1 = self.game.sprite(k).scratch_b() >> 2 & 3;
-        let map = self.game.get_u16(at::DUNGMAP_VAR7);
+        let map = u16::from_le_bytes(self.game.work().drawn_at);
         let xv = (map as u8).wrapping_sub(r1);
         let yv = (map >> 8) as u8 - (r1 >> 1);
         // C reserves one cel entry, then writes five entries starting at the
@@ -5272,8 +5272,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         // position, which the shadow starts from again.
         let flags = self.game.sprite(k).cel_flags() ^ self.game.sprite(k).object_priority();
         let _ = self.runtime.prep_cel_with_flags(self.game, k);
-        let x = self.game.get_u8(at::WORK);
-        let y = self.game.get_u8(at::WORK + 2);
+        let x = self.game.work().first as u8;
+        let y = self.game.work().second as u8;
         let g = usize::from(self.game.sprite(k).graphics());
         let first = crate::cel::current_index(self.game);
         for (offset, i) in (0..3).rev().enumerate() {

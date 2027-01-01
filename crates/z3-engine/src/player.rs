@@ -305,7 +305,7 @@ pub trait PlayerRuntime {
     }
     fn receipt_item_present(&self, game: &Game<'_>, _item: u8) -> bool {
         // Preserve the old hook default (address0), not the native item rule.
-        game.get_u8(at::WORK) != 0
+        (game.work().first as u8) != 0
     }
     fn lift_and_replace_tile(&mut self, _game: &mut Game<'_>, _indoors: bool) -> (u8, u16, u16) {
         (0xff, 0, 0)
@@ -562,7 +562,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().moves_grave = 0;
         self.game.hero_mut().pushes &= !4;
         let starting_address = self.game.doors().grave(k);
-        self.game.set_u16(at::SCRATCH_B, starting_address);
+        self.game.work_mut().looked_at[0] = starting_address;
         self.game.area_mut().changed_place = starting_address;
         self.game.room_mut().door_counter = match starting_address {
             0x532 => 0x48,
@@ -1096,7 +1096,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.link_reset_properties_b();
         self.runtime.tile_check_for_mirror_bonk(self.game);
         let changed_world = (self.game.area().number as u8 & 0x40) != self.game.area().last_world;
-        let diagonal = self.game.get_u16(at::WORK + 12) | self.game.get_u16(at::WORK + 14);
+        let diagonal = self.game.work().slopes | self.game.work().walls;
         if changed_world && diagonal & 0xc != 0 && bit_sum4(diagonal as u8) >= 2 {
             self.link_crossing_worlds_restart_mirror();
             return;
@@ -1980,7 +1980,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if doorway != 0 {
                 self.runtime
                     .tile_detect_sword_swing_deep_in_door(self.game, doorway);
-                if self.game.get_u16(at::WORK + 14) & 0x30 == 0x30 {
+                if self.game.work().walls & 0x30 == 0x30 {
                     return;
                 }
             }
@@ -2212,9 +2212,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.runtime.tile_detection_execute(self.game, x0, y0, 1);
         self.runtime.tile_detection_execute(self.game, x1, y1, 2);
         let mut action =
-            if (self.game.get_u16(at::WORK + 14) | u16::from(self.game.ground().ledge_across)) & 1
-                != 0
-            {
+            if (self.game.work().walls | u16::from(self.game.ground().ledge_across)) & 1 != 0 {
                 3
             } else {
                 2
@@ -2520,7 +2518,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     if self.game.hero().recoil != 0 {
                         self.game.hero_mut().untouchable = 0;
                         let previous = self.game.hero().action;
-                        self.game.set_u16(at::SCRATCH_B, u16::from(previous));
+                        self.game.work_mut().looked_at[0] = u16::from(previous);
                         if previous != 6 {
                             let hero = self.game.hero_mut();
                             hero.sword_step = 0;
@@ -3987,7 +3985,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().moves_towards = toward;
             self.runtime
                 .tile_detect_movement_vertical_slopes(self.game, toward);
-            let r14 = self.game.get_u16(at::WORK + 14);
+            let r14 = self.game.work().walls;
             if r14 & 0x30 != 0
                 && self.game.ground().door_side & 2 == 0
                 && (((r14 & 0x30) >> 4) as u8 & dir) == 0
@@ -3998,7 +3996,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 // Whoever is thrown back keeps to the slope.
                 let thrown = self.game.room().collision == 0
                     && self.game.hero().recoil != 0
-                    && self.game.get_u16(at::WORK + 12) & 3 != 0;
+                    && self.game.work().slopes & 3 != 0;
                 if thrown || r14 & 3 != 0 {
                     if !thrown {
                         self.game.hero_mut().slides_along = 0;
@@ -4019,7 +4017,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.hero_mut().moves_towards = toward;
                 self.runtime
                     .tile_detect_movement_horizontal_slopes(self.game, toward);
-                let r14 = self.game.get_u16(at::WORK + 14);
+                let r14 = self.game.work().walls;
                 if r14 & 0x30 != 0
                     && self.game.ground().door_side & 2 != 0
                     && (((r14 & 0x30) >> 2) as u8 & dir) == 0
@@ -4030,7 +4028,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     // Whoever is thrown back keeps to the slope.
                     let thrown = self.game.room().collision == 0
                         && self.game.hero().recoil != 0
-                        && self.game.get_u16(at::WORK + 12) & 3 != 0;
+                        && self.game.work().slopes & 3 != 0;
                     if thrown || r14 & 3 != 0 {
                         if !thrown {
                             self.game.hero_mut().slides_along = 0;
@@ -5672,7 +5670,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             } else {
                 self.game.hero_mut().tile_layers = 2;
                 self.runtime.player_tile_detect_nearby(self.game);
-                let nearby = self.game.get_u8(at::WORK + 14);
+                let nearby = self.game.work().walls as u8;
                 self.game.ground_mut().nearby = nearby;
                 if nearby == 0 {
                     true
@@ -5691,7 +5689,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                         .cast_unsigned()
                         .wrapping_add(self.game.room().floor_speed_x.to_le_bytes()[0])
                         .cast_signed();
-                    match self.game.get_u8(at::WORK + 14) {
+                    match self.game.work().walls as u8 {
                         12 | 3 => true,
                         10 | 5 => false,
                         a if a & 0xc == 0 && a & 3 == 0 => true,
@@ -5712,7 +5710,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         match self.game.room().collision {
             2 => {
                 self.runtime.player_tile_detect_nearby(self.game);
-                if self.game.get_u8(at::WORK + 14) | self.game.ground().nearby == 0xf {
+                if (self.game.work().walls as u8) | self.game.ground().nearby == 0xf {
                     if self.game.hero().blinks_for == 0 {
                         self.game.hero_mut().blinks_for = 58
                     }
@@ -5888,10 +5886,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn start_movement_collision_checks_y_handle_indoors(&mut self) {
-        let mut r14 = self.game.get_u16(at::WORK + 14);
+        let mut r14 = self.game.work().walls;
         if (self.game.hero().carries as i8) < 0 || self.game.hero().knocked_back_for != 0 {
             r14 |= r14 >> 4;
-            self.game.set_u16(at::WORK + 14, r14)
+            self.game.work_mut().walls = r14
         } else {
             if self.game.hero().in_doorway == 2 {
                 if self.game.hero().slants == 0 {
@@ -5909,7 +5907,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     return;
                 }
             }
-            r14 = self.game.get_u16(at::WORK + 14);
+            r14 = self.game.work().walls;
             if r14 & 0x70 != 0 {
                 if r14 >> 8 & 7 != 0 {
                     self.game.hero_mut().forced_direction =
@@ -5963,8 +5961,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn finish_indoor_collision_y(&mut self) {
-        let r14 = self.game.get_u16(at::WORK + 14);
-        if r14 & 7 == 0 && self.game.get_u16(at::WORK + 12) & 5 != 0 {
+        let r14 = self.game.work().walls;
+        if r14 & 7 == 0 && self.game.work().slopes & 5 != 0 {
             self.game.hero_mut().on_conveyor_belt = 0;
             self.flag_moving_into_slopes_y();
             if self.game.hero().slides_along & 0xf != 0 {
@@ -5973,11 +5971,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         self.game.hero_mut().slides_along = 0;
         if self.game.ground().lock_or_grave & 0x20 != 0 {
-            let bak = self.game.get_u16(at::WORK + 14);
+            let bak = self.game.work().walls;
             let tile = self.game.ground().kind;
             self.runtime.open_chest_for_item(self.game, tile);
             self.game.ground_mut().kind = 0;
-            self.game.set_u16(at::WORK + 14, bak)
+            self.game.work_mut().walls = bak
         }
         self.handle_indoor_floor_markers();
         let mut hopped = false;
@@ -5999,14 +5997,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hopped = true;
         } else if self.game.ground().plain & 2 != 0 && self.game.hero().in_deep_water != 0 {
             if self.game.hero().recoil != 0 {
-                self.game.set_u16(at::WORK + 14, 7)
+                self.game.work_mut().walls = 7
             } else {
                 self.link_cancel_dash();
                 self.game.hero_mut().last_direction = self.game.hero().carried_direction;
                 self.game.hero_mut().in_deep_water = 0;
                 if self.runtime.ancilla_add_splash(self.game, 0x15, 0) {
                     self.game.hero_mut().in_deep_water = 1;
-                    self.game.set_u16(at::WORK + 14, 7)
+                    self.game.work_mut().walls = 7
                 } else {
                     self.game.hero_mut().untouchable = 1;
                     self.link_hop_in_or_out_of_water_y()
@@ -6024,10 +6022,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn start_movement_collision_checks_x_handle_indoors(&mut self) {
-        let mut r14 = self.game.get_u16(at::WORK + 14);
+        let mut r14 = self.game.work().walls;
         if (self.game.hero().carries as i8) < 0 || self.game.hero().knocked_back_for != 0 {
             r14 |= r14 >> 4;
-            self.game.set_u16(at::WORK + 14, r14)
+            self.game.work_mut().walls = r14
         } else {
             if self.game.hero().slants == 0 {
                 self.game.hero_mut().gait_change = 0
@@ -6042,7 +6040,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.finish_indoor_collision_x();
                 return;
             }
-            r14 = self.game.get_u16(at::WORK + 14);
+            r14 = self.game.work().walls;
             if r14 & 0x70 != 0 {
                 if r14 >> 8 & 7 != 0 {
                     self.game.hero_mut().forced_direction =
@@ -6071,7 +6069,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn finish_indoor_collision_x(&mut self) {
-        if self.game.get_u16(at::WORK + 14) & 2 == 0 && self.game.get_u16(at::WORK + 12) & 5 != 0 {
+        if self.game.work().walls & 2 == 0 && self.game.work().slopes & 5 != 0 {
             self.game.hero_mut().on_conveyor_belt = 0;
             self.flag_moving_into_slopes_x();
             if self.game.hero().slides_along & 0xf != 0 {
@@ -6103,7 +6101,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hopped = true;
         } else if self.game.ground().plain & 7 == 7 && self.game.hero().in_deep_water != 0 {
             if self.game.hero().recoil != 0 {
-                self.game.set_u16(at::WORK + 14, 7)
+                self.game.work_mut().walls = 7
             } else {
                 self.link_cancel_dash();
                 self.game.hero_mut().last_direction = self.game.hero().carried_direction;
@@ -6126,7 +6124,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn handle_indoor_floor_markers(&mut self) {
-        let r14 = self.game.get_u16(at::WORK + 14);
+        let r14 = self.game.work().walls;
         if self.game.hero().layer == 0 {
             if self.game.ground().water_stairs & 7 != 0 {
                 self.game.hero_mut().move_checks = self.game.hero().move_checks | 1
@@ -6177,11 +6175,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     fn handle_stairs_and_pits_y(&mut self) -> bool {
         if self.game.ground().stairs & 7 == 7 {
             if self.game.hero().knocked_back_for != 0 {
-                self.game.set_u16(
-                    at::WORK + 14,
-                    (self.game.get_u16(at::WORK + 14) & !0xff)
-                        | u16::from(self.game.ground().stairs & 7),
-                );
+                self.game.work_mut().walls =
+                    (self.game.work().walls & !0xff) | u16::from(self.game.ground().stairs & 7);
                 self.handle_pushing_bonking_snaps_y();
                 return true;
             }
@@ -6213,7 +6208,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn handle_pit(&mut self) -> bool {
-        if self.game.ground().pit & 5 != 0 && self.game.get_u16(at::WORK + 14) & 2 == 0 {
+        if self.game.ground().pit & 5 != 0 && self.game.work().walls & 2 == 0 {
             if !matches!(self.game.hero().action, 5 | 2) {
                 self.game.hero_mut().fall_delay = 9;
                 self.game.hero_mut().fall_step = 0;
@@ -6264,10 +6259,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.hero().in_deep_water != 0 {
             if self.game.ground().ledge_across & 7 != 0 {
-                self.game.set_u16(
-                    at::WORK + 14,
-                    u16::from(self.game.ground().ledge_across & 7),
-                );
+                self.game.work_mut().walls = u16::from(self.game.ground().ledge_across & 7);
                 self.handle_pushing_bonking_snaps_y();
                 return;
             }
@@ -6284,7 +6276,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
         }
         if self.game.ground().ledge_up & 2 != 0 || self.game.ground().ledge_corner & 0x22 != 0 {
-            self.game.set_u16(at::WORK + 14, 7);
+            self.game.work_mut().walls = 7;
             self.handle_pushing_bonking_snaps_y();
             return;
         }
@@ -6364,8 +6356,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.ground().stairs & 7 == 7 {
             if self.game.hero().knocked_back_for != 0 {
-                self.game
-                    .set_u16(at::WORK + 14, u16::from(self.game.ground().stairs & 7));
+                self.game.work_mut().walls = u16::from(self.game.ground().stairs & 7);
                 self.handle_pushing_bonking_snaps_y();
                 return;
             } else if self.game.hero().moves_towards & 2 == 0 {
@@ -6384,7 +6375,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().gait_change == 1 {
             self.game.hero_mut().gait_change = 2
         }
-        if self.game.get_u16(at::WORK + 14) & 7 == 0 && self.game.get_u16(at::WORK + 12) & 5 != 0 {
+        if self.game.work().walls & 7 == 0 && self.game.work().slopes & 5 != 0 {
             self.flag_moving_into_slopes_y();
             if self.game.hero().slides_along & 0xf != 0 {
                 return;
@@ -6400,9 +6391,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 (timeout as i8) < 0
             };
             if trigger {
-                let bak = self.game.get_u16(at::WORK + 14);
+                let bak = self.game.work().walls;
                 self.runtime.ancilla_add_gravestone(self.game);
-                self.game.set_u16(at::WORK + 14, bak);
+                self.game.work_mut().walls = bak;
                 self.game.hero_mut().grave_push_delay = 52
             }
         } else {
@@ -6452,7 +6443,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.ground().ledge_across & 0x42 != 0
         };
         if blocks {
-            self.game.set_u16(at::WORK + 14, 7);
+            self.game.work_mut().walls = 7;
             self.handle_pushing_bonking_snaps_x();
             return;
         }
@@ -6556,7 +6547,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().gait = 0;
             return;
         }
-        if self.game.get_u16(at::WORK + 14) & 2 == 0 && self.game.get_u16(at::WORK + 12) & 5 != 0 {
+        if self.game.work().walls & 2 == 0 && self.game.work().slopes & 5 != 0 {
             let skip = self.game.hero().is_running != 0 && self.game.hero().facing & 4 == 0;
             if !skip || self.runtime.enhanced_features0() & 4096 != 0 {
                 self.flag_moving_into_slopes_x();
@@ -6612,10 +6603,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     if scan & 0x8000 != 0 {
                         let slot = self.find_free_moving_block_slot(object);
                         if slot != 0xff {
-                            self.game.set_u16(at::WORK + 14, u16::from(slot));
+                            self.game.work_mut().walls = u16::from(slot);
                             if !self.initialize_push_block(slot, object * 2) {
                                 self.sprite_dungeon_draw_single_push_block(slot * 2);
-                                self.game.set_u16(at::WORK + 14, 4);
+                                self.game.work_mut().walls = 4;
                                 let direction = u16::from(self.game.hero().moves_towards) * 2;
                                 self.game.movables_mut().push_facings[usize::from(slot)] =
                                     direction;
@@ -6736,17 +6727,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return true;
             }
         } else {
-            self.game.set_u16(
-                at::WORK + 14,
-                (self.game.get_u16(at::WORK + 14) & !0xff)
-                    | u16::from(self.game.ground().spikes & 7),
-            )
+            self.game.work_mut().walls =
+                (self.game.work().walls & !0xff) | u16::from(self.game.ground().spikes & 7)
         }
         false
     }
 
     fn handle_pushing_bonking_snaps_y(&mut self) {
-        let r14 = self.game.get_u16(at::WORK + 14);
+        let r14 = self.game.work().walls;
         if r14 & 7 != 0 {
             let mut reached_nudge = false;
             if self.game.hero().action == PlayerState::Swimming as u8 {
@@ -6763,7 +6751,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     let bak = r14;
                     self.link_bonk_and_smash();
                     self.repel_dash();
-                    self.game.set_u16(at::WORK + 14, bak)
+                    self.game.work_mut().walls = bak
                 }
                 self.game.hero_mut().bumps = 1;
                 if r14 & 2 == 2 {
@@ -6822,7 +6810,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn handle_pushing_bonking_snaps_x(&mut self) {
-        let r14 = self.game.get_u16(at::WORK + 14);
+        let r14 = self.game.work().walls;
         if r14 & 7 != 0 {
             if self.game.hero().action == PlayerState::Swimming as u8
                 && self.game.room().floor_speed_x.to_le_bytes()[0] == 0
@@ -6833,7 +6821,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 let bak = r14;
                 self.link_bonk_and_smash();
                 self.repel_dash();
-                self.game.set_u16(at::WORK + 14, bak)
+                self.game.work_mut().walls = bak
             }
             self.game.hero_mut().bumps = 1;
             if r14 & 7 == 7 {
@@ -6954,7 +6942,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         } else {
             8
         };
-        let offset = if self.game.get_u16(at::WORK + 14) & 4 != 0 {
+        let offset = if self.game.work().walls & 4 != 0 {
             0
         } else {
             2
@@ -6969,7 +6957,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let x1 = (self.game.hero().x.wrapping_add(X1[index]) & mask) >> 3;
         self.runtime.tile_detection_execute(self.game, x0, y0, 1);
         self.runtime.tile_detection_execute(self.game, x1, y1, 2);
-        if (self.game.get_u16(at::WORK + 14) | u16::from(self.game.ground().ledge_up)) & 3 != 0
+        if (self.game.work().walls | u16::from(self.game.ground().ledge_up)) & 3 != 0
             || (self.game.ground().ledge_across | self.game.ground().ledge_corner) & 0x33 != 0
         {
             if direction & 2 != 0 {
@@ -7011,7 +6999,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     fn calculate_snap_scratch_y(&mut self) {
         let mut vel = self.game.hero().step_y.cast_unsigned();
-        if self.game.get_u16(at::WORK + 14) & 4 != 0 {
+        if self.game.work().walls & 4 != 0 {
             if (vel as i8) >= 0 {
                 vel = 0u8.wrapping_sub(vel)
             }
@@ -7031,7 +7019,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     fn change_axis_of_perpendicular_door_movement_y(&mut self) {
         self.game.hero_mut().keeps_facing |= 2;
-        let r14 = self.game.get_u16(at::WORK + 14);
+        let r14 = self.game.work().walls;
         if (r14 | r14 >> 4) & 7 == 0 {
             self.game.hero_mut().in_doorway = 0;
             return;
@@ -7052,7 +7040,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     fn calculate_snap_scratch_x(&mut self) {
         let mut vel = self.game.hero().step_x;
-        if self.game.get_u16(at::WORK + 14) & 4 != 0 {
+        if self.game.work().walls & 4 != 0 {
             if vel >= 0 {
                 vel = vel.wrapping_neg()
             }
@@ -7064,7 +7052,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     fn change_axis_of_perpendicular_door_movement_x(&mut self) -> i8 {
         self.game.hero_mut().keeps_facing |= 2;
-        let r14 = self.game.get_u16(at::WORK + 14);
+        let r14 = self.game.work().walls;
         let low = ((r14 | r14 >> 4) & 0xf) as u8;
         if low & 7 == 0 {
             self.game.hero_mut().in_doorway = 0;
@@ -7179,7 +7167,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         self.game.hero_mut().recoil = 1;
         self.game.hero_mut().dash_makes_noise = 1;
-        self.game.set_u8(at::SCRATCH_C, 0);
+        at::put_low(0, &mut self.game.work_mut().looked_at[1]);
         self.game.hero_mut().electrocuted = 0;
         self.game.hero_mut().gait = 0;
         self.game.hero_mut().keeps_facing = 0;
@@ -7542,7 +7530,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().slid_from_x = old_x;
             self.runtime
                 .tile_detect_movement_x(self.game, if (x_vel as i8) < 0 { 2 } else { 3 });
-            if self.game.get_u16(at::WORK + 12) & 5 != 0 {
+            if self.game.work().slopes & 5 != 0 {
                 self.flag_moving_into_slopes_x();
                 if self.game.hero().slides_along & 0xf != 0 {
                     let xd = self.game.hero().x.wrapping_sub(old_x) as u8;
@@ -7550,7 +7538,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     self.game.hero_mut().step_x = xd.cast_signed();
                     self.runtime
                         .tile_detect_movement_y(self.game, if (y_vel as i8) < 0 { 0 } else { 1 });
-                    if self.game.get_u16(at::WORK + 12) & 5 != 0 {
+                    if self.game.work().slopes & 5 != 0 {
                         self.flag_moving_into_slopes_y();
                         if self.game.hero().slides_along & 0xf != 0 {
                             let moving = self.game.hero().slides_along;
@@ -7588,7 +7576,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn flag_moving_into_slopes_y(&mut self) {
         let state = self.game.ground().diagonal_side as u8;
-        let r12 = self.game.get_u16(at::WORK + 12);
+        let r12 = self.game.work().slopes;
         let x = self.game.hero().x;
         let pos = self.game.ground().probes[0] as u8;
         let o = state
@@ -7643,7 +7631,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn flag_moving_into_slopes_x(&mut self) {
         let state = self.game.ground().diagonal_side as u8;
-        let r12 = self.game.get_u16(at::WORK + 12);
+        let r12 = self.game.work().slopes;
         let coord = self.game.hero().x;
         let mut x = (coord.wrapping_sub((state == 6) as u16) & 7) as i8;
         let probe = self.game.ground().probes[usize::from(r12 & 4 != 0)];
@@ -8238,7 +8226,7 @@ mod tests {
         let mut b = GameState::default();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u16(at::WORK + 14, 1);
+        game.work_mut().walls = 1;
         game.hero_mut().y = 0x80;
         game.hero_mut().step_x = 2;
         let mut p = Player {

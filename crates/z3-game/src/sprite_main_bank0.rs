@@ -2199,8 +2199,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             return;
         };
         self.runtime.queue_sfx3_with_pan(self.game, slot, 0x19);
-        let x_offset = self.game.get_i8(at::DUNGMAP_VAR7) as i16 as u16;
-        let y_offset = self.game.get_i8(at::DUNGMAP_VAR7 + 1) as i16 as u16;
+        let x_offset = self.game.work().drawn_at[0].cast_signed() as i16 as u16;
+        let y_offset = self.game.work().drawn_at[1].cast_signed() as i16 as u16;
         self.set_sprite_x(spawned, info.r0_x.wrapping_add(x_offset));
         self.set_sprite_y(spawned, info.r2_y.wrapping_add(y_offset));
         self.body().sprite_apply_speed_towards_link(spawned, 0x20);
@@ -2285,8 +2285,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let angle = usize::from(self.game.sprite(slot).scratch_d() >> 1);
         let x_offset = X[angle].wrapping_sub(3) as u8;
         let y_offset = Y[angle].wrapping_sub(18) as u8;
-        self.game.set_u8(at::DUNGMAP_VAR7, x_offset);
-        self.game.set_u8(at::DUNGMAP_VAR7 + 1, y_offset);
+        self.game.work_mut().drawn_at[0] = x_offset;
+        self.game.work_mut().drawn_at[1] = y_offset;
         crate::cel::write(
             self.game,
             cel_index,
@@ -3539,7 +3539,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.chain_ball_trooper_draw(slot);
         let state = usize::from(self.game.sprite(slot).ai_state());
         if state < 2 {
-            self.game.set_u8(at::DUNGMAP_VAR8 + 1, 0x80);
+            self.game.work_mut().part_offset[1] = 0x80;
         }
         Mind::new(self.game, self.runtime).flail_guard(
             slot,
@@ -3669,8 +3669,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         const X_OFFSET: [i8; 4] = [4, 4, 12, -5];
         const Y_OFFSET: [i8; 4] = [-2, -2, -6, -4];
         let first_cel = self.cel_current_index();
-        self.game.set_u8(at::DUNGMAP_VAR7, info.x as u8);
-        self.game.set_u8(at::DUNGMAP_VAR7 + 1, info.y as u8);
+        self.game.work_mut().drawn_at[0] = info.x as u8;
+        self.game.work_mut().drawn_at[1] = info.y as u8;
         let angle = u16::from(self.game.sprite(slot).scratch_a())
             | (u16::from(self.game.sprite(slot).scratch_b()) << 8);
         let length = if self.game.sprite(slot).ai_state() < 2 {
@@ -3688,8 +3688,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let y_delta = orbit::swing(perpendicular, length) as u8;
         let ball_x = x_delta.wrapping_sub(4).wrapping_add(x_offset);
         let ball_y = y_delta.wrapping_sub(4).wrapping_add(y_offset);
-        self.game.set_u8(at::DUNGMAP_VAR8 + 1, ball_x);
-        self.game.set_u8(at::DUNGMAP_VAR8, ball_y);
+        self.game.work_mut().part_offset[1] = ball_x;
+        self.game.work_mut().part_offset[0] = ball_y;
         crate::cel::set_plain(
             self.game,
             first_cel,
@@ -4401,8 +4401,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let sprite_type = self.game.sprite(slot).kind();
         for (entry, piece) in (0..2).rev().enumerate() {
             let table = graphics + piece;
-            self.game.set_u16(
-                at::DUNGMAP_VAR8,
+            self.game.work_mut().part_offset = u16::to_le_bytes(
                 (u16::from(SOLDIER_DRAW3_X[table] as u8) << 8)
                     | u16::from(SOLDIER_DRAW3_Y[table] as u8),
             );
@@ -4507,8 +4506,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         );
         for (entry, piece) in (0..2).rev().enumerate() {
             let table = base + piece;
-            self.game.set_u8(at::DUNGMAP_VAR8 + 1, X[table] as u8);
-            self.game.set_u8(at::DUNGMAP_VAR8, Y[table] as u8);
+            self.game.work_mut().part_offset[1] = X[table] as u8;
+            self.game.work_mut().part_offset[0] = Y[table] as u8;
             crate::cel::set_helper0(
                 self.game,
                 first_cel + entry,
@@ -7449,8 +7448,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.body().cel_allocate_defer_to_player(slot);
         let first_cel = self.cel_current_index();
         let graphics = usize::from(self.game.sprite(slot).graphics()) * 2;
-        let x = self.game.get_u8(at::DUNGMAP_VAR7);
-        let y = self.game.get_u8(at::DUNGMAP_VAR7 + 1);
+        let x = self.game.work().drawn_at[0];
+        let y = self.game.work().drawn_at[1];
         for piece in 0..2 {
             let data = BODY[graphics + piece];
             crate::cel::set_plain(

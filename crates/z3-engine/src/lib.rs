@@ -99,6 +99,7 @@ pub mod velocity;
 #[cfg(any(test, feature = "layout"))]
 mod whole_state;
 pub mod window;
+pub mod work;
 pub mod world_state;
 pub mod worlds;
 

@@ -571,11 +571,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_sprite_pause(slot, 0);
         let x = self.game.cast().x.wrapping_sub(self.game.camera().back_x);
         let y = self.game.cast().y.wrapping_sub(self.game.camera().back_y);
-        self.game.set_u16(at::WORK, x);
-        self.game.set_u16(
-            at::WORK + 2,
-            y.wrapping_sub(u16::from(self.game.sprite(slot).z())),
-        );
+        self.game.work_mut().first = x;
+        self.game.work_mut().second = y.wrapping_sub(u16::from(self.game.sprite(slot).z()));
         result.flags =
             self.game.sprite(slot).cel_flags() ^ self.game.sprite(slot).object_priority();
         result.r4 = 0;
@@ -591,10 +588,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 self.sprite_kill_self(slot);
             }
         }
-        result.x = self.game.get_u16(at::WORK);
-        result.y = self.game.get_u16(at::WORK + 2);
-        self.game.set_u8(at::DUNGMAP_VAR7, result.x as u8);
-        self.game.set_u8(at::DUNGMAP_VAR7 + 0x1, result.y as u8);
+        result.x = self.game.work().first;
+        result.y = self.game.work().second;
+        self.game.work_mut().drawn_at[0] = result.x as u8;
+        self.game.work_mut().drawn_at[1] = result.y as u8;
         out_of_bounds
     }
 
@@ -739,7 +736,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.stop_drawing_near();
         self.game.hero_mut().touched_character = self.game.hero().near_character;
         self.game.hero_mut().near_character = 0;
-        self.game.set_u8(at::DUNGMAP_VAR8 + 0x1, 0x80);
+        self.game.work_mut().part_offset[1] = 0x80;
         let damage_timer = self.game.hero().recoils_from_hit;
         self.game.hero_mut().recoils_from_hit = if damage_timer & 0x7f != 0 {
             damage_timer.wrapping_sub(1)
@@ -970,9 +967,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.game.set_sprite_state(slot, 0);
         let block = self.game.sprite(slot).scratch_n_word();
-        self.game.set_u8(at::WORK, block as u8);
-        self.game
-            .set_u16(at::WORK + 1, (block >> 3).wrapping_add(0xef80));
+        at::put_low(block as u8, &mut self.game.work_mut().first);
+        let [low, high] = ((block >> 3).wrapping_add(0xef80)).to_le_bytes();
+        let work = self.game.work_mut();
+        at::put_high(low, &mut work.first);
+        at::put_low(high, &mut work.second);
         if block != 0xffff {
             self.game.set_is_here(block, false);
         }
@@ -2466,14 +2465,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 self.set_cel_plain(
                     first + output,
                     u16::from(
-                        self.game
-                            .get_u8(at::DUNGMAP_VAR7)
+                        self.game.work().drawn_at[0]
                             .wrapping_sub(offset)
                             .wrapping_add(PERISH_OVERLAY_X[frame] as u8),
                     ),
                     u16::from(
-                        self.game
-                            .get_u8(at::DUNGMAP_VAR7 + 0x1)
+                        self.game.work().drawn_at[1]
                             .wrapping_sub(offset)
                             .wrapping_add(PERISH_OVERLAY_Y[frame] as u8),
                     ),
@@ -3194,9 +3191,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         for output in 0..4 {
             self.set_cel_plain(
                 first + output,
-                u16::from(self.game.get_u8(at::DUNGMAP_VAR7)).wrapping_add(X[frame] as i16 as u16),
-                u16::from(self.game.get_u8(at::DUNGMAP_VAR7 + 0x1))
-                    .wrapping_add(Y[frame] as i16 as u16),
+                u16::from(self.game.work().drawn_at[0]).wrapping_add(X[frame] as i16 as u16),
+                u16::from(self.game.work().drawn_at[1]).wrapping_add(Y[frame] as i16 as u16),
                 CHAR[frame],
                 FLAGS[frame],
                 EXT[frame],
@@ -4162,16 +4158,16 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_do_hit_boxes_fast(&self, slot: usize, hitbox: &mut SpriteHitBox) {
-        if self.game.get_u8(at::DUNGMAP_VAR8 + 0x1) == 0x80 {
+        if self.game.work().part_offset[1] == 0x80 {
             hitbox.r10_spr_xhi = 0x80;
             return;
         }
         let x = self
             .sprite_get_x(slot)
-            .wrapping_add((self.game.get_u8(at::DUNGMAP_VAR8 + 0x1) as i8) as i16 as u16);
+            .wrapping_add((self.game.work().part_offset[1] as i8) as i16 as u16);
         let y = self
             .sprite_get_y(slot)
-            .wrapping_add((self.game.get_u8(at::DUNGMAP_VAR8) as i8) as i16 as u16);
+            .wrapping_add((self.game.work().part_offset[0] as i8) as i16 as u16);
         hitbox.r4_spr_xlo = x as u8;
         hitbox.r10_spr_xhi = (x >> 8) as u8;
         hitbox.r5_spr_ylo = y as u8;
@@ -5119,7 +5115,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         limit: usize,
     ) -> i32 {
         let Some(garnish) = self.hooks.garnish_alloc_limit(&mut self.game, limit) else {
-            self.game.set_u8(at::WORK + 15, 0xff);
+            at::put_high(0xff, &mut self.game.work_mut().walls);
             return -1;
         };
         self.game.set_garnish_kind(garnish, 5);
@@ -5136,7 +5132,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_garnish_source_sprite(garnish, slot as u8);
         self.game
             .set_garnish_floor(garnish, self.game.sprite(slot).floor());
-        self.game.set_u8(at::WORK + 15, garnish as u8);
+        at::put_high(garnish as u8, &mut self.game.work_mut().walls);
         garnish as i32
     }
     fn alloc_overlord(&self) -> Option<usize> {

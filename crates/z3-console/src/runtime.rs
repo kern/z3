@@ -636,7 +636,7 @@ mod tests {
         assert!(game.memory().to_image().iter().all(|&byte| byte == 0));
         assert!(sram.iter().all(|&byte| byte == 0x5a));
 
-        game.set_u8(at::WORK, 1);
+        at::put_low(1, &mut game.work_mut().first);
         reset_runtime(&mut game, &mut sram, &mut dma, &mut ppu, &mut audio, false);
         assert!(sram.iter().all(|&byte| byte == 0));
     }

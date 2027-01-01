@@ -412,8 +412,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 } else {
                     self.game.sounds_mut().song = 0xf1;
                     write_u16(self.save_file, SAVE_FILE_VAR1, selected as u16 * 2 + 2);
-                    self.game
-                        .set_u16(at::WORK, selected as u16 * SAVE_SIZE as u16);
+                    self.game.work_mut().first = selected as u16 * SAVE_SIZE as u16;
                     self.runtime
                         .copy_selected_save_to_memory(self.game, self.save_file, selected);
                 }

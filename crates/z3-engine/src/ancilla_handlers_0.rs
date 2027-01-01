@@ -526,7 +526,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     fn alloc_init(&mut self, kind: u8, limit: u8) -> Option<usize> {
         // BYTE(R14) is the low byte at memory $0e.
         if self.game.settings().bugs_fixed >= 1 {
-            self.game.set_u8(at::WORK + 14, limit.wrapping_add(1));
+            at::put_low(limit.wrapping_add(1), &mut self.game.work_mut().walls);
         }
         let count = (0..5).filter(|&i| self.kind(i) == kind).count() as u8;
         if limit.wrapping_add(1) == count {
@@ -1166,8 +1166,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const X_VEL: [i8; 4] = [0, 0, -48, 48];
         const Y_VEL: [i8; 4] = [-48, 48, 0, 0];
 
-        self.game.set_u16(at::SCRATCH_B, y);
-        self.game.set_u16(at::SCRATCH_C, x);
+        self.game.work_mut().looked_at[0] = y;
+        self.game.work_mut().looked_at[1] = x;
         at::put_low(direction, &mut self.game.ground_mut().number);
         if self.check_for_presence(kind) {
             return None;
@@ -7886,10 +7886,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.hookshot_draw(k);
             return;
         }
-        let obstacle = ((self.game.get_u16(at::WORK + 14) >> 4)
-            | self.game.get_u16(at::WORK + 14)
+        let obstacle = ((self.game.work().walls >> 4)
+            | self.game.work().walls
             | u16::from(self.game.ground().stairs)
-            | self.game.get_u16(at::WORK + 12))
+            | self.game.work().slopes)
             & 3
             != 0;
         if obstacle && self.step(k) == 0 {
@@ -8691,10 +8691,10 @@ mod tests {
             ctx.set_item_to_link(2, 0);
             ctx.set_x_velocity(2, 0x78);
             ctx.game.set_u8(at::QUAKE_ARR2 + 0x3, 40);
-            let scratch = ctx.game.get_u8(at::WORK + 2);
+            let scratch = ctx.game.work().second as u8;
             ctx.ether_spell(2);
             assert_eq!(ctx.x_velocity(2), 0x7f);
-            assert_eq!(ctx.game.get_u8(at::WORK + 2), scratch);
+            assert_eq!((ctx.game.work().second as u8), scratch);
             assert_eq!(ctx.game.bytes_at(at::QUAKE_ARR1, 8), &[0; 8]);
         });
     }

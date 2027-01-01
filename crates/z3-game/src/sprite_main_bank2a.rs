@@ -3799,8 +3799,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             let amp = self.game.get_u8(at::ALT_SPRITE_Y_HI + j);
             let dx = swing(r6, amp);
             let dy = swing(r6.wrapping_add(0x80), amp);
-            self.game.set_u8(at::DUNGMAP_VAR7, dx as u8);
-            self.game.set_u8(at::DUNGMAP_VAR7 + 0x1, dy as u8);
+            self.game.work_mut().drawn_at[0] = dx as u8;
+            self.game.work_mut().drawn_at[1] = dy as u8;
             if i == 0 {
                 const X: [i8; 5] = [-8, 8, -8, 8, 0];
                 const Y: [i8; 5] = [-8, -8, 8, 8, 2];
