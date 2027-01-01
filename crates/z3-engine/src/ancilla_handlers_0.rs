@@ -10,9 +10,9 @@ use crate::numbers::Amount;
 use crate::quest::{Celebration, Spell};
 use crate::shared::{Earthquake, Firestorm, Lightning, Ring, WallBlast};
 use crate::sound::{SoundPort, SoundRequest};
+use crate::sprite::PairU8;
 use crate::sprite_state::SPRITE_CAPACITY;
 use crate::{cel, frame_support};
-use z3_core::c_types::PairU8;
 
 /// The two spells that come down where the hero stands.
 fn falls_from_sky(item: u8) -> bool {

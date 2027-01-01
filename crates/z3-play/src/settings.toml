@@ -7,7 +7,7 @@ scale = 3               # size of a dot when the window opens
 fullscreen = false
 smooth = false          # blend dots that are next to each other
 keep_shape = true       # no stretching to fill the window
-shader = ""             # such as "crates/z3-sdl/shaders/crt.wgsl"
+shader = ""             # such as "crates/z3-host/shaders/crt.wgsl"
 
 [sound]
 on = true

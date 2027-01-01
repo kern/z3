@@ -23,7 +23,7 @@ pub fn load_asset_bundle(
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let patch = fs::read(patch_path)?;
             let rom = fs::read(rom_path)?;
-            z3_core::util::apply_bps(&rom, &patch).ok_or_else(|| {
+            crate::console::text::apply_bps(&rom, &patch).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
                     "asset BPS patch does not match the supplied ROM",

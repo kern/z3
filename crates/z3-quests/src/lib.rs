@@ -8,11 +8,13 @@
 //!   corner of its world, made up as the hero goes.
 //! - [`garden`]: fights with slimes, up to one with thousands of hearts.
 //! - [`clockwork`]: bridges that stay for a while, and how to be in time.
+//! - [`lamp`]: the smallest one, with a room, an item and a message.
 //!
-//! [`shelf`] lists them, together with the Lamp Keeper.
+//! [`shelf`] lists them.
 
 pub mod clockwork;
 pub mod crown;
 pub mod garden;
+pub mod lamp;
 pub mod shelf;
 pub mod shores;

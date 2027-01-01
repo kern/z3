@@ -1,12 +1,12 @@
 //! Plays the demo quest and writes one frame as a PPM picture.
 //!
-//! `cargo run -p z3-demo --example snapshot -- FRAME OUTPUT.ppm`
+//! `cargo run -p z3-quests --example snapshot -- FRAME OUTPUT.ppm`
 
 use std::error::Error;
 
-use z3_demo::{Host, content, new_player, next_buttons, progress, run_frame};
 use z3_engine::assets::RuntimeAssets;
 use z3_engine::fields as at;
+use z3_quests::lamp::{Host, content, new_player, next_buttons, progress, run_frame};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut arguments = std::env::args().skip(1);

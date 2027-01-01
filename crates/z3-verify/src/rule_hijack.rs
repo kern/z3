@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use crate::console::runtime::NativeRuntime;
-use z3_core::CanonicalState;
+use crate::memory::CanonicalState;
 use z3_game::messaging::MessagingAssets;
 
 use crate::c_oracle::COracle;

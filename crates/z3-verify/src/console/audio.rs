@@ -383,8 +383,8 @@ pub trait OpusPacketDecoder {
     fn decode(&mut self, packet: &[u8], output: &mut [i16]) -> Result<usize, Self::Error>;
 }
 
-impl OpusPacketDecoder for z3_opus::Decoder {
-    type Error = z3_opus::Error;
+impl OpusPacketDecoder for crate::console::opus::Decoder {
+    type Error = crate::console::opus::Error;
 
     fn reset(&mut self) -> Result<(), Self::Error> {
         self.reset()
@@ -434,14 +434,15 @@ pub struct OpuzPlayback<D: OpusPacketDecoder> {
     buffer_size: usize,
 }
 
-impl OpuzPlayback<z3_opus::Decoder> {
+impl OpuzPlayback<crate::console::opus::Decoder> {
     pub fn open(
         path: impl AsRef<Path>,
         original_track: u8,
         actual_track: u8,
         resume: Option<MsuResumeInfo>,
     ) -> Result<Self, OpuzErrorKind> {
-        let decoder = z3_opus::Decoder::new_stereo_48khz().map_err(|_| OpuzErrorKind::Decoder)?;
+        let decoder = crate::console::opus::Decoder::new_stereo_48khz()
+            .map_err(|_| OpuzErrorKind::Decoder)?;
         Self::open_with_decoder(path, original_track, actual_track, resume, decoder)
     }
 }
@@ -665,7 +666,7 @@ pub struct AudioRuntime {
     pub player: SpcPlayer,
     pub queue: Requests,
     pub pcm: Option<PcmPlayback>,
-    pub opuz: Option<OpuzPlayback<z3_opus::Decoder>>,
+    pub opuz: Option<OpuzPlayback<crate::console::opus::Decoder>>,
     pub msu_enabled: u8,
     pub msu_path_prefix: Option<PathBuf>,
     pub resume_msu: bool,
@@ -1704,7 +1705,7 @@ mod tests {
 
     #[test]
     fn production_opus_decoder_is_available() {
-        let mut decoder = z3_opus::Decoder::new_stereo_48khz().unwrap();
+        let mut decoder = crate::console::opus::Decoder::new_stereo_48khz().unwrap();
         decoder.reset().unwrap();
         let mut output = [1; 960 * 2];
         assert_eq!(

@@ -7,8 +7,9 @@ use z3_engine::integration::{GameServices, NativeGameServices};
 use z3_engine::quest::ActiveQuest;
 use z3_engine::scenes::QuestScenes;
 use z3_engine::screen::Margins;
-use z3_play::player::Player;
+use z3_player::player::Player;
 
+use crate::lamp;
 use z3_kit::sheet::{self, Artwork};
 use z3_kit::{chart, sounds, stage};
 
@@ -118,12 +119,12 @@ pub const SHELF: [Entry; 5] = [
         name: "lamp",
         title: "The Lamp Keeper",
         about: "Take the ember and light the lamp",
-        quest: z3_demo::LAMP_KEEPER,
-        content: z3_demo::content,
-        autopilot: |state, turn| z3_demo::next_buttons(state, turn as u32),
-        is_won: |state| z3_demo::progress(state).dark,
+        quest: lamp::LAMP_KEEPER,
+        content: lamp::content,
+        autopilot: |state, turn| lamp::next_buttons(state, turn as u32),
+        is_won: |state| lamp::progress(state).dark,
         keeps: Keeps::One,
-        run: run::<z3_demo::Scenes>,
+        run: run::<lamp::Scenes>,
     },
 ];
 
@@ -131,20 +132,20 @@ pub const SHELF: [Entry; 5] = [
 /// shown. Returns whether it was.
 pub fn choose(artwork: Artwork) -> bool {
     // The Lamp Keeper has a room of its own drawing, which stays with it.
-    let lamp = artwork.hero.is_none() || z3_demo::art::choose(lamp_pictures(&artwork));
+    let lamp = artwork.hero.is_none() || lamp::art::choose(lamp_pictures(&artwork));
     lamp && sheet::choose(artwork)
 }
 
 /// The Lamp Keeper's pictures. Its room is laid out from tiles.
-fn lamp_pictures(artwork: &Artwork) -> z3_demo::art::Pictures {
+fn lamp_pictures(artwork: &Artwork) -> lamp::art::Pictures {
     let get = |name| artwork.get(name).expect("a picture of the list");
     let (boards, timber) = (get("boards"), get("timber"));
     let tile = |x: usize, y: usize, wall: bool| {
         let tile = if wall { &timber } else { &boards };
         tile.row(y % 16)[x % 16]
     };
-    let room = |lit| Arc::new(z3_demo::art::room(lit, tile));
-    z3_demo::art::Pictures {
+    let room = |lit| Arc::new(lamp::art::room(lit, tile));
+    lamp::art::Pictures {
         dark: room(false),
         lit: room(true),
         hero: None,

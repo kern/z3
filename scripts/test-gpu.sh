@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 test=gpu_blit_and_multipass_history_readback_matches_generated_pixels
-log=$(Z3_GPU_OPTIONAL=1 cargo test --profile parity -p z3-sdl --lib -- \
+log=$(Z3_GPU_OPTIONAL=1 cargo test --profile parity -p z3-host --lib -- \
   --ignored --nocapture "$test" 2>&1) || {
   echo "$log"
   exit 1

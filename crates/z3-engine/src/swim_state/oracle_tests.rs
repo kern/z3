@@ -4,6 +4,7 @@
 //! intentionally covered by frozen Rust tests, not claimed as portable C.
 
 use crate::game_state::GameState;
+use crate::z3_mapping::WRAM_SIZE;
 use crate::z3_mapping::{OriginalAccess, OriginalImage};
 use crate::{
     game::Game,
@@ -15,7 +16,6 @@ use std::{
     path::Path,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
-use z3_core::WRAM_SIZE;
 
 struct Runtime;
 impl PlayerRuntime for Runtime {}

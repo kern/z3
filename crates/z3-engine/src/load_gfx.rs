@@ -8,14 +8,14 @@ mod cpu;
 mod upload;
 
 use crate::game_state::GameState;
+use crate::tilesets::*;
 pub use cpu::GraphicsCpu;
 pub use upload::GraphicsUpload;
-use z3_core::artwork::*;
 
 pub(crate) use conversion::expand_pair;
 use conversion::{convert_words, high_plane_scratch};
 
-use z3_core::assets::{AssetFile, packed_array_entry};
+use crate::asset_file::{AssetFile, packed_array_entry};
 
 pub const GLOVES_COLOR: [u16; 2] = [0x52f6, 0x0376];
 

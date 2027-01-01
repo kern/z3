@@ -65,7 +65,7 @@ pub fn filled_memory(value: u8) -> GameState {
 }
 
 #[cfg(test)]
-fn memory_from_image(image: &[u8; z3_core::WRAM_SIZE]) -> GameState {
+fn memory_from_image(image: &[u8; z3_mapping::WRAM_SIZE]) -> GameState {
     GameState::from_image_for(ORIGINAL, image)
 }
 

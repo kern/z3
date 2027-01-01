@@ -1,120 +1,4 @@
-//! Behavior-preserving translations of deterministic helpers in `c/src/util.c`.
-
-use std::fmt;
-use std::fs;
-use std::io;
-use std::path::Path;
-
-use crate::c_types::MemBlk;
-
-/// Growable byte buffer corresponding to the C `ByteArray`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ByteArray {
-    data: Vec<u8>,
-    logical_capacity: usize,
-}
-
-impl ByteArray {
-    #[must_use]
-    pub fn as_slice(&self) -> &[u8] {
-        &self.data
-    }
-
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.data.len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.data.is_empty()
-    }
-
-    /// The capacity selected by the C growth rule. The allocator may reserve
-    /// more storage internally, which is intentionally not observable here.
-    #[must_use]
-    pub fn capacity(&self) -> usize {
-        self.logical_capacity
-    }
-
-    pub fn resize(&mut self, new_size: usize) {
-        if new_size > self.logical_capacity {
-            let minimum = self
-                .logical_capacity
-                .wrapping_add(self.logical_capacity >> 1)
-                .wrapping_add(8);
-            self.logical_capacity = new_size.max(minimum);
-            self.data
-                .reserve(self.logical_capacity.saturating_sub(self.data.len()));
-        }
-        // C leaves newly allocated bytes uninitialized. Rust cannot expose
-        // uninitialized bytes safely; all C callers overwrite them before a
-        // read, so zero filling preserves every observable use.
-        self.data.resize(new_size, 0);
-    }
-
-    pub fn destroy(&mut self) {
-        self.data = Vec::new();
-        self.logical_capacity = 0;
-    }
-
-    pub fn append_data(&mut self, data: &[u8]) {
-        let old_size = self.len();
-        self.resize(old_size.wrapping_add(data.len()));
-        self.data[old_size..].copy_from_slice(data);
-    }
-
-    pub fn append_byte(&mut self, value: u8) {
-        let old_size = self.len();
-        self.resize(old_size.wrapping_add(1));
-        self.data[old_size] = value;
-    }
-}
-
-/// Reads a complete file and appends the C helper's extra NUL terminator.
-/// The returned length excludes that terminator.
-pub fn read_whole_file(path: impl AsRef<Path>) -> io::Result<(Vec<u8>, usize)> {
-    let mut data = fs::read(path)?;
-    let length = data.len();
-    data.push(0);
-    Ok((data, length))
-}
-
-/// C's byte-wise ASCII `ToLower`; bytes outside `A..=Z` are unchanged.
-#[must_use]
-pub const fn to_lower(value: u8) -> u8 {
-    if value >= b'A' && value <= b'Z' {
-        value + 32
-    } else {
-        value
-    }
-}
-
-/// Ownership-safe equivalent of replacing a heap-allocated C string.
-pub fn str_set(destination: &mut String, value: &str) {
-    destination.clear();
-    destination.push_str(value);
-}
-
-/// Ownership-safe equivalent of `StrFmt`. Callers use `format_args!` to retain
-/// Rust's checked formatting while preserving the C helper's owned result.
-#[must_use]
-pub fn str_fmt(arguments: fmt::Arguments<'_>) -> String {
-    fmt::format(arguments)
-}
-
-#[must_use]
-pub fn string_equals_no_case(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b)
-}
-
-/// Returns the remainder of `a` after a case-insensitive ASCII prefix.
-#[must_use]
-pub fn string_starts_with_no_case<'a>(a: &'a str, prefix: &str) -> Option<&'a str> {
-    let prefix_len = prefix.len();
-    let head = a.get(..prefix_len)?;
-    head.eq_ignore_ascii_case(prefix).then(|| &a[prefix_len..])
-}
+//! How C reads settings and patches.
 
 /// C's `NextDelim`, represented without writing NUL bytes into the input.
 pub fn next_delim<'a>(input: &mut Option<&'a str>, separator: char) -> Option<&'a str> {
@@ -179,64 +63,6 @@ pub fn split_key_value(text: &str) -> Option<(&str, &str)> {
     Some((
         key.trim_end_matches([' ', '\t']),
         value.trim_start_matches([' ', '\t']),
-    ))
-}
-
-#[must_use]
-pub fn skip_prefix<'a>(big: &'a str, little: &str) -> Option<&'a str> {
-    big.strip_prefix(little)
-}
-
-/// Decodes one entry from the compact indexed-block representation used by
-/// assets and dialogue. Integer table entries are explicitly little-endian.
-#[must_use]
-pub fn find_index_in_memblk<'a>(data: MemBlk<'a>, index: usize) -> Option<MemBlk<'a>> {
-    let bytes = data.bytes;
-    if bytes.len() < 2 {
-        return None;
-    }
-
-    let end = bytes.len() - 2;
-    let marker = read_u16_le(bytes, end)? as usize;
-    let (count, entry_width) = if marker < 8192 {
-        (marker, 2)
-    } else {
-        (marker - 8192, 4)
-    };
-
-    let table_size = count.checked_mul(entry_width)?;
-    if index > count || table_size > end {
-        return None;
-    }
-
-    let left = if index == 0 {
-        table_size
-    } else {
-        table_size.checked_add(read_offset(bytes, (index - 1) * entry_width, entry_width)?)?
-    };
-    let right = if index == count {
-        end
-    } else {
-        table_size.checked_add(read_offset(bytes, index * entry_width, entry_width)?)?
-    };
-
-    if left > right || right > end {
-        return None;
-    }
-    Some(MemBlk::new(&bytes[left..right]))
-}
-
-fn read_offset(bytes: &[u8], offset: usize, width: usize) -> Option<usize> {
-    match width {
-        2 => Some(read_u16_le(bytes, offset)? as usize),
-        4 => Some(read_u32_le(bytes, offset)? as usize),
-        _ => None,
-    }
-}
-
-fn read_u16_le(bytes: &[u8], offset: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(
-        bytes.get(offset..offset + 2)?.try_into().ok()?,
     ))
 }
 
@@ -363,19 +189,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn byte_array_uses_reference_growth_rule() {
-        let mut bytes = ByteArray::default();
-        bytes.append_byte(1);
-        assert_eq!(bytes.capacity(), 8);
-        bytes.append_data(&[2, 3, 4, 5, 6, 7, 8, 9]);
-        assert_eq!(bytes.capacity(), 20);
-        assert_eq!(bytes.as_slice(), &[1, 2, 3, 4, 5, 6, 7, 8, 9]);
-        bytes.destroy();
-        assert!(bytes.is_empty());
-        assert_eq!(bytes.capacity(), 0);
-    }
-
-    #[test]
     fn parsers_match_c_whitespace_and_comment_rules() {
         let mut fields = Some("\t alpha , beta");
         assert_eq!(next_delim(&mut fields, ','), Some("alpha "));
@@ -397,18 +210,7 @@ mod tests {
 
     #[test]
     fn string_and_path_helpers_match_reference() {
-        assert_eq!(to_lower(b'A'), b'a');
-        assert_eq!(to_lower(b'Z'), b'z');
-        assert_eq!(to_lower(b'!'), b'!');
-        let mut owned = String::from("old");
-        str_set(&mut owned, "replacement");
-        assert_eq!(owned, "replacement");
-        assert_eq!(str_fmt(format_args!("{}-{:#x}", "value", 42)), "value-0x2a");
-        assert!(string_equals_no_case("MiXeD", "mixed"));
-        assert_eq!(string_starts_with_no_case("Zelda3", "zelda"), Some("3"));
-        assert_eq!(string_starts_with_no_case("short", "shorter"), None);
         assert_eq!(split_key_value("key \t=  value"), Some(("key", "value")));
-        assert_eq!(skip_prefix("prefix-rest", "prefix-"), Some("rest"));
         assert_eq!(
             replace_filename_with_new_path("a/b/file.ini", "new.dat"),
             "a/b/new.dat"
@@ -417,17 +219,6 @@ mod tests {
             replace_filename_with_new_path("file.ini", "new.dat"),
             "new.dat"
         );
-    }
-
-    #[test]
-    fn indexed_memblk_decodes_16_bit_offsets() {
-        // Three entries: table offsets 3 and 5, payloads `abc`, `de`, and ``.
-        let bytes = [3, 0, 5, 0, b'a', b'b', b'c', b'd', b'e', 2, 0];
-        let block = MemBlk::new(&bytes);
-        assert_eq!(find_index_in_memblk(block, 0).unwrap().bytes, b"abc");
-        assert_eq!(find_index_in_memblk(block, 1).unwrap().bytes, b"de");
-        assert_eq!(find_index_in_memblk(block, 2).unwrap().bytes, b"");
-        assert!(find_index_in_memblk(block, 3).is_none());
     }
 
     fn encode_bps_int(mut value: u64, output: &mut Vec<u8>) {

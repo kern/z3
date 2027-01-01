@@ -3,7 +3,7 @@ use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use z3_core::assets::AssetFile;
+use z3_engine::asset_file::AssetFile;
 use z3_snes::dsp::{DspRegWriteHistory, SAMPLE_FRAMES};
 use z3_verify::console::spc_player::SpcPlayer;
 

@@ -5,10 +5,17 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-# Runs a quest on its own: no console, no comparison with the original.
+# The program that plays every quest, the original adventure too. Nothing of
+# the original console belongs here.
 [dependencies]
-z3-core = { path = "../z3-core" }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 z3-engine = { path = "../z3-engine" }
+z3-game = { path = "../z3-game" }
+z3-kit = { path = "../z3-kit" }
+z3-player = { path = "../z3-player" }
+z3-quests = { path = "../z3-quests" }
+z3-host = { path = "../z3-host" }
 z3-synth = { path = "../z3-synth" }
 
 [lints]

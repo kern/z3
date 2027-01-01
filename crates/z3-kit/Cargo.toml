@@ -9,9 +9,8 @@ rust-version.workspace = true
 # anything of the original console.
 [dependencies]
 png = "0.18.0"
-z3-core = { path = "../z3-core" }
 z3-engine = { path = "../z3-engine" }
-z3-play = { path = "../z3-play" }
+z3-player = { path = "../z3-player" }
 
 [lints]
 workspace = true

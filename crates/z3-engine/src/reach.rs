@@ -7,11 +7,11 @@
 //! pictures is kept beside the original's bytes.
 
 use crate::cel::CEL_ENTRY_COUNT;
+use crate::cel::CelEnt;
 use crate::fields::Field;
 use crate::game::Game;
 use crate::game_state::GameState;
 use crate::screen::Margins;
-use z3_core::c_types::CelEnt;
 
 /// The largest picture the original's numbers are enough for.
 pub const ORIGINAL_MOST: Margins = Margins::new(96, 96, 16);

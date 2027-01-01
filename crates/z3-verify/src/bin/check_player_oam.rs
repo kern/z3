@@ -4,12 +4,12 @@ use std::process::{Command, Stdio};
 use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
 
-use z3_core::{LegacyMemory, WRAM_SIZE};
 use z3_game::game::Game;
 use z3_game::player_cel::{
     SwordResult, calculate_sword_hit_box, find_most_significant_bit, set_equipment_canvas_offsets,
     set_weapon_canvas_offsets, want_invoke_sword,
 };
+use z3_verify::memory::{LegacyMemory, WRAM_SIZE};
 
 fn push_offsets(actual: &mut Vec<u8>, ram: &Game<'_>) {
     actual.push(ram.read_u8(0x45));

@@ -10,6 +10,8 @@ pub mod config;
 pub mod console_screen;
 pub mod driver;
 pub mod host;
+pub mod opus;
 pub mod runtime;
 pub mod snapshot;
+pub mod text;
 pub use z3_synth::spc_player;

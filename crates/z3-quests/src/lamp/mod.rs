@@ -26,8 +26,8 @@ use z3_engine::screen::Margins;
 use z3_engine::sprite::{DrawMultipleData, Sprite, SpriteHooks};
 use z3_engine::sprite_state::SpriteInitialProperties;
 use z3_kit::blank::{BARE_ROOM, plain_content};
-use z3_play::player::Player;
-use z3_play::sound::SoundBook;
+use z3_player::player::Player;
+use z3_player::sound::SoundBook;
 
 /// An item the engine does not know.
 pub const EMBER: u8 = LAST_ENGINE_ITEM + 1;

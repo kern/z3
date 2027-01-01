@@ -6,7 +6,7 @@
 
 mod blank;
 
-use z3_core::assets::{
+use crate::asset_file::{
     ASSET_COUNT, AssetError, AssetFile, build_named, pack_array, packed_array_entry, rebuild,
 };
 

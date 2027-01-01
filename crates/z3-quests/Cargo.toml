@@ -8,11 +8,9 @@ rust-version.workspace = true
 # Example quests. They must never depend on z3-game, nor on anything of the
 # original console.
 [dependencies]
-z3-core = { path = "../z3-core" }
-z3-demo = { path = "../z3-demo" }
 z3-engine = { path = "../z3-engine" }
 z3-kit = { path = "../z3-kit" }
-z3-play = { path = "../z3-play" }
+z3-player = { path = "../z3-player" }
 
 [lints]
 workspace = true

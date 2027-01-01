@@ -3,7 +3,7 @@
 //! A [`Machine`] supplies the screen and the sound. `z3-verify` has the
 //! original console; a quest that is not compared with anything can use any.
 
-use z3_core::SAVE_FILE_SIZE;
+use crate::saves::SAVE_FILE_SIZE;
 
 use crate::assets::RuntimeAssets;
 use crate::fields as at;

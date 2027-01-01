@@ -10,7 +10,7 @@ use crate::{cel, game::Game};
 pub const SAVE_SIZE: usize = 0x500;
 pub const SAVE_COUNT: usize = 3;
 pub const BACKUP_OFFSET: usize = 0xf00;
-pub const SAVE_FILE_SIZE: usize = 0x2000;
+pub use z3_engine::saves::SAVE_FILE_SIZE;
 pub const SAVE_FILE_SWORD: usize = 0x359;
 pub const SAVE_FILE_SHIELD: usize = 0x35a;
 pub const SAVE_FILE_HEALTH: usize = 0x36c;

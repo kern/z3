@@ -22,10 +22,10 @@ PAIRS = {
     crates/z3-verify/src/console/audio.rs
     crates/z3-verify/src/console/config.rs
     crates/z3-snes/src/system.rs
-    crates/z3-window/src/main.rs
-    crates/z3-window/src/input.rs
-    crates/z3-window/src/output.rs
-    crates/z3-sdl/src/lib.rs
+    crates/z3-play/src/main.rs
+    crates/z3-play/src/input.rs
+    crates/z3-play/src/output.rs
+    crates/z3-host/src/lib.rs
   ],
   "c/src/messaging.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-engine/src/messaging.rs],
   "c/src/misc.c" => %w[crates/z3-game/src/misc.rs crates/z3-engine/src/misc.rs crates/z3-engine/src/integration.rs crates/z3-engine/src/frame_support.rs crates/z3-engine/src/inventory_receipt.rs crates/z3-engine/src/inventory_receipt/target_schema.rs],
@@ -41,7 +41,8 @@ PAIRS = {
   "c/src/sprite_main.c" => %w[crates/z3-engine/src/sprite_effects.rs crates/z3-game/src/sprite_main_bank0.rs crates/z3-game/src/sprite_main_bank1.rs crates/z3-game/src/sprite_main_bank2a.rs crates/z3-game/src/sprite_main_bank2b.rs crates/z3-engine/src/garnish_state.rs crates/z3-kit/src/natives/orbit.rs crates/z3-kit/src/natives/walkers.rs crates/z3-kit/src/natives/bosses.rs crates/z3-kit/src/natives/warlock.rs crates/z3-kit/src/natives/hooded.rs crates/z3-kit/src/natives/masked.rs crates/z3-kit/src/natives/shelled.rs crates/z3-kit/src/natives/trident.rs crates/z3-kit/src/natives/phantom.rs crates/z3-kit/src/natives/people.rs crates/z3-kit/src/natives/trades.rs crates/z3-kit/src/natives/gifts.rs crates/z3-kit/src/natives/minigames.rs crates/z3-kit/src/natives/ponds.rs],
   "c/src/tagalong.c" => %w[crates/z3-game/src/tagalong.rs],
   "c/src/tile_detect.c" => %w[crates/z3-engine/src/tile_detect.rs],
-  "c/src/util.c" => %w[crates/z3-core/src/util.rs],
+  # c/src/util.c is left out: strings, arrays and files are what the standard
+  # library of Rust has.
   "c/src/zelda_cpu_infra.c" => %w[
     crates/z3-verify/src/c_oracle.rs
     crates/z3-verify/src/lib.rs

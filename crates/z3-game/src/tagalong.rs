@@ -540,7 +540,7 @@ fn set_cel_follower(
     cel::write(
         r,
         index,
-        z3_core::c_types::CelEnt {
+        z3_engine::cel::CelEnt {
             x: x as u8,
             y: if visible { y as u8 } else { 0xf0 },
             charnum,

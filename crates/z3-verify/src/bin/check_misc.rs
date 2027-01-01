@@ -4,8 +4,8 @@ use std::process::{Command, Stdio};
 use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
 
-use z3_core::LegacyMemory;
 use z3_game::misc;
+use z3_verify::memory::LegacyMemory;
 
 fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {

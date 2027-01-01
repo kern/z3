@@ -114,19 +114,19 @@ size = "256x224"
 item_switch_lr = true
 ```
 
-[All settings](crates/z3-window/src/settings.toml) are listed with their defaults;
+[All settings](crates/z3-play/src/settings.toml) are listed with their defaults;
 `z3-play --print-settings` shows them too. There is an example of a shader, and how to
-write your own, in [`crates/z3-sdl/shaders`](crates/z3-sdl/shaders/README.md).
+write your own, in [`crates/z3-host/shaders`](crates/z3-host/shaders/README.md).
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-    window["z3-window<br/>the program z3-play"] --> quests
-    window --> game
-    quests["z3-quests, z3-demo<br/>new adventures"] --> kit["z3-kit<br/>parts for adventures"]
-    kit --> play["z3-play<br/>picture and sound"]
-    play --> engine["z3-engine<br/>the rules of play"]
+    play["z3-play<br/>the program"] --> quests
+    play --> game
+    quests["z3-quests<br/>new adventures"] --> kit["z3-kit<br/>parts for adventures"]
+    kit --> player["z3-player<br/>picture and sound"]
+    player --> engine["z3-engine<br/>the rules of play"]
     game["z3-game<br/>the original adventure"] --> kit
     verify["z3-verify<br/>the console and the comparison"] --> game
     verify --> mapping["z3-mapping<br/>where C keeps each field"]
@@ -137,16 +137,16 @@ flowchart LR
 | Crate | What it is |
 | --- | --- |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus and text |
-| `z3-play` | Plays any quest: paints pictures of any size and mixes sound |
+| `z3-player` | Plays any quest: paints pictures of any size and mixes sound |
 | `z3-kit` | Parts to build quests from: terrain, an architect that draws dungeons and proves that each can be won, foes, bosses, weapons, a shop, a choice of three games, credits, an autopilot. The original's creatures, bosses up to the very last, guards, room traps, companions, traders, gifts and minigames live here too, so every quest can use them |
-| `z3-quests`, `z3-demo` | The example quests |
-| `z3-window` | The program `z3-play`: every quest in a window, the original too |
+| `z3-quests` | The example quests |
+| `z3-play` | The program: every quest in a window, the original too |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-mapping` | Where the original kept each of the engine's fields. Only the comparison uses it |
 | `z3-synth` | Plays songs and effects from notes and instruments |
 | `z3-verify` | The original console as the C version has it, and the programs that compare all of this with C |
 | `z3-snes` | The chips of that console |
-| `z3-core`, `z3-sdl`, `z3-opus` | File formats, window and sound output, music decoding |
+| `z3-host` | The window, sound output, controllers and shaders |
 
 Memory addresses and video hardware exist only on the parity side. The engine and the
 quests never mention them, and a check fails if they start to.
@@ -180,7 +180,7 @@ describe each of them.
 These need no ROM:
 
 ```sh
-cargo test --profile parity -p z3-quests -p z3-kit -p z3-play -p z3-demo
+cargo test --profile parity -p z3-quests -p z3-kit -p z3-player
 cargo clippy --workspace --all-targets -- -D warnings
 ruby scripts/audit-quest-boundary.rb
 ```

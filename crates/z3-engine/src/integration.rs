@@ -8,6 +8,7 @@
 use crate::fields as at;
 use std::cell::RefCell;
 
+use crate::saves::SAVE_FILE_SIZE;
 use crate::scenes::QuestScenes;
 use crate::screen::{Layer, LayerMap, LineEffect, Screen};
 use crate::sound::{SoundOutput, Soundtrack};
@@ -19,7 +20,6 @@ use crate::{
     misc::{self, MiscHooks},
     overworld,
 };
-use z3_core::SAVE_FILE_SIZE;
 
 /// The entries of C's `kMainRouting` that the engine runs, with their original
 /// numbers. A quest runs the others.

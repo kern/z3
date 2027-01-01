@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use z3_play::sound::{Recording, Samples, SoundBook};
+use z3_player::sound::{Recording, Samples, SoundBook};
 
 pub const SWORD: u64 = 1;
 pub const HIT: u64 = 2;

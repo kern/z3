@@ -9,7 +9,7 @@ use crate::game::Game;
 use crate::scene_data::Rescue;
 use crate::sprite_main_bank0::SPRITE_SIMPLIFIED_TILE_ATTRIBUTE;
 use crate::story_state::StoryAccess;
-use z3_core::c_types::CelEnt;
+use z3_engine::cel::CelEnt;
 use z3_engine::sprite::Sprite;
 use z3_kit::natives::Mind;
 use z3_kit::natives::gifts::{Player, Secret, Tune};
@@ -696,7 +696,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first + offset,
-                z3_core::c_types::CelEnt {
+                z3_engine::cel::CelEnt {
                     x: x.wrapping_add(ox),
                     y: y.wrapping_add(oy),
                     charnum: ch,
@@ -5037,7 +5037,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first + offset,
-                z3_core::c_types::CelEnt {
+                z3_engine::cel::CelEnt {
                     x: x.wrapping_add(X[i]),
                     y: y.wrapping_add(Y[i]),
                     charnum: CH[i],

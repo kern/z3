@@ -2099,7 +2099,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first_cel + entry,
-                z3_core::c_types::CelEnt {
+                z3_engine::cel::CelEnt {
                     x: info.x.wrapping_add(X[piece] as i16 as u16) as u8,
                     y: info.y.wrapping_add(Y[piece] as i16 as u16) as u8,
                     charnum: CHARACTER[piece],
@@ -2279,7 +2279,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         crate::cel::write(
             self.game,
             cel_index,
-            z3_core::c_types::CelEnt {
+            z3_engine::cel::CelEnt {
                 x: x_offset.wrapping_add(info.x as u8),
                 y: y_offset.wrapping_add(info.y as u8),
                 charnum: CHARACTER[angle],
@@ -2724,7 +2724,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 crate::cel::write(
                     self.game,
                     first_cel + entry,
-                    z3_core::c_types::CelEnt {
+                    z3_engine::cel::CelEnt {
                         x: info.x.wrapping_add(X[index] as i16 as u16) as u8,
                         y: info.y.wrapping_add(Y[index] as i16 as u16) as u8,
                         charnum: CHARACTER[index],
@@ -4136,7 +4136,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first_cel + entry,
-                z3_core::c_types::CelEnt {
+                z3_engine::cel::CelEnt {
                     x: info.x.wrapping_add(X[table] as i16 as u16) as u8,
                     y: info.y.wrapping_add(Y[table] as i16 as u16) as u8,
                     charnum: CHARACTER[table],
@@ -5150,7 +5150,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         crate::cel::write(
             self.game,
             first_cel,
-            z3_core::c_types::CelEnt {
+            z3_engine::cel::CelEnt {
                 x: info.x as u8,
                 y: info.y.wrapping_sub(1) as u8,
                 charnum: 0xee,
@@ -5160,7 +5160,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         crate::cel::write(
             self.game,
             first_cel + 1,
-            z3_core::c_types::CelEnt {
+            z3_engine::cel::CelEnt {
                 x: info.x as u8,
                 y: info.y.wrapping_sub(1).wrapping_add(u16::from(offset)) as u8,
                 charnum: 0xce,

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use z3_sdl::{
+use z3_host::{
     CONTROLLER_AXIS_LEFT_X, CONTROLLER_AXIS_LEFT_Y, CONTROLLER_AXIS_TRIGGER_LEFT,
     CONTROLLER_AXIS_TRIGGER_RIGHT, Event, KMOD_ALT, KMOD_CTRL, KMOD_SHIFT, key_from_name,
 };

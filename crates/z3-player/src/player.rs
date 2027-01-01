@@ -1,6 +1,5 @@
 //! A machine made only of data: it runs a quest's turns, shows and plays them.
 
-use z3_core::SAVE_FILE_SIZE;
 use z3_engine::assets::RuntimeAssets;
 use z3_engine::canvas::Canvas;
 use z3_engine::game::Game;
@@ -11,6 +10,7 @@ use z3_engine::overworld::OverworldAssets;
 use z3_engine::publish::{PublishError, ScreenAssets, finish_turn, screen_assets};
 use z3_engine::quest::ActiveQuest;
 use z3_engine::reach::{ORIGINAL_MOST, Reach, Spot};
+use z3_engine::saves::SAVE_FILE_SIZE;
 use z3_engine::screen::{
     COLORS, CelList, Layer, LayerMap, LineEffect, Margins, PICTURE_WORDS, Screen, View,
 };

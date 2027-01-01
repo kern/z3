@@ -1,6 +1,6 @@
 //! Runs game code against a flat WRAM image, as exchanged with the C oracles.
 
-use z3_core::WRAM_SIZE;
+use crate::memory::WRAM_SIZE;
 use z3_game::{game::Game, game_state::GameState};
 use z3_mapping::OriginalImage;
 

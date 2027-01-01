@@ -3,9 +3,9 @@
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
 
-use z3_core::WRAM_SIZE;
 use z3_game::dungeon::{Dungeon, DungeonHooks};
 use z3_verify::image_session::ImageSession;
+use z3_verify::memory::WRAM_SIZE;
 
 type Error = Box<dyn std::error::Error>;
 

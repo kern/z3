@@ -4,7 +4,7 @@
 //! Rust keeps the file parser zero-copy, then decodes those word arrays once
 //! here so gameplay code can use safe, naturally aligned slices.
 
-use z3_core::assets::{AssetError, AssetFile, packed_array_entry};
+use crate::asset_file::{AssetError, AssetFile, packed_array_entry};
 
 use crate::dungeon::DungeonEntrance;
 use crate::load_gfx::GfxAssets;
@@ -556,7 +556,7 @@ impl OverworldAssets for RuntimeAssets<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_core::assets::{ASSET_COUNT, ASSET_SIGNATURE, HEADER_SIZE};
+    use crate::asset_file::{ASSET_COUNT, ASSET_SIGNATURE, HEADER_SIZE};
 
     #[test]
     fn background_palette_lookup_includes_the_following_asset_for_credits() {

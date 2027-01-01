@@ -5,7 +5,7 @@
 require 'open3'
 
 ROOT = File.expand_path('..', __dir__)
-CLEAN = %w[z3-engine z3-play z3-kit z3-game z3-demo z3-quests z3-window].freeze
+CLEAN = %w[z3-engine z3-player z3-kit z3-game z3-quests z3-play].freeze
 TEST_FILE = %r{/tests/|/examples/|_tests?/|tests?\.rs\z|frozen|original_(?:image|access)\.rs\z}
 
 # Words of the console's hardware.
@@ -68,15 +68,14 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
 
 # Dependencies point one way.
 {
-  'z3-engine' => %w[z3-core],
-  'z3-mapping' => %w[z3-core z3-engine],
+  'z3-engine' => %w[],
+  'z3-mapping' => %w[z3-engine],
   'z3-synth' => %w[],
-  'z3-play' => %w[z3-core z3-engine z3-synth],
-  'z3-game' => %w[z3-core z3-engine z3-kit],
-  'z3-kit' => %w[png z3-core z3-engine z3-play],
-  'z3-demo' => %w[z3-core z3-engine z3-kit z3-play],
-  'z3-quests' => %w[z3-core z3-demo z3-engine z3-kit z3-play],
-  'z3-window' => %w[z3-core z3-engine z3-game z3-kit z3-play z3-quests z3-sdl z3-synth serde toml]
+  'z3-player' => %w[z3-engine z3-synth],
+  'z3-game' => %w[z3-engine z3-kit],
+  'z3-kit' => %w[png z3-engine z3-player],
+  'z3-quests' => %w[z3-engine z3-kit z3-player],
+  'z3-play' => %w[z3-engine z3-game z3-kit z3-player z3-quests z3-host z3-synth serde toml]
 }.each do |crate, allowed|
   manifest = File.read(File.join(ROOT, "crates/#{crate}/Cargo.toml"))
   section = manifest[/^\[dependencies\]\n(.*?)(?=^\[|\z)/m, 1].to_s
@@ -128,8 +127,8 @@ abort_with('Compared rules that are gone', gone) unless gone.empty?
 puts "Rules: all #{checked.size} decisions of a quest are compared with C"
 
 # The compiler is the real proof: these builds have no access by address. The
-# demo's tests play whole quests without the parity layer.
-{ 'z3-engine' => [], 'z3-play' => [], 'z3-kit' => [], 'z3-game' => [], 'z3-demo' => %w[--all-targets] }.each do |crate, options|
+# tests of the quests play whole quests without the parity layer.
+{ 'z3-engine' => [], 'z3-player' => [], 'z3-kit' => [], 'z3-game' => [], 'z3-quests' => %w[--all-targets] }.each do |crate, options|
   output, status = Open3.capture2e('cargo', 'check', '-q', '-p', crate, *options, chdir: ROOT)
   abort_with("#{crate} does not build on its own", output.lines) unless status.success?
 end

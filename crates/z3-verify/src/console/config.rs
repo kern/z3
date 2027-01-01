@@ -13,11 +13,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub use z3_core::features::*;
-use z3_core::util::{
+use crate::console::text::{
     next_delim, next_line_strip_comments, next_possibly_quoted_string,
     replace_filename_with_new_path, split_key_value,
 };
+pub use z3_engine::features::*;
 
 pub const KEY_MOD_SCANCODE: u16 = 0x200;
 pub const KEY_MOD_ALT: u16 = 0x400;

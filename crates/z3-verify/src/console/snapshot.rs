@@ -4,7 +4,7 @@
 //! blocks stay byte-for-byte in the template; only live device regions are
 //! overlaid when saving. The verifier intentionally keeps an independent codec.
 
-use z3_core::{SAVE_FILE_SIZE, WRAM_SIZE};
+use crate::memory::{SAVE_FILE_SIZE, WRAM_SIZE};
 use z3_snes::saveload::SaveLoadError;
 
 pub const LEGACY_SNAPSHOT_LEN: usize = 275_465;
