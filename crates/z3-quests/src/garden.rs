@@ -4,22 +4,21 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use z3_engine::game::Game;
-use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{
     Arrival, Ground, Inhabitant, Land, TILE_SIZE, Tile, TileLook, TilePlace,
 };
-use z3_engine::state::numbers::Amount;
 
 use z3_kit::adventure::Adventure;
 use z3_kit::art::scatter;
 use z3_kit::cast::{Act, Cast, Find, Kind, Rank, find, kind};
+use z3_kit::goals::{Devices, Gate, Goal, everyone};
 use z3_kit::meadow::{Meadow, Water};
 use z3_kit::sheet::picture;
-use z3_kit::stage::{self, Beginning, facts, standing_on};
+use z3_kit::sketch::Sketch;
+use z3_kit::sounds;
+use z3_kit::stage::{Beginning, standing_on};
 use z3_kit::tale::{Tale, Told};
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
-use z3_kit::{pilot, sounds};
 
 pub const QUEEN_HEALTH: i64 = 3000;
 const BLOW: i64 = 100;
@@ -58,10 +57,14 @@ static CAST: Cast = Cast::new(
 );
 
 static ADVENTURE: LazyLock<Adventure> = LazyLock::new(|| {
-    let (_, start) = spots("@")[0];
+    let start = MAP.all(b'@')[0];
     Adventure {
         words: words::ALL,
-        is_won: queen_is_gone,
+        goals: &[Goal::All {
+            called: "",
+            of: || everyone(&*GARDEN, &CAST, b"12Q"),
+        }],
+        devices: Some(|| &DEVICES),
         won: words::DONE,
         ..Adventure::on(
             "Slime Garden",
@@ -84,75 +87,63 @@ static ADVENTURE: LazyLock<Adventure> = LazyLock::new(|| {
 /// `p` the same of a small one, `.` grass, `,` flowers, `:` bare ground, `o`
 /// bush, `"` tall grass, `~` pond, `S` and `s` a statue, `G` gate, `@` hero,
 /// `1` and `2` slimes, `h` big heart, `Q` queen.
-const MAP: [&str; 49] = [
-    "TtttTtttTtttTtttTtttTtttTtttTtttTttt",
-    "tttttttttttttttttttttttttttttttttttt",
-    "tttttttttttttttttttttttttttttttttttt",
-    "tttttttttttttttttttttttttttttttttttt",
-    "tttttttttttttttttttttttttttttttttttt",
-    "Tttt############################Tttt",
-    "tttt############################tttt",
-    "tttt#..,,..................,,..#tttt",
-    "tttt#..,Pp......::::......Pp,..#tttt",
-    "tttt#...pp....::::::::....pp...#tttt",
-    "Tttt#........::::::::::........#Tttt",
-    "tttt#..Ss....:::::Q::::....Ss..#tttt",
-    "tttt#..ss....::::::::::....ss..#tttt",
-    "tttt#..ss.....::::::::.....ss..#tttt",
-    "tttt#...........::::...........#tttt",
-    "Tttt#..Pp........::........Pp..#Tttt",
-    "tttt#..pp..,,....::....,,..pp..#tttt",
-    "tttt#.,,.........::.........,,.#tttt",
-    "tttt#############GG#############tttt",
-    "tttt#############::#############tttt",
-    "Tttt#..,,........::.........,,.#Tttt",
-    "tttt#.oo....2....::....2....oo.#tttt",
-    "tttt#.oh.........::.........ho.#tttt",
-    "tttt#.oo...~~~~..::..~~~~...oo.#tttt",
-    "tttt#.....~~~~~..::..~~~~~.....#tttt",
-    "Tttt#..,,.~~~~~..::..~~~~~.,,..#Tttt",
-    "tttt#...1..~~~...::...~~~..1...#tttt",
-    "tttt#..........................#tttt",
-    "tttt#.Pp....2....::....2....Pp.#tttt",
-    "tttt#.pp.........::.........pp.#tttt",
-    "Tttt#############GG#############Tttt",
-    "tttt#############::#############tttt",
-    "tttt#............::............#tttt",
-    "tttt#.oo..\"\"\"....::....\"\"\"..oo.#tttt",
-    "tttt#.oo..\"1\"....::....\"1\"..oo.#tttt",
-    "Tttt#.....\"\"\"....::....\"\"\".....#Tttt",
-    "tttt#...........oooo...........#tttt",
-    "tttt#...1......oo..oo......1...#tttt",
-    "tttt#..........oo..oo..........#tttt",
-    "tttt#..,,.......oooo.......,,..#tttt",
-    "Tttt#..,.........::.........,..#Tttt",
-    "tttt#............::............#tttt",
-    "tttt#.Pp........::::........Pp.#tttt",
-    "tttt#.pp.......:::@::.......pp.#tttt",
-    "tttt#...........::::...........#tttt",
-    "Tttt#..,.........::.........,..#Tttt",
-    "tttt#..,,..................,,..#tttt",
-    "tttt############################tttt",
-    "tttt############################tttt",
-];
-
-fn spots(letters: &str) -> Vec<(char, TilePlace)> {
-    let rows = (0..).zip(MAP);
-    rows.flat_map(|(row, line)| {
-        (0..)
-            .zip(line.chars())
-            .map(move |(at, letter)| (letter, (at, row)))
-    })
-    .filter(|(letter, _)| letters.contains(*letter))
-    .collect()
-}
+const MAP: Sketch = Sketch {
+    lines: &[
+        "TtttTtttTtttTtttTtttTtttTtttTtttTttt",
+        "tttttttttttttttttttttttttttttttttttt",
+        "tttttttttttttttttttttttttttttttttttt",
+        "tttttttttttttttttttttttttttttttttttt",
+        "tttttttttttttttttttttttttttttttttttt",
+        "Tttt############################Tttt",
+        "tttt############################tttt",
+        "tttt#..,,..................,,..#tttt",
+        "tttt#..,Pp......::::......Pp,..#tttt",
+        "tttt#...pp....::::::::....pp...#tttt",
+        "Tttt#........::::::::::........#Tttt",
+        "tttt#..Ss....:::::Q::::....Ss..#tttt",
+        "tttt#..ss....::::::::::....ss..#tttt",
+        "tttt#..ss.....::::::::.....ss..#tttt",
+        "tttt#...........::::...........#tttt",
+        "Tttt#..Pp........::........Pp..#Tttt",
+        "tttt#..pp..,,....::....,,..pp..#tttt",
+        "tttt#.,,.........::.........,,.#tttt",
+        "tttt#############GG#############tttt",
+        "tttt#############::#############tttt",
+        "Tttt#..,,........::.........,,.#Tttt",
+        "tttt#.oo....2....::....2....oo.#tttt",
+        "tttt#.oh.........::.........ho.#tttt",
+        "tttt#.oo...~~~~..::..~~~~...oo.#tttt",
+        "tttt#.....~~~~~..::..~~~~~.....#tttt",
+        "Tttt#..,,.~~~~~..::..~~~~~.,,..#Tttt",
+        "tttt#...1..~~~...::...~~~..1...#tttt",
+        "tttt#..........................#tttt",
+        "tttt#.Pp....2....::....2....Pp.#tttt",
+        "tttt#.pp.........::.........pp.#tttt",
+        "Tttt#############GG#############Tttt",
+        "tttt#############::#############tttt",
+        "tttt#............::............#tttt",
+        "tttt#.oo..\"\"\"....::....\"\"\"..oo.#tttt",
+        "tttt#.oo..\"1\"....::....\"1\"..oo.#tttt",
+        "Tttt#.....\"\"\"....::....\"\"\".....#Tttt",
+        "tttt#...........oooo...........#tttt",
+        "tttt#...1......oo..oo......1...#tttt",
+        "tttt#..........oo..oo..........#tttt",
+        "tttt#..,,.......oooo.......,,..#tttt",
+        "Tttt#..,.........::.........,..#Tttt",
+        "tttt#............::............#tttt",
+        "tttt#.Pp........::::........Pp.#tttt",
+        "tttt#.pp.......:::@::.......pp.#tttt",
+        "tttt#...........::::...........#tttt",
+        "Tttt#..,.........::.........,..#Tttt",
+        "tttt#..,,..................,,..#tttt",
+        "tttt############################tttt",
+        "tttt############################tttt",
+    ],
+    outside: b't',
+};
 
 fn kind_of(letter: u8) -> u8 {
     CAST.named(letter).expect("someone in the cast")
-}
-
-fn is_foe(kind: u8) -> bool {
-    CAST.get(kind).is_some_and(Kind::is_foe)
 }
 
 /// The numbers of the tiles.
@@ -183,10 +174,13 @@ static GARDEN: LazyLock<Garden> = LazyLock::new(|| {
 
 fn inhabitants() -> Vec<Inhabitant> {
     (0..)
-        .zip(spots("12hQ"))
+        .zip(b"12hQ".iter().flat_map(|&letter| {
+            let places = MAP.all(letter);
+            places.into_iter().map(move |place| (letter, place))
+        }))
         .map(|(number, (letter, (column, row)))| Inhabitant {
             number,
-            kind: kind_of(letter as u8),
+            kind: kind_of(letter),
             place: (column * TILE_SIZE, row * TILE_SIZE),
             returns: false,
         })
@@ -210,17 +204,10 @@ fn tiles(looks: &mut Looks) -> Tiles {
     }
 }
 
-fn letter((column, row): TilePlace) -> u8 {
-    let line = usize::try_from(row).ok().and_then(|row| MAP.get(row));
-    let column = usize::try_from(column).ok();
-    let letter = column.and_then(|column| line?.as_bytes().get(column));
-    letter.copied().unwrap_or(b't')
-}
-
 /// Which part of a hedge is at a place, in the order of the pictures. Hedges
 /// along the rows are two tiles high, and those along the columns one wide.
 fn hedge_part((column, row): TilePlace) -> usize {
-    let is = |across: i64, down: i64| letter((column + across, row + down)) == b'#';
+    let is = |across: i64, down: i64| MAP.at((column + across, row + down)) == b'#';
     let level = |down: i64| is(0, down) && (is(-1, down) || is(1, down));
     let (left, right) = (is(-1, 0), is(1, 0));
     if !level(0) {
@@ -242,7 +229,7 @@ impl Land for Garden {
         let tiles = &self.tiles;
         let meadow = &tiles.meadow;
         let (column, row) = place;
-        let own = letter(place);
+        let own = MAP.at(place);
         let chance = scatter(column, row);
         let detail = (chance / 128 % 4) as usize;
         for (corner, rest, piece) in tiles.large {
@@ -256,18 +243,18 @@ impl Land for Garden {
             }
             let parts = (0..piece.rows)
                 .flat_map(|down| (0..piece.columns).map(move |across| (across, down)));
-            let mut parts = parts.filter(|part| letter((column - part.0, row - part.1)) == corner);
+            let mut parts = parts.filter(|part| MAP.at((column - part.0, row - part.1)) == corner);
             let part = parts.next().and_then(|part| piece.tile(part));
             return part.unwrap_or(meadow.grass[0]);
         }
         // The pond's bank is inside its tiles, and that of bare ground around.
         let around = |(column, row): TilePlace| {
             [(-1, -1), (0, -1), (-1, 0), (0, 0)]
-                .map(|(across, down)| letter((column + across, row + down)))
+                .map(|(across, down)| MAP.at((column + across, row + down)))
         };
         let water = corners(place, |corner| around(corner) == [b'~'; 4]);
         let dirt = corners(place, |corner| around(corner).contains(&b':'));
-        let in_tall = own == b'"' || own == b'1' && letter((column - 1, row)) == b'"';
+        let in_tall = own == b'"' || own == b'1' && MAP.at((column - 1, row)) == b'"';
         match own {
             b'#' => tiles.hedge[hedge_part(place)],
             b'G' => tiles.gate,
@@ -293,7 +280,7 @@ impl Land for Garden {
         self.looks.named(name)
     }
     fn bounds(&self) -> Option<[Range<i64>; 2]> {
-        Some([0..MAP[0].len() as i64, 0..MAP.len() as i64])
+        Some([0..MAP.size().0, 0..MAP.size().1])
     }
     fn inhabitants(&self, [columns, rows]: [Range<i64>; 2]) -> Vec<Inhabitant> {
         let all = self.inhabitants.iter().copied();
@@ -314,83 +301,30 @@ impl Tale for SlimeGarden {
     fn adventure() -> &'static Adventure {
         &ADVENTURE
     }
-    fn run(game: &mut Game<'_>) {
-        open_gates(game.bytes_mut());
-    }
 }
 
-/// The gate below each row opens once everyone below it is gone.
-fn open_gates(state: &mut GameState) {
-    for (_, place) in spots("G") {
-        if state.land_tile(place) != Some(GARDEN.tiles.gate) {
-            continue;
-        }
-        let mut below = GARDEN
-            .inhabitants
-            .iter()
-            .filter(|someone| is_foe(someone.kind) && someone.place.1 > place.1 * TILE_SIZE);
-        if below.all(|someone| state.is_gone(0, someone.number)) {
-            state.set_land_tile(0, place, GARDEN.tiles.meadow.dirt[0]);
-            stage::play(state, sounds::OPENED);
-            state.set_return_place(standing_on((place.0, place.1 + 2)));
-            state.set_flag(facts::SAVE, true);
-        }
+/// The gate above each garden opens once everyone below it is gone.
+static DEVICES: LazyLock<Devices> = LazyLock::new(|| {
+    let rows = MAP.size().1;
+    let gates = (0..rows).filter_map(|row| {
+        let mut places = MAP.all(b'G');
+        places.retain(|place| place.1 == row);
+        let &(column, _) = places.first()?;
+        let slimes = everyone(&*GARDEN, &CAST, b"12");
+        let below = slimes.iter().filter(|one| one.place.1 > row * TILE_SIZE);
+        Some(Gate {
+            places,
+            closed: GARDEN.tiles.gate,
+            open: GARDEN.tiles.meadow.dirt[0],
+            guards: below.map(|one| one.number).collect(),
+            camp: Some(standing_on((column, row + 2))),
+        })
+    });
+    Devices {
+        gates: gates.collect(),
+        bridges: Vec::new(),
     }
-}
-
-/// Which of the three gardens a place is in, from the top.
-fn garden_of((_, y): (i64, i64)) -> usize {
-    let mut gates: Vec<_> = spots("G").into_iter().map(|(_, (_, row))| row).collect();
-    gates.dedup();
-    gates
-        .into_iter()
-        .filter(|gate| y > gate * TILE_SIZE)
-        .count()
-}
-
-#[must_use]
-pub fn queen_is_gone(state: &GameState) -> bool {
-    let queen = GARDEN
-        .inhabitants
-        .iter()
-        .find(|someone| someone.kind == kind_of(b'Q'));
-    queen.is_some_and(|queen| state.is_gone(0, queen.number))
-}
-
-/// The buttons to press now to win.
-#[must_use]
-pub fn autopilot(state: &GameState, turn: u64) -> u16 {
-    if let Some(buttons) = pilot::read_on(state, turn) {
-        return buttons;
-    }
-    let (x, y) = state.hero_place();
-    let far = |(other_x, other_y): (i64, i64)| (other_x - x).pow(2) + (other_y - y).pow(2);
-    let low = state.amount(Amount::Health) * 2 < state.amount(Amount::MaxHealth);
-    let present = (0..16).filter(|&slot| state.sprite(slot).state() == 9);
-    let mut present: Vec<_> = present
-        .map(|slot| (state.sprite(slot).kind(), state.character_place(slot)))
-        .collect();
-    present.retain(|&(_, (x, y))| pilot::can_reach(state, ((x + 8) / 16, (y + 8) / 16)));
-    present.sort_by_key(|&(_, place)| far(place));
-    let things = |kind: &u8| *kind == kind_of(b'h') || low && *kind == kind_of(b'+');
-    if let Some((_, (x, y))) = present.iter().find(|(kind, _)| things(kind)) {
-        return pilot::walk_to(state, ((x + 8) / 16, (y + 8) / 16), turn);
-    }
-    let foe = |kind: &u8| is_foe(*kind);
-    if let Some(&(_, place)) = present.iter().find(|(kind, _)| foe(kind)) {
-        return pilot::fight(state, place, turn);
-    }
-    // Lowest garden first.
-    let left = GARDEN
-        .inhabitants
-        .iter()
-        .filter(|someone| foe(&someone.kind) && !state.is_gone(0, someone.number));
-    let next = left.max_by_key(|someone| (garden_of(someone.place), -far(someone.place)));
-    next.map_or(0, |someone| {
-        let (x, y) = someone.place;
-        pilot::walk_to(state, (x / 16, y / 16), turn)
-    })
-}
+});
 
 #[cfg(test)]
 mod tests {
@@ -400,7 +334,7 @@ mod tests {
     fn nothing_large_is_cut_off() {
         let cuts = GARDEN
             .looks
-            .cuts(&*GARDEN, [0..MAP[0].len() as i64, 0..MAP.len() as i64]);
+            .cuts(&*GARDEN, [0..MAP.size().0, 0..MAP.size().1]);
         assert!(cuts.is_empty(), "{cuts:?}");
     }
 }

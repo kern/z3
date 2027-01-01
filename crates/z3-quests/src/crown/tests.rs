@@ -14,13 +14,14 @@ use super::cast::{self, CAST, PIP};
 use super::dungeon::DUNGEONS;
 use super::maps::DUNGEONS as DUNGEON_RECIPES;
 use super::world::{self, ISLAND};
-use super::{GUIDE, fact, hero, words};
+use super::{ADVENTURE, fact, hero, words};
 use crate::shelf::{SHELF, Session};
 use z3_engine::fields as at;
 use z3_engine::state::numbers::Amount;
 use z3_kit::cast::Act;
 use z3_kit::dungeon as works;
 use z3_kit::dungeon::{Role, Room, fact as kept};
+use z3_kit::guide::Guide;
 use z3_kit::natives::companion;
 use z3_kit::pilot;
 use z3_kit::proof::{Pack, prove};
@@ -157,7 +158,10 @@ fn the_isle_opens_step_by_step() {
         (1 << hero::SUN_BOW | 1 << hero::FROST_STAR, [true; 3]),
     ] {
         state.set_number(fact::WEAPONS, weapons);
-        let ways = GUIDE.ways(state);
+        let ways = Guide {
+            adventure: &ADVENTURE,
+        }
+        .ways(state);
         let found = [0, 1, 2].map(|number| ways.far(world::DOORS[number].tiles[0]).is_some());
         assert_eq!(found, open, "with weapons {weapons:b}");
         for errand in world::errands(state) {

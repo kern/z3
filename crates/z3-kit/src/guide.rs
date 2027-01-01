@@ -10,15 +10,12 @@ use crate::adventure::{Adventure, Below};
 use crate::dungeon::{self, ROOM, Role, Room, Works, corner, fact};
 use crate::gear::{Field, Gear};
 use crate::pilot::{self, A, B, DOWN, L, LEFT, RIGHT, UP, WAYS, Ways, X, Y};
-use crate::shop::Errand;
 use crate::stage::{self, facts, middle_of_character, tile_of};
 use crate::things::{self, What};
 
 #[derive(Debug)]
 pub struct Guide {
     pub adventure: &'static Adventure,
-    /// What is worth its coins now.
-    pub errands: fn(&GameState) -> Vec<Errand>,
 }
 
 /// What the hero does to go on over a tile.
@@ -188,7 +185,7 @@ impl Guide {
             return 0;
         }
         let coins = state.amount(Amount::Money);
-        let errands = (self.errands)(state);
+        let errands = (self.adventure.errands)(state);
         if let Some(errand) = errands.iter().find(|errand| coins >= errand.price) {
             if errand.place != ways.from {
                 return self.go(state, ways, errand.place, turn);

@@ -16,12 +16,13 @@ use z3_engine::overworld::land::{
 use z3_kit::adventure::Adventure;
 use z3_kit::art::scatter;
 use z3_kit::cast::{Act, Cast, Find, Kind, Lift, find, kind};
+use z3_kit::goals::Goal;
 use z3_kit::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near};
 use z3_kit::sheet::picture;
 use z3_kit::stage::{self, Beginning, standing_on};
 use z3_kit::tale::{Tale, Told};
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
-use z3_kit::{panel, pilot, sounds};
+use z3_kit::{panel, sounds};
 
 pub const PEARLS: u64 = 7;
 /// Tiles from the corner of the land.
@@ -61,7 +62,10 @@ static CAST: Cast = Cast::new(
 static ADVENTURE: Adventure = Adventure {
     words: words::ALL,
     swims: true,
-    is_won: |state| pearls_found(state) == PEARLS,
+    goals: &[Goal::All {
+        called: "Pearls",
+        of: pearls,
+    }],
     won: words::DONE,
     ..Adventure::on(
         "Far Shores",
@@ -481,14 +485,6 @@ impl Tale for FarShores {
         &ADVENTURE
     }
     fn show(state: &mut GameState) {
-        let found = pearls_found(state);
-        stage::write(
-            state,
-            &format!("Pearls {found}/{PEARLS}"),
-            8,
-            20,
-            stage::LIGHT,
-        );
         let here = stage::hero_tile(state);
         if let Some(goal) = nearest_pearl(state) {
             panel::show_needle(
@@ -508,6 +504,17 @@ pub fn pearls_found(state: &GameState) -> u64 {
         .sum()
 }
 
+fn pearls() -> Vec<Inhabitant> {
+    let places = SEA.pearls.iter();
+    let pearl = |(number, place): (u64, &TilePlace)| Inhabitant {
+        number,
+        kind: PEARL,
+        place: (place.0 * TILE_SIZE, place.1 * TILE_SIZE),
+        returns: false,
+    };
+    (0..).zip(places).map(pearl).collect()
+}
+
 fn nearest_pearl(state: &GameState) -> Option<TilePlace> {
     let here = stage::hero_tile(state);
     let left = (0..)
@@ -515,13 +522,6 @@ fn nearest_pearl(state: &GameState) -> Option<TilePlace> {
         .filter(|&(number, _)| !state.is_gone(0, number));
     left.map(|(_, &place)| place)
         .min_by_key(|place| place.0.abs_diff(here.0).max(place.1.abs_diff(here.1)))
-}
-
-/// The buttons to press now to find all pearls.
-#[must_use]
-pub fn autopilot(state: &GameState, turn: u64) -> u16 {
-    pilot::read_on(state, turn)
-        .unwrap_or_else(|| nearest_pearl(state).map_or(0, |goal| pilot::walk_to(state, goal, turn)))
 }
 
 #[cfg(test)]
