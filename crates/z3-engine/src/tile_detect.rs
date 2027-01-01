@@ -258,6 +258,7 @@ pub fn sword_swing_deep_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHook
     execute(game, hooks, x1, y1, 2);
 }
 
+/// Forgets what the hero stands on and touches, before it is looked up again.
 pub fn reset_state(game: &mut Game<'_>) {
     game.set_u16(at::WORK + 12, 0);
     game.set_u16(at::WORK + 14, 0);
@@ -266,6 +267,11 @@ pub fn reset_state(game: &mut Game<'_>) {
         diagonal_side: ground.diagonal_side,
         kind: ground.kind,
         number: ground.number,
+        secret: ground.secret,
+        nearby: ground.nearby,
+        nearby_right: ground.nearby_right,
+        pushed_against: ground.pushed_against,
+        probes: ground.probes,
         ..Ground::default()
     };
 }

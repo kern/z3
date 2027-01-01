@@ -2244,7 +2244,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         if vertical {
             self.game.camera_mut().last_step = rv.to_le_bytes();
         } else {
-            crate::overworld::note_step_across(&mut self.game, rv);
+            crate::overworld::note_step_across(self.game, rv);
         }
         let oi = self.game.area().overlay.to_le_bytes()[0];
         if oi == 0x97 || oi == 0x9d {
