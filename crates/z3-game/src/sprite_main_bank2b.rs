@@ -18,6 +18,8 @@ use crate::story_state::StoryAccess;
 use crate::{cel, game::Game};
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
+use z3_kit::natives::Warlock;
+use z3_kit::natives::minigames::Game as ChestGame;
 use z3_kit::natives::{Mind, orbit::swing};
 use z3_kit::shop::{Deal, deal};
 
@@ -443,275 +445,39 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         );
     }
     pub fn sprite_7a_agahnim(&mut self, k: usize) {
-        const START: [u8; 2] = [1, 6];
-        const G0: [u8; 5] = [12, 13, 14, 15, 16];
-        const TAB5: [i8; 2] = [32, -32];
-        const TAB6: [u8; 2] = [9, 11];
-        const DIR: [u8; 25] = [
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 0, 1, 1, 4, 4, 0, 2, 2, 4, 4, 3, 2, 2,
-        ];
-        const G1: [u8; 6] = [2, 10, 8, 0, 4, 6];
-        const T0: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0];
-        const T1: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 6, 5, 4, 3, 2, 1, 0, 0, 0];
-        const T2: [u8; 6] = [30, 24, 12, 0, 6, 18];
-        const G2: [u8; 5] = [16, 15, 14, 13, 12];
-        const T3: [u8; 16] = [
-            0x38, 0x38, 0x38, 0x58, 0x78, 0x98, 0xb8, 0xb8, 0xb8, 0x98, 0x58, 0x58, 0x60, 0x90,
-            0x98, 0x78,
-        ];
-        const T4: [u8; 16] = [
-            0xb8, 0x78, 0x58, 0x48, 0x48, 0x48, 0x58, 0x78, 0xb8, 0xb8, 0xb8, 0x90, 0x70, 0x70,
-            0x90, 0xa0,
-        ];
-        const G3: [u8; 7] = [0, 8, 10, 2, 2, 6, 4];
         self.agahnim_draw(k);
-        if self.game.sprite(k).pause() != 0 {
-            self.game.set_sprite_main_delay(k, 32);
-            self.game.set_sprite_graphics(k, 0);
-            self.game.set_sprite_scratch_d(k, 3);
-        }
-        if self.body().sprite_return_if_inactive(k) || self.body().sprite_return_if_recoiling(k) {
-            return;
-        }
-        self.game.set_sprite_ignore_projectile(k, 1);
-        match self.game.sprite(k).ai_state() {
-            0 => self.game.set_sprite_ai_state(
-                k,
-                START[usize::from(self.game.get_u8(at::IS_IN_DARK_WORLD) != 0)],
-            ),
-            1 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.runtime.show_message_quietly(self.game, 0x13f);
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_main_delay(k, 32);
+        let is_last = self.game.get_u8(at::IS_IN_DARK_WORLD) != 0;
+        self.mind().warlock(k, 0x7b, is_last, &mut |mind, k, what| {
+            SpriteMainBank2b::of(mind).agahnim_does(k, what);
+        });
+    }
+
+    /// What the original shows and tells while he fights.
+    fn agahnim_does(&mut self, k: usize, what: Warlock) {
+        match what {
+            Warlock::Greets => self.runtime.show_message_quietly(self.game, 0x13f),
+            Warlock::Boasts => self.runtime.show_message_quietly(self.game, 0x141),
+            Warlock::Fades(index) => self.runtime.agahnim_warp_shadow_filter(self.game, index),
+            Warlock::Trails(colors) => {
+                let image = self.runtime.agahnim_apply_motion_blur(self.game, k);
+                if let (Some(j), Some(colors)) = (image, colors) {
+                    self.game.set_sprite_cel_flags(j, colors);
                 }
             }
-            2 => {
-                self.game.set_u8(at::GARNISH_OVERWRITE_CURSOR, 0);
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_main_delay(k, 255);
-                } else {
-                    self.game.set_sprite_graphics(k, G0[(d >> 3) as usize]);
-                }
+            Warlock::Strikes => self.runtime.spawn_lightning(self.game, k),
+            Warlock::ShowsItself => {
+                self.runtime.spawn_phantom_ganon(self.game, k);
+                self.game.set_u8(at::MUSIC_CONTROL, 0x1d);
             }
-            3 => {
-                let d = self.game.sprite(k).main_delay();
-                if d == 192 {
-                    self.runtime.queue_sfx3(self.game, k, 0x27);
-                }
-                if !(16..239).contains(&d) {
-                    let index = if self.game.get_u8(at::IS_IN_DARK_WORLD) != 0 {
-                        k
-                    } else {
-                        2
-                    };
-                    self.runtime.agahnim_warp_shadow_filter(self.game, index);
-                } else if k == 0 {
-                    self.body().sprite_check_damage_to_and_from_link(k);
-                    self.game.set_sprite_ignore_projectile(k, 0);
-                }
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 4);
-                    self.game.set_sprite_main_delay(k, 39);
-                    return;
-                }
-                if d >= 128 {
-                    self.body().sprite_apply_speed_towards_link(k, 2);
-                    let ix = ((self.game.sprite(k).signed_field(SpriteField::VelocityY) as isize
-                        + 2)
-                        * 5
-                        + 2
-                        + self.game.sprite(k).signed_field(SpriteField::VelocityX) as isize)
-                        as usize;
-                    self.game.set_sprite_scratch_d(k, DIR[ix]);
-                    self.body().sprite_apply_speed_towards_link(k, 32);
-                    if self.game.sprite(k).subtype() == 4 {
-                        self.game.set_sprite_scratch_d(k, 3);
-                    }
-                } else if d == 112 {
-                    self.agahnim_perform_attack(k);
-                }
-                let j = (d >> 4) as usize;
-                self.game.set_sprite_scratch_a(k, T0[j]);
-                let t = T1[j];
-                self.game.set_sprite_head_direction(
-                    k,
-                    if t == 0 {
-                        0
-                    } else {
-                        t + T2[self.game.sprite(k).scratch_d() as usize]
-                    },
-                );
-                self.game
-                    .set_sprite_graphics(k, G1[self.game.sprite(k).scratch_d() as usize] + T0[j]);
+            Warlock::Dims => {
+                self.game.set_u8(at::BLEND_MODE, 0x7f);
+                self.game.set_u8(at::VISIBLE_LAYERS, 6);
+                self.game.set_u8(at::BLEND_LAYERS, 0x10);
+                self.runtime.palette_filter_sp5f(self.game);
             }
-            4 => {
-                let d = self.game.sprite(k).main_delay();
-                self.game.set_sprite_ignore_projectile(k, d);
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 5);
-                    let j = if self.game.sprite(k).subtype() == 4 {
-                        4
-                    } else {
-                        (self.runtime.random(self.game) & 15) as usize
-                    };
-                    self.game.set_sprite_scratch_c(k, T3[j]);
-                    self.game.set_sprite_scratch_e(k, T4[j]);
-                    self.game.set_sprite_scratch_g(k, 8);
-                } else {
-                    self.game.set_sprite_graphics(k, G2[(d >> 3) as usize]);
-                }
-            }
-            5 => {
-                let tx = self.game.sprite(k).scratch_c();
-                let ty = self.game.sprite(k).scratch_e();
-                if self.game.sprite(k).x_low().wrapping_sub(tx).wrapping_add(7) < 14
-                    && self.game.sprite(k).y_low().wrapping_sub(ty).wrapping_add(7) < 14
-                {
-                    self.game.set_sprite_x_low(k, tx);
-                    self.game.set_sprite_y_low(k, ty);
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_main_delay(k, 39);
-                    return;
-                }
-                let x = (u16::from(self.game.sprite(k).x_high()) << 8) | u16::from(tx);
-                let y = (u16::from(self.game.sprite(k).y_high()) << 8) | u16::from(ty);
-                let (yv, xv) =
-                    self.runtime
-                        .project_speed(self.game, k, x, y, self.game.sprite(k).scratch_g());
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, yv);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, xv);
-                if self.game.sprite(k).scratch_g() < 64 {
-                    self.game
-                        .set_sprite_scratch_g(k, self.game.sprite(k).scratch_g() + 1);
-                }
-                self.body().sprite_move_xy(k);
-            }
-            6 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.runtime.show_message_quietly(self.game, 0x141);
-                    self.game.set_sprite_ai_state(k, 7);
-                    self.game.set_sprite_main_delay(k, 80);
-                }
-            }
-            7 => {
-                let d = self.game.sprite(k).main_delay();
-                if self.game.sprite(k).animation_clock() != 0 {
-                    if d == 0 {
-                        self.game.set_sprite_ai_state(k, 3);
-                        self.game.set_sprite_main_delay(k, 32);
-                    } else {
-                        self.game
-                            .set_sprite_signed_field(k, SpriteField::VelocityX, TAB5[k - 1]);
-                        self.game.set_sprite_signed_field(
-                            k,
-                            SpriteField::VelocityY,
-                            self.game
-                                .sprite(k)
-                                .signed_field(SpriteField::VelocityY)
-                                .wrapping_add(2),
-                        );
-                        self.body().sprite_move_xy(k);
-                        if let Some(j) = self.runtime.agahnim_apply_motion_blur(self.game, k) {
-                            self.game.set_sprite_cel_flags(j, 4);
-                        }
-                    }
-                } else if d == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_main_delay(k, 32);
-                } else if d == 64 {
-                    self.game.set_u8(at::SOUND_EFFECT_2, 0x28);
-                    self.game.set_u8(at::TMP_COUNTER, 1);
-                    for n in (0..2).rev() {
-                        if let Some((j, x, y, z)) =
-                            self.runtime.spawn_dynamic_ex(self.game, k, 0x7a, 2)
-                        {
-                            self.set_sprite_x(j, x);
-                            self.set_sprite_y(j, y);
-                            self.game.set_sprite_z(j, z);
-                            self.game.set_sprite_flags3(j, TAB6[n]);
-                            self.game.set_sprite_animation_clock(j, TAB6[n] & 15);
-                            self.game.set_sprite_cel_flags(j, TAB6[n] & 15);
-                            self.game
-                                .set_sprite_ai_state(j, self.game.sprite(k).ai_state());
-                            self.game.set_sprite_main_delay(j, 32);
-                        }
-                        self.game.set_u8(
-                            at::TMP_COUNTER,
-                            self.game.get_u8(at::TMP_COUNTER).wrapping_sub(1),
-                        );
-                    }
-                }
-            }
-            8 => {
-                self.game.set_u8(at::FLAG_BLOCK_LINK_MENU, 2);
-                self.game.set_sprite_head_direction(k, 0);
-                let d = self.game.sprite(k).main_delay();
-                if d >= 64 {
-                    self.game
-                        .set_sprite_hit_timer(k, self.game.sprite(k).hit_timer() | 0xe0);
-                } else {
-                    if d == 1 {
-                        self.runtime.spawn_phantom_ganon(self.game, k);
-                        self.game.set_u8(at::MUSIC_CONTROL, 0x1d);
-                    }
-                    self.game.set_sprite_hit_timer(k, 0);
-                    self.game.set_sprite_graphics(k, 17);
-                }
-            }
-            9 => {
-                self.game.set_sprite_head_direction(k, 0);
-                let x = self.sprite_x(0);
-                let y = self.sprite_y(0);
-                if self.sprite_x(k).wrapping_sub(x).wrapping_add(4) < 8
-                    && self.sprite_y(k).wrapping_sub(y).wrapping_add(4) < 8
-                {
-                    self.game.set_sprite_state(k, 0);
-                }
-                let (yv, xv) = self.runtime.project_speed(self.game, k, x, y, 32);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, yv);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, xv);
-                self.body().sprite_move_xy(k);
-                self.runtime.agahnim_apply_motion_blur(self.game, k);
-            }
-            10 => {
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_state(k, 0);
-                    self.runtime
-                        .bank2b_prepare_dungeon_exit_from_boss_fight(self.game);
-                }
-                if d < 16 {
-                    self.game.set_u8(at::BLEND_MODE, 0x7f);
-                    self.game.set_u8(at::VISIBLE_LAYERS, 6);
-                    self.game.set_u8(at::BLEND_LAYERS, 0x10);
-                    self.runtime.palette_filter_sp5f(self.game);
-                }
-                let mut z = self.game.sprite(k).velocity_z();
-                if z != 0xff {
-                    z = z.wrapping_add(1);
-                    self.game.set_sprite_velocity_z(k, z);
-                }
-                let j = u16::from(self.game.sprite(k).subpixel_z()) + u16::from(z);
-                self.game.set_sprite_subpixel_z(k, j as u8);
-                if j & 0x100 != 0 {
-                    let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                    self.game.set_sprite_subtype2(k, s);
-                    if s == 7 {
-                        self.game.set_sprite_subtype2(k, 0);
-                        self.runtime.queue_sfx2(self.game, k, 4);
-                    }
-                }
-                self.game
-                    .set_sprite_graphics(k, G3[self.game.sprite(k).subtype2() as usize]);
-            }
-            _ => {}
+            Warlock::Leaves => self
+                .runtime
+                .bank2b_prepare_dungeon_exit_from_boss_fight(self.game),
         }
     }
     pub fn agahnim_draw(&mut self, k: usize) {
@@ -823,27 +589,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 .set_sprite_cel_flags(k, (self.game.get_u8(at::FRAME_COUNTER) >> 1 & 2) + 3);
         }
         if self.game.sprite(k).ai_state() != 0 {
-            const GFX: [u8; 16] = [2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0];
             if self.game.sprite(k).graphics() != 2 {
                 self.runtime.draw_single_large(self.game, k);
             } else {
                 self.runtime.draw_single_small(self.game, k);
             }
-            if self.body().sprite_return_if_inactive(k) {
-                return;
-            }
-            let d = self.game.sprite(k).main_delay();
-            self.game.set_sprite_ignore_projectile(k, d);
-            if d == 0 {
-                self.game.set_sprite_state(k, 0);
-            } else if d == 6 {
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityX, 64);
-                self.game
-                    .set_sprite_signed_field(k, SpriteField::VelocityY, 64);
-                self.body().sprite_move_xy(k);
-            }
-            self.game.set_sprite_graphics(k, GFX[d as usize]);
+            self.mind().bolt_trail(k);
             return;
         }
         if seeker {
@@ -851,89 +602,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         } else {
             self.runtime.draw_single_large(self.game, k);
         }
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        self.game
-            .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-        self.body().sprite_move_xy(k);
-        if self.body().sprite_check_tile_collision(k) != 0 {
-            self.game.set_sprite_state(k, 0);
-            if seeker {
-                self.runtime.queue_sfx3(self.game, k, 0x36);
-                self.create_six_blue_balls(k);
-                return;
-            }
-        }
-        if self.game.sprite(k).scratch_a() != 0 && self.game.sprite(0).ignore_projectile() == 0 {
-            let mut hb = SpriteHitBox {
-                r0_xlo: self.game.sprite(k).x_low(),
-                r8_xhi: self.game.sprite(k).x_high(),
-                r1_ylo: self.game.sprite(k).y_low(),
-                r9_yhi: self.game.sprite(k).y_high(),
-                r2: 15,
-                r3: 15,
-                ..Default::default()
-            };
-            self.body().sprite_setup_hit_box(0, &mut hb);
-            if self.runtime.hit_boxes_overlap(&hb) {
-                self.body().sprite_give_damage(0, 16, 0xa0);
-                self.game.set_sprite_state(k, 0);
-                self.game.set_sprite_signed_field(
-                    0,
-                    SpriteField::RecoilX,
-                    self.game.sprite(k).signed_field(SpriteField::VelocityX),
-                );
-                self.game.set_sprite_signed_field(
-                    0,
-                    SpriteField::RecoilY,
-                    self.game.sprite(k).signed_field(SpriteField::VelocityY),
-                );
-            }
-        } else {
-            self.body().sprite_check_damage_to_link(k);
-            if self.body().sprite_check_damage_from_link(k) & 1 != 0 {
-                if seeker {
-                    self.game.set_sprite_state(k, 0);
-                    self.runtime.queue_sfx3(self.game, k, 0x36);
-                    self.create_six_blue_balls(k);
-                    return;
-                }
-                self.runtime.queue_sfx2(self.game, k, 5);
-                self.runtime.queue_sfx3(self.game, k, 0x29);
-                self.body().sprite_apply_speed_towards_link(k, 0x30);
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityX,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityX)
-                        .wrapping_neg(),
-                );
-                self.game.set_sprite_signed_field(
-                    k,
-                    SpriteField::VelocityY,
-                    self.game
-                        .sprite(k)
-                        .signed_field(SpriteField::VelocityY)
-                        .wrapping_neg(),
-                );
-                self.game
-                    .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_add(1));
-            }
-        }
-        if ((k as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 3) != 0 || seeker {
-            return;
-        }
-        if let Some((j, x, y, z)) = self.runtime.spawn_dynamic(self.game, k, 0x7b) {
-            self.set_sprite_x(j, x);
-            self.set_sprite_y(j, y);
-            self.game.set_sprite_z(j, z);
-            self.game.set_sprite_main_delay(j, 15);
-            self.game.set_sprite_ai_state(j, 15);
-            self.game
-                .set_sprite_scratch_b(j, self.game.sprite(k).scratch_b());
-        }
+        self.mind().warlock_bolt(k, 0x55);
     }
     pub fn sprite_ad_old_man(&mut self, k: usize) {
         const MSG: [u16; 3] = [0x9e, 0x9f, 0xa0];
@@ -1959,72 +1628,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
     }
 
-    pub fn agahnim_perform_attack(&mut self, k: usize) {
-        const X: [i8; 6] = [0, 10, 8, 0, -10, -10];
-        const Y: [i8; 6] = [-9, -2, -2, -9, -2, -2];
-        if k == 0 {
-            let s = self.game.sprite(k).subtype().wrapping_add(1);
-            self.game.set_sprite_subtype(
-                k,
-                if self.game.get_u8(at::IS_IN_DARK_WORLD) != 0 {
-                    s & 3
-                } else {
-                    s
-                },
-            );
-        }
-        if self.game.sprite(k).subtype() == 5 {
-            self.game.set_sprite_subtype(k, 0);
-            self.runtime.queue_sfx3(self.game, k, 0x26);
-            for _ in 0..4 {
-                self.runtime.spawn_lightning(self.game, k);
-            }
-        } else if let Some((j, x, y, _)) = self.runtime.spawn_dynamic(self.game, k, 0x7b) {
-            self.runtime.queue_sfx3(self.game, k, 0x29);
-            let i = self.game.sprite(k).scratch_d() as usize;
-            self.set_sprite_x(j, x.wrapping_add_signed(X[i] as i16));
-            self.set_sprite_y(j, y.wrapping_add_signed(Y[i] as i16));
-            self.game
-                .set_sprite_ignore_projectile(j, self.game.sprite(j).y_high());
-            self.game
-                .set_sprite_velocity_x(j, self.game.sprite(k).velocity_x());
-            self.game
-                .set_sprite_velocity_y(j, self.game.sprite(k).velocity_y());
-            if self.game.sprite(k).subtype() >= 2 && self.runtime.random(self.game) & 1 == 0 {
-                self.game.set_sprite_scratch_b(j, 1);
-                self.game.set_sprite_main_delay(j, 32);
-            }
-        }
-    }
     pub fn create_six_blue_balls(&mut self, k: usize) {
-        const XV: [i8; 6] = [0, 24, 24, 0, -24, -24];
-        const YV: [i8; 6] = [-32, -16, 16, 32, 16, -16];
-        self.runtime.queue_sfx3(self.game, k, 0x36);
-        self.game.set_u8(at::TMP_COUNTER, 5);
-        loop {
-            let i = self.game.get_u8(at::TMP_COUNTER) as usize;
-            if let Some((j, x, y, _)) = self.runtime.spawn_dynamic(self.game, k, 0x55) {
-                self.set_sprite_x(j, x.wrapping_add(4));
-                self.set_sprite_y(j, y.wrapping_add(4));
-                self.game
-                    .set_sprite_flags3(j, self.game.sprite(j).flags3() & !1 | 0x40);
-                self.game.set_sprite_cel_flags(j, 4);
-                self.game.set_sprite_aux1_delay(j, 4);
-                self.game.set_sprite_flags4(j, 20);
-                self.game.set_sprite_scratch_c(j, 20);
-                self.game.set_sprite_scratch_e(j, 20);
-                self.game
-                    .set_sprite_signed_field(j, SpriteField::VelocityX, XV[i]);
-                self.game
-                    .set_sprite_signed_field(j, SpriteField::VelocityY, YV[i]);
-            }
-            let n = self.game.get_u8(at::TMP_COUNTER).wrapping_sub(1);
-            self.game.set_u8(at::TMP_COUNTER, n);
-            if (n as i8) < 0 {
-                break;
-            }
-        }
-        self.game.set_u8(at::TMP_COUNTER, 0);
+        self.mind().six_sparks(k, 0x55);
     }
 
     pub fn sprite_7d_big_spike(&mut self, k: usize) {
@@ -2125,57 +1730,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.body().sprite_return_if_inactive(k) {
             return;
         }
-        self.body().sprite_behave_as_barrier(k);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.mind().asks(k, 0x176);
+        self.mind().gives_once(k, 0x176, &mut |mind, k| {
+            let bits = mind.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS);
+            let is_left = bits & 0x4000 == 0;
+            if is_left {
+                mind.game
+                    .set_u16(at::DUNG_SAVEGAME_STATE_BITS, bits | 0x4000);
+                SpriteMainBank2b::of(mind).shop_item_handle_receipt(k, 0x46);
             }
-            1 => {
-                let bits = self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS);
-                if bits & 0x4000 == 0 {
-                    self.game
-                        .set_u16(at::DUNG_SAVEGAME_STATE_BITS, bits | 0x4000);
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.shop_item_handle_receipt(k, 0x46);
-                } else {
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => self.game.set_sprite_ai_state(k, 0),
-            _ => {}
-        }
+            is_left
+        });
     }
 
-    fn chest_game_logic(&mut self, k: usize, prompt: u16, cost: u16, credits: u8) {
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.get_u8(at::MINIGAME_CREDITS).wrapping_sub(1) >= 2
-                    && self.body().sprite_show_solicited_message(k, prompt) & 0x100 != 0
-                {
-                    self.game.set_sprite_ai_state(k, 1);
-                }
-            }
-            1 => {
-                if self.mind().hears_yes() && self.shop_item_handle_cost(cost) {
-                    self.game.set_u8(at::MINIGAME_CREDITS, credits);
-                    self.runtime.show_message(self.game, 0x17f);
-                    self.game.set_sprite_ai_state(k, 2);
-                } else {
-                    self.runtime.show_message(self.game, 0x180);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => {
-                let m = if self.game.get_u8(at::MINIGAME_CREDITS) == 0 {
-                    0x163
-                } else {
-                    0x17f
-                };
-                self.body().sprite_show_solicited_message(k, m);
-            }
-            _ => {}
-        }
-    }
     pub fn chest_game_guy(&mut self, k: usize) {
         self.body().cel_allocate_defer_to_player(k);
         self.runtime.draw_single_large(self.game, k);
@@ -2186,34 +1752,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let f =
             self.game.sprite(k).cel_flags() & 63 | (self.game.get_u8(at::FRAME_COUNTER) << 3 & 64);
         self.game.set_sprite_cel_flags(k, f);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.get_u8(at::MINIGAME_CREDITS).wrapping_sub(1) >= 2
-                    && self.body().sprite_show_solicited_message(k, 0x160) & 0x100 != 0
-                {
-                    self.game.set_sprite_ai_state(k, 1);
-                }
-            }
-            1 => {
-                if self.mind().hears_yes() && self.shop_item_handle_cost(30) {
-                    self.game.set_u8(at::MINIGAME_CREDITS, 2);
-                    self.runtime.show_message(self.game, 0x164);
-                    self.game.set_sprite_ai_state(k, 2);
-                } else {
-                    self.runtime.show_message(self.game, 0x161);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => {
-                let m = if self.game.get_u8(at::MINIGAME_CREDITS) == 0 {
-                    0x163
-                } else {
-                    0x17f
-                };
-                self.body().sprite_show_solicited_message(k, m);
-            }
-            _ => {}
-        }
+        self.mind().chest_host(
+            k,
+            ChestGame {
+                asks: 0x160,
+                price: 30,
+                begins: 0x164,
+                no: 0x161,
+                goes_on: 0x17f,
+                over: 0x163,
+            },
+            2,
+        );
     }
     pub fn mini_chest_game_guy(&mut self, k: usize) {
         let d = self.body().sprite_direction_to_face_link(k).0 ^ 3;
@@ -2224,7 +1774,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         self.body().sprite_behave_as_barrier(k);
-        self.chest_game_logic(k, 0x17e, 20, 1);
+        self.mind().chest_host(
+            k,
+            ChestGame {
+                asks: 0x17e,
+                price: 20,
+                begins: 0x17f,
+                no: 0x180,
+                goes_on: 0x17f,
+                over: 0x163,
+            },
+            1,
+        );
     }
     pub fn lost_woods_chest_game_guy(&mut self, k: usize) {
         self.nice_thief_animate(k);
@@ -2232,7 +1793,18 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         self.body().sprite_behave_as_barrier(k);
-        self.chest_game_logic(k, 0x181, 100, 1);
+        self.mind().chest_host(
+            k,
+            ChestGame {
+                asks: 0x181,
+                price: 100,
+                begins: 0x17f,
+                no: 0x180,
+                goes_on: 0x17f,
+                over: 0x163,
+            },
+            1,
+        );
     }
 
     pub fn zoro(&mut self, k: usize) {

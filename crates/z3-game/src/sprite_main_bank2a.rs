@@ -24,9 +24,28 @@ use crate::sprite_main_bank0::{
 };
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
+use z3_kit::natives::gifts::GreatFish;
+use z3_kit::natives::minigames;
+use z3_kit::natives::{Head, Hooded, King, KingsCast};
 use z3_kit::natives::{Mind, orbit::swing};
 
 type DrawPiece = (i8, i8, u16, u8);
+
+/// The numbers of the original's king and what he makes.
+const KINGS_CAST: KingsCast = KingsCast {
+    king: 0xd6,
+    stunned: 0xd7,
+    weapon: 0xc9,
+};
+
+const DIGGING: minigames::Game = minigames::Game {
+    asks: 0x187,
+    price: 80,
+    begins: 0x188,
+    no: 0x189,
+    goes_on: 0x18a,
+    over: 0x18b,
+};
 
 pub trait SpriteMainBank2aRuntime: z3_engine::sprite::SpriteHooks {
     fn direction_to_face_link_with_differences(
@@ -509,30 +528,14 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     pub fn sprite_phantom_ganon(&mut self, k: usize) {
-        const GFX: [u8; 4] = [0, 1, 2, 1];
-        const XV: [u8; 2] = [32, (-32i8) as u8];
-        const YV: [u8; 2] = [16, (-16i8) as u8];
         if self.game.sprite(k).ai_state() == 0 {
             self.phantom_ganon_draw(k);
-            if self.body().sprite_return_if_inactive(k) {
-                return;
-            }
-            self.body().sprite_move_y(k);
-            let s = self.game.sprite(k).subtype2().wrapping_add(1);
-            self.game.set_sprite_subtype2(k, s);
-            if s & 31 == 0 {
-                let yv = self.game.sprite(k).velocity_y().wrapping_sub(1);
-                self.game.set_sprite_velocity_y(k, yv);
-                if yv == 252 {
-                    if let Some(j) = self.runtime.spawn_boss_poof(self.game, k) {
-                        self.set_sprite_y(j, self.sprite_y(j).wrapping_sub(20));
-                    }
-                } else if yv == 251 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_sprite_velocity_y(k, (-4i8) as u8);
+            self.mind().phantom_rises(k, &mut |mind, k| {
+                let mut bank = SpriteMainBank2a::of(mind);
+                if let Some(j) = bank.spawn_boss_poof(k) {
+                    bank.set_sprite_y(j, bank.sprite_y(j).wrapping_sub(20));
                 }
-            }
+            });
         } else {
             self.ganon_bat_draw(k);
             if self.game.sprite(k).pause() != 0 {
@@ -542,66 +545,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x8000,
                 );
             }
-            if self.body().sprite_return_if_inactive(k) {
-                return;
-            }
-            self.game.set_sprite_graphics(
-                k,
-                GFX[(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3) as usize],
-            );
-            if self.game.sprite(k).main_delay() != 0 {
-                if self.game.sprite(k).main_delay() < 208 {
-                    let j = (self.game.sprite(k).head_direction() & 1) as usize;
-                    let y =
-                        self.game
-                            .sprite(k)
-                            .velocity_y()
-                            .wrapping_add(if j != 0 { 255 } else { 1 });
-                    self.game.set_sprite_velocity_y(k, y);
-                    if y == YV[j] {
-                        self.game.set_sprite_head_direction(
-                            k,
-                            self.game.sprite(k).head_direction().wrapping_add(1),
-                        );
-                    }
-                    let j = (self.game.sprite(k).scratch_d() & 1) as usize;
-                    let x =
-                        self.game
-                            .sprite(k)
-                            .velocity_x()
-                            .wrapping_add(if j != 0 { 255 } else { 1 });
-                    self.game.set_sprite_velocity_x(k, x);
-                    if x == XV[j] {
-                        self.game.set_sprite_scratch_d(
-                            k,
-                            self.game.sprite(k).scratch_d().wrapping_add(1),
-                        );
-                    }
-                    if x == 0 {
-                        self.runtime.sfx3_with_pan(self.game, k, 0x1e);
-                    }
-                }
-                let x = self.game.get_u16(at::LINK_X_COORD) & 0xff00 | 0x78;
-                let y = self.game.get_u16(at::LINK_Y_COORD) & 0xff00 | 0x50;
-                let (ptx, pty) = self
-                    .runtime
-                    .project_speed_towards_location(self.game, k, x, y, 5);
-                let xv = self.game.sprite(k).velocity_x();
-                let yv = self.game.sprite(k).velocity_y();
-                self.game.set_sprite_velocity_x(k, xv.wrapping_add(ptx));
-                self.game.set_sprite_velocity_y(k, yv.wrapping_add(pty));
-                self.body().sprite_move_xy(k);
-                self.game.set_sprite_velocity_x(k, xv);
-                self.game.set_sprite_velocity_y(k, yv);
-            } else {
-                self.body().sprite_move_xy(k);
-                if self.game.sprite(k).velocity_x() != 64 {
-                    self.game
-                        .set_sprite_velocity_x(k, self.game.sprite(k).velocity_x().wrapping_add(1));
-                    self.game
-                        .set_sprite_velocity_y(k, self.game.sprite(k).velocity_y().wrapping_sub(1));
-                }
-            }
+            self.mind().phantom_flies(k);
         }
     }
 
@@ -641,18 +585,12 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         let i = self.game.sprite(k).graphics() as usize * 8;
         self.runtime.draw_multiple(self.game, k, &D[i..i + 8]);
     }
-    pub fn swish_every16_frames(&mut self, k: usize) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 15 == 0 {
-            self.runtime.sfx3_with_pan(self.game, k, 6);
-        }
-    }
-
     pub fn sprite_ganon_trident(&mut self, k: usize) {
         self.trident_draw(k);
         Mind::new(self.game, self.runtime).trident(
             k,
-            &mut |mind, k| SpriteMainBank2a::of(mind).swish_every16_frames(k),
-            &mut |mind, x, y| SpriteMainBank2a::of(mind).ganon_attempt_trident_catch(x, y),
+            &mut |mind, k| mind.swishes(k),
+            &mut |mind, x, y| mind.is_there(x, y),
         );
     }
     pub fn sprite_fire_bat_trailer(&mut self, k: usize) {
@@ -687,29 +625,12 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         Mind::new(self.game, self.runtime).fire_bat(
             k,
             &mut |mind, k| {
-                SpriteMainBank2a::of(mind).get_position_relative_to_the_great_overlord_ganon(k);
+                mind.bat_circles(k);
             },
             &mut |mind, k| {
                 SpriteMainBank2a::of(mind).fire_bat_animate(k);
             },
         );
-    }
-    pub fn get_position_relative_to_the_great_overlord_ganon(&mut self, k: usize) {
-        const X: [i8; 2] = [20, -18];
-        const Y: [i8; 2] = [-20, -20];
-        let j = self.game.sprite(0).scratch_d() as usize;
-        let x = u16::from_le_bytes([
-            self.game.boss_orbit_x_low(k),
-            self.game.boss_orbit_x_high(k),
-        ])
-        .wrapping_add_signed(X[j] as i16);
-        let y = u16::from_le_bytes([
-            self.game.boss_orbit_y_low(k),
-            self.game.boss_orbit_y_high(k),
-        ])
-        .wrapping_add_signed(Y[j] as i16);
-        self.set_sprite_x(k, x);
-        self.set_sprite_y(k, y);
     }
     pub fn fire_bat_animate(&mut self, k: usize) {
         const G: [u8; 4] = [4, 5, 6, 5];
@@ -739,75 +660,10 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             }
         }
     }
-    pub fn ganon_attempt_trident_catch(&self, x: u16, y: u16) -> bool {
-        self.game
-            .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(x)
-            .wrapping_add(4)
-            < 8
-            && self
-                .game
-                .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(y)
-                .wrapping_add(4)
-                < 8
-    }
-    pub fn ganon_handle_fire_bat_circle(&mut self, _k: usize) {
-        const X: [i8; 16] = [
-            0, 16, 24, 28, 32, 28, 24, 16, 0, -16, -24, -28, -32, -28, -24, -16,
-        ];
-        const Y: [i8; 16] = [
-            32, 28, 24, 16, 0, -16, -24, -28, -32, -28, -24, -16, 0, 16, 24, 28,
-        ];
-        let phase = self.game.boss_orbit_phase().wrapping_sub(4);
-        self.game.set_boss_orbit_phase(phase);
-        for i in 0..8 {
-            let t = phase.wrapping_add((i * 64) as u16) & 0x1ff;
-            if self.game.sprite(i + 1).ai_state() != 2 {
-                let j = (((t >> 5).wrapping_sub(4)) & 15) as usize;
-                self.game.set_sprite_velocity_x(i + 1, (X[j] >> 2) as u8);
-                self.game.set_sprite_velocity_y(i + 1, (Y[j] >> 2) as u8);
-            }
-            let x = self
-                .sprite_x(0)
-                .wrapping_add_signed(swing(t, self.game.boss_orbit_radius()) as i16);
-            self.game.set_boss_orbit_x_low(i + 1, x as u8);
-            self.game.set_boss_orbit_x_high(i + 1, (x >> 8) as u8);
-            let y = self
-                .sprite_y(0)
-                .wrapping_add_signed(
-                    swing(t.wrapping_add(0x80), self.game.boss_orbit_radius()) as i16
-                );
-            self.game.set_boss_orbit_y_low(i + 1, y as u8);
-            self.game.set_boss_orbit_y_high(i + 1, (y >> 8) as u8);
-        }
-        self.game.set_u8(at::TMP_COUNTER, 8);
-    }
-    pub fn ganon_spawn_spiral_bat(&mut self, k: usize) {
-        if let Some(j) = self.runtime.spawn_dynamic_ex(self.game, k, 0xc9, 8) {
-            self.runtime.set_spawned_coordinates(self.game, j);
-            self.game.set_sprite_animation_clock(j, 4);
-            self.game.set_sprite_cel_flags(j, 3);
-            self.game.set_sprite_flags3(j, 0x40);
-            self.game.set_sprite_flags2(j, 1);
-            self.game.set_sprite_deflection_bits(j, 0x80);
-            self.game.set_sprite_y_high(j, 128);
-            self.game.set_sprite_main_delay(j, 48);
-            self.game.set_sprite_bump_damage(j, 7);
-            self.game.set_sprite_ignore_projectile(j, 7);
-        }
-    }
-
     pub fn sprite_d6_ganon(&mut self, k: usize) {
         let state = self.game.sprite(k).ai_state();
         if (state as i8) < 0 {
-            if self.body().sprite_return_if_inactive(k) {
-                return;
-            }
-            if self.game.sprite(k).main_delay() == 0 {
-                self.game.set_sprite_state(k, 0);
-            }
-            if self.game.sprite(k).main_delay() & 1 == 0 {
+            if self.mind().kings_image(k) {
                 self.ganon_draw(k);
             }
             return;
@@ -822,426 +678,26 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         }
         self.game.set_sprite_room(k, room);
         self.ganon_draw(k);
-        if self.game.sprite(k).aux1_delay() != 0 {
-            self.game.set_sprite_graphics(k, 15);
-            self.ganon_enable_invincibility(k);
-            self.body().sprite_check_damage_to_and_from_link(k);
-            return;
-        }
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        match self.game.sprite(k).aux2_delay() {
-            1 => self.runtime.extinguish_torch(self.game, false),
-            16 => self.runtime.extinguish_torch(self.game, true),
-            _ => {}
-        }
-        let (side, delta) = self.runtime.is_right_of_link(self.game, k);
-        const HEAD: [u8; 2] = [2, 0];
-        self.game.set_sprite_head_direction(
-            k,
-            if (delta as u8).wrapping_add(32) < 64 {
-                1
-            } else {
-                HEAD[side as usize]
-            },
-        );
-        if self.game.sprite(k).aux4_delay() != 0 {
-            self.game
-                .set_sprite_ignore_projectile(k, self.game.sprite(k).aux4_delay());
-            if self.body().sprite_return_if_recoiling(k) {
-                return;
-            }
-            self.game.set_sprite_main_delay(k, 0);
-            return;
-        }
-        if self.game.sprite(k).ignore_projectile() | self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED)
-            == 0
-            && room == 2
-        {
-            self.body().sprite_check_damage_to_and_from_link(k);
-        }
-        self.game.set_sprite_ignore_projectile(k, 0);
-        match state {
-            0 => {
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_main_delay(k, 128);
-                } else if d == 32 {
-                    self.game.set_u8(at::MUSIC_CONTROL, 0x1f);
-                } else if d == 64 {
-                    self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x16f);
-                    self.body().sprite_show_message_minimal();
-                }
-            }
-            1 => {
-                self.ganon_health_floor(k, 208);
-                let d = self.game.sprite(k).main_delay();
-                if d < 64 {
-                    if d == 0 {
-                        self.ganon_select_warp_location(k, 5);
-                    } else {
-                        self.game.set_sprite_graphics(
-                            k,
-                            [2, 10][self.game.sprite(k).scratch_d() as usize],
-                        );
-                    }
-                } else if d != 64 {
-                    self.ganon_phase1_animate_trident_spin(k);
-                } else {
-                    const X: [i8; 2] = [24, -16];
-                    const Y: [i8; 2] = [4, 4];
-                    const XV: [i8; 16] = [
-                        32, 28, 24, 16, 0, -16, -24, -28, -32, -28, -24, -16, 0, 16, 24, 28,
-                    ];
-                    const YV: [i8; 16] = [
-                        0, 16, 24, 28, 32, 28, 24, 16, 0, -16, -24, -28, -32, -28, -24, -16,
-                    ];
-                    self.game.set_sprite_scratch_g(k, 0);
-                    if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0xc9) {
-                        self.runtime.set_spawned_coordinates(self.game, j);
-                        let side = self.game.sprite(k).scratch_d() as usize;
-                        self.set_sprite_x(j, self.sprite_x(j).wrapping_add_signed(X[side] as i16));
-                        self.set_sprite_y(j, self.sprite_y(j).wrapping_add_signed(Y[side] as i16));
-                        self.body().sprite_apply_speed_towards_link(k, 31);
-                        let a = self
-                            .runtime
-                            .convert_velocity_to_angle(
-                                self.game.sprite(k).velocity_x(),
-                                self.game.sprite(k).velocity_y(),
-                            )
-                            .wrapping_sub(2)
-                            & 15;
-                        self.game.set_sprite_velocity_x(j, XV[a as usize] as u8);
-                        self.game.set_sprite_velocity_y(j, YV[a as usize] as u8);
-                        self.game.set_sprite_main_delay(j, 112);
-                        self.game.set_sprite_animation_clock(j, 2);
-                        self.game.set_sprite_cel_flags(j, 1);
-                        self.game.set_sprite_flags2(j, 4);
-                        self.game.set_sprite_deflection_bits(j, 0x84);
-                        self.game.set_sprite_scratch_d(j, 2);
-                        self.game.set_sprite_bump_damage(j, 7);
-                        self.game.set_sprite_ignore_projectile(j, 7);
-                    }
-                }
-            }
-            2 => {
-                self.ganon_health_floor(k, 208);
-                self.game
-                    .set_sprite_graphics(k, [0, 8][self.game.sprite(k).scratch_d() as usize]);
-                if self.game.sprite(k).main_delay() != 0 {
-                    self.game.set_sprite_ignore_projectile(
-                        k,
-                        self.game.sprite(k).ignore_projectile().wrapping_add(1),
-                    );
-                    if self.game.sprite(k).main_delay() & 1 != 0 {
-                        self.game.set_sprite_graphics(k, 255);
-                    }
-                }
-            }
-            3 => {
-                self.ganon_health_floor(k, 208);
-                if self.game.sprite(k).main_delay() != 0 {
-                    self.ganon_phase1_animate_trident_spin(k);
-                } else {
-                    self.game.set_sprite_ai_state(k, 6);
-                    self.game.set_sprite_main_delay(k, 127);
-                    self.ganon_handle_animation_idle(k);
-                }
-            }
-            4 => {
-                self.ganon_health_floor(k, 208);
-                if self.game.sprite(k).main_delay() != 0 {
-                    self.ganon_shake_head(k);
-                } else {
-                    self.ganon_select_warp_location(k, 5);
-                }
-            }
-            5 | 10 | 13 | 18 => {
-                if state == 13 {
-                    self.game.set_sprite_health(k, 100);
-                }
-                self.game.set_sprite_ignore_projectile(
-                    k,
-                    self.game.sprite(k).ignore_projectile().wrapping_add(1),
-                );
-                let x = u16::from_le_bytes([
-                    self.game.get_u8(at::SWAMOLA_TARGET_X_LO),
-                    self.game.sprite(k).x_high(),
-                ]);
-                let y = u16::from_le_bytes([
-                    self.game.get_u8(at::SWAMOLA_TARGET_Y_LO),
-                    self.game.sprite(k).y_high(),
-                ]);
-                if self.ganon_attempt_trident_catch(x, y) {
-                    self.game
-                        .set_sprite_scratch_d(k, self.game.sprite(k).subtype() >> 2);
-                    let hp = self.game.sprite(k).health();
-                    let (ns, delay) = if state == 5 {
-                        (2, 32)
-                    } else if hp >= 161 {
-                        (11, 40)
-                    } else if hp >= 97 {
-                        (14, 40)
-                    } else {
-                        (17, 104)
-                    };
-                    self.game.set_sprite_ai_state(k, ns);
-                    self.game.set_sprite_main_delay(k, delay);
-                } else {
-                    let (xv, yv) = self
-                        .runtime
-                        .project_speed_towards_location(self.game, k, x, y, 32);
-                    self.body().sprite_approach_target_speed(k, xv, yv);
-                    self.body().sprite_move_xy(k);
-                    if self.game.sprite(k).main_delay() == 0
-                        || self.game.get_u8(at::FRAME_COUNTER) & 1 != 0
-                    {
-                        self.game.set_sprite_graphics(k, 255);
-                        return;
-                    }
-                    self.game
-                        .set_sprite_graphics(k, [2, 10][self.game.sprite(k).scratch_d() as usize]);
-                    if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
-                        if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0xd6) {
-                            self.runtime.set_spawned_coordinates(self.game, j);
-                            self.game.set_sprite_ignore_projectile(j, 24);
-                            self.game.set_sprite_main_delay(j, 24);
-                            self.game.set_sprite_ai_state(j, 255);
-                            self.game
-                                .set_sprite_graphics(j, self.game.sprite(k).graphics());
-                            self.game
-                                .set_sprite_head_direction(j, self.game.sprite(k).head_direction());
-                        }
-                    }
-                }
-            }
-            6 => {
-                self.ganon_health_floor(k, 208);
-                if self.game.sprite(k).main_delay() == 0 {
-                    if self.game.sprite(k).health() >= 209 {
-                        self.game.set_sprite_ai_state(k, 1);
-                        self.game.set_sprite_main_delay(k, 128);
-                    } else {
-                        self.game.set_sprite_main_delay(k, 255);
-                        self.game.set_sprite_ai_state(k, 7);
-                    }
-                } else {
-                    self.ganon_shake_head(k);
-                }
-            }
-            7 => {
-                self.ganon_health_floor(k, 160);
-                self.game.set_boss_orbit_radius(40);
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 8);
-                    self.game.set_sprite_main_delay(k, 255);
-                } else {
-                    if d < 0xc0 && d & 15 == 0 {
-                        self.ganon_spawn_spiral_bat(k);
-                    }
-                    self.ganon_phase1_animate_trident_spin(k);
-                    self.ganon_handle_fire_bat_circle(k);
-                }
-            }
-            8 => {
-                const TAB: [i8; 16] = [0, 0, 0, 0, -1, -1, -2, -1, 0, 0, 0, 0, 1, 2, 1, 1];
-                const DEL: [u8; 8] = [0x10, 0x30, 0x50, 0x70, 0x90, 0xb0, 0xd0, 0xbd];
-                self.ganon_health_floor(k, 160);
-                let d = self.game.sprite(k).main_delay();
-                if d == 0 {
-                    self.game.set_sprite_ai_state(k, 9);
-                    self.game.set_sprite_main_delay(k, 127);
-                    self.ganon_handle_animation_idle(k);
-                    for j in (1..=8).rev() {
-                        self.game.set_sprite_ai_state(j, 2);
-                        self.game.set_sprite_main_delay(j, DEL[j - 1]);
-                    }
-                } else {
-                    self.game.set_boss_orbit_radius(
-                        self.game
-                            .boss_orbit_radius()
-                            .wrapping_add_signed(TAB[(d >> 4 & 15) as usize]),
-                    );
-                    self.ganon_phase1_animate_trident_spin(k);
-                    self.ganon_handle_fire_bat_circle(k);
-                }
-            }
-            9 => {
-                self.ganon_health_floor(k, 160);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.ganon_select_warp_location(k, 10);
-                } else {
-                    self.ganon_shake_head(k);
-                }
-            }
-            11 => {
-                self.game.set_sprite_ignore_projectile(
-                    k,
-                    self.game.sprite(k).ignore_projectile().wrapping_add(1),
-                );
-                self.ganon_handle_animation_idle(k);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_sprite_ai_state(k, 7);
-                } else if self.game.sprite(k).main_delay() & 1 != 0 {
-                    self.game.set_sprite_graphics(k, 255);
-                }
-            }
-            _ => self.ganon_late_state(k, state),
+        self.mind()
+            .trident_king(k, KINGS_CAST, room == 2, &mut |mind, k, what| {
+                SpriteMainBank2a::of(mind).ganon_does(k, what);
+            });
+    }
+
+    /// What the original shows and tells while he fights.
+    fn ganon_does(&mut self, k: usize, what: King) {
+        match what {
+            King::Greets => self.mind().show_message(0x16f),
+            King::Sings => self.game.set_u8(at::MUSIC_CONTROL, 0x1f),
+            King::Threatens => self.mind().show_message(0x170),
+            King::Shakes(shakes) => self
+                .game
+                .set_u8(at::SOUND_EFFECT_AMBIENT, if shakes { 7 } else { 5 }),
+            King::BreaksFloor => self.ganon_spawn_falling_tiles_overlord(k),
+            King::Darkens(slowly) => self.runtime.extinguish_torch(self.game, slowly),
         }
     }
 
-    fn ganon_health_floor(&mut self, k: usize, floor: u8) {
-        if self.game.sprite(k).health() < floor.wrapping_add(1) {
-            self.game.set_sprite_health(k, floor);
-        }
-    }
-    fn ganon_late_state(&mut self, k: usize, state: u8) {
-        let delay = self.game.sprite(k).main_delay();
-        match state {
-            12 => {
-                if delay == 0 {
-                    self.ganon_select_warp_location(k, 13);
-                    return;
-                }
-                let mut frame = 0usize;
-                if delay < 96 {
-                    frame = 1;
-                    if delay < 72 {
-                        if delay == 66 {
-                            self.ganon_func1(k, 3);
-                        }
-                        frame = 2;
-                    }
-                }
-                if self.game.sprite(k).scratch_d() != 0 {
-                    frame += 3;
-                }
-                self.game
-                    .set_sprite_graphics(k, [5, 6, 7, 13, 14, 10][frame]);
-                if self.game.sprite(k).hit_timer() & 127 == 1 {
-                    self.game.set_sprite_ai_state(k, 15);
-                    self.game.set_sprite_velocity_z(k, 24);
-                    self.game.set_sprite_main_delay(k, 0);
-                }
-            }
-            14 => {
-                self.game.set_sprite_ignore_projectile(
-                    k,
-                    self.game.sprite(k).ignore_projectile().wrapping_add(1),
-                );
-                self.ganon_handle_animation_idle(k);
-                self.game.set_sprite_scratch_g(k, 0);
-                if delay == 0 {
-                    if self.runtime.random_number(self.game) & 1 != 0 {
-                        self.ganon_select_warp_location(k, 13);
-                    } else {
-                        self.game.set_sprite_main_delay(k, 127);
-                        self.game.set_sprite_ai_state(k, 12);
-                    }
-                } else if delay & 1 != 0 {
-                    self.game.set_sprite_graphics(k, 255);
-                }
-            }
-            15 => {
-                if delay != 0 {
-                    if delay == 1 {
-                        self.game.set_sprite_ai_state(k, 16);
-                        self.game.set_sprite_velocity_z(k, 160);
-                        return;
-                    }
-                } else {
-                    self.body().sprite_move_z(k);
-                    let z = self.game.sprite(k).velocity_z().wrapping_sub(1);
-                    self.game.set_sprite_velocity_z(k, z);
-                    if z == 0 {
-                        self.game.set_sprite_main_delay(k, 32);
-                    }
-                }
-                self.game
-                    .set_sprite_graphics(k, [6, 14][self.game.sprite(k).scratch_d() as usize]);
-            }
-            16 => {
-                self.game.set_u16(at::BG1_Y_OFFSET, 0);
-                if delay != 0 {
-                    if delay == 1 {
-                        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
-                        self.ganon_select_warp_location(k, 13);
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                        self.ganon_spawn_falling_tiles_overlord(k);
-                        if self.game.sprite(k).animation_clock() >= 4 {
-                            self.ganon_select_warp_location(k, 10);
-                            self.game.set_sprite_health(k, 96);
-                            self.game.set_sprite_aux2_delay(k, 224);
-                            self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x170);
-                            self.body().sprite_show_message_minimal();
-                        }
-                    } else {
-                        self.game.set_u16(
-                            at::BG1_Y_OFFSET,
-                            if delay.wrapping_sub(1) & 1 != 0 {
-                                u16::MAX
-                            } else {
-                                1
-                            },
-                        );
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-                    }
-                } else {
-                    self.body().sprite_move_z(k);
-                    if (self.game.sprite(k).z() as i8) < 0 {
-                        self.game.set_sprite_velocity_z(k, 0);
-                        self.game.set_sprite_z(k, 0);
-                        self.game.set_sprite_main_delay(k, 96);
-                        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
-                        self.runtime.sfx2_with_pan(self.game, k, 0xc);
-                    }
-                    self.game
-                        .set_sprite_graphics(k, [2, 10][self.game.sprite(k).scratch_d() as usize]);
-                }
-            }
-            17 => {
-                self.game
-                    .set_sprite_graphics(k, [6, 14][self.game.sprite(k).scratch_d() as usize]);
-                if delay == 0 {
-                    self.ganon_select_warp_location(k, 18);
-                    return;
-                } else if delay == 52 {
-                    self.ganon_func1(k, 5);
-                } else if delay < 52 {
-                    self.game
-                        .set_sprite_graphics(k, [7, 10][self.game.sprite(k).scratch_d() as usize]);
-                }
-                if delay >= 72 || delay < 40 {
-                    self.game.set_sprite_ignore_projectile(
-                        k,
-                        self.game.sprite(k).ignore_projectile().wrapping_add(1),
-                    );
-                    if delay & 1 != 0 {
-                        self.game.set_sprite_graphics(k, 255);
-                    }
-                }
-                self.ganon_enable_invincibility(k);
-            }
-            19 => {
-                self.game.set_sprite_cel_flags(k, 5);
-                self.game.set_sprite_flags(k, 2);
-                if delay == 0 {
-                    self.game.set_sprite_cel_flags(k, 1);
-                    self.ganon_select_warp_location(k, 18);
-                    self.game.set_sprite_kind(k, 0xd6);
-                    self.game.set_sprite_hit_timer(k, 0);
-                } else {
-                    self.game
-                        .set_sprite_graphics(k, [5, 13][self.game.sprite(k).scratch_d() as usize]);
-                }
-            }
-            _ => {}
-        }
-    }
     pub fn ganon_draw(&mut self, k: usize) {
         // The runtime's Ganon callback routes back to this bank; implement the
         // C draw directly rather than recursing through that callback.
@@ -1316,15 +772,6 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.body().sprite_get_16_bit_coords(k);
     }
 
-    pub fn ganon_enable_invincibility(&mut self, k: usize) {
-        if self.game.sprite(k).hit_timer() & 127 == 26 {
-            self.game.set_sprite_hit_timer(k, 0);
-            self.game.set_sprite_ai_state(k, 19);
-            self.game.set_sprite_main_delay(k, 127);
-            self.game.set_sprite_kind(k, 215);
-        }
-    }
-
     pub fn ganon_spawn_falling_tiles_overlord(&mut self, k: usize) {
         const TY: [u8; 4] = [12, 13, 14, 15];
         const X: [u8; 4] = [0x18, 0xd8, 0xd8, 0x18];
@@ -1346,87 +793,6 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             .set_controller_y_high(j, (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8);
         self.game.set_controller_scratch_a(j, 0);
         self.game.set_controller_timer(j, 0);
-    }
-
-    pub fn ganon_func1(&mut self, k: usize, t: u8) {
-        self.game.set_u8(at::TMP_COUNTER, t);
-        let Some(j) = self.runtime.spawn_dynamic_ex(self.game, k, 0xc9, 8) else {
-            return;
-        };
-        self.runtime.sfx2_with_pan(self.game, k, 0x2a);
-        self.runtime.set_spawned_coordinates(self.game, j);
-        self.game.set_sprite_ignore_projectile(j, t);
-        self.game.set_sprite_animation_clock(j, t);
-        self.game.set_sprite_cel_flags(j, 3);
-        self.game.set_sprite_flags3(j, 0x40);
-        self.game.set_sprite_flags2(j, 0x21);
-        self.game.set_sprite_deflection_bits(j, 0x40);
-        self.set_sprite_y(
-            j,
-            self.sprite_y(j)
-                .wrapping_add_signed(if self.game.sprite(k).scratch_d() != 0 {
-                    -16
-                } else {
-                    0
-                }),
-        );
-        self.body().sprite_apply_speed_towards_link(j, 32);
-        self.game.set_sprite_main_delay(j, 16);
-        self.game
-            .set_sprite_scratch_a(j, self.game.sprite(0).x_low());
-        self.game
-            .set_sprite_scratch_b(j, self.game.sprite(0).x_high());
-        self.game
-            .set_sprite_scratch_c(j, self.game.sprite(0).y_low());
-        self.game
-            .set_sprite_scratch_e(j, self.game.sprite(0).y_high());
-        self.game.set_sprite_bump_damage(j, 7);
-        self.game.set_sprite_ignore_projectile(j, 7);
-    }
-
-    pub fn ganon_phase1_animate_trident_spin(&mut self, k: usize) {
-        const GF: [u8; 16] = [8, 7, 6, 5, 4, 3, 2, 1, 8, 7, 6, 5, 4, 3, 2, 1];
-        const GX: [u8; 16] = [0, 0, 1, 1, 0, 0, 1, 1, 8, 8, 9, 9, 8, 8, 9, 9];
-        let j = ((self.game.sprite(k).main_delay() >> 2 & 7)
-            + if self.game.sprite(k).scratch_d() != 0 {
-                8
-            } else {
-                0
-            }) as usize;
-        self.game.set_sprite_scratch_g(k, GF[j]);
-        self.game.set_sprite_graphics(k, GX[j]);
-        self.swish_every16_frames(k);
-    }
-
-    pub fn ganon_handle_animation_idle(&mut self, k: usize) {
-        let d = self.game.sprite(k).scratch_d() as usize;
-        self.game.set_sprite_scratch_g(k, [9, 10][d]);
-        self.game.set_sprite_graphics(k, [2, 10][d]);
-    }
-
-    pub fn ganon_select_warp_location(&mut self, k: usize, state: u8) {
-        const NEXT: [u8; 32] = [
-            4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0,
-            1, 2, 3,
-        ];
-        const Y: [u8; 8] = [0x40, 0x30, 0x30, 0x40, 0xb0, 0xc0, 0xc0, 0xb0];
-        const X: [u8; 8] = [0x30, 0x50, 0xa0, 0xc0, 0x40, 0x60, 0x90, 0xb0];
-        let j = NEXT[((self.runtime.random_number(self.game) & 3)
-            | self.game.sprite(k).subtype().wrapping_shl(2)) as usize];
-        self.game.set_sprite_subtype(k, j);
-        self.game.set_u8(at::SWAMOLA_TARGET_X_LO, X[j as usize]);
-        self.game.set_u8(at::SWAMOLA_TARGET_Y_LO, Y[j as usize]);
-        self.game.set_sprite_ai_state(k, state);
-        self.game.set_sprite_velocity_x(k, 0);
-        self.game.set_sprite_velocity_y(k, 0);
-        self.game.set_sprite_main_delay(k, 48);
-        self.runtime.sfx3_with_pan(self.game, k, 0x28);
-    }
-
-    pub fn ganon_shake_head(&mut self, k: usize) {
-        const H: [u8; 18] = [0, 0, 0, 1, 2, 2, 2, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 16];
-        self.game
-            .set_sprite_head_direction(k, H[(self.game.sprite(k).main_delay() >> 3) as usize]);
     }
 
     pub fn sprite_prep_swamola_initialize_segments(&mut self, k: usize) {
@@ -1614,28 +980,6 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             SpriteMainBank2a::of(mind).blind_spit_fireball(k, mask)
         });
     }
-    pub fn blind_spawn_head(&mut self, k: usize) {
-        if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0xce) {
-            self.runtime.set_spawned_coordinates(self.game, j);
-            self.game.set_sprite_flags3(j, 0x5b);
-            self.game.set_sprite_cel_flags(j, 0xb);
-            self.game.set_sprite_deflection_bits(j, 4);
-            self.game.set_sprite_scratch_a(j, 2);
-            self.game.set_sprite_flags2(j, 1);
-            self.game.set_sprite_flags4(j, 0);
-            self.game.set_sprite_flags(j, 0);
-            self.game.set_sprite_z(j, 23);
-            self.game
-                .set_sprite_y_low(j, self.game.sprite(j).y_low().wrapping_add(23));
-            self.game
-                .set_sprite_scratch_g(j, (self.game.sprite(j).x_low() >> 7) & 1);
-            self.game.set_sprite_animation_clock(
-                j,
-                (self.game.sprite(j).y_low().wrapping_sub(23) >> 7) & 1,
-            );
-            self.game.set_sprite_main_delay(j, 48);
-        }
-    }
     pub fn sprite_ce_blind(&mut self, k: usize) {
         let a = self.game.sprite(k).scratch_a();
         if (a as i8) < 0 {
@@ -1664,267 +1008,17 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             .set_sprite_object_priority(k, self.game.sprite(k).object_priority() | 0x30);
         self.blind_draw(k);
         self.game.set_sprite_cel_flags(k, 1);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        let a = self.game.sprite(k).scratch_f();
-        if a != 0 {
-            self.game.set_sprite_scratch_f(k, a - 1);
-        }
-        if a == 11 {
-            self.game.set_sprite_hit_timer(k, 0);
-            self.game.set_sprite_wall_collision(k, 0);
-            if self.game.sprite(k).aux4_delay() == 0 {
-                self.game.set_sprite_health(k, 128);
-                self.game.set_sprite_aux4_delay(k, 48);
-                self.game
-                    .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() & 1);
-                let heads = self.game.sprite(k).subpixel_z().wrapping_add(1);
-                self.game.set_sprite_subpixel_z(k, heads);
-                if heads < 3 {
-                    self.game.set_sprite_wall_collision(k, 96);
-                    self.game.set_sprite_subtype(k, 1);
-                } else {
-                    self.game.set_sprite_subpixel_z(k, 0);
-                    let defeated = self.game.get_u8(at::SPRITE_LIMIT_INSTANCE).wrapping_add(1);
-                    self.game.set_u8(at::SPRITE_LIMIT_INSTANCE, defeated);
-                    if defeated == 3 {
-                        self.body().sprite_kill_friends();
-                        self.game.set_sprite_state(k, 4);
-                        self.game.set_sprite_scratch_a(k, 0);
-                        self.game.set_sprite_main_delay(k, 255);
-                        self.game.set_sprite_hit_timer(k, 255);
-                        self.game.set_u8(
-                            at::FLAG_BLOCK_LINK_MENU,
-                            self.game.get_u8(at::FLAG_BLOCK_LINK_MENU).wrapping_add(1),
-                        );
-                        self.runtime.sfx3_with_pan(self.game, k, 0x22);
-                        return;
-                    }
-                    self.game.set_sprite_velocity_y(k, 0);
-                    self.game.set_sprite_velocity_x(k, 0);
-                    self.game.set_sprite_scratch_c(k, 6);
-                    self.game.set_sprite_aux2_delay(k, 255);
-                    self.game.set_sprite_ignore_projectile(k, 255);
-                    self.blind_spawn_head(k);
+        self.mind().hooded(
+            k,
+            &mut |mind, k| mind.host.spawn_fireball(mind.game, k),
+            &mut |mind, k, what| match what {
+                Hooded::Greets => mind.show_message(0x123),
+                Hooded::Appears => {
+                    let _ = SpriteMainBank2a::of(mind).spawn_boss_poof(k);
                 }
-            }
-        }
-        if self.game.sprite(k).scratch_a() != 0 {
-            const G: [u8; 7] = [20, 19, 18, 17, 16, 15, 15];
-            if self.game.sprite(k).main_delay() == 0 {
-                self.game.set_sprite_state(k, 0);
-            }
-            self.game
-                .set_sprite_graphics(k, G[(self.game.sprite(k).main_delay() >> 3) as usize]);
-            return;
-        }
-        self.game
-            .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-        if self.game.sprite(k).subtype2() & 1 == 0 {
-            self.game
-                .set_sprite_main_delay(k, self.game.sprite(k).main_delay().wrapping_add(1));
-        }
-        if self.game.sprite(k).aux1_delay() != 0 {
-            self.game.set_sprite_ai_state(k, 0);
-            if self.game.sprite(k).aux1_delay() == 8 {
-                self.blind_spawn_laser(k);
-            }
-            self.blind_check_bump_damage(k);
-            return;
-        }
-        self.game.set_u8(
-            at::BLIND_MAIDEN_STATE,
-            self.game.get_u8(at::BLIND_MAIDEN_STATE).wrapping_add(1),
+                Hooded::Looks(way) => mind.host.spawn_probe_always(mind.game, k, way),
+            },
         );
-        if self.game.sprite(k).stunned() == 0 {
-            if self.game.sprite(k).ai_state() != 0 {
-                self.game.set_sprite_aux1_delay(k, 16);
-                self.game.set_sprite_stunned(k, 128);
-                self.game.set_sprite_ai_state(k, 0);
-            }
-        } else {
-            self.game
-                .set_sprite_stunned(k, self.game.sprite(k).stunned().wrapping_sub(1));
-            self.game.set_sprite_ai_state(k, 0);
-        }
-        self.game
-            .set_sprite_x_high(k, (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8);
-        self.game
-            .set_sprite_y_high(k, (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8);
-        match self.game.sprite(k).scratch_c() {
-            0 => {
-                self.game.set_u8(at::TRANSFER_VAR6, 0);
-                self.game.set_u8(at::TRANSFER_VAR7, 0xa0);
-                let d = self.game.sprite(k).aux2_delay();
-                if d == 0 {
-                    self.game.set_sprite_scratch_c(k, 1);
-                    self.game.set_sprite_aux2_delay(k, 96);
-                } else if d == 80 {
-                    self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x123);
-                    self.body().sprite_show_message_minimal();
-                } else if d == 24 {
-                    let _ = self.spawn_boss_poof(k);
-                }
-            }
-            1 => {
-                self.blind_check_bump_damage(k);
-                self.game.set_sprite_graphics(k, 9);
-                let d = self.game.sprite(k).aux2_delay();
-                if d == 0 {
-                    self.game.set_sprite_scratch_c(k, 2);
-                    self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_sprite_ignore_projectile(k, 0);
-                } else if d < 64 {
-                    self.game.set_sprite_velocity_y(k, (-8i8) as u8);
-                    self.body().sprite_move_y(k);
-                }
-                self.blind_animate(k);
-                self.game.set_sprite_head_direction(k, 4);
-            }
-            2 => {
-                const YV: [u8; 2] = [18, (-18i8) as u8];
-                const XV: [u8; 2] = [24, (-24i8) as u8];
-                const XP: [u8; 2] = [164, 76];
-                self.blind_check_bump_damage(k);
-                self.blind_animate(k);
-                let subtype2 = self.game.sprite(k).subtype2();
-                let change_wall = ((subtype2 & 127 == 0
-                    && self.body().sprite_is_below_link(k).a.wrapping_add(2)
-                        != self.game.sprite(k).scratch_d())
-                    || self.game.sprite(k).main_delay() == 0)
-                    && self.game.sprite(k).x_low() < 0x78;
-                if change_wall {
-                    self.game.set_sprite_scratch_c(k, 3);
-                    self.game
-                        .set_sprite_velocity_y(k, self.game.sprite(k).velocity_y() & !1);
-                    self.game
-                        .set_sprite_velocity_x(k, self.game.sprite(k).velocity_x() & !1);
-                    self.game.set_sprite_aux2_delay(k, 0x30);
-                    return;
-                }
-                let j = (self.game.sprite(k).scratch_b() & 1) as usize;
-                let y = self
-                    .game
-                    .sprite(k)
-                    .velocity_y()
-                    .wrapping_add(if j != 0 { 255 } else { 1 });
-                self.game.set_sprite_velocity_y(k, y);
-                if y == YV[j] {
-                    self.game
-                        .set_sprite_scratch_b(k, self.game.sprite(k).scratch_b().wrapping_add(1));
-                }
-                let j = (self.game.sprite(k).scratch_g() & 1) as usize;
-                let x = self.game.sprite(k).velocity_x();
-                if x != XV[j] {
-                    self.game
-                        .set_sprite_velocity_x(k, x.wrapping_add(if j != 0 { 255 } else { 1 }));
-                }
-                if self.game.sprite(k).x_low() & !1 == XP[j] {
-                    self.game
-                        .set_sprite_scratch_g(k, self.game.sprite(k).scratch_g().wrapping_add(1));
-                }
-                self.body().sprite_move_xy(k);
-                let wallcoll = self.game.sprite(k).wall_collision();
-                if wallcoll != 0 {
-                    self.blind_fireball_flurry(k, wallcoll);
-                } else if subtype2 & 7 == 0 {
-                    self.runtime.spawn_probe_always(
-                        self.game,
-                        k,
-                        self.game.sprite(k).head_direction() << 2,
-                    );
-                }
-            }
-            3 => {
-                self.blind_check_bump_damage(k);
-                if self.game.sprite(k).aux2_delay() != 0 {
-                    self.blind_decelerate_x(k);
-                    self.body().sprite_move_x(k);
-                    self.blind_decelerate_y(k);
-                } else {
-                    const YV: [u8; 2] = [64, (-64i8) as u8];
-                    const YP: [u8; 2] = [0x90, 0x50];
-                    let j = self.game.sprite(k).scratch_d().wrapping_sub(2) as usize;
-                    let y = self.game.sprite(k).velocity_y();
-                    if y != YV[j] {
-                        self.game
-                            .set_sprite_velocity_y(k, y.wrapping_add(if j != 0 { 254 } else { 2 }));
-                    }
-                    if self.game.sprite(k).y_low() & !3 == YP[j] {
-                        self.game.set_sprite_scratch_c(k, 4);
-                        self.game.set_sprite_scratch_b(
-                            k,
-                            self.game.sprite(k).scratch_d().wrapping_sub(1),
-                        );
-                    }
-                    self.body().sprite_move_xy(k);
-                    self.blind_decelerate_x(k);
-                }
-            }
-            4 => {
-                self.blind_check_bump_damage(k);
-                if self.game.sprite(k).subtype2() & 7 == 0 {
-                    let j = self.game.sprite(k).scratch_d().wrapping_sub(2) as usize;
-                    let gfx = [0, 9][j];
-                    if self.game.sprite(k).graphics() == gfx {
-                        self.game.set_sprite_main_delay(k, 254);
-                        self.game.set_sprite_scratch_c(k, 2);
-                        self.game
-                            .set_sprite_scratch_d(k, self.game.sprite(k).scratch_d() ^ 1);
-                        self.game
-                            .set_sprite_scratch_g(k, self.game.sprite(k).x_low() >> 7);
-                    } else {
-                        self.game.set_sprite_graphics(
-                            k,
-                            self.game.sprite(k).graphics().wrapping_add(if j != 0 {
-                                1
-                            } else {
-                                255
-                            }),
-                        );
-                    }
-                }
-                self.blind_decelerate_y(k);
-            }
-            5 => self.blind_fireball_flurry(k, 0x65),
-            6 => {
-                self.game.set_sprite_hit_timer(k, 0);
-                self.game.set_sprite_head_direction(k, 12);
-                let d = self.game.sprite(k).aux2_delay();
-                if d == 0 {
-                    self.game.set_sprite_scratch_c(k, 7);
-                    self.game.set_sprite_aux2_delay(k, 39);
-                    self.runtime.sfx1_with_pan(self.game, k, 0x13);
-                } else if d >= 224 {
-                    self.game
-                        .set_sprite_graphics(k, [14, 13, 12, 10][((d - 224) >> 3) as usize]);
-                } else {
-                    self.game.set_sprite_graphics(k, 14);
-                }
-            }
-            7 => {
-                let d = self.game.sprite(k).aux2_delay();
-                if d == 0 {
-                    self.game.set_sprite_scratch_c(k, 2);
-                    self.game.set_sprite_main_delay(k, 128);
-                    self.game.set_sprite_scratch_d(
-                        k,
-                        (self.game.sprite(k).y_low() >> 7).wrapping_add(2),
-                    );
-                    let x = self.game.sprite(k).x_low();
-                    self.game
-                        .set_sprite_scratch_g(k, x.wrapping_shl(2) | (x >> 7));
-                    self.game.set_sprite_velocity_x(k, 0);
-                    self.game.set_sprite_velocity_y(k, 0);
-                    self.game.set_sprite_ignore_projectile(k, 0);
-                } else {
-                    self.game
-                        .set_sprite_graphics(k, [10, 11, 12, 13, 14][(d >> 3) as usize]);
-                }
-            }
-            _ => {}
-        }
     }
     pub fn blind_draw(&mut self, k: usize) {
         const POOF: [DrawPiece; 37] = [
@@ -2115,24 +1209,9 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         );
     }
     pub fn blind_spit_fireball(&mut self, k: usize, mask: u8) -> Option<usize> {
-        const X: [i8; 16] = [
-            -32, -28, -24, -16, 0, 16, 24, 28, 32, 28, 24, 16, 0, -16, -24, -28,
-        ];
-        const Y: [i8; 16] = [
-            0, 16, 24, 28, 32, 28, 24, 16, 0, -16, -24, -28, -32, -28, -24, -16,
-        ];
-        if self.game.sprite(k).subtype2() & mask != 0 {
-            return None;
-        }
-        let j = self.runtime.spawn_fireball(self.game, k)?;
-        self.runtime.sfx3_with_pan(self.game, k, 0x19);
-        let i = self.game.sprite(k).head_direction() as usize;
-        self.game.set_sprite_velocity_x(j, X[i] as u8);
-        self.game.set_sprite_velocity_y(j, Y[i] as u8);
-        self.game
-            .set_sprite_deflection_bits(j, self.game.sprite(j).deflection_bits() | 8);
-        self.game.set_sprite_bump_damage(j, 4);
-        Some(j)
+        self.mind().hood_spits(k, mask, &mut |mind, k| {
+            mind.host.spawn_fireball(mind.game, k)
+        })
     }
     pub fn spawn_boss_poof(&mut self, k: usize) -> Option<usize> {
         let j = self.runtime.spawn_dynamic(self.game, k, 0xce)?;
@@ -2147,134 +1226,6 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.game.set_u8(at::SOUND_EFFECT_1, 12);
         Some(j)
     }
-    pub fn blind_fireball_flurry(&mut self, k: usize, a: u8) {
-        self.game
-            .set_sprite_wall_collision(k, self.game.sprite(k).wall_collision().wrapping_sub(1));
-        self.game.set_sprite_cel_flags(k, (a & 7) * 2 + 1);
-        let e = self.game.sprite(k).scratch_e().wrapping_sub(1);
-        self.game.set_sprite_scratch_e(k, e);
-        if (e as i8) < 0 {
-            self.game
-                .set_sprite_scratch_e(k, self.game.sprite(k).subtype());
-            self.game.set_sprite_head_direction(
-                k,
-                self.game.sprite(k).head_direction().wrapping_add(1) & 15,
-            );
-        }
-        if self.game.sprite(k).subtype2() & 31 == 0 && self.game.sprite(k).subtype() != 5 {
-            self.game
-                .set_sprite_subtype(k, self.game.sprite(k).subtype().wrapping_add(1));
-        }
-        self.blind_animate_robes(k);
-        let _ = self.blind_spit_fireball(k, 15);
-    }
-    pub fn blind_decelerate_x(&mut self, k: usize) {
-        let v = self.game.sprite(k).velocity_x();
-        if v != 0 {
-            self.game.set_sprite_velocity_x(
-                k,
-                v.wrapping_add(if (v as i8) < 0 { 2 } else { (-2i8) as u8 }),
-            );
-        }
-        self.blind_animate_robes(k);
-        let w = self.game.sprite(k).wall_collision();
-        if w != 0 {
-            self.blind_fireball_flurry(k, w);
-        }
-    }
-    pub fn blind_decelerate_y(&mut self, k: usize) {
-        let v = self.game.sprite(k).velocity_y();
-        if v != 0 {
-            self.game.set_sprite_velocity_y(
-                k,
-                v.wrapping_add(if (v as i8) < 0 { 4 } else { (-4i8) as u8 }),
-            );
-        }
-        self.body().sprite_move_y(k);
-        let w = self.game.sprite(k).wall_collision();
-        if w != 0 {
-            self.blind_fireball_flurry(k, w);
-        }
-    }
-    pub fn blind_check_bump_damage(&mut self, k: usize) {
-        if self.game.sprite(k).aux4_delay() | self.game.sprite(k).scratch_f() == 0 {
-            self.body().sprite_check_damage_to_and_from_link(k);
-        }
-        if self
-            .game
-            .get_u16(at::LINK_X_COORD)
-            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-            .wrapping_add(14)
-            < 28
-            && self
-                .game
-                .get_u16(at::LINK_Y_COORD)
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                < 28
-            && self.game.get_u8(at::COUNTDOWN_FOR_BLINK)
-                | self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE)
-                == 0
-        {
-            self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
-            self.game.set_u8(at::LINK_GIVE_DAMAGE, 8);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_X,
-                self.game.get_u8(at::LINK_ACTUAL_VEL_X) ^ 255,
-            );
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_Y,
-                self.game.get_u8(at::LINK_ACTUAL_VEL_Y) ^ 255,
-            );
-        }
-    }
-    pub fn blind_animate(&mut self, k: usize) {
-        const H: [u8; 17] = [0, 1, 2, 3, 4, 3, 2, 1, 0, 15, 14, 13, 12, 13, 14, 15, 0];
-        const T: [u8; 8] = [0, 1, 1, 2, 2, 3, 3, 4];
-        if self.game.sprite(k).wall_collision() == 0 {
-            let mut t = T[(self.game.get_u8(at::LINK_X_COORD) >> 5) as usize] as i8;
-            if self.game.sprite(k).scratch_d() == 3 {
-                t = -t;
-            }
-            let base = (self.game.sprite(k).scratch_d().wrapping_sub(2) * 8) as usize;
-            let q = self.game.get_u8(at::BLIND_MAIDEN_STATE);
-            let idx = (q >> 3 & 7) as usize + (q >> 2 & 1) as usize + base;
-            self.game
-                .set_sprite_head_direction(k, H[idx].wrapping_add_signed(t) & 15);
-        }
-        self.blind_animate_robes(k);
-    }
-    pub fn blind_animate_robes(&mut self, k: usize) {
-        const G: [u8; 8] = [7, 8, 9, 8, 0, 1, 2, 1];
-        let i = (self.game.sprite(k).subtype2() >> 3 & 3)
-            + self
-                .game
-                .sprite(k)
-                .scratch_d()
-                .wrapping_sub(2)
-                .wrapping_shl(2);
-        self.game.set_sprite_graphics(k, G[i as usize]);
-    }
-    pub fn blind_spawn_laser(&mut self, k: usize) {
-        const X: [i8; 16] = [-8, -8, -8, -4, 0, 4, 8, 8, 8, 8, 8, 4, 0, -4, -8, -8];
-        const Y: [i8; 16] = [0, 0, 4, 8, 8, 8, 4, 0, 0, 0, -4, -8, -8, -8, -4, 0];
-        if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0xce) {
-            let sound = self.runtime.calculate_sfx_pan(self.game, k) | 0x26;
-            self.game.set_u8(at::SOUND_EFFECT_2, sound);
-            self.runtime.set_spawned_coordinates(self.game, j);
-            self.game
-                .set_sprite_x_low(j, self.game.sprite(j).x_low().wrapping_add(4));
-            let i = self.game.sprite(k).head_direction() as usize;
-            self.game.set_sprite_head_direction(j, i as u8);
-            self.game.set_sprite_velocity_x(j, X[i] as u8);
-            self.game.set_sprite_velocity_y(j, Y[i] as u8);
-            self.game.set_sprite_scratch_a(j, 128);
-            self.game.set_sprite_ignore_projectile(j, 128);
-            self.game.set_sprite_flags2(j, 0x40);
-            self.game.set_sprite_flags4(j, 0x14);
-        }
-    }
-
     pub fn sprite_cc_cd_common(&mut self, k: usize) {
         if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
             let m = if self.runtime.is_right_of_link(self.game, k).0 != 0 {
@@ -2413,149 +1364,13 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     pub fn helmasaur_king_initialize(&mut self, k: usize) {
-        self.game.set_boss_helmasaur_radius(0x30);
-        self.game.set_boss_helmasaur_phase_low(0x80);
-        self.game.set_boss_helmasaur_turn(0);
-        self.game.set_boss_helmasaur_swing_state(0);
-        self.game.set_boss_helmasaur_next_tail(0);
-        self.game.set_boss_helmasaur_velocity_low(0);
-        self.game.set_boss_helmasaur_velocity_high(0);
-        self.helmasaur_king_reinitialize(k);
+        self.mind().beast_begins(k);
     }
     pub fn helmasaur_king_reinitialize(&mut self, k: usize) {
-        const T: [u8; 32] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 7, 6, 5, 4,
-            3, 2, 1,
-        ];
-        let t = self.game.sprite(k).subtype2() as usize;
-        for i in (0..4).rev() {
-            self.game
-                .set_boss_helmasaur_leg_frame(i, T[(t + i * 8) & 31]);
-        }
+        self.mind().beast_legs(k);
     }
-    pub fn helmasaur_king_handle_movement(&mut self, k: usize) {
-        let mut n = 1
-            + usize::from(self.game.get_u8(at::FRAME_COUNTER) & 3 == 0)
-            + usize::from(self.game.sprite(k).scratch_c() >= 3);
-        while n != 0 {
-            let s = self.game.sprite(k).subtype2().wrapping_add(1);
-            self.game.set_sprite_subtype2(k, s);
-            if s & 15 == 0 {
-                self.game.set_u8(at::SOUND_EFFECT_1, 0x21);
-            }
-            n -= 1;
-        }
-        self.body().sprite_move_xy(k);
-    }
-    pub fn helmasaur_king_attempt_damage(&mut self, k: usize) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0
-            && self
-                .game
-                .get_u16(at::LINK_X_COORD)
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                .wrapping_add(36)
-                < 72
-            && self
-                .game
-                .get_u16(at::LINK_Y_COORD)
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                .wrapping_add(40)
-                < 64
-        {
-            self.body().sprite_attempt_damage_to_link_plus_recoil(k);
-        }
-    }
-
-    pub fn helmasaur_king_maybe_fireball(&mut self, k: usize) -> bool {
-        let s = self.game.sprite(k).subtype().wrapping_add(1);
-        self.game.set_sprite_subtype(k, s);
-        if s != 4 {
-            return false;
-        }
-        self.game.set_sprite_subtype(k, 0);
-        if self.runtime.random_number(self.game) & 1 != 0 {
-            self.game.set_sprite_aux2_delay(k, 127);
-            self.runtime.sfx3_with_pan(self.game, k, 0x2a);
-        } else {
-            self.game.set_sprite_aux1_delay(k, 160);
-        }
-        true
-    }
-    pub fn helmasaur_king_chip_away_at_mask(&mut self, k: usize) {
-        self.game.set_u8(
-            at::TMP_COUNTER,
-            self.game.sprite(k).scratch_c().wrapping_add(7),
-        );
-        self.helmasaur_king_spawn_mask_debris(k);
-        self.runtime.sfx2_with_pan(self.game, k, 0x1f);
-    }
-    pub fn helmasaur_king_explode_mask(&mut self, k: usize) {
-        for j in 1..16 {
-            self.game.set_sprite_state(j, 0);
-        }
-        self.game.set_u8(at::TMP_COUNTER, 7);
-        loop {
-            self.helmasaur_king_spawn_mask_debris(k);
-            let t = self.game.get_u8(at::TMP_COUNTER).wrapping_sub(1);
-            self.game.set_u8(at::TMP_COUNTER, t);
-            if (t as i8) < 0 {
-                break;
-            }
-        }
-        self.runtime.sfx2_with_pan(self.game, k, 0x1f);
-    }
-    pub fn helmasaur_king_spit_fireball(&mut self, k: usize) {
-        if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0x70) {
-            self.runtime.set_spawned_coordinates(self.game, j);
-            self.set_sprite_y(j, self.sprite_y(j).wrapping_add(28));
-            self.game.set_sprite_main_delay(j, 32);
-            self.game.set_sprite_ignore_projectile(j, 32);
-        }
-    }
-
-    pub fn helmasaur_king_spawn_mask_debris(&mut self, k: usize) {
-        const X: [i8; 10] = [-16, 0, 16, -16, 0, 16, -8, 8, -16, 16];
-        const Y: [i8; 10] = [24, 27, 24, 24, 27, 24, 27, 27, 24, 24];
-        const Z: [i8; 10] = [29, 32, 29, 13, 16, 13, 0, 0, 13, 13];
-        const XV: [i8; 10] = [-16, -4, 14, -12, 4, 18, -2, 2, -12, 18];
-        const YV: [i8; 10] = [-8, -4, -6, 4, 2, 7, 6, 8, 4, 7];
-        const ZV: [i8; 10] = [32, 40, 36, 37, 39, 34, 30, 33, 37, 34];
-        const F: [u8; 10] = [0, 0, 0x40, 0, 0, 0x40, 0, 0x40, 0, 0x40];
-        const G: [u8; 10] = [0, 1, 0, 2, 3, 2, 4, 4, 5, 5];
-        if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0x92) {
-            self.runtime.set_spawned_coordinates(self.game, j);
-            let i = self.game.get_u8(at::TMP_COUNTER) as usize;
-            self.set_sprite_x(j, self.sprite_x(j).wrapping_add_signed(X[i] as i16));
-            self.set_sprite_y(j, self.sprite_y(j).wrapping_add_signed(Y[i] as i16));
-            self.game.set_sprite_z(j, Z[i] as u8);
-            self.game.set_sprite_velocity_x(j, XV[i] as u8);
-            self.game.set_sprite_velocity_y(j, YV[i] as u8);
-            self.game.set_sprite_velocity_z(j, ZV[i] as u8);
-            self.game.set_sprite_cel_flags(j, F[i] | 13);
-            self.game.set_sprite_graphics(j, G[i]);
-            self.game.set_sprite_scratch_c(j, 128);
-            self.game.set_sprite_flags2(j, 0);
-            self.game.set_sprite_aux1_delay(j, 12);
-            self.game.set_sprite_ignore_projectile(j, 12);
-            self.game.set_sprite_subtype(j, i as u8);
-        }
-    }
-
     pub fn sprite_initialized_segmented(&mut self, k: usize) {
-        for i in 0..128 {
-            self.game
-                .set_u8(at::CHAINCHOMP_X_HIST + i, self.game.sprite(k).x_low());
-            self.game.set_u8(
-                at::CHAINCHOMP_X_HIST + 128 + i,
-                self.game.sprite(k).x_high(),
-            );
-            self.game
-                .set_u8(at::CHAINCHOMP_Y_HIST + i, self.game.sprite(k).y_low());
-            self.game.set_u8(
-                at::CHAINCHOMP_Y_HIST + 128 + i,
-                self.game.sprite(k).y_high(),
-            );
-        }
+        self.mind().trail_begins(k);
     }
     pub fn giant_moldorm_incremental_segment_explosion(&mut self, k: usize) {
         let d = self.game.sprite(k).aux4_delay();
@@ -2566,7 +1381,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         {
             self.game
                 .set_sprite_scratch_b(k, self.game.sprite(k).scratch_b().wrapping_add(1));
-            self.sprite_make_boss_explosion(k);
+            self.mind().bursts(k);
         }
     }
     pub fn sprite_draw_moldorm_head(&mut self, k: usize) {
@@ -2596,19 +1411,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn trinexx_components_initialize(&mut self, k: usize) {
         match self.game.sprite(k).kind() {
-            0xcb => {
-                self.game
-                    .set_sprite_x_low(k, self.game.sprite(k).x_low().wrapping_add(8));
-                self.game
-                    .set_sprite_y_low(k, self.game.sprite(k).y_low().wrapping_add(16));
-                self.trinexx_cache_position(k);
-                for i in [2usize, 3, 5, 7] {
-                    self.game.set_boss_trinexx_control(i, 0);
-                }
-                self.game.set_boss_trinexx_ready(0);
-                self.game.set_boss_trinexx_startup_delay(255);
-                self.trinexx_restore_xy(k);
-            }
+            0xcb => self.mind().shell_begins(k),
             0xcc | 0xcd => {
                 if self.game.sprite(k).kind() == 0xcc {
                     self.game.set_sprite_graphics(k, 3);
@@ -2616,36 +1419,13 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 } else {
                     self.game.set_sprite_main_delay(k, 255);
                 }
-                for j in (0..=0x1a).rev() {
-                    self.game.set_u8(at::ALT_SPRITE_TYPE + j, 0x40);
-                    self.game.set_u8(at::ALT_SPRITE_X_HI + j, 0);
-                    self.game.set_u8(at::ALT_SPRITE_Y_HI + j, 0);
-                }
-                self.game.set_sprite_subtype2(k, 1);
-                self.trinexx_cache_position(k);
+                self.mind().neck_begins(k);
             }
             _ => {}
         }
     }
-    pub fn trinexx_restore_xy(&mut self, k: usize) {
-        self.game
-            .set_sprite_x_low(k, self.game.sprite(k).scratch_a());
-        let y = u16::from_le_bytes([
-            self.game.sprite(k).scratch_c(),
-            self.game.sprite(k).scratch_g(),
-        ])
-        .wrapping_add(12);
-        self.set_sprite_y(k, y);
-    }
     pub fn trinexx_cache_position(&mut self, k: usize) {
-        self.game
-            .set_sprite_scratch_a(k, self.game.sprite(k).x_low());
-        self.game
-            .set_sprite_scratch_b(k, self.game.sprite(k).x_high());
-        self.game
-            .set_sprite_scratch_c(k, self.game.sprite(k).y_low());
-        self.game
-            .set_sprite_scratch_g(k, self.game.sprite(k).y_high());
+        self.mind().notes_place(k);
     }
 
     pub fn vitreous_animate(&mut self, k: usize, a: u8) {
@@ -2763,43 +1543,10 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     pub fn helmasaur_fireball_tri_split(&mut self, k: usize) {
-        const X: [i8; 3] = [0, 28, -28];
-        const Y: [i8; 3] = [-32, 24, 24];
-        const D: [u8; 6] = [32, 80, 128, 32, 80, 128];
-        self.runtime.sfx3_with_pan(self.game, k, 0x36);
-        self.game.set_sprite_state(k, 0);
-        let r = self.runtime.random_number(self.game);
-        self.game.set_u8(at::CHARACTER_TEMP, r);
-        for i in (0..3).rev() {
-            if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0x70) {
-                self.runtime.set_spawned_coordinates(self.game, j);
-                self.game.set_sprite_velocity_x(j, X[i] as u8);
-                self.game.set_sprite_velocity_y(j, Y[i] as u8);
-                self.game.set_sprite_ai_state(j, 3);
-                self.game.set_sprite_ignore_projectile(j, 3);
-                self.game
-                    .set_sprite_main_delay(j, D[((r & 3) as usize) + i]);
-                self.game.set_sprite_head_direction(j, 0);
-                self.game.set_sprite_graphics(j, 1);
-            }
-        }
-        self.game.set_u8(at::TMP_COUNTER, 255);
+        self.mind().splits_in_three(k);
     }
     pub fn helmasaur_fireball_quad_split(&mut self, k: usize) {
-        const X: [i8; 4] = [32, 32, -32, -32];
-        const Y: [i8; 4] = [-32, 32, -32, 32];
-        self.runtime.sfx3_with_pan(self.game, k, 0x36);
-        self.game.set_sprite_state(k, 0);
-        for i in (0..4).rev() {
-            if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0x70) {
-                self.runtime.set_spawned_coordinates(self.game, j);
-                self.game.set_sprite_velocity_x(j, X[i] as u8);
-                self.game.set_sprite_velocity_y(j, Y[i] as u8);
-                self.game.set_sprite_ai_state(j, 4);
-                self.game.set_sprite_ignore_projectile(j, 4);
-            }
-        }
-        self.game.set_u8(at::TMP_COUNTER, 255);
+        self.mind().splits_in_four(k);
     }
     pub fn thief_scan_for_booty(&mut self, k: usize) -> Option<usize> {
         for j in (0..16).rev() {
@@ -3376,28 +2123,6 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.runtime.draw_shadow(self.game, k);
     }
 
-    pub fn sprite_schedule_boss_for_death(&mut self, k: usize) {
-        self.game.set_sprite_state(k, 4);
-        self.game.set_sprite_scratch_a(k, 0);
-        self.game.set_sprite_main_delay(k, 224);
-    }
-    pub fn sprite_make_boss_explosion(&mut self, k: usize) {
-        self.runtime.sfx2_with_pan(self.game, k, 0xc);
-        self.sprite_make_boss_death_explosion_no_sound(k);
-    }
-    pub fn sprite_make_boss_death_explosion_no_sound(&mut self, k: usize) {
-        if let Some(j) = self.runtime.spawn_dynamic(self.game, k, 0) {
-            self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 11);
-            self.game.set_sprite_state(j, 4);
-            self.game.set_sprite_flags2(j, 3);
-            self.game.set_sprite_cel_flags(j, 12);
-            self.set_sprite_x(j, self.game.get_u16(at::CUR_SPRITE_X));
-            self.set_sprite_y(j, self.game.get_u16(at::CUR_SPRITE_Y));
-            self.game.set_sprite_main_delay(j, 31);
-            self.game.set_sprite_scratch_a(j, 31);
-            self.game.set_sprite_floor(j, 2);
-        }
-    }
     pub fn vulture_draw(&mut self, k: usize) {
         const D: [DrawPiece; 8] = [
             (-8, 0, 0x0086, 2),
@@ -4164,73 +2889,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     pub fn helmasaur_king_swing_tail(&mut self, k: usize) {
-        self.game.set_boss_helmasaur_animation_clock(
-            self.game.boss_helmasaur_animation_clock().wrapping_add(1),
-        );
-        self.helmasaur_king_reinitialize(k);
-        let mask = if self.game.sprite(k).animation_clock() != 0 {
-            0
-        } else {
-            1
-        };
-        if self.game.get_u8(at::FRAME_COUNTER) & mask == 0 {
-            let j = self.game.sprite(k).scratch_d() & 1;
-            let v = self
-                .game
-                .boss_helmasaur_swing_state()
-                .wrapping_add(if j != 0 { 255 } else { 1 });
-            self.game.set_boss_helmasaur_swing_state(v);
-            if v == [16u8, 240][j as usize] {
-                self.game
-                    .set_sprite_scratch_d(k, self.game.sprite(k).scratch_d().wrapping_add(1));
-            }
-            self.game.set_boss_helmasaur_phase(
-                self.game
-                    .boss_helmasaur_phase()
-                    .wrapping_add_signed(v as i8 as i16),
-            );
-        }
-        let a = self.game.sprite(k).animation_clock();
-        if a == 0 {
-            return;
-        }
-        if self.game.boss_helmasaur_swing_state() == 0 {
-            self.runtime.sfx3_with_pan(self.game, k, 6);
-        }
-        if a == 2 {
-            let j = self.game.sprite(k).head_direction();
-            let v = self
-                .game
-                .boss_helmasaur_velocity()
-                .wrapping_add_signed(if j != 0 { -4 } else { 4 });
-            self.game.set_boss_helmasaur_velocity(v);
-            if v as u8 == if j != 0 { 132 } else { 124 } {
-                self.game.set_sprite_animation_clock(k, 3);
-            }
-            self.game
-                .set_boss_helmasaur_radius(self.game.boss_helmasaur_radius().wrapping_add(3));
-        } else if a == 3 {
-            let j = self.game.sprite(k).head_direction() ^ 1;
-            let v = self
-                .game
-                .boss_helmasaur_velocity()
-                .wrapping_add_signed(if j != 0 { -4 } else { 4 });
-            self.game.set_boss_helmasaur_velocity(v);
-            if v == 0 {
-                self.game.set_sprite_animation_clock(k, 0);
-            }
-            self.game
-                .set_boss_helmasaur_radius(self.game.boss_helmasaur_radius().wrapping_sub(3));
-        } else if self.game.boss_helmasaur_swing_state() | self.game.sprite(k).aux3_delay() == 0 {
-            let hd = self.game.boss_helmasaur_turn() & 1;
-            self.game.set_sprite_head_direction(k, hd);
-            let (r, _) = self.runtime.is_right_of_link(self.game, k);
-            if (r ^ 1) == hd {
-                self.game.set_sprite_animation_clock(k, 2);
-                let p = self.runtime.calculate_sfx_pan(self.game, k);
-                self.game.set_u8(at::SOUND_EFFECT_2, p | 0x26);
-            }
-        }
+        self.mind().tail_swings(k);
     }
 
     pub fn helmasaur_king_draw(&mut self, k: usize) {
@@ -4398,47 +3057,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     pub fn king_helmasaur_operate_tail(&mut self, k: usize, info: &PrepCelCoordsRet) {
-        const M: [u8; 32] = [
-            0xff, 0xf0, 0xe0, 0xd0, 0xc0, 0xb0, 0xa0, 0x90, 0x80, 0x70, 0x60, 0x50, 0x40, 0x30,
-            0x20, 0x10, 0xff, 0xf8, 0xf0, 0xe8, 0xe0, 0xd8, 0xd0, 0xc8, 0xbc, 0xb0, 0xa0, 0x90,
-            0x70, 0x40, 0x20, 0x10,
-        ];
-        const MB: [u8; 16] = [
-            0xff, 0xf0, 0xe0, 0xd0, 0xc0, 0xb0, 0xa0, 0x90, 0x80, 0x70, 0x60, 0x50, 0x40, 0x30,
-            0x20, 0x10,
-        ];
-        for i in 0..16 {
-            let j = i + if self.game.sprite(k).animation_clock() != 0 {
-                16
-            } else {
-                0
-            };
-            let rs = self
-                .game
-                .boss_helmasaur_phase()
-                .wrapping_add(self.game.boss_helmasaur_velocity());
-            let f = ((rs >> 8) as u8).wrapping_sub(1);
-            let r6 = ((if (f as i8) < 0 {
-                0u16.wrapping_sub(rs)
-            } else {
-                rs
-            }) as u8 as u16
-                * M[j] as u16
-                >> 8) as u8;
-            let angle = (rs & 0xff00)
-                | if (f as i8) < 0 {
-                    (r6 ^ 0xff) as u16
-                } else {
-                    r6 as u16
-                };
-            let r15 = ((self.game.boss_helmasaur_radius() as u16 * MB[i] as u16) >> 8) as u8;
-            self.game
-                .set_boss_helmasaur_tail_x(i, swing(angle, r15) as u8);
-            self.game.set_boss_helmasaur_tail_y(
-                i,
-                swing(angle.wrapping_add(0x80), r15).wrapping_sub(40) as u8,
-            );
-        }
+        self.mind().tail_bends(k);
         let start = self.game.boss_helmasaur_next_tail();
         let cel_ptr = self.game.get_u16(at::CEL_CUR_PTR);
         let first_size = crate::cel::current_size(self.game);
@@ -4643,109 +3262,25 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn catfish_big_fish(&mut self, k: usize) {
         self.great_catfish_draw(k);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                for j in (0usize..16).rev() {
-                    if j != k
-                        && self.game.sprite(j).state() == 3
-                        && self
-                            .game
-                            .get_u16(at::CUR_SPRITE_X)
-                            .wrapping_sub(self.sprite_x(j))
-                            .wrapping_add(32)
-                            < 64
-                        && self
-                            .game
-                            .get_u16(at::CUR_SPRITE_Y)
-                            .wrapping_sub(self.sprite_y(j))
-                            .wrapping_add(32)
-                            < 64
-                    {
-                        self.game.set_sprite_ai_state(k, 1);
-                        self.game.set_sprite_main_delay(k, 255);
-                        return;
+        let has_given = self.game.get_u8(at::LINK_ITEM_QUAKE_MEDALLION) != 0;
+        self.mind()
+            .great_fish(k, [0x12a, 0x12b], has_given, &mut |mind, k, what| {
+                let mut bank = SpriteMainBank2a::of(mind);
+                match what {
+                    GreatFish::Plops => bank.catfish_spawn_plop(k),
+                    GreatFish::Splashes => {
+                        let _ = bank.sprite_spawn_water_splash(k);
                     }
-                }
-            }
-            1 => {
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_u16(at::BG1_X_OFFSET, 0);
-                    self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
-                    self.game.set_sprite_velocity_z(k, 48);
-                    self.game.set_sprite_velocity_x(k, 0);
-                    self.catfish_spawn_plop(k);
-                } else if j < 0xc0 {
-                    if j == 0xbf {
-                        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
-                    }
-                    self.game
-                        .set_u16(at::BG1_X_OFFSET, if j & 1 != 0 { u16::MAX } else { 1 });
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-                }
-            }
-            2 => {
-                const G: [u8; 16] = [1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 0, 0, 0, 0];
-                let s = self.game.sprite(k).subtype2().wrapping_add(1);
-                self.game.set_sprite_subtype2(k, s);
-                self.body().sprite_move_xyz(k);
-                let z = self.game.sprite(k).velocity_z().wrapping_sub(2);
-                self.game.set_sprite_velocity_z(k, z);
-                if z == (-48i8) as u8 {
-                    self.catfish_spawn_plop(k);
-                }
-                if (self.game.sprite(k).z() as i8) < 0 {
-                    self.game.set_sprite_z(k, 0);
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_main_delay(k, 255);
-                }
-                self.game.set_sprite_graphics(k, G[(s >> 2) as usize]);
-            }
-            3 => {
-                const G: [u8; 20] = [0, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6];
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_state(k, 0);
-                } else {
-                    if j == 160 || j == 252 || j == 4 {
-                        self.sprite_spawn_water_splash(k);
-                    } else if j == 10 {
-                        self.catfish_spawn_plop(k);
-                    } else if j == 96 {
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                        self.game.set_u16(
-                            at::DIALOGUE_MESSAGE_INDEX,
-                            if self.game.get_u8(at::LINK_ITEM_QUAKE_MEDALLION) != 0 {
-                                0x12b
-                            } else {
-                                0x12a
-                            },
-                        );
-                        self.body().sprite_show_message_minimal();
-                        return;
-                    } else if j == 80 {
-                        if self.game.get_u8(at::LINK_ITEM_QUAKE_MEDALLION) != 0 {
-                            if self.runtime.random_number(self.game) & 1 != 0 {
-                                self.sprite_spawn_bomb(k);
-                            } else {
-                                self.runtime.spawn_fireball(self.game, k);
-                            }
+                    GreatFish::Gives => bank.catfish_regurgitate_medallion(k),
+                    GreatFish::Spits => {
+                        if bank.runtime.random_number(bank.game) & 1 != 0 {
+                            bank.sprite_spawn_bomb(k);
                         } else {
-                            self.catfish_regurgitate_medallion(k);
+                            bank.runtime.spawn_fireball(bank.game, k);
                         }
                     }
-                    if j < 160 {
-                        self.game.set_sprite_graphics(k, G[(j >> 3) as usize]);
-                    }
                 }
-            }
-            _ => {}
-        }
+            });
     }
 
     pub fn vitreous_draw(&mut self, k: usize) {
@@ -4822,78 +3357,11 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn sprite_d5_dig_game_guy(&mut self, k: usize) {
         self.digging_game_guy_draw(k);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        self.body().sprite_behave_as_barrier(k);
-        self.body().sprite_move_xy(k);
-        self.game.set_sprite_velocity_x(k, 0);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.sprite(k).y_low().wrapping_add(7) < self.game.get_u8(at::LINK_Y_COORD)
-                    && self.body().sprite_direction_to_face_link(k).0 == 2
-                {
-                    if self.game.get_u8(at::FOLLOWER_INDICATOR) == 0 {
-                        self.mind().asks(k, 0x187);
-                    } else {
-                        self.body().sprite_show_solicited_message(k, 0x18c);
-                    }
-                }
-            }
-            1 => {
-                if self.mind().hears_yes() && self.game.amount(Amount::Money) >= 80 {
-                    self.game.add_amount(Amount::Money, -80);
-                    self.body().sprite_show_message_unconditional(0x188);
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_graphics(k, 1);
-                    self.game.set_sprite_main_delay(k, 80);
-                    self.game.set_u8(at::BEAMOS_X_HI, 0);
-                    self.game.set_u8(at::BEAMOS_X_HI + 1, 0);
-                    self.game.set_sprite_aux1_delay(k, 5);
-                    self.runtime
-                        .initialize_secondary_item_minigame(self.game, 1);
-                    self.game.set_u8(at::MUSIC_CONTROL, 14);
-                } else {
-                    self.body().sprite_show_message_unconditional(0x189);
-                    self.game.set_sprite_ai_state(k, 0);
-                }
-            }
-            2 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.game.set_sprite_graphics(k, 1);
-                } else if self.game.sprite(k).aux1_delay() == 0 {
-                    let g = self.game.sprite(k).graphics() ^ 3;
-                    self.game.set_sprite_graphics(k, g);
-                    if g & 1 != 0 {
-                        self.game.set_sprite_velocity_x(k, (-16i8) as u8);
-                    }
-                    self.game.set_sprite_aux1_delay(k, 5);
-                }
-            }
-            3 => {
-                self.game.set_sprite_ai_state(k, 4);
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 0);
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 30);
-            }
-            4 => {
-                if (self.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2) as i8) > 0
-                    || self.game.get_u8(at::LINK_POSITION_MODE) & 1 != 0
-                {
-                    return;
-                }
-                self.game.set_u8(at::MUSIC_CONTROL, 9);
-                self.game.set_sprite_ai_state(k, 5);
-                self.game.set_u8(at::IS_ARCHER_OR_SHOVEL_GAME, 0);
-                self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x18a);
-                self.body().sprite_show_message_minimal();
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 254);
-            }
-            5 => {
-                self.body().sprite_show_solicited_message(k, 0x18b);
-            }
-            _ => {}
-        }
+        let refuses = (self.game.get_u8(at::FOLLOWER_INDICATOR) != 0).then_some(0x18c);
+        self.mind()
+            .digging_host(k, DIGGING, 30, [14, 9], refuses, &mut |mind, _| {
+                mind.host.initialize_secondary_item_minigame(mind.game, 1);
+            });
     }
 
     pub fn sprite_aa_pikit(&mut self, k: usize) {
@@ -5113,31 +3581,6 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.runtime.draw_multiple(self.game, k, &D[i..i + 2]);
     }
 
-    pub fn helmasaur_king_check_mask_damage_from_hammer(&mut self, k: usize) {
-        if self.game.sprite(k).scratch_c() >= 3
-            || self.game.get_u8(at::LINK_ITEM_IN_HAND) & 10 == 0
-            || self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) == 0x80
-        {
-            return;
-        }
-        if !self.runtime.helmasaur_hammer_overlap(self.game, k) {
-            return;
-        }
-        self.game
-            .set_sprite_health(k, self.game.sprite(k).health().wrapping_sub(1));
-        self.game.set_u8(at::SOUND_EFFECT_2, 0x21);
-        let (x, y) = self.runtime.project_speed_towards_link(self.game, k, 0x30);
-        self.game.set_u8(at::LINK_ACTUAL_VEL_Y, y);
-        self.game.set_u8(at::LINK_ACTUAL_VEL_X, x);
-        self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 8);
-        if self.game.get_u8(at::REPULSESPARK_TIMER) == 0 {
-            self.game.set_u8(at::REPULSESPARK_X_LO, y);
-            self.game.set_u8(at::REPULSESPARK_Y_LO, x);
-            self.game.set_u8(at::REPULSESPARK_TIMER, 5);
-        }
-        self.runtime.sfx2_with_pan(self.game, k, 5);
-    }
-
     pub fn king_helmasaur_check_bomb_damage(&mut self, k: usize, j: usize) {
         if self.runtime.helmasaur_bomb_overlap(self.game, k, j) {
             self.game.set_u8(
@@ -5165,89 +3608,9 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     pub fn sprite_trinexx_final_phase(&mut self, k: usize) {
-        const G3: [u8; 8] = [6, 7, 0, 1, 2, 3, 4, 5];
-        const G: [u8; 8] = [7, 7, 1, 1, 3, 3, 5, 5];
-        const XV: [i8; 4] = [0, -31, 0, 31];
-        const YV: [i8; 4] = [31, 0, -31, 0];
-        let j = (self.runtime.convert_velocity_to_angle(
-            self.game.sprite(k).velocity_x(),
-            self.game.sprite(k).velocity_y(),
-        ) >> 1) as usize;
-        let gfx = G3[j];
-        self.game.set_sprite_graphics(
-            k,
-            if self.game.sprite(k).aux1_delay() != 0 {
-                G[gfx as usize]
-            } else {
-                gfx
-            },
-        );
+        self.mind().serpent_looks(k);
         self.sprite_trinexx_d_draw(k);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        if (self.game.sprite(k).ai_state() as i8) < 0 {
-            let t = self.game.sprite(k).main_delay();
-            self.game.set_sprite_hit_timer(k, t | 0xe0);
-            if t == 0 {
-                self.game.set_sprite_main_delay(k, 12);
-                if self.game.sprite(k).animation_clock() == 0 {
-                    self.game.set_sprite_hit_timer(k, 255);
-                    self.sprite_schedule_boss_for_death(k);
-                } else {
-                    self.game.set_sprite_animation_clock(
-                        k,
-                        self.game.sprite(k).animation_clock().wrapping_sub(1),
-                    );
-                    self.sprite_make_boss_explosion(k);
-                }
-            }
-            return;
-        }
-        if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
-            self.runtime.sfx3_with_pan(self.game, k, 0x31);
-        }
-        let s = self.game.sprite(k).subtype2().wrapping_add(1);
-        self.game.set_sprite_subtype2(k, s);
-        let q = (s & 0x7f) as usize;
-        self.game
-            .set_u8(at::MOLDORM_X_LO + q, self.game.sprite(k).x_low());
-        self.game
-            .set_u8(at::MOLDORM_Y_LO + q, self.game.sprite(k).y_low());
-        self.game
-            .set_u8(at::MOLDORM_X_HI + q, self.game.sprite(k).x_high());
-        self.game
-            .set_u8(at::MOLDORM_Y_HI + q, self.game.sprite(k).y_high());
-        if self.game.sprite(k).scratch_f() == 14 {
-            self.game.set_sprite_scratch_f(k, 8);
-            if self.game.sprite(k).ai_state() == 0 {
-                self.game.set_sprite_ai_state(k, 2);
-            }
-        }
-        self.body().sprite_move_xy(k);
-        self.body().sprite_check_damage_to_and_from_link(k);
-        if self.game.sprite(k).ai_state() == 0 {
-            let a = self.game.sprite(k).scratch_a().wrapping_sub(1);
-            self.game.set_sprite_scratch_a(k, a);
-            if a == 0 {
-                self.game.set_sprite_ai_state(k, 1);
-                self.game.set_sprite_main_delay(k, 192);
-            }
-            self.body().sprite_get_16_bit_coords(k);
-            if self.body().sprite_check_tile_collision(k) != 0 {
-                self.game
-                    .set_sprite_scratch_d(k, self.game.sprite(k).scratch_d().wrapping_add(1) & 3);
-                self.game.set_sprite_aux1_delay(k, 8);
-            }
-            let d = self.game.sprite(k).scratch_d() as usize;
-            self.game.set_sprite_velocity_x(k, XV[d] as u8);
-            self.game.set_sprite_velocity_y(k, YV[d] as u8);
-        } else if self.game.sprite(k).ai_state() == 1
-            && self.game.get_u8(at::FRAME_COUNTER) & 1 == 0
-        {
-            let (x, y) = self.runtime.project_speed_towards_link(self.game, k, 31);
-            self.body().sprite_approach_target_speed(k, x, y);
-        }
+        self.mind().freed_serpent(k);
     }
     pub fn sprite_trinexx_d_draw(&mut self, k: usize) {
         const HP: [u8; 24] = [
@@ -5366,279 +3729,10 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.game.set_u8(at::VISIBLE_LAYERS, 0x17);
         self.game.set_u8(at::BLEND_LAYERS, 0);
         self.sprite_draw_trinexx_rock_head_and_body(k);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        if (self.game.sprite(k).ai_state() as i8) < 0 {
-            let a = self.game.sprite(k).ai_state();
-            self.game.set_u8(at::FLAG_BLOCK_LINK_MENU, a);
-            let d = self.game.sprite(k).main_delay();
-            if d == 0 {
-                self.game.set_boss_trinexx_ready(1);
-                self.sprite_initialized_segmented(k);
-                self.game.set_sprite_subtype2(k, 0);
-                self.game.set_sprite_head_direction(k, 0);
-                self.game
-                    .set_sprite_flags3(k, self.game.sprite(k).flags3() & !0x40);
-                self.game.set_sprite_deflection_bits(k, 0x80);
-                self.game.set_sprite_ai_state(k, 0);
-                self.game.set_sprite_scratch_d(k, 0);
-                self.game.set_sprite_animation_clock(k, 16);
-                self.game.set_sprite_velocity_x(k, 0);
-                self.game.set_sprite_velocity_y(k, 0);
-                self.game.set_sprite_scratch_a(k, 128);
-                self.game.set_u8(at::DUNG_FLOOR_Y_VEL + 1, 255);
-            } else if d < 0xe0 {
-                if d & 3 == 0 {
-                    self.runtime.sfx2_with_pan(self.game, k, 0xc);
-                }
-                if d & 1 == 0 {
-                    const O: [i8; 8] = [0, 8, 16, 24, -24, -16, -8, 0];
-                    let rx = (self.runtime.random_number(self.game) & 7) as usize;
-                    let ry = (self.runtime.random_number(self.game) & 7) as usize;
-                    self.game.set_u16(
-                        at::CUR_SPRITE_X,
-                        self.sprite_x(k).wrapping_add_signed(O[rx] as i16),
-                    );
-                    self.game.set_u16(
-                        at::CUR_SPRITE_Y,
-                        self.sprite_y(k)
-                            .wrapping_add_signed(O[ry] as i16)
-                            .wrapping_sub(8),
-                    );
-                    self.sprite_make_boss_death_explosion_no_sound(k);
-                }
-                self.game.set_sprite_head_direction(k, 255);
-            } else if d < 255 {
-                if d & 3 == 0 {
-                    self.game.set_u16(at::DUNG_FLOOR_Y_VEL, u16::MAX);
-                    self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 1);
-                }
-                self.game.set_sprite_velocity_y(k, 248);
-                self.body().sprite_move_y(k);
-                self.trinexx_cache_position(k);
-                self.game
-                    .set_sprite_scratch_c(k, self.game.sprite(k).y_low().wrapping_sub(12));
-                self.game.set_boss_trinexx_tail_phase(
-                    self.game.boss_trinexx_tail_phase().wrapping_add(2),
-                );
-            }
-            return;
-        }
-        if (self.game.sprite(1).state() | self.game.sprite(2).state()) == 0
-            && self.game.sprite(k).ai_state() < 2
-        {
-            self.game.set_sprite_main_delay(k, 255);
-            self.game.set_sprite_ai_state(k, 255);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x22);
-            return;
-        }
-        self.trinexx_wag_tail(k);
-        self.trinexx_handle_shell_collision(k);
-        self.body().sprite_check_damage_to_and_from_link(k);
-        if self.game.get_u8(at::FRAME_COUNTER) & 63 == 0 {
-            let (a, b) = self.runtime.is_right_of_link(self.game, k);
-            self.game.set_sprite_graphics(
-                k,
-                if (b as u8).wrapping_add(24) < 48 {
-                    0
-                } else if a != 0 {
-                    1
-                } else {
-                    7
-                },
-            );
-        }
-        if self.game.boss_trinexx_startup_delay() != 0 {
-            if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
-                self.game.set_boss_trinexx_startup_delay(
-                    self.game.boss_trinexx_startup_delay().wrapping_sub(1),
-                );
-            }
-            return;
-        }
-        if (self.game.sprite(1).state() != 0 && self.game.sprite(1).ai_state() == 3)
-            || (self.game.sprite(2).state() != 0 && self.game.sprite(2).ai_state() == 3)
-        {
-            return;
-        }
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    let j = self.runtime.random_number(self.game) & 3;
-                    if self.game.sprite(k).subtype() & 0x7f == j {
-                        return;
-                    }
-                    let a = self.game.sprite(k).animation_clock().wrapping_add(1);
-                    self.game.set_sprite_animation_clock(k, a);
-                    if a == 2 {
-                        self.game.set_sprite_animation_clock(k, 0);
-                        self.game.set_sprite_ai_state(k, 2);
-                        self.game.set_sprite_main_delay(k, 80);
-                        return;
-                    }
-                    self.game
-                        .set_boss_trinexx_target_x_low([0x60, 0x78, 0x78, 0x90][j as usize]);
-                    self.game
-                        .set_boss_trinexx_target_y_low([0x80, 0x70, 0x60, 0x80][j as usize]);
-                    let r = self.runtime.random_number(self.game);
-                    self.game
-                        .set_sprite_subtype(k, j + u8::from(r & 3 == 0) * 0x80);
-                    self.game.set_sprite_ai_state(k, 1);
-                }
-            }
-            1 => {
-                if self.game.sprite(k).subtype() == 0xff
-                    && (self.game.sprite(k).main_delay() == 0
-                        || self.body().sprite_is_below_link(k).a == 0)
-                {
-                    self.game.set_sprite_subtype(k, 0);
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.game.set_sprite_main_delay(k, 48);
-                } else {
-                    let x = (self.game.sprite(k).x_high() as u16) << 8
-                        | self.game.boss_trinexx_target_x_low() as u16;
-                    let y = (self.game.sprite(k).y_high() as u16) << 8
-                        | self.game.boss_trinexx_target_y_low() as u16;
-                    let speed = if (self.game.sprite(k).subtype() as i8) < 0 {
-                        16
-                    } else {
-                        8
-                    };
-                    let (xv, yv) = self
-                        .runtime
-                        .project_speed_towards_location(self.game, k, x, y, speed);
-                    self.game.set_sprite_velocity_x(k, xv);
-                    self.game.set_sprite_velocity_y(k, yv);
-                    let bx = self.game.sprite(k).x_low();
-                    let by = self.game.sprite(k).y_low();
-                    self.body().sprite_move_xy(k);
-                    self.game.set_u16(
-                        at::DUNG_FLOOR_Y_VEL,
-                        (by.wrapping_sub(self.game.sprite(k).y_low()) as i8 as i16) as u16,
-                    );
-                    self.game.set_u16(
-                        at::DUNG_FLOOR_X_VEL,
-                        (bx.wrapping_sub(self.game.sprite(k).x_low()) as i8 as i16) as u16,
-                    );
-                    self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 1);
-                    self.trinexx_cache_position(k);
-                    self.game
-                        .set_sprite_scratch_c(k, self.game.sprite(k).y_low().wrapping_sub(12));
-                    if self
-                        .game
-                        .boss_trinexx_target_x_low()
-                        .wrapping_sub(self.game.sprite(k).x_low())
-                        .wrapping_add(2)
-                        < 4
-                        && self
-                            .game
-                            .boss_trinexx_target_y_low()
-                            .wrapping_sub(self.game.sprite(k).y_low())
-                            .wrapping_add(2)
-                            < 4
-                    {
-                        self.game.set_sprite_ai_state(k, 0);
-                        self.game.set_sprite_main_delay(k, 48);
-                    }
-                }
-                let steps = if (self.game.sprite(k).subtype() as i8) < 0 {
-                    2
-                } else {
-                    1
-                };
-                for _ in 0..steps {
-                    let delta = if (self.game.sprite(k).velocity_x() as i8) < 0 {
-                        1
-                    } else {
-                        255
-                    };
-                    let subtype2 = self.game.sprite(k).subtype2().wrapping_add(delta);
-                    self.game.set_sprite_subtype2(k, subtype2);
-                    if subtype2 & 0xf == 0 {
-                        self.runtime.sfx2_with_pan(self.game, k, 0x21);
-                    }
-                }
-            }
-            2 => {
-                self.trinexx_wag_tail(k);
-                self.trinexx_wag_tail(k);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 3);
-                    self.body().sprite_apply_speed_towards_link(k, 48);
-                    self.game.set_sprite_main_delay(k, 64);
-                    self.game.set_u8(at::SOUND_EFFECT_2, 0x26);
-                }
-            }
-            3 => {
-                self.body().sprite_move_xy(k);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.trinexx_restore_xy(k);
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.game.set_sprite_main_delay(k, 48);
-                } else if self.game.sprite(k).main_delay() == 0x20 {
-                    self.game.set_sprite_velocity_x(
-                        k,
-                        0u8.wrapping_sub(self.game.sprite(k).velocity_x()),
-                    );
-                    self.game.set_sprite_velocity_y(
-                        k,
-                        0u8.wrapping_sub(self.game.sprite(k).velocity_y()),
-                    );
-                }
-            }
-            _ => {}
-        }
+        self.mind().shelled_beast(k);
     }
     pub fn trinexx_wag_tail(&mut self, _k: usize) {
-        if self.game.boss_trinexx_delay() == 0 {
-            let v = self.game.boss_trinexx_clock().wrapping_add(1);
-            self.game.set_boss_trinexx_clock(v);
-            if v & 3 == 0 {
-                let j = self.game.boss_trinexx_direction() & 1;
-                let p = self
-                    .game
-                    .boss_trinexx_bend()
-                    .wrapping_add(if j != 0 { 255 } else { 1 });
-                self.game.set_boss_trinexx_bend(p);
-                if p == if j != 0 { 0 } else { 6 } {
-                    self.game.set_boss_trinexx_direction(
-                        self.game.boss_trinexx_direction().wrapping_add(1),
-                    );
-                    self.game.set_boss_trinexx_delay(8);
-                }
-            }
-        } else {
-            self.game
-                .set_boss_trinexx_delay(self.game.boss_trinexx_delay().wrapping_sub(1));
-        }
-    }
-    pub fn trinexx_handle_shell_collision(&mut self, k: usize) {
-        let x = u16::from_le_bytes([
-            self.game.sprite(k).scratch_a(),
-            self.game.sprite(k).scratch_b(),
-        ]);
-        let y = u16::from_le_bytes([
-            self.game.sprite(k).scratch_c(),
-            self.game.sprite(k).scratch_g(),
-        ]);
-        if x.wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-            .wrapping_add(40)
-            < 80
-            && y.wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
-                .wrapping_add(16)
-                < 64
-            && (self.game.get_u8(at::COUNTDOWN_FOR_BLINK)
-                | self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE))
-                == 0
-        {
-            self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
-            self.game.set_u8(at::LINK_GIVE_DAMAGE, 8);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
-            let (xv, yv) = self.runtime.project_speed_towards_link(self.game, k, 32);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_X, xv);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, yv);
-        }
+        self.mind().shell_wags(_k);
     }
     pub fn sprite_draw_trinexx_rock_head(&mut self, k: usize, _info: &PrepCelCoordsRet) {
         const D: [DrawPiece; 36] = [
@@ -5816,179 +3910,24 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
     pub fn sprite_sidenexx(&mut self, k: usize) {
         let ty = self.game.sprite(k).kind();
-        let xx = u16::from_le_bytes([
-            self.game.sprite(0).scratch_a(),
-            self.game.sprite(0).scratch_b(),
-        ])
-        .wrapping_add_signed([-14i8, 13][ty.wrapping_sub(0xcc) as usize] as i16);
-        let yy = u16::from_le_bytes([
-            self.game.sprite(0).scratch_c(),
-            self.game.sprite(0).scratch_g(),
-        ])
-        .wrapping_sub(0x20);
-        let [xl, xh] = xx.to_le_bytes();
-        let [yl, yh] = yy.to_le_bytes();
-        self.game.set_sprite_scratch_a(k, xl);
-        self.game.set_sprite_scratch_b(k, xh);
-        self.game.set_sprite_scratch_c(k, yl);
-        self.game.set_sprite_scratch_g(k, yh);
+        self.mind()
+            .neck_hangs(k, [-14, 13][ty.wrapping_sub(0xcc) as usize]);
         self.game
             .set_sprite_object_priority(k, self.game.sprite(k).object_priority() | 0x30);
         self.trinexx_head_draw(k);
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        if (self.game.sprite(k).ai_state() as i8) < 0 {
-            self.game
-                .set_sprite_ignore_projectile(k, self.game.sprite(k).ai_state());
-            self.sidenexx_explode(k);
-            return;
-        }
-        if self.game.sprite(k).hit_timer() != 0 && self.game.sprite(k).ai_state() != 4 {
-            self.game.set_sprite_hit_timer(k, 0);
-            self.game.set_sprite_main_delay(k, 128);
-            self.game.set_sprite_ai_state(k, 4);
-            self.game
-                .set_sprite_velocity_z(k, self.game.sprite(k).cel_flags());
-            self.game.set_sprite_cel_flags(k, 3);
-        }
-        self.body().sprite_check_damage_to_and_from_link(k);
-        self.game
-            .set_sprite_deflection_bits(k, self.game.sprite(k).deflection_bits() | 4);
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                self.game
-                    .set_sprite_flags3(k, self.game.sprite(k).flags3() | 0x40);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_subtype2(k, 9);
-                    self.game
-                        .set_sprite_flags3(k, self.game.sprite(k).flags3() & !0x40);
+        self.mind().neck_head(k, &mut |mind, k, what| match what {
+            Head::Breathes(x, y) => {
+                let g = mind.host.garnish_spawn_sparkle(mind.game, k, x, y);
+                if ty == 0xcc {
+                    mind.game.set_garnish_kind(g, 0xe);
                 }
             }
-            1 => {
-                if self.game.sprite(k).main_delay() == 0 {
-                    let i = (self.runtime.random_number(self.game) & 7) + 1;
-                    let old = self.game.sprite(k).scratch_d();
-                    if i < 5 && old != i {
-                        self.game.set_sprite_scratch_d(k, i);
-                        self.game.set_sprite_ai_state(k, 2);
-                        if old == 1
-                            && self.runtime.random_number(self.game) & 1 == 0
-                            && self.game.sprite(0).ai_state() < 2
-                        {
-                            self.game.set_sprite_graphics(k, 0);
-                            self.game.set_sprite_ai_state(k, 3);
-                            self.game.set_sprite_main_delay(k, 127);
-                        }
-                    }
-                }
+            Head::Exhales => SpriteMainBank2a::of(mind).sidenexx_exhale_danger(k),
+            Head::Colors(hurt) => {
+                mind.host
+                    .trinexx_flash_shell_palette(mind.game, ty == 0xcd, hurt);
             }
-            2 => {
-                const T0: [u8; 45] = [
-                    0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x58, 0x64, 0x6a, 0x6f,
-                    0x74, 0x7a, 0x7e, 0x80, 0x80, 0x39, 0x48, 0x52, 0x5c, 0x65, 0x73, 0x77, 0x7a,
-                    0x80, 0x1e, 0x24, 0x29, 0x2e, 0x34, 0x3a, 0x44, 0x4d, 0x80, 0x0a, 0x11, 0x17,
-                    0x1c, 0x22, 0x2a, 0x36, 0x3a, 0x80,
-                ];
-                const T1: [u8; 45] = [
-                    0x30, 0x28, 0x23, 0x1e, 0x19, 0x13, 0x0c, 6, 0, 0x2f, 0x26, 0x21, 0x1d, 0x18,
-                    0x12, 0x0c, 6, 0, 0x2f, 0x27, 0x22, 0x1d, 0x18, 0x12, 0x0c, 6, 0, 0x2f, 0x27,
-                    0x22, 0x1d, 0x18, 0x12, 0x0c, 6, 0, 0x48, 0x3a, 0x32, 0x29, 0x22, 0x19, 0x10,
-                    7, 0,
-                ];
-                let mut j = self.game.sprite(k).scratch_d() as usize * 9;
-                let mut f = k * 9;
-                let mut n = 0;
-                for _ in (0..9).rev() {
-                    for _ in 0..2 {
-                        let v = self.game.get_u8(at::ALT_SPRITE_TYPE + f);
-                        if v != T0[j] {
-                            self.game.set_u8(
-                                at::ALT_SPRITE_TYPE + f,
-                                v.wrapping_add(if (v.wrapping_sub(T0[j]) as i8) < 0 {
-                                    1
-                                } else {
-                                    255
-                                }),
-                            );
-                            n += 1;
-                        }
-                    }
-                    let v = self.game.get_u8(at::ALT_SPRITE_Y_HI + f);
-                    if v != T1[j] {
-                        self.game.set_u8(
-                            at::ALT_SPRITE_Y_HI + f,
-                            v.wrapping_add(if (v.wrapping_sub(T1[j]) as i8) < 0 {
-                                1
-                            } else {
-                                255
-                            }),
-                        );
-                        n += 1;
-                    }
-                    j += 1;
-                    f += 1;
-                }
-                if n == 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    let r = self.runtime.random_number(self.game);
-                    self.game.set_sprite_main_delay(k, r & 15);
-                }
-            }
-            3 => {
-                const M: [u8; 8] = [1, 1, 3, 3, 7, 15, 31, 31];
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.game.set_sprite_main_delay(k, 32);
-                    return;
-                }
-                if j == 64 {
-                    self.sidenexx_exhale_danger(k);
-                }
-                self.game.set_sprite_subtype(
-                    k,
-                    if j < 8 {
-                        j
-                    } else if j < 121 {
-                        8
-                    } else {
-                        !j.wrapping_add(0x80)
-                    },
-                );
-                if j >= 64 && self.game.get_u8(at::FRAME_COUNTER) & M[((j - 64) >> 3) as usize] == 0
-                {
-                    let x = (self.runtime.random_number(self.game) & 15) as i8 - 3;
-                    let y = (self.runtime.random_number(self.game) & 15) as i8 + 12;
-                    let g = self.runtime.garnish_spawn_sparkle(self.game, k, x, y);
-                    if ty == 0xcc {
-                        self.game.set_garnish_kind(g, 0xe);
-                    }
-                }
-            }
-            4 => {
-                self.game
-                    .set_sprite_deflection_bits(k, self.game.sprite(k).deflection_bits() & !4);
-                self.game.set_sprite_subtype(k, 0);
-                let j = self.game.sprite(k).main_delay();
-                if j == 0 {
-                    self.game.set_sprite_ai_state(k, 1);
-                    self.game.set_sprite_main_delay(k, 32);
-                    self.game
-                        .set_sprite_cel_flags(k, self.game.sprite(k).velocity_z());
-                    self.game.set_sprite_hit_timer(k, 0);
-                }
-                if j >= 63 && j < 78 {
-                    self.runtime
-                        .trinexx_flash_shell_palette(self.game, ty == 0xcd, true);
-                } else if j < 15 {
-                    self.runtime
-                        .trinexx_flash_shell_palette(self.game, ty == 0xcd, false);
-                }
-            }
-            _ => {}
-        }
+        });
     }
     pub fn sidenexx_exhale_danger(&mut self, k: usize) {
         let ty = self.game.sprite(k).kind();
@@ -6015,29 +3954,6 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game.set_sprite_velocity_y(j, 24);
             self.game.set_sprite_flags2(j, 0);
             self.game.set_sprite_flags3(j, 0x40);
-        }
-    }
-    pub fn sidenexx_explode(&mut self, k: usize) {
-        if self.game.sprite(k).main_delay() == 0 {
-            self.game.set_sprite_main_delay(k, 12);
-            if self.game.sprite(k).subtype2() == 1 {
-                self.game.set_sprite_state(k, 0);
-            }
-            self.game
-                .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_sub(1));
-            self.game.set_u8(
-                at::CUR_SPRITE_X,
-                self.game
-                    .get_u8(at::CUR_SPRITE_X)
-                    .wrapping_add(self.game.get_u8(at::BACK_SCROLL_X)),
-            );
-            self.game.set_u8(
-                at::CUR_SPRITE_Y,
-                self.game
-                    .get_u8(at::CUR_SPRITE_Y)
-                    .wrapping_add(self.game.get_u8(at::BACK_SCROLL_Y)),
-            );
-            self.sprite_make_boss_explosion(k);
         }
     }
     pub fn trinexx_head_draw(&mut self, k: usize) {
@@ -6372,22 +4288,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 self.game.set_sprite_state(k, 0);
             }
             self.runtime.draw_single_large(self.game, k);
-            if self.body().sprite_return_if_inactive(k) {
-                return;
-            }
-            if (self.game.get_u8(at::FRAME_COUNTER) & 7) | self.game.sprite(k).aux1_delay() == 0 {
-                self.game
-                    .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() ^ 0x40);
-            }
-            self.body().sprite_move_xyz(k);
-            self.game
-                .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
-            if (self.game.sprite(k).z() as i8) < 0 {
-                self.game.set_sprite_z(k, 0);
-                self.game.set_sprite_main_delay(k, 12);
-                self.game.set_sprite_velocity_z(k, 24);
-                self.game.set_sprite_graphics(k, 6);
-            }
+            self.mind().flying_piece(k);
             return;
         }
         if self.game.sprite(k).scratch_c() < 3 {
@@ -6399,132 +4300,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game.set_sprite_flags(k, 2);
         }
         self.helmasaur_king_draw(k);
-        if self.game.sprite(k).state() == 6 {
-            let t = self.game.sprite(k).main_delay();
-            if t == 0 {
-                self.game.set_sprite_state(k, 4);
-                self.game.set_sprite_scratch_a(k, 0);
-                self.game.set_sprite_main_delay(k, 224);
-                return;
-            }
-            self.game.set_sprite_hit_timer(k, t | 240);
-            let j = self.game.boss_helmasaur_next_tail();
-            if t < 128 && t & 7 == 0 && j != 16 {
-                self.game.set_boss_helmasaur_next_tail(j + 1);
-                self.game.set_u16(
-                    at::CUR_SPRITE_X,
-                    self.sprite_x(k).wrapping_add_signed(
-                        self.game.boss_helmasaur_tail_x(j as usize) as i8 as i16,
-                    ),
-                );
-                self.game.set_u16(
-                    at::CUR_SPRITE_Y,
-                    self.sprite_y(k).wrapping_add_signed(
-                        self.game.boss_helmasaur_tail_y(j as usize) as i8 as i16,
-                    ),
-                );
-                self.sprite_make_boss_explosion(k);
-            }
-            return;
-        }
-        if self.body().sprite_return_if_inactive(k) {
-            return;
-        }
-        const TAB: [u8; 13] = [3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 1, 0];
-        let t = TAB[(self.game.sprite(k).health() >> 2) as usize];
-        self.game.set_sprite_scratch_c(k, t);
-        if t != self.game.sprite(k).scratch_e() {
-            if t == 3 {
-                self.game.set_sprite_hit_timer(k, 0);
-                self.helmasaur_king_explode_mask(k);
-            } else {
-                self.helmasaur_king_chip_away_at_mask(k);
-            }
-        }
-        self.game.set_sprite_scratch_e(k, t);
-        let _ = self.body().sprite_check_damage_from_link(k) != 0;
-        self.helmasaur_king_swing_tail(k);
-        self.helmasaur_king_attempt_damage(k);
-        self.helmasaur_king_check_mask_damage_from_hammer(k);
-        let a1 = self.game.sprite(k).aux1_delay();
-        let a2 = self.game.sprite(k).aux2_delay();
-        if a1 == 0 && a2 != 0 {
-            if a2 == 0x40 {
-                self.helmasaur_king_spit_fireball(k);
-                if t >= 3 && self.game.sprite(k).animation_clock() == 0 {
-                    self.game.set_sprite_animation_clock(k, 1);
-                    self.game.set_sprite_aux3_delay(k, 32);
-                }
-            }
-            return;
-        } else if a1 != 0 {
-            if a1 == 96 && self.game.sprite(k).animation_clock() == 0 {
-                self.game.set_sprite_animation_clock(k, 1);
-                self.game.set_sprite_aux3_delay(k, 32);
-            }
-            return;
-        }
-        const XV: [i8; 8] = [-12, -12, -4, 0, 4, 12, 12, 0];
-        const YV: [i8; 8] = [0, 4, 12, 12, 12, 4, 0, 12];
-        match self.game.sprite(k).ai_state() {
-            0 => {
-                if (self.game.sprite(k).hit_timer() != 0 || self.game.sprite(k).main_delay() == 0)
-                    && !self.helmasaur_king_maybe_fireball(k)
-                {
-                    let j = (self.runtime.random_number(self.game) & 7) as usize;
-                    self.game.set_sprite_velocity_x(k, XV[j] as u8);
-                    self.game.set_sprite_velocity_y(k, YV[j] as u8);
-                    self.game.set_sprite_main_delay(k, 64);
-                    if t >= 3 {
-                        self.game
-                            .set_sprite_velocity_x(k, self.game.sprite(k).velocity_x() << 1);
-                        self.game
-                            .set_sprite_velocity_y(k, self.game.sprite(k).velocity_y() << 1);
-                        self.game
-                            .set_sprite_main_delay(k, self.game.sprite(k).main_delay() >> 1);
-                    }
-                    self.game.set_sprite_ai_state(k, 1);
-                }
-            }
-            1 => {
-                self.helmasaur_king_handle_movement(k);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_main_delay(k, 32);
-                    self.game.set_sprite_ai_state(k, 2);
-                }
-            }
-            2 => {
-                if (self.game.sprite(k).hit_timer() != 0 || self.game.sprite(k).main_delay() == 0)
-                    && !self.helmasaur_king_maybe_fireball(k)
-                {
-                    self.game.set_sprite_main_delay(
-                        k,
-                        if self.game.sprite(k).scratch_e() >= 3 {
-                            32
-                        } else {
-                            64
-                        },
-                    );
-                    self.game.set_sprite_velocity_x(
-                        k,
-                        0u8.wrapping_sub(self.game.sprite(k).velocity_x()),
-                    );
-                    self.game.set_sprite_velocity_y(
-                        k,
-                        0u8.wrapping_sub(self.game.sprite(k).velocity_y()),
-                    );
-                    self.game.set_sprite_ai_state(k, 3);
-                }
-            }
-            3 => {
-                self.helmasaur_king_handle_movement(k);
-                if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_sprite_ai_state(k, 0);
-                    self.game.set_sprite_main_delay(k, 64);
-                }
-            }
-            _ => {}
-        }
+        self.mind().masked_beast(k, 0x70);
     }
 }
 

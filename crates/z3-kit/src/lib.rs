@@ -14,8 +14,8 @@
 //! - [`gear`], [`shop`] and [`folk`]: weapons and potions, goods for coins, and
 //!   people to talk to, signs, and questions with two answers.
 //! - [`habits`] and [`things`]: how enemies move, and what flies or lies about.
-//! - [`natives`]: what the creatures, bosses, guards, traps and companions of
-//!   the original adventure do. It runs its own characters with them.
+//! - [`natives`]: what the creatures, bosses, guards, traps, companions and
+//!   traders of the original adventure do, and its minigames. It runs its own characters with them.
 //! - [`partner`]: someone who goes with the hero and fetches things.
 //! - [`foes`] and [`rulers`]: a list of everyone in the way, and the moves that
 //!   rulers of dungeons are put together from.
