@@ -7,5 +7,6 @@
 pub mod lines;
 pub mod picture;
 pub mod player;
+pub mod snapshot;
 pub mod sound;
 pub mod sound_files;

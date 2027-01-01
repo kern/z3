@@ -41,6 +41,33 @@ pub struct LineState {
 }
 
 impl Lines {
+    const ALL: [Change; 12] = [
+        Change::SwayFront,
+        Change::SwayBack,
+        Change::Iris,
+        Change::MapAcross(Scale::Far),
+        Change::MapAcross(Scale::Near),
+        Change::MapAcross(Scale::Tilting),
+        Change::MapDown(Scale::Far),
+        Change::MapDown(Scale::Near),
+        Change::MapDown(Scale::Tilting),
+        Change::FrameWide,
+        Change::FrameNarrow,
+        Change::CreditsBackdrop,
+    ];
+
+    /// The changes as their numbers, from 1 on.
+    pub(crate) fn numbers(&self) -> [u16; 2] {
+        let number = |change| Self::ALL.iter().position(|&one| one == change);
+        self.0
+            .map(|change| change.and_then(number).map_or(0, |at| at as u16 + 1))
+    }
+
+    pub(crate) fn from_numbers(numbers: [u16; 2]) -> Self {
+        let change = |number: u16| Self::ALL.get(usize::from(number.checked_sub(1)?));
+        Self(numbers.map(|number| change(number).copied()))
+    }
+
     /// An effect that changes one thing leaves the other as it was.
     pub fn set(&mut self, effect: LineEffect) {
         let map = |scale| (Some(Change::MapAcross(scale)), Change::MapDown(scale));

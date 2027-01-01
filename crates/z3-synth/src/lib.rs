@@ -5,7 +5,6 @@
 //! from the song, which recordings cannot do. [`Synth`] is both together.
 
 pub mod dsp;
-#[cfg(feature = "layout")]
 pub mod dsp_layout;
 mod requests;
 pub mod spc_player;

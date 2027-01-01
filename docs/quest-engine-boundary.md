@@ -15,7 +15,7 @@ console, had leaked into the engine, and what stands there now.
 | `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
 | `z3-quests` | Four more adventures | `z3-game`; addresses; the console |
 | `z3-window` | The program `z3-play`: a window for every quest, the original adventure too | Addresses; the console |
-| `z3-synth` | How to play songs and effects from notes and instruments, as `z3-play` and the console both do | Any one adventure; the engine. Where C keeps its state is behind the feature `layout` |
+| `z3-synth` | How to play songs and effects from notes and instruments, as `z3-play` and the console both do | Any one adventure; the engine. Its snapshots keep the order of C's, and a little more |
 | `z3-mapping` | Where the original keeps each of the engine's fields, and how a state becomes its memory image and back | What any of them means |
 | `z3-console` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
 | `z3-verify` | How to compare all of this with the C version | |

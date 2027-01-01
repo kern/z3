@@ -345,7 +345,6 @@ impl core::fmt::Display for VacatedWrite {
 impl std::error::Error for VacatedWrite {}
 
 /// All bytes at once, in the order of the layout.
-#[cfg(any(test, feature = "layout"))]
 impl Memory {
     #[must_use]
     pub fn from_all(bytes: &[u8]) -> Self {

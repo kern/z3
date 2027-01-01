@@ -13,7 +13,6 @@ mod pattern_cursor;
 mod phrase_cursor;
 #[cfg(all(test, feature = "layout"))]
 mod phrase_oracle_tests;
-#[cfg(feature = "layout")]
 mod ram_mapping;
 mod sfx;
 mod sfx_cursor;

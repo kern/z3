@@ -238,6 +238,11 @@ impl Mixer {
         self.song.is_some() || notes.is_some_and(|notes| notes.synth.heard(Line::Song) != 0)
     }
 
+    /// Whether no recording sounds or is meant to.
+    pub(crate) fn plays_only_notes(&self) -> bool {
+        self.notes.is_some() && self.song.is_none() && self.voices.is_empty()
+    }
+
     /// What was asked for until now belongs to one turn.
     pub fn end_turn(&mut self) {
         if let Some(notes) = &mut self.notes {
