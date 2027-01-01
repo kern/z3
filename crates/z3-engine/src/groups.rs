@@ -5,9 +5,7 @@
 //! the code needs no change. With one group nothing is ever swapped.
 
 use crate::fields::store::Stored;
-use crate::fields::{
-    self as at, CEL_REGIONS, CHARACTER_COPIES, DEFEATED_LISTS, FAR_ORIGINS, Place,
-};
+use crate::fields::{self as at, CHARACTER_COPIES, FAR_ORIGINS, Place};
 
 use crate::cel::CEL_ENTRY_COUNT;
 use crate::delays::{Delay, LargeDelays};
@@ -15,6 +13,7 @@ use crate::game::Game;
 use crate::game_state::GameState;
 use crate::numbers::{Amount, LargeAmounts};
 use crate::reach::Places;
+use crate::residents::ROOMS;
 use crate::sprite_state::{Character, Characters, SPRITE_CAPACITY};
 
 pub const MAX_CHARACTER_GROUPS: u8 = 8;
@@ -23,12 +22,11 @@ pub const MAX_CHARACTER_GROUPS: u8 = 8;
 pub const FILLED_SLOTS: usize = 14;
 
 /// What a group has beside its characters.
-const TABLES: [Place; 5] = [
+const TABLES: [Place; 4] = [
     CHARACTER_COPIES[0],
     CHARACTER_COPIES[1],
     CHARACTER_COPIES[2],
     FAR_ORIGINS,
-    DEFEATED_LISTS,
 ];
 const CELS: Place = Place::new(at::CEL_BUF, EXTENDED + CEL_ENTRY_COUNT);
 /// Where the second part of each cel starts.
@@ -40,7 +38,7 @@ const fn health(slot: usize) -> Amount {
 }
 
 fn table_bytes() -> usize {
-    TABLES.iter().map(|table| table.length).sum()
+    TABLES.iter().map(|table| table.length).sum::<usize>() + ROOMS * 2
 }
 
 fn character_bytes() -> usize {
@@ -60,7 +58,8 @@ fn all_bytes() -> usize {
 
 /// Where pictures were drawn next before another group took its turn.
 pub(crate) struct PictureCursor {
-    regions: Vec<u8>,
+    region_ends: [u16; 6],
+    region_turns: [u16; 6],
     cursor: u16,
     size_cursor: u16,
 }
@@ -168,9 +167,11 @@ impl GameState {
         for table in TABLES {
             let (stored, after) = rest.split_at_mut(table.length);
             rest = after;
-            if table != DEFEATED_LISTS || indoors {
-                self.buffer_mut(table).swap_with_slice(stored);
-            }
+            self.buffer_mut(table).swap_with_slice(stored);
+        }
+        // Outdoors there is one list, which all groups share.
+        if indoors {
+            self.residents.room_lists().swap_with_slice(rest);
         }
         let here = self
             .large_amounts
@@ -316,17 +317,17 @@ impl Game<'_> {
 
     pub(crate) fn picture_cursor(&self) -> PictureCursor {
         PictureCursor {
-            regions: self.memory().buffer(CEL_REGIONS).to_vec(),
+            region_ends: self.drawing().region_ends,
+            region_turns: self.drawing().region_turns,
             cursor: self.drawing().cursor,
             size_cursor: self.drawing().size_cursor,
         }
     }
 
     pub(crate) fn restore_picture_cursor(&mut self, saved: &PictureCursor) {
-        self.bytes_mut()
-            .buffer_mut(CEL_REGIONS)
-            .copy_from_slice(&saved.regions);
         let drawing = self.drawing_mut();
+        drawing.region_ends = saved.region_ends;
+        drawing.region_turns = saved.region_turns;
         drawing.cursor = saved.cursor;
         drawing.size_cursor = saved.size_cursor;
     }

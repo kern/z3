@@ -696,7 +696,7 @@ mod tests {
         let schedule = |game, solids| Schedule { game, solids };
         assert_eq!(Schedule::next(&mut game), schedule(false, true));
         game.settings_mut().bugs_fixed = 1;
-        game.set_u8(at::CRYSTAL_ROTATE_COUNTER, 250);
+        game.solid_mut().time = 250;
         game.display_mut().split_line = 10;
         let both = Schedule::next(&mut game);
         assert_eq!(both, schedule(true, true));

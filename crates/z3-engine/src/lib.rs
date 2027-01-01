@@ -69,6 +69,7 @@ pub mod quest;
 #[cfg(any(test, feature = "test-support"))]
 mod raw_access;
 pub mod reach;
+pub mod residents;
 pub mod returns;
 pub mod room;
 pub mod saves;

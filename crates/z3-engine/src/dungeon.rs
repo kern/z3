@@ -5890,10 +5890,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.camera_mut().bounds_y[edge] =
                 self.game.camera().bounds_y[edge].wrapping_add(y_delta);
         }
-        let y_high = (self.game.hero().y >> 8) as u8;
-        for index in 0..20 {
-            self.game.set_u8(at::FOLLOWER_Y_HI + index, y_high);
-        }
+        self.game.move_trail_to_hero_row();
     }
 
     pub fn set_and_save_visited_quadrant_flags(&mut self) {

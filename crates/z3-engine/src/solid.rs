@@ -59,6 +59,8 @@ pub struct Solid {
     pub corners_left: u8,
     pub left: Edge,
     pub right: Edge,
+    /// Turns are shared between the game and the solids by this.
+    pub time: u8,
 }
 
 /// The side of a face that is being filled.
@@ -133,4 +135,5 @@ stored! { Solid, "solid";
     POLY_Y1_TRIG: right.last_y, u8;
     POLY_X1_FRAC: right.fraction, u16;
     POLY_X1_STEP: right.step, u16;
+    CRYSTAL_ROTATE_COUNTER: time, u8;
 }

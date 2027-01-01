@@ -3339,7 +3339,7 @@ impl Ripple {
     fn keep(self, game: &mut Game<'_>) {
         let [left, right] = self.bounds.map(i16::cast_unsigned);
         let [pull_left, pull_right] = self.pulls.map(i16::cast_unsigned);
-        game.room_mut().star_switches[..8].copy_from_slice(&[
+        game.room_mut().star_switches.copy_from_slice(&[
             self.side,
             left,
             right,
@@ -3382,7 +3382,8 @@ pub fn initialize_mirror_raster(game: &mut Game<'_>, mut line_effect: impl FnMut
         ..Ripple::default()
     }
     .keep(game);
-    game.room_mut().star_switches[8..].copy_from_slice(&[0, 21, 8, 8]);
+    // The original keeps the lines to sway here too. Nothing reads them.
+    game.stairs_mut().places = [0, 21, 8, 8];
     line_effect(LineEffect::Ripple);
     let horizontal_scroll = game.camera().back_x;
     for scanline in 0..240 {
@@ -4639,7 +4640,7 @@ mod tests {
             game.camera_mut().targets[offset / 2] = 0xb000 + offset as u16;
             game.camera_mut().since_strip[offset / 2] = 0xc000 + offset as u16;
         }
-        game.set_u8(at::AUX_TILE_THEME, 0xd0);
+        game.look_mut().area_theme = 0xd0;
         game.look_mut().main_tiles = 0xd1;
         game.look_mut().more_tiles = 0xd2;
         game.look_mut().characters = 0xd3;
@@ -4935,9 +4936,7 @@ mod tests {
         assert_eq!(game.room().star_switches[2], 0x200);
         assert_eq!(game.room().star_switches[3].cast_signed(), -0x40);
         assert_eq!(game.room().star_switches[4], 0x40);
-        assert_eq!(game.room().star_switches[9], 21);
-        assert_eq!(game.room().star_switches[10], 8);
-        assert_eq!(game.room().star_switches[11], 8);
+        assert_eq!(game.stairs().places, [0, 21, 8, 8]);
         assert_eq!(game.get_u16(at::RASTER_LINES), 0x778);
         assert_eq!(game.get_u16(at::RASTER_LINES + 239 * 2), 0x778);
         assert_eq!(setup, Some(LineEffect::Ripple));

@@ -1597,19 +1597,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let Some((j, _, _, _)) = self.runtime.spawn_dynamic(self.game, k, 0xad) else {
             return;
         };
-        let d = self.game.get_u8(at::FOLLOWER_LAYERBITS + k) & 3;
+        let d = self.game.trail_look(k) & 3;
         self.game.set_sprite_scratch_d(j, d);
         self.game.set_sprite_head_direction(j, d);
-        let y = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_Y_LO + k),
-            self.game.get_u8(at::FOLLOWER_Y_HI + k),
-        ])
-        .wrapping_add(2);
-        let x = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_X_LO + k),
-            self.game.get_u8(at::FOLLOWER_X_HI + k),
-        ])
-        .wrapping_add(2);
+        let (x, y) = self.game.trail_place(k);
+        let y = y.wrapping_add(2);
+        let x = x.wrapping_add(2);
         self.set_sprite_y(j, y);
         self.set_sprite_x(j, x);
         self.game.set_sprite_floor(j, self.game.hero().layer);

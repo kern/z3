@@ -508,14 +508,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.set_aux_timer(k, 7);
         self.game.companion_mut().waits = 1;
         let history = usize::from(self.game.companion().step);
-        let x = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_X_LO + history),
-            self.game.get_u8(at::FOLLOWER_X_HI + history),
-        ]);
-        let y = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_Y_LO + history),
-            self.game.get_u8(at::FOLLOWER_Y_HI + history),
-        ]);
+        let (x, y) = self.game.trail_place(history);
         self.set_xy(k, x, y.wrapping_add(4));
         Some(k)
     }

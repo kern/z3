@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::fields::{self as at, DEFEATED_LISTS, Field, Place};
+use crate::fields::{self as at, Field, Place};
 use crate::game_state::GameState;
 use crate::numbers::{Amount, LargeAmounts};
 
@@ -97,7 +97,7 @@ impl GameState {
         let entered = self.worlds.others.remove(&world).unwrap_or_default();
         self.worlds.others.insert(left_world, left);
         self.recall(&entered);
-        self.buffer_mut(DEFEATED_LISTS).fill(0);
+        self.residents_mut().room_lists().fill(0);
         self.history_mut().recent_rooms.fill(0);
         self.choose_rules();
     }

@@ -5506,7 +5506,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         };
         let layer = self
             .game
-            .get_u8(at::FOLLOWER_LAYERBITS + usize::from(self.game.companion().step))
+            .trail_look(usize::from(self.game.companion().step))
             & 3;
         self.game.set_sprite_scratch_d(spawned, layer);
         self.game.set_sprite_head_direction(spawned, layer);

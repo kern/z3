@@ -50,6 +50,10 @@ pub struct Cast {
     pub maiden_step: u8,
     pub boulder_delay: u8,
     pub next_effect: u8,
+    /// Where in its list of prizes each kind of enemy is.
+    pub prize_places: [u8; 16],
+    /// What is below each character on the upper layer.
+    pub upper_tile_kinds: [u8; 16],
 }
 
 stored! { Cast, "cast";
@@ -91,4 +95,6 @@ stored! { Cast, "cast";
     BLIND_MAIDEN_STATE: maiden_step, u8;
     CONTROLLER_RESULT: boulder_delay, u8;
     ANCILLA_ALLOC_ROTATE: next_effect, u8;
+    PRIZES_ARR1: prize_places, [u8; 16];
+    LOADING_KIND: upper_tile_kinds, [u8; 16];
 }

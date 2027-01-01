@@ -46,6 +46,7 @@ pub struct Look {
     pub previous_last_colors: u8,
     pub previous_other_colors: u8,
     pub unused_theme: u16,
+    pub area_theme: u8,
 }
 
 stored! { Look, "look";
@@ -81,4 +82,5 @@ stored! { Look, "look";
     OVERWORLD_PAL_UNK2: previous_last_colors, u8;
     OVERWORLD_PAL_UNK3: previous_other_colors, u8;
     UNUSED_CONFIG_GFX: unused_theme, u16;
+    AUX_TILE_THEME: area_theme, u8;
 }

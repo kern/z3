@@ -3184,6 +3184,7 @@ mod tests {
         let expected = Solid {
             is_shown: 0xaa,
             resume_point: 0x1f31,
+            time: 0xaa,
             ..Solid::default()
         };
         assert_eq!(*game.solid(), expected);

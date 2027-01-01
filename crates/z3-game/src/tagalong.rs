@@ -5,8 +5,6 @@ use crate::{cel, game::Game, position::SplitCoordinate};
 use z3_kit::natives::companion::{self, CompanionHooks};
 
 const FLAGS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
-const HISTORY_X: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_X_LO, at::FOLLOWER_X_HI);
-const HISTORY_Y: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_Y_LO, at::FOLLOWER_Y_HI);
 const SPRITE_X: SplitCoordinate = SplitCoordinate::new(at::SPRITE_X_LO, at::SPRITE_X_HI);
 const SPRITE_Y: SplitCoordinate = SplitCoordinate::new(at::SPRITE_Y_LO, at::SPRITE_Y_HI);
 
@@ -249,7 +247,9 @@ pub fn no_timed_message<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         && r.hero().carries & 0x80 == 0
         && r.companion().waits == 0
         && r.companion().is_pulled == 0
-        && r.get_i8(at::FOLLOWER_Z + usize::from(r.companion().step)) <= 0
+        && r.trail_height(usize::from(r.companion().step))
+            .cast_signed()
+            <= 0
         && r.buttons().pressed_more & 0x80 != 0;
     let forced_bomb_drop = follower == 13 && (aux == 2 || r.hero().pit_state == 2);
     if input_drop || forced_bomb_drop {
@@ -276,10 +276,11 @@ fn drop_follower<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
 #[must_use]
 pub fn check_blind_trigger(r: &Game<'_>) -> bool {
     let k = usize::from(r.companion().step);
-    let x = HISTORY_X.pixels(r, k).wrapping_add(8);
-    let y = HISTORY_Y
-        .pixels(r, k)
-        .wrapping_add(i16::from(r.get_i8(at::FOLLOWER_Z + k)) as u16)
+    let x = r.trail_place(k).0.wrapping_add(8);
+    let y = r
+        .trail_place(k)
+        .1
+        .wrapping_add(i16::from(r.trail_height(k).cast_signed()) as u16)
         .wrapping_add(12);
     ad(0x1568, y) < 24 && ad(0x1980, x) < 24
 }
@@ -578,11 +579,11 @@ pub fn kiki_spawn_handler_monke<H: TagalongHooks>(
     let j = hooks.sprite_spawn_dynamically(r, k, 0xb6);
     if j >= 0 {
         let j = j as usize;
-        let dir = r.get_u8(at::FOLLOWER_LAYERBITS + k) & 3;
+        let dir = r.trail_look(k) & 3;
         r.set_sprite_head_direction(j, dir);
         r.set_sprite_scratch_d(j, dir);
-        SPRITE_X.set_pixels(r, j, HISTORY_X.pixels(r, k).wrapping_add(2));
-        SPRITE_Y.set_pixels(r, j, HISTORY_Y.pixels(r, k).wrapping_add(2));
+        SPRITE_X.set_pixels(r, j, r.trail_place(k).0.wrapping_add(2));
+        SPRITE_Y.set_pixels(r, j, r.trail_place(k).1.wrapping_add(2));
         r.set_sprite_floor(j, r.hero().layer);
         r.set_sprite_ignore_projectile(j, 1);
         r.set_sprite_floor(j, 2);
@@ -625,8 +626,8 @@ pub fn basic_mover<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         && check_blind_trigger(r)
     {
         let k = usize::from(r.companion().step);
-        let x = HISTORY_X.pixels(r, k);
-        let y = HISTORY_Y.pixels(r, k);
+        let x = r.trail_place(k).0;
+        let y = r.trail_place(k).1;
         r.companion_mut().kind = 0;
         blind_spawn_from_maiden(r, hooks, x, y);
         at::put_low(
@@ -685,7 +686,9 @@ pub fn old_man<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         0 => return,
         4 => {
             let k = usize::from(r.companion().step);
-            if r.get_i8(at::FOLLOWER_Z + k) > 0 && r.companion().newest_step != r.companion().step {
+            if r.trail_height(k).cast_signed() > 0
+                && r.companion().newest_step != r.companion().step
+            {
                 r.companion_mut().step = next_history(r.companion().step);
                 draw(r, hooks);
                 return;
@@ -702,8 +705,8 @@ pub fn old_man<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
                 r.companion_mut().kind = TAB4[follower];
                 r.companion_mut().rejoins_in = 64;
                 let k = usize::from(r.companion().step);
-                r.companion_mut().left_y = HISTORY_Y.pixels(r, k);
-                r.companion_mut().left_x = HISTORY_X.pixels(r, k);
+                r.companion_mut().left_y = r.trail_place(k).1;
+                r.companion_mut().left_x = r.trail_place(k).0;
                 r.companion_mut().left_on_floor = r.hero().layer;
                 old_man_unused(r, hooks);
                 return;
@@ -768,14 +771,13 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         for slot in [0, 19] {
             let mut expected = game.memory().to_image();
-            HISTORY_X.set_pixels(&mut game, slot, 0xffff);
-            HISTORY_Y.set_pixels(&mut game, slot, 0x100);
+            game.set_trail_place(slot, 0xffff, 0x100);
             expected[0x1a28 + slot] = 0xff;
             expected[0x1a3c + slot] = 0xff;
             expected[0x1a00 + slot] = 0;
             expected[0x1a14 + slot] = 1;
-            assert_eq!(HISTORY_X.pixels(&game, slot), 0xffff);
-            assert_eq!(HISTORY_Y.pixels(&game, slot), 0x100);
+            assert_eq!(game.trail_place(slot).0, 0xffff);
+            assert_eq!(game.trail_place(slot).1, 0x100);
             assert_eq!(game.memory().to_image(), expected);
         }
     }
@@ -834,9 +836,9 @@ mod tests {
         r.hero_mut().layer = 1;
         r.hero_mut().facing = 6;
         initialize(&mut r, &Hooks::default());
-        assert_eq!(HISTORY_X.pixels(&r, 0), 0x1234);
-        assert_eq!(HISTORY_Y.pixels(&r, 0), 0xabcd);
-        assert_eq!(r.get_u8(at::FOLLOWER_LAYERBITS), 7);
+        assert_eq!(r.trail_place(0).0, 0x1234);
+        assert_eq!(r.trail_place(0).1, 0xabcd);
+        assert_eq!(r.trail_look(0), 7);
         assert_eq!(r.companion().rejoins_in, 64)
     }
     #[test]
@@ -892,9 +894,8 @@ mod tests {
             spawn: 3,
             ..Hooks::default()
         };
-        HISTORY_X.set_pixels(&mut r, 7, 0x1111);
-        HISTORY_Y.set_pixels(&mut r, 7, 0x2222);
-        r.set_u8(at::FOLLOWER_LAYERBITS + 7, 0x23);
+        r.set_trail_place(7, 0x1111, 0x2222);
+        r.set_trail_look(7, 0x23);
         r.hero_mut().layer = 1;
         assert_eq!(kiki_spawn_handler_monke(&mut r, &mut hooks, 7), 3);
         assert_eq!(SPRITE_X.pixels(&r, 3), 0x1113);
@@ -955,9 +956,8 @@ mod tests {
         let mut hooks = Hooks::default();
         r.companion_mut().kind = 1;
         r.companion_mut().step = 0x80;
-        r.set_u8(at::FOLLOWER_Z + 0x80, 1);
-        HISTORY_X.set_pixels(&mut r, 0, 0x40);
-        HISTORY_Y.set_pixels(&mut r, 0, 0x80);
+        r.set_trail_height(0x80, 1);
+        r.set_trail_place(0, 0x40, 0x80);
         r.hero_mut().y = 0x80;
 
         draw(&mut r, &mut hooks);

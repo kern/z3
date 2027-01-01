@@ -143,7 +143,7 @@ pub struct Room {
     /// How many chests or shots of a game of chance are left.
     pub chances: u8,
     pub maiden_timer: u8,
-    pub star_switches: [u16; 12],
+    pub star_switches: [u16; 8],
     /// How many torches are lit in the last fight.
     pub final_torches: u8,
 }
@@ -259,6 +259,6 @@ stored! { Room, "room";
     FLAG_WHICH_MUSIC_TYPE: has_boss_music, u8;
     MINIGAME_CREDITS: chances, u8;
     CRYSTAL_DECODE_TIMER: maiden_timer, u8;
-    STAR_SHAPED_SWITCHES_TILE: star_switches, [u16; 12];
+    STAR_SHAPED_SWITCHES_TILE: star_switches, [u16; 8];
     LIT_TORCH_COUNT: final_torches, u8;
 }

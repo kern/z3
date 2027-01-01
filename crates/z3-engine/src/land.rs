@@ -661,7 +661,7 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     hooks.reload_overworld_sprites(game);
     hooks.reset_torch_background_and_player(game);
     // The quest's land says who lives there, not the list of area 0.
-    game.bytes_at_mut(at::SPRITE_WHERE_IN_ROOM, 0x1000).fill(0);
+    game.residents_mut().forget_places();
     game.cast_mut().region_x = 0;
     game.cast_mut().region_y = 0;
     game.cast_mut().region_width = 0xffff;

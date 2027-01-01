@@ -38,10 +38,8 @@ impl Schedule {
             };
         }
         let step = game.display().split_line;
-        let (time, over) = game
-            .get_u8(at::CRYSTAL_ROTATE_COUNTER)
-            .overflowing_add(step);
-        game.set_u8(at::CRYSTAL_ROTATE_COUNTER, time);
+        let (time, over) = game.solid().time.overflowing_add(step);
+        game.solid_mut().time = time;
         Self {
             game: true,
             solids: turning && over,

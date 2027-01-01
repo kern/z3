@@ -1688,14 +1688,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr3(k, super::BOMB_FRAME_DELAYS[1]);
         self.set_item_to_link(k, 1);
         let history = usize::from(self.game.get_u16(at::FOLLOWER_VAR2));
-        let y = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_Y_LO + history),
-            self.game.get_u8(at::FOLLOWER_Y_HI + history),
-        ]);
-        let x = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_X_LO + history),
-            self.game.get_u8(at::FOLLOWER_X_HI + history),
-        ]);
+        let (x, y) = self.game.trail_place(history);
         self.set_xy(k, x.wrapping_add(8), y.wrapping_add(16));
         Some(k)
     }
