@@ -598,13 +598,13 @@ pub fn kiki_spawn_handler_monke<H: TagalongHooks>(
     if j >= 0 {
         let j = j as usize;
         let dir = r.get_u8(at::FOLLOWER_LAYERBITS + k) & 3;
-        r.set_u8(at::SPRITE_HEAD_DIR + j, dir);
-        r.set_u8(at::SPRITE_D + j, dir);
+        r.set_sprite_head_direction(j, dir);
+        r.set_sprite_scratch_d(j, dir);
         SPRITE_X.set_pixels(r, j, HISTORY_X.pixels(r, k).wrapping_add(2));
         SPRITE_Y.set_pixels(r, j, HISTORY_Y.pixels(r, k).wrapping_add(2));
-        r.set_u8(at::SPRITE_FLOOR + j, r.hero().layer);
-        r.set_u8(at::SPRITE_IGNORE_PROJECTILE + j, 1);
-        r.set_u8(at::SPRITE_FLOOR + j, 2);
+        r.set_sprite_floor(j, r.hero().layer);
+        r.set_sprite_ignore_projectile(j, 1);
+        r.set_sprite_floor(j, 2);
         r.hero_mut().gait = 0;
     }
     j
@@ -620,9 +620,9 @@ pub fn kiki_spawn_handler_b<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H, k
     let j = kiki_spawn_handler_monke(r, hooks, k);
     assert!(j >= 0, "C caller requires a free sprite slot");
     let j = j as usize;
-    r.set_u8(at::SPRITE_Z + j, 1);
-    r.set_u8(at::SPRITE_Z_VEL + j, 16);
-    r.set_u8(at::SPRITE_SUBTYPE2 + j, 3);
+    r.set_sprite_z(j, 1);
+    r.set_sprite_velocity_z(j, 16);
+    r.set_sprite_subtype2(j, 3);
     r.set_u8(at::FOLLOWER_INDICATOR, 0);
 }
 
@@ -934,8 +934,8 @@ mod tests {
         assert_eq!(kiki_spawn_handler_monke(&mut r, &mut hooks, 7), 3);
         assert_eq!(SPRITE_X.pixels(&r, 3), 0x1113);
         assert_eq!(SPRITE_Y.pixels(&r, 3), 0x2224);
-        assert_eq!(r.get_u8(at::SPRITE_HEAD_DIR + 3), 3);
-        assert_eq!(r.get_u8(at::SPRITE_FLOOR + 3), 2);
+        assert_eq!(r.sprite(3).head_direction(), 3);
+        assert_eq!(r.sprite(3).floor(), 2);
     }
 
     #[test]

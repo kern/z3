@@ -899,14 +899,12 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 
     #[must_use]
     fn sprite_x(&self, slot: usize) -> u16 {
-        u16::from(self.game.sprite(slot).x_low())
-            | (u16::from(self.game.sprite(slot).x_high()) << 8)
+        self.game.sprite(slot).x()
     }
 
     #[must_use]
     fn sprite_y(&self, slot: usize) -> u16 {
-        u16::from(self.game.sprite(slot).y_low())
-            | (u16::from(self.game.sprite(slot).y_high()) << 8)
+        self.game.sprite(slot).y()
     }
 
     fn set_sprite_x(&mut self, slot: usize, x: u16) {

@@ -442,19 +442,18 @@ impl<Q: QuestScenes> AncillaRuntime for NativeGameServices<'_, Q> {
             return;
         }
         let slot = slot as usize;
-        for (dst, src) in [
-            (at::SPRITE_X_LO, at::ANCILLA_X_LO),
-            (at::SPRITE_X_HI, at::ANCILLA_X_HI),
-            (at::SPRITE_Y_LO, at::ANCILLA_Y_LO),
-            (at::SPRITE_Y_HI, at::ANCILLA_Y_HI),
-            (at::SPRITE_X_VEL, at::ANCILLA_X_VEL),
-            (at::SPRITE_Y_VEL, at::ANCILLA_Y_VEL),
-        ] {
-            game.set_u8(dst + slot, game.get_u8(src + ancilla));
-        }
-        game.set_u8(at::SPRITE_STATE + slot, 6);
-        game.set_u8(at::SPRITE_DELAY_MAIN + slot, 31);
-        game.set_u8(at::SPRITE_FLOOR + slot, game.hero().layer);
+        let effect = game.ancilla(ancilla);
+        let x = u16::from_le_bytes([effect.x_low(), effect.x_high()]);
+        let y = u16::from_le_bytes([effect.y_low(), effect.y_high()]);
+        let (velocity_x, velocity_y) = (effect.x_velocity(), effect.y_velocity());
+        let mut character = game.sprite_mut(slot);
+        character.set_x(x);
+        character.set_y(y);
+        character.set_velocity_x(velocity_x);
+        character.set_velocity_y(velocity_y);
+        game.set_sprite_state(slot, 6);
+        game.set_sprite_main_delay(slot, 31);
+        game.set_sprite_floor(slot, game.hero().layer);
         Sprite::new(game.bytes_mut(), self).sprite_place_weapon_tink(slot);
     }
 

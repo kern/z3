@@ -158,17 +158,13 @@ pub struct Sprite<'a, 'h, H: SpriteHooks> {
 /// Whether a character outside the working slots keeps a room or the screen
 /// from being clear.
 pub(crate) fn blocks_other_groups(game: &Game<'_>, on_screen: bool) -> bool {
-    use crate::sprite_state::layout::*;
     game.any_in_other_groups(|group, slot| {
-        let near = |low: Field, high: Field, camera: Field| {
-            let position = u16::from_le_bytes([group.read(low + slot), group.read(high + slot)]);
-            position.wrapping_sub(game.get_u16(camera)) < 256
-        };
-        group.state(slot) != 0
-            && group.read(SPRITE_FLAGS4 + slot) & 0x40 == 0
+        let character = group.character(slot);
+        let near = |place: u16, camera: Field| place.wrapping_sub(game.get_u16(camera)) < 256;
+        character.state != 0
+            && character.flags4 & 0x40 == 0
             && (!on_screen
-                || near(SPRITE_X_LO, SPRITE_X_HI, at::BACK_SCROLL_X)
-                    && near(SPRITE_Y_LO, SPRITE_Y_HI, at::BACK_SCROLL_Y))
+                || near(character.x, at::BACK_SCROLL_X) && near(character.y, at::BACK_SCROLL_Y))
     })
 }
 

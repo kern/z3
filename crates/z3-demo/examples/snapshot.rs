@@ -35,13 +35,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         progress(state)
     );
     for slot in 0..16 {
-        if state.get_u8(at::SPRITE_STATE + slot) != 0 {
+        if state.sprite(slot).state() != 0 {
             let position = |low, high| {
                 u16::from_le_bytes([state.get_u8(low + slot), state.get_u8(high + slot)])
             };
             println!(
                 "character {:#x} at {:#x},{:#x}",
-                state.get_u8(at::SPRITE_TYPE + slot),
+                state.sprite(slot).kind(),
                 position(at::SPRITE_X_LO, at::SPRITE_X_HI),
                 position(at::SPRITE_Y_LO, at::SPRITE_Y_HI)
             );

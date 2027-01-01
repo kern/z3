@@ -73,14 +73,8 @@ pub trait AttractRuntime {
         game.set_sprite_y_high(k, (y >> 8) as u8);
     }
     fn sprite_get_16_bit_coords(&mut self, game: &mut Game<'_>, k: usize) {
-        game.set_u16(
-            at::CUR_SPRITE_X,
-            u16::from(game.sprite(k).x_low()) | u16::from(game.sprite(k).x_high()) << 8,
-        );
-        game.set_u16(
-            at::CUR_SPRITE_Y,
-            u16::from(game.sprite(k).y_low()) | u16::from(game.sprite(k).y_high()) << 8,
-        );
+        game.set_u16(at::CUR_SPRITE_X, game.sprite(k).x());
+        game.set_u16(at::CUR_SPRITE_Y, game.sprite(k).y());
     }
     fn guard_handle_all_animation(&mut self, _game: &mut Game<'_>, _k: usize) {}
 }

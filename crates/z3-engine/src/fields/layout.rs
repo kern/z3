@@ -1278,25 +1278,16 @@ impl Place {
     }
 }
 
-/// Per-slot tables, each a multiple of sixteen bytes. The last three are copies
-/// kept while the screen scrolls between rooms.
-pub const CHARACTER_TABLES: [Place; 13] = [
-    Place::area(LAYOUTS + 0x6cb, 0x2a0),
-    Place::area(LAYOUTS + 0x523, 0x10),
-    Place::area(LAYOUTS + 0x536, 0x10),
-    Place::area(LAYOUTS + 0x554, 0x10),
-    Place::area(LAYOUTS + 0x56b, 0x20),
-    Place::area(LAYOUTS + 0x5ab, 0x10),
-    Place::area(LAYOUTS + 0x665, 0x30),
-    Place::area(LAYOUTS + 0x69d, 0x20),
-    Place::area(TRAILS, 0x10),
-    Place::area(TRAILS + 0x5a, 0x40),
+/// Copies of some of the characters' fields, kept while the screen scrolls
+/// between rooms.
+pub const CHARACTER_COPIES: [Place; 3] = [
     Place::area(BUFFERS + 0xd28, 0x100),
     Place::area(TRAILS + 0x9a, 0x60),
     Place::area(TRAILS + 0x10a, 0x20),
 ];
-/// Where each character came from. Outdoors two bytes a slot, indoors one.
-pub const CHARACTER_ORIGINS: Place = Place::area(LAYOUTS + 0x58b, 0x20);
+/// Where each character came from takes two bytes a slot outdoors. These are
+/// the ones that the characters have no room for.
+pub const FAR_ORIGINS: Place = Place::area(LAYOUTS + 0x59b, 0x10);
 /// Who was defeated in each room. Outdoors this is the area's list instead,
 /// which all groups share.
 pub const DEFEATED_LISTS: Place = Place::area(STORIES + 0x1f80, 0x280);

@@ -51,8 +51,8 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
 
     fn room_tag_ganon_door(&mut self, _slot: usize) {
         for sprite in (0..16).rev() {
-            let state = self.game.get_u8(at::SPRITE_STATE + sprite);
-            if state == 4 || state != 0 && self.game.get_u8(at::SPRITE_FLAGS4 + sprite) & 64 == 0 {
+            let state = self.game.sprite(sprite).state();
+            if state == 4 || state != 0 && self.game.sprite(sprite).flags4() & 64 == 0 {
                 return;
             }
         }
@@ -276,28 +276,30 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     }
 
     fn crystal_cutscene_spawn_maiden(&mut self) {
-        self.game.bytes_at_mut(at::SPRITE_STATE, 16).fill(0);
+        for slot in 0..16 {
+            self.game.set_sprite_state(slot, 0);
+        }
         let sprite = self.hooks.sprite_spawn_dynamically(&mut self.game, 0, 0xab);
         assert!(sprite >= 0);
         let sprite = sprite as usize;
         self.game
-            .set_u8(at::SPRITE_X_HI + sprite, (self.game.hero().x >> 8) as u8);
+            .set_sprite_x_high(sprite, (self.game.hero().x >> 8) as u8);
         self.game
-            .set_u8(at::SPRITE_Y_HI + sprite, (self.game.hero().y >> 8) as u8);
-        self.game.set_u8(at::SPRITE_X_LO + sprite, 0x78);
-        self.game.set_u8(at::SPRITE_Y_LO + sprite, 0x7c);
-        self.game.set_u8(at::SPRITE_D + sprite, 1);
-        self.game.set_u8(at::SPRITE_CEL_FLAGS + sprite, 0xb);
-        self.game.set_u8(at::SPRITE_SUBTYPE2 + sprite, 0);
-        self.game.set_u8(at::SPRITE_FLOOR + sprite, 0);
+            .set_sprite_y_high(sprite, (self.game.hero().y >> 8) as u8);
+        self.game.set_sprite_x_low(sprite, 0x78);
+        self.game.set_sprite_y_low(sprite, 0x7c);
+        self.game.set_sprite_scratch_d(sprite, 1);
+        self.game.set_sprite_cel_flags(sprite, 0xb);
+        self.game.set_sprite_subtype2(sprite, 0);
+        self.game.set_sprite_floor(sprite, 0);
         let interactive = self
             .hooks
             .ancilla_terminate_select_interactives(&mut self.game, sprite as u8);
-        self.game.set_u8(at::SPRITE_A + sprite, interactive);
+        self.game.set_sprite_scratch_a(sprite, interactive);
         self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
         let companion = prize_companion(self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8);
         if let Some(palette) = companion.palette {
-            self.game.set_u8(at::SPRITE_CEL_FLAGS + sprite, palette);
+            self.game.set_sprite_cel_flags(sprite, palette);
         }
         self.game.set_u8(at::FOLLOWER_INDICATOR, companion.follower);
         self.hooks.load_follower_graphics(&mut self.game);

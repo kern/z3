@@ -10373,19 +10373,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         for number in 0..self.game.group_count() {
             let group = self.game.enter_group(number);
             for sprite in (0..16).rev() {
-                if self.game.get_u8(at::SPRITE_STATE + sprite) >= 9 {
-                    let sprite_x = u16::from(self.game.get_u8(at::SPRITE_X_LO + sprite))
-                        | (u16::from(self.game.get_u8(at::SPRITE_X_HI + sprite)) << 8);
-                    let sprite_y = u16::from(self.game.get_u8(at::SPRITE_Y_LO + sprite))
-                        | (u16::from(self.game.get_u8(at::SPRITE_Y_HI + sprite)) << 8);
+                if self.game.sprite(sprite).state() >= 9 {
+                    let sprite_x = self.game.sprite(sprite).x();
+                    let sprite_y = self.game.sprite(sprite).y();
                     if x.wrapping_sub(sprite_x).wrapping_add(0x10) < 0x20
                         && y.wrapping_sub(sprite_y).wrapping_add(0x10) < 0x20
                     {
-                        self.game.set_u8(at::SPRITE_F + sprite, 8);
+                        self.game.set_sprite_scratch_f(sprite, 8);
                         self.game
-                            .set_u8(at::SPRITE_X_RECOIL + sprite, PUSH_BLOCK_TAB1[direction]);
+                            .set_sprite_recoil_x(sprite, PUSH_BLOCK_TAB1[direction]);
                         self.game
-                            .set_u8(at::SPRITE_Y_RECOIL + sprite, PUSH_BLOCK_TAB2[direction]);
+                            .set_sprite_recoil_y(sprite, PUSH_BLOCK_TAB2[direction]);
                     }
                 }
             }

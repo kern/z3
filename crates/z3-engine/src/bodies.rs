@@ -131,13 +131,13 @@ impl GameState {
     /// The way a character looks.
     #[must_use]
     pub fn facing(&self, slot: usize) -> Facing {
-        Facing::from_number(self.get_u8(at::SPRITE_D + slot))
+        Facing::from_number(self.sprite(slot).scratch_d())
     }
 
     /// Whether a character's picture has to be shown turned around.
     #[must_use]
     pub fn is_turned(&self, slot: usize) -> bool {
-        let kind = self.get_u8(at::SPRITE_TYPE + slot);
+        let kind = self.sprite(slot).kind();
         let turned = self.quest().gait(kind).map(|gait| gait.turns);
         turned.unwrap_or(Some(Facing::Left)) == Some(self.facing(slot))
     }

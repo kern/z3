@@ -263,7 +263,7 @@ const fn cell_of((column, row): TilePlace) -> usize {
 }
 
 /// High bytes of places in the world, with how many follow each other.
-const HIGH_ACROSS: [(Field, usize); 20] = [
+const HIGH_ACROSS: [(Field, usize); 19] = [
     (at::LINK_X_COORD_COPY.at(1), 1),
     (at::LINK_X_COORD_PREV.at(1), 1),
     (at::LINK_X_COORD_CACHED.at(1), 1),
@@ -279,13 +279,12 @@ const HIGH_ACROSS: [(Field, usize); 20] = [
     (at::MAPBAK_FRONT_SCROLL_X.at(1), 1),
     (at::CUR_SPRITE_X.at(1), 1),
     (at::ANCILLA_X_HI, 10),
-    (at::SPRITE_X_HI, 16),
     (at::OVERLORD_X_HI, 8),
     (at::FOLLOWER_X_HI, 20),
     (at::GARNISH_X_HIGH, 30),
     (at::CAMERA_X_COORD_SCROLL_LOW.at(1), 1),
 ];
-const HIGH_DOWN: [(Field, usize); 22] = [
+const HIGH_DOWN: [(Field, usize); 21] = [
     (at::LINK_Y_COORD_ORIGINAL.at(1), 1),
     (at::LINK_Y_COORD_COPY.at(1), 1),
     (at::LINK_Y_COORD_PREV.at(1), 1),
@@ -303,7 +302,6 @@ const HIGH_DOWN: [(Field, usize); 22] = [
     (at::CUR_SPRITE_Y.at(1), 1),
     (at::TILEDETECT_WHICH_Y_POS.at(1), 1),
     (at::ANCILLA_Y_HI, 10),
-    (at::SPRITE_Y_HI, 16),
     (at::OVERLORD_Y_HI, 8),
     (at::FOLLOWER_Y_HI, 20),
     (at::GARNISH_Y_HIGH, 30),
@@ -389,13 +387,8 @@ impl GameState {
     /// Where the character in a slot is.
     #[must_use]
     pub fn character_place(&self, slot: usize) -> WidePlace {
-        let word = |low: Field, high: Field| {
-            u16::from_le_bytes([self.get_u8(low + slot), self.get_u8(high + slot)])
-        };
-        self.wide_place(
-            word(at::SPRITE_X_LO, at::SPRITE_X_HI),
-            word(at::SPRITE_Y_LO, at::SPRITE_Y_HI),
-        )
+        let character = self.characters.get(slot);
+        self.wide_place(character.x, character.y)
     }
 
     /// Moves a character. Returns false, and leaves them, if the place is too
@@ -404,14 +397,8 @@ impl GameState {
         let Some((x, y)) = self.near_place(place) else {
             return false;
         };
-        for (low, high, value) in [
-            (at::SPRITE_X_LO, at::SPRITE_X_HI, x),
-            (at::SPRITE_Y_LO, at::SPRITE_Y_HI, y),
-        ] {
-            let [low_byte, high_byte] = value.to_le_bytes();
-            self.set_u8(low + slot, low_byte);
-            self.set_u8(high + slot, high_byte);
-        }
+        let character = self.characters.get_mut(slot);
+        (character.x, character.y) = (x, y);
         true
     }
 
@@ -552,8 +539,10 @@ impl GameState {
         };
         visit.origin.0 += across * MOVE;
         visit.origin.1 += down * MOVE;
-        self.hero.x = self.hero.x.wrapping_sub((across * MOVE) as u16);
-        self.hero.y = self.hero.y.wrapping_sub((down * MOVE) as u16);
+        let (x, y) = ((across * MOVE) as u16, (down * MOVE) as u16);
+        self.hero.x = self.hero.x.wrapping_sub(x);
+        self.hero.y = self.hero.y.wrapping_sub(y);
+        self.characters.move_places(x, y);
         let step = |steps: i64| (steps * (MOVE >> 8)) as u8;
         for (places, step) in [(&HIGH_ACROSS[..], step(across)), (&HIGH_DOWN, step(down))] {
             for &(place, count) in places {
@@ -564,10 +553,7 @@ impl GameState {
             }
         }
         for group in &mut self.groups {
-            group.move_places(
-                [at::SPRITE_X_HI, at::SPRITE_Y_HI],
-                [step(across), step(down)],
-            );
+            group.move_places(x, y);
         }
     }
 }

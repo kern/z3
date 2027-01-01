@@ -20,6 +20,7 @@ use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
 use crate::saves::Saves;
+use crate::sprite_state::Characters;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
 
@@ -29,6 +30,7 @@ pub struct GameState {
     memory: Memory,
     pub(crate) hero: Hero,
     pub(crate) pack: Pack,
+    pub(crate) characters: Characters,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -47,8 +49,6 @@ pub struct GameState {
     pub(crate) drawing_near: Option<Spot>,
     pub(crate) cel_places: Places,
     pub(crate) saves: Saves,
-    #[cfg(any(test, feature = "test-support"))]
-    flat: bool,
 }
 
 impl PartialEq for GameState {
@@ -56,6 +56,7 @@ impl PartialEq for GameState {
         self.memory == other.memory
             && self.hero == other.hero
             && self.pack == other.pack
+            && self.characters == other.characters
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -100,6 +101,7 @@ impl GameState {
             memory,
             hero: Hero::default(),
             pack: Pack::default(),
+            characters: Characters::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -117,8 +119,6 @@ impl GameState {
             drawing_near: None,
             cel_places: Places::default(),
             saves: Saves::default(),
-            #[cfg(any(test, feature = "test-support"))]
-            flat: false,
         };
         state.hand_over();
         state
@@ -163,49 +163,28 @@ impl GameState {
         self.hand_over();
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    const fn is_flat(&self) -> bool {
-        self.flat
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) const fn set_flat(&mut self) {
-        self.flat = true;
-    }
-
-    #[cfg(not(any(test, feature = "test-support")))]
-    const fn is_flat(&self) -> bool {
-        false
-    }
-
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 5] = [
+        let owners: [&dyn Stored; 6] = [
             &self.hero,
             &self.pack,
+            &self.characters,
             &self.garnish,
             &*self.quest_state,
             &self.world,
         ];
-        owners
-            .into_iter()
-            .enumerate()
-            .filter_map(|(index, owner)| (index < 2 || !self.is_flat()).then_some(owner))
+        owners.into_iter()
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let flat = self.is_flat();
-        let owners: [&mut dyn Stored; 5] = [
+        let owners: [&mut dyn Stored; 6] = [
             &mut self.hero,
             &mut self.pack,
+            &mut self.characters,
             &mut self.garnish,
             &mut *self.quest_state,
             &mut self.world,
         ];
-        let owners = owners.into_iter().enumerate();
-        (
-            &mut self.memory,
-            owners.filter_map(move |(index, owner)| (index < 2 || !flat).then_some(owner)),
-        )
+        (&mut self.memory, owners.into_iter())
     }
 
     #[must_use]

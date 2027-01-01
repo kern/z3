@@ -1509,9 +1509,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 .sprite_set_x(self.game, slot, x.wrapping_sub(8));
             self.runtime
                 .sprite_set_y(self.game, slot, y.wrapping_sub(16));
-            self.game
-                .set_u8(at::SPRITE_FLOOR + slot, self.game.hero().layer);
-            self.game.set_u8(at::SPRITE_Z + slot, 0)
+            self.game.set_sprite_floor(slot, self.game.hero().layer);
+            self.game.set_sprite_z(slot, 0)
         }
     }
 
@@ -2453,10 +2452,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         {
             self.link_reset_sword_and_item_usage();
             self.game.hero_mut().act_buttons = 0;
-            if !(0..16)
-                .rev()
-                .any(|i| self.game.get_u8(at::SPRITE_STATE + i) == 0)
-            {
+            if !(0..16).rev().any(|i| self.game.sprite(i).state() == 0) {
                 return;
             }
             if matches!(

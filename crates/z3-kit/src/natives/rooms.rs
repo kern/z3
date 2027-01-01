@@ -288,7 +288,7 @@ pub fn flying_tile(
     write_index(game, at::SPRITE_HEALTH, j, 4);
     write_index(game, at::SPRITE_FLAGS5, j, 0);
     write_index(game, at::SPRITE_HEALTH, j, 0);
-    game.set_u8(at::SPRITE_DEFL_BITS + j, 8);
+    game.set_sprite_deflection_bits(j, 8);
     write_index(game, at::SPRITE_FLAGS2, j, 4);
     write_index(game, at::SPRITE_CEL_FLAGS, j, 1);
     write_index(game, at::SPRITE_BUMP_DAMAGE, j, 4);

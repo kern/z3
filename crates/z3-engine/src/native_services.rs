@@ -1040,21 +1040,18 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
     }
     fn sprite_check_if_screen_is_clear(&self, game: &Game<'_>) -> bool {
         (0..16).all(|i| {
-            let x = u16::from(game.get_u8(at::SPRITE_X_LO + i))
-                | u16::from(game.get_u8(at::SPRITE_X_HI + i)) << 8;
-            let y = u16::from(game.get_u8(at::SPRITE_Y_LO + i))
-                | u16::from(game.get_u8(at::SPRITE_Y_HI + i)) << 8;
-            game.get_u8(at::SPRITE_STATE + i) == 0
-                || game.get_u8(at::SPRITE_FLAGS4 + i) & 0x40 != 0
+            let x = game.sprite(i).x();
+            let y = game.sprite(i).y();
+            game.sprite(i).state() == 0
+                || game.sprite(i).flags4() & 0x40 != 0
                 || x.wrapping_sub(game.get_u16(at::BACK_SCROLL_X)) >= 256
                 || y.wrapping_sub(game.get_u16(at::BACK_SCROLL_Y)) >= 256
         }) && game.controllers().room_clear()
             && !crate::sprite::blocks_other_groups(game, true)
     }
     fn sprite_check_if_room_is_clear(&self, game: &Game<'_>) -> bool {
-        (0..16).all(|i| {
-            game.get_u8(at::SPRITE_STATE + i) == 0 || game.get_u8(at::SPRITE_FLAGS4 + i) & 0x40 != 0
-        }) && game.controllers().room_clear()
+        (0..16).all(|i| game.sprite(i).state() == 0 || game.sprite(i).flags4() & 0x40 != 0)
+            && game.controllers().room_clear()
             && !crate::sprite::blocks_other_groups(game, false)
     }
     fn load_overworld_songs(&mut self, game: &mut Game<'_>) {
@@ -1719,8 +1716,7 @@ impl<Q: QuestScenes> MiscHooks for NativeGameServices<'_, Q> {
         context.set_y(ancilla, y);
     }
     fn sprite_x(&self, game: &Game<'_>, sprite: usize) -> u16 {
-        u16::from(game.get_u8(at::SPRITE_X_LO + sprite))
-            | u16::from(game.get_u8(at::SPRITE_X_HI + sprite)) << 8
+        game.sprite(sprite).x()
     }
     fn dungeon_item_tile_action(&mut self, game: &mut Game<'_>, x: u16, y: u16) -> u8 {
         crate::dungeon::Dungeon::new(game.bytes_mut(), self).handle_item_tile_action_dungeon(x, y)

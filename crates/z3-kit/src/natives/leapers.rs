@@ -789,8 +789,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     // player's +8 origin adjustment and the sprite Z height.
                     // Calling the route also preserves tmp_counter.
                     let _ = self.direction_to_face_link(k);
-                    let sprite_x = u16::from(self.game.sprite(k).x_low())
-                        | (u16::from(self.game.sprite(k).x_high()) << 8);
+                    let sprite_x = self.game.sprite(k).x();
                     let dx = self.game.hero().x.wrapping_sub(sprite_x) as u8;
                     let dy = self
                         .game

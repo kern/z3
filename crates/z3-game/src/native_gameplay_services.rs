@@ -59,10 +59,10 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         fish: usize,
     ) -> bool {
         let mut hitbox = SpriteHitBox {
-            r0_xlo: game.get_u8(at::SPRITE_X_LO + merchant),
-            r8_xhi: game.get_u8(at::SPRITE_X_HI + merchant),
-            r1_ylo: game.get_u8(at::SPRITE_Y_LO + merchant),
-            r9_yhi: game.get_u8(at::SPRITE_Y_HI + merchant),
+            r0_xlo: game.sprite(merchant).x_low(),
+            r8_xhi: game.sprite(merchant).x_high(),
+            r1_ylo: game.sprite(merchant).y_low(),
+            r9_yhi: game.sprite(merchant).y_high(),
             r2: 16,
             r3: 16,
             ..SpriteHitBox::default()
@@ -238,9 +238,9 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         .sprite_prep_blind_prepare_battle(k);
     }
     fn ganon_animation_idle(&mut self, game: &mut Game<'_>, k: usize) {
-        let direction = usize::from(game.get_u8(at::SPRITE_D + k));
-        game.set_u8(at::SPRITE_G + k, [9, 10][direction]);
-        game.set_u8(at::SPRITE_GRAPHICS + k, [2, 10][direction]);
+        let direction = usize::from(game.sprite(k).scratch_d());
+        game.set_sprite_scratch_g(k, [9, 10][direction]);
+        game.set_sprite_graphics(k, [2, 10][direction]);
     }
     fn cutscene_agahnim_spawn_zelda(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank2a::SpriteMainBank2a {
@@ -312,20 +312,17 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
             Sprite::new(game.bytes_mut(), self).sprite_spawn_dynamically_ex(k, 0xbb, &mut info, 12);
         assert!(spawned >= 0, "shop item slot must be available");
         let spawned = spawned as usize;
-        game.set_u8(at::SPRITE_IGNORE_PROJECTILE + spawned, what);
-        game.set_u8(at::SPRITE_SUBTYPE2 + spawned, what);
+        game.set_sprite_ignore_projectile(spawned, what);
+        game.set_sprite_subtype2(spawned, what);
         let x = info
             .r0_x
             .wrapping_add_signed(i16::from(X[usize::from(position)]));
         let y = info.r2_y.wrapping_add(0x27);
-        game.set_u8(at::SPRITE_X_LO + spawned, x as u8);
-        game.set_u8(at::SPRITE_X_HI + spawned, (x >> 8) as u8);
-        game.set_u8(at::SPRITE_Y_LO + spawned, y as u8);
-        game.set_u8(at::SPRITE_Y_HI + spawned, (y >> 8) as u8);
-        game.set_u8(
-            at::SPRITE_FLAGS2 + spawned,
-            game.get_u8(at::SPRITE_FLAGS2 + spawned) | 4,
-        );
+        game.set_sprite_x_low(spawned, x as u8);
+        game.set_sprite_x_high(spawned, (x >> 8) as u8);
+        game.set_sprite_y_low(spawned, y as u8);
+        game.set_sprite_y_high(spawned, (y >> 8) as u8);
+        game.set_sprite_flags2(spawned, game.sprite(spawned).flags2() | 4);
     }
     fn priest_spawn_mantle(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank0::SpriteMainBank0 {
@@ -408,7 +405,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     }
     fn return_if_lifted(&mut self, game: &mut Game<'_>, k: usize) -> bool {
         Sprite::new(game.bytes_mut(), self).sprite_return_if_lifted(k);
-        game.get_u8(at::SPRITE_STATE + k) == 0
+        game.sprite(k).state() == 0
     }
     fn direction_to_face_link_with_differences(
         &mut self,
@@ -1300,10 +1297,10 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         let mut hitbox = crate::sprite::SpriteHitBox::default();
         let sprite = Sprite::new(game.bytes_mut(), self);
         sprite.player_setup_action_hit_box(&mut hitbox);
-        let old_y = game.get_u8(at::SPRITE_Y_LO + k);
-        game.set_u8(at::SPRITE_Y_LO + k, old_y.wrapping_add(8));
+        let old_y = game.sprite(k).y_low();
+        game.set_sprite_y_low(k, old_y.wrapping_add(8));
         Sprite::new(game.bytes_mut(), self).sprite_setup_hit_box(k, &mut hitbox);
-        game.set_u8(at::SPRITE_Y_LO + k, old_y);
+        game.set_sprite_y_low(k, old_y);
         Sprite::<Self>::check_if_hit_boxes_overlap(&hitbox)
     }
     fn helmasaur_bomb_overlap(&mut self, game: &mut Game<'_>, k: usize, j: usize) -> bool {
@@ -1642,7 +1639,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
                 ext: 2,
             },
         ];
-        let z = u16::from(game.get_u8(at::SPRITE_Z + k));
+        let z = u16::from(game.sprite(k).z());
         game.set_u16(
             at::CUR_SPRITE_Y,
             game.get_u16(at::CUR_SPRITE_Y).wrapping_add(z),
@@ -1992,12 +1989,12 @@ impl crate::tagalong::TagalongHooks for NativeGameServices<'_> {
 
 impl crate::overlord::OverlordHooks for NativeGameServices<'_> {
     fn transmute_to_bomb(&mut self, game: &mut Game<'_>, sprite: usize) {
-        game.set_u8(at::SPRITE_TYPE + sprite, 0x4a);
-        game.set_u8(at::SPRITE_C + sprite, 1);
-        game.set_u8(at::SPRITE_DELAY_AUX1 + sprite, 0xff);
-        game.set_u8(at::SPRITE_FLAGS3 + sprite, 0x18);
-        game.set_u8(at::SPRITE_CEL_FLAGS + sprite, 8);
-        game.set_u8(at::SPRITE_HEALTH + sprite, 0);
+        game.set_sprite_kind(sprite, 0x4a);
+        game.set_sprite_scratch_c(sprite, 1);
+        game.set_sprite_aux1_delay(sprite, 0xff);
+        game.set_sprite_flags3(sprite, 0x18);
+        game.set_sprite_cel_flags(sprite, 8);
+        game.set_sprite_health(sprite, 0);
     }
 }
 
@@ -2458,16 +2455,14 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         Sprite::<Self>::check_if_hit_boxes_overlap(&hitbox)
     }
     fn queue_sfx2_with_pan(&mut self, game: &mut Game<'_>, slot: usize, sound: u8) {
-        let x = u16::from(game.get_u8(at::SPRITE_X_LO + slot))
-            | (u16::from(game.get_u8(at::SPRITE_X_HI + slot)) << 8);
+        let x = game.sprite(slot).x();
         crate::sound::SoundPort::EffectsA.queue_if_idle_with(game, |game| {
             crate::sound::SoundRequest::at_world_x(game, sound, x)
         });
     }
 
     fn queue_sfx3_with_pan(&mut self, game: &mut Game<'_>, slot: usize, sound: u8) {
-        let x = u16::from(game.get_u8(at::SPRITE_X_LO + slot))
-            | (u16::from(game.get_u8(at::SPRITE_X_HI + slot)) << 8);
+        let x = game.sprite(slot).x();
         crate::sound::SoundPort::EffectsB.queue_if_idle_with(game, |game| {
             crate::sound::SoundRequest::at_world_x(game, sound, x)
         });
@@ -2705,12 +2700,12 @@ mod tests {
         with_native_services(|services| {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
-            game.set_u8(at::SPRITE_D + 3, 1);
+            game.set_sprite_scratch_d(3, 1);
             crate::sprite_main_bank1::SpriteMainBank1Runtime::ganon_animation_idle(
                 services, &mut game, 3,
             );
-            assert_eq!(game.get_u8(at::SPRITE_G + 3), 10);
-            assert_eq!(game.get_u8(at::SPRITE_GRAPHICS + 3), 10);
+            assert_eq!(game.sprite(3).scratch_g(), 10);
+            assert_eq!(game.sprite(3).graphics(), 10);
         });
     }
 

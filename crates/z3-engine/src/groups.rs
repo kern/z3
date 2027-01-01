@@ -4,9 +4,9 @@
 //! groups of sixteen: each is swapped into those same slots while it runs, so
 //! the code needs no change. With one group nothing is ever swapped.
 
+use crate::fields::store::Stored;
 use crate::fields::{
-    self as at, CEL_CURSORS, CEL_REGIONS, CHARACTER_ORIGINS, CHARACTER_TABLES, DEFEATED_LISTS,
-    Field, Place,
+    self as at, CEL_CURSORS, CEL_REGIONS, CHARACTER_COPIES, DEFEATED_LISTS, FAR_ORIGINS, Place,
 };
 
 use crate::cel::CEL_ENTRY_COUNT;
@@ -15,15 +15,21 @@ use crate::game::Game;
 use crate::game_state::GameState;
 use crate::numbers::{Amount, LargeAmounts};
 use crate::reach::Places;
-use crate::sprite_state::SPRITE_CAPACITY;
+use crate::sprite_state::{Character, Characters, SPRITE_CAPACITY};
 
 pub const MAX_CHARACTER_GROUPS: u8 = 8;
 /// Slots a room's own characters fill when there are more groups to go to.
 /// The rest are for what appears later: thrown jars, prizes, helpers.
 pub const FILLED_SLOTS: usize = 14;
 
-/// How many of the tables are the characters' own; the rest are copies.
-const OWN_TABLES: usize = 10;
+/// What a group has beside its characters.
+const TABLES: [Place; 5] = [
+    CHARACTER_COPIES[0],
+    CHARACTER_COPIES[1],
+    CHARACTER_COPIES[2],
+    FAR_ORIGINS,
+    DEFEATED_LISTS,
+];
 const CELS: Place = Place::new(at::CEL_BUF, EXTENDED + CEL_ENTRY_COUNT);
 /// Where the second part of each cel starts.
 const EXTENDED: usize = at::BYTEWISE_EXTENDED_CEL.offset_from(at::CEL_BUF);
@@ -34,13 +40,28 @@ const fn health(slot: usize) -> Amount {
 }
 
 fn table_bytes() -> usize {
-    let tables: usize = CHARACTER_TABLES.iter().map(|table| table.length).sum();
-    tables + CHARACTER_ORIGINS.length + DEFEATED_LISTS.length
+    TABLES.iter().map(|table| table.length).sum()
+}
+
+fn character_bytes() -> usize {
+    let places = Characters::default().places().iter();
+    places.map(|place| place.length).sum()
+}
+
+/// Every place of the characters and every slot of it.
+fn all_places(characters: &Characters) -> impl Iterator<Item = (usize, usize)> + use<> {
+    let places = characters.places().iter().enumerate();
+    places.flat_map(|(place, table)| (0..table.length).map(move |slot| (place, slot)))
+}
+
+fn all_bytes() -> usize {
+    character_bytes() + table_bytes() + CELS.length
 }
 
 /// The sixteen characters that are not in the working slots.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CharacterGroup {
+    characters: Characters,
     tables: Vec<u8>,
     pictures: Vec<u8>,
     health: LargeAmounts,
@@ -49,23 +70,14 @@ pub struct CharacterGroup {
 }
 
 impl CharacterGroup {
-    /// Moves everyone back by a number of whole pages across and down.
-    pub(crate) fn move_places(&mut self, tables: [Field; 2], pages: [u8; 2]) {
-        for (moved, pages) in tables.into_iter().zip(pages) {
-            let mut start = 0;
-            for table in CHARACTER_TABLES {
-                if let Some(offset) = table.offset_of(moved) {
-                    for high in &mut self.tables[start + offset..][..SPRITE_CAPACITY] {
-                        *high = high.wrapping_sub(pages);
-                    }
-                }
-                start += table.length;
-            }
-        }
+    /// Moves everyone back by a distance across and down.
+    pub(crate) fn move_places(&mut self, across: u16, down: u16) {
+        self.characters.move_places(across, down);
     }
 
     pub(crate) fn new() -> Self {
         let mut group = Self {
+            characters: Characters::default(),
             tables: vec![0; table_bytes()],
             pictures: vec![0; CELS.length],
             health: LargeAmounts::new(),
@@ -82,23 +94,14 @@ impl CharacterGroup {
         }
     }
 
-    /// Reads a character table as if this group were in the working slots.
     #[must_use]
-    pub fn read(&self, place: Field) -> u8 {
-        let mut start = 0;
-        let tables = CHARACTER_TABLES.iter();
-        for table in tables.chain([&CHARACTER_ORIGINS, &DEFEATED_LISTS]) {
-            if let Some(offset) = table.offset_of(place) {
-                return self.tables[start + offset];
-            }
-            start += table.length;
-        }
-        panic!("{place:?} is not in a character table")
+    pub(crate) fn character(&self, slot: usize) -> &Character {
+        self.characters.get(slot)
     }
 
     #[must_use]
     pub fn state(&self, slot: usize) -> u8 {
-        self.read(crate::sprite_state::layout::SPRITE_STATE + slot)
+        self.character(slot).state
     }
 
     /// This group's pictures, four bytes each, and the size bytes.
@@ -145,6 +148,7 @@ impl GameState {
         let mut group = core::mem::replace(
             &mut self.groups[index],
             CharacterGroup {
+                characters: Characters::default(),
                 tables: Vec::new(),
                 pictures: Vec::new(),
                 health: LargeAmounts::new(),
@@ -153,10 +157,8 @@ impl GameState {
             },
         );
         let mut rest = &mut group.tables[..];
-        for table in CHARACTER_TABLES
-            .into_iter()
-            .chain([CHARACTER_ORIGINS, DEFEATED_LISTS])
-        {
+        core::mem::swap(&mut self.characters, &mut group.characters);
+        for table in TABLES {
             let (stored, after) = rest.split_at_mut(table.length);
             rest = after;
             if table != DEFEATED_LISTS || indoors {
@@ -181,15 +183,10 @@ impl GameState {
     /// Exchanges one character with one of a stored group, except for where
     /// each came from.
     fn exchange_character(&mut self, slot: usize, index: usize, stored_slot: usize) {
-        let mut start = 0;
-        for table in CHARACTER_TABLES.into_iter().take(OWN_TABLES) {
-            for row in (0..table.length).step_by(SPRITE_CAPACITY) {
-                let stored = self.groups[index].tables[start + row + stored_slot];
-                let working = core::mem::replace(&mut self.buffer_mut(table)[row + slot], stored);
-                self.groups[index].tables[start + row + stored_slot] = working;
-            }
-            start += table.length;
-        }
+        let stored = self.groups[index].characters.get_mut(stored_slot);
+        let working = self.characters.get_mut(slot);
+        core::mem::swap(working, stored);
+        core::mem::swap(&mut working.scratch_n, &mut stored.scratch_n);
         let (here, there) = (health(slot), health(stored_slot));
         let working = self.large_amounts.remove(&here);
         let stored = self.groups[index].health.remove(&there);
@@ -216,7 +213,7 @@ impl GameState {
 
     /// The length of [`Self::export_groups`].
     pub(crate) fn group_bytes(&self) -> usize {
-        self.groups.len() * (table_bytes() + CELS.length)
+        self.groups.len() * all_bytes()
     }
 
     /// The characters the original save state has no room for.
@@ -224,7 +221,12 @@ impl GameState {
     pub fn export_groups(&self) -> Vec<u8> {
         let groups = self.groups.iter();
         groups
-            .flat_map(|group| [&group.tables[..], &group.pictures].concat())
+            .flat_map(|group| {
+                let characters = all_places(&group.characters)
+                    .map(|(place, slot)| group.characters.byte(place, slot));
+                let rest = group.tables.iter().chain(&group.pictures);
+                characters.chain(rest.copied()).collect::<Vec<_>>()
+            })
             .collect()
     }
 
@@ -232,12 +234,16 @@ impl GameState {
     /// number of groups leaves them empty.
     pub fn import_groups(&mut self, bytes: &[u8]) {
         self.reset_groups();
-        let size = table_bytes() + CELS.length;
+        let size = all_bytes();
         if bytes.len() != size * self.groups.len() {
             return;
         }
         for (group, bytes) in self.groups.iter_mut().zip(bytes.chunks_exact(size)) {
-            let (tables, pictures) = bytes.split_at(table_bytes());
+            let (characters, rest) = bytes.split_at(character_bytes());
+            for ((place, slot), &byte) in all_places(&group.characters).zip(characters) {
+                group.characters.set_byte(place, slot, byte);
+            }
+            let (tables, pictures) = rest.split_at(table_bytes());
             group.tables.copy_from_slice(tables);
             group.pictures.copy_from_slice(pictures);
         }

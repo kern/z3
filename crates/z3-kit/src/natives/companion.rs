@@ -18,8 +18,6 @@ const HISTORY_X: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_X_LO, at::F
 const HISTORY_Y: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_Y_LO, at::FOLLOWER_Y_HI);
 const ANCILLA_X: SplitCoordinate = SplitCoordinate::new(at::ANCILLA_X_LO, at::ANCILLA_X_HI);
 const ANCILLA_Y: SplitCoordinate = SplitCoordinate::new(at::ANCILLA_Y_LO, at::ANCILLA_Y_HI);
-const SPRITE_X: SplitCoordinate = SplitCoordinate::new(at::SPRITE_X_LO, at::SPRITE_X_HI);
-const SPRITE_Y: SplitCoordinate = SplitCoordinate::new(at::SPRITE_Y_LO, at::SPRITE_Y_HI);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ProjectSpeed {
@@ -171,8 +169,8 @@ pub fn comes_closer<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H) {
 /// who follows.
 pub fn joins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
     r.set_u8(at::FOLLOWER_VAR5, 0);
-    let y = SPRITE_Y.pixels(r, k).wrapping_sub(6);
-    let x = SPRITE_X.pixels(r, k).wrapping_add(1);
+    let y = r.sprite(k).y().wrapping_sub(6);
+    let x = r.sprite(k).x().wrapping_add(1);
     HISTORY_Y.set_pixels(r, 0, y);
     HISTORY_X.set_pixels(r, 0, x);
     r.set_u8(

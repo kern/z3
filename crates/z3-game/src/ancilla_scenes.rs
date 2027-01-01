@@ -428,8 +428,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let k = self.add_ancilla(0x43, 4)?;
 
         for i in (0..16).rev() {
-            if self.game.get_u8(at::SPRITE_TYPE + i) == 0x37 {
-                self.game.set_u8(at::SPRITE_STATE + i, 0);
+            if self.game.sprite(i).kind() == 0x37 {
+                self.game.set_sprite_state(i, 0);
             }
         }
         for i in (0..=0x17).rev() {
@@ -1168,15 +1168,9 @@ mod tests {
             velocity: u8,
         ) -> ProjectSpeed {
             self.projected_from = Some((
-                u16::from_le_bytes([
-                    game.get_u8(at::SPRITE_X_LO + k),
-                    game.get_u8(at::SPRITE_X_HI + k),
-                ]),
-                u16::from_le_bytes([
-                    game.get_u8(at::SPRITE_Y_LO + k),
-                    game.get_u8(at::SPRITE_Y_HI + k),
-                ]),
-                game.get_u8(at::SPRITE_Z + k),
+                u16::from_le_bytes([game.sprite(k).x_low(), game.sprite(k).x_high()]),
+                u16::from_le_bytes([game.sprite(k).y_low(), game.sprite(k).y_high()]),
+                game.sprite(k).z(),
                 velocity,
             ));
             ProjectSpeed {
@@ -1264,12 +1258,12 @@ mod tests {
     fn ganons_tower_constructor_clears_agahnim_and_sets_seal_state() {
         fixture(|ctx| {
             ctx.game.pack_mut().crystals = 0x7f;
-            ctx.game.set_u8(at::SPRITE_TYPE + 6, 0x37);
-            ctx.game.set_u8(at::SPRITE_STATE + 6, 9);
+            ctx.game.set_sprite_kind(6, 0x37);
+            ctx.game.set_sprite_state(6, 9);
             ctx.game.hero_mut().x = 0x1234;
             ctx.game.hero_mut().y = 0x5678;
             let k = ctx.add_ganons_tower_cutscene().unwrap();
-            assert_eq!(ctx.game.get_u8(at::SPRITE_STATE + 6), 0);
+            assert_eq!(ctx.game.sprite(6).state(), 0);
             assert_eq!(ctx.game.get_u8(at::BREAKTOWERSEAL_VAR5), 240);
             assert_eq!(
                 ctx.game.bytes_at(at::BREAKTOWERSEAL_VAR3, 6),

@@ -73,18 +73,6 @@ impl GameState {
     pub fn owner_of(&self, field: Field, length: usize) -> Option<&'static str> {
         owner_of(self.owners(), Place::new(field, length))
     }
-
-    /// Puts everything back into the common store and stops handing it over, so
-    /// an unmodified frozen reference can run. The hero and their pack stay, which both
-    /// sides share. A reference that reached another typed domain would
-    /// disagree with [`Self::stored_bytes`].
-    #[must_use]
-    pub fn into_flat_reference(mut self) -> Self {
-        *self.unowned_mut() = Memory::from_all(&self.stored_bytes());
-        self.set_flat();
-        self.hand_over();
-        self
-    }
 }
 
 #[cfg(test)]

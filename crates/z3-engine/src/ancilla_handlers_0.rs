@@ -654,7 +654,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn check_damage_to_sprite(&mut self, sprite: usize, kind: u8) {
-        if self.game.get_u8(at::SPRITE_HIT_TIMER + sprite) as i8 >= 0 {
+        if self.game.sprite(sprite).hit_timer() as i8 >= 0 {
             self.check_damage_to_sprite_aggressive(sprite, kind);
         }
     }
@@ -668,7 +668,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let mut damage = DAMAGE[usize::from(kind)];
         if damage == 6 && self.game.pack().bow >= 3 {
             if self.game.character_rules(sprite).held_by_best_arrows {
-                self.game.set_u8(at::SPRITE_DELAY_AUX4 + sprite, 32);
+                self.game.set_sprite_aux4_delay(sprite, 32);
             }
             damage = 9;
         }
@@ -682,9 +682,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         for number in 0..self.game.group_count() {
             let group = self.game.enter_group(number);
             for sprite in (0..16).rev() {
-                if self.game.get_u8(at::SPRITE_STATE + sprite) >= 9
-                    && (self.game.get_u8(at::SPRITE_IGNORE_PROJECTILE + sprite)
-                        | self.game.get_u8(at::SPRITE_PAUSE + sprite))
+                if self.game.sprite(sprite).state() >= 9
+                    && (self.game.sprite(sprite).ignore_projectile()
+                        | self.game.sprite(sprite).pause())
                         == 0
                 {
                     self.check_damage_to_sprite_aggressive(sprite, kind);
@@ -830,14 +830,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             let group = self.game.enter_group(number);
             for sprite in (0..16).rev() {
                 if ((((sprite as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3)
-                    | self.game.get_u8(at::SPRITE_HIT_TIMER + sprite)
-                    | self.game.get_u8(at::SPRITE_IGNORE_PROJECTILE + sprite))
+                    | self.game.sprite(sprite).hit_timer()
+                    | self.game.sprite(sprite).ignore_projectile())
                     != 0
                 {
                     continue;
                 }
-                if self.game.get_u8(at::SPRITE_FLOOR + sprite) != self.floor(k)
-                    || self.game.get_u8(at::SPRITE_STATE + sprite) < 9
+                if self.game.sprite(sprite).floor() != self.floor(k)
+                    || self.game.sprite(sprite).state() < 9
                 {
                     continue;
                 }
@@ -869,9 +869,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     64,
                 );
                 self.game
-                    .set_u8(at::SPRITE_X_RECOIL + sprite, speed.x.wrapping_neg());
+                    .set_sprite_recoil_x(sprite, speed.x.wrapping_neg());
                 self.game
-                    .set_u8(at::SPRITE_Y_RECOIL + sprite, speed.y.wrapping_neg());
+                    .set_sprite_recoil_y(sprite, speed.y.wrapping_neg());
             }
             self.game.leave_group(group);
         }
@@ -2708,8 +2708,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return false;
         }
         let mut return_value = true;
-        if self.game.get_u8(at::SPRITE_FLAGS + sprite) & 8 != 0 && self.kind(k) == 9 {
-            if self.game.get_u8(at::SPRITE_TYPE + sprite) != props::STUCK_ARROW {
+        if self.game.sprite(sprite).flags() & 8 != 0 && self.kind(k) == 9 {
+            if self.game.sprite(sprite).kind() != props::STUCK_ARROW {
                 self.runtime.sprite_create_deflected_arrow(self.game, k);
                 return false;
             }
@@ -2719,12 +2719,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 return_value = false;
             }
         }
-        if self.game.get_u8(at::SPRITE_DEFL_BITS + sprite) & 0x10 != 0 {
+        if self.game.sprite(sprite).deflection_bits() & 0x10 != 0 {
             const OPPOSITE: [u8; 4] = [2, 3, 0, 1];
             let direction = self.direction(k) & 3;
             self.set_direction(k, direction);
             if direction == OPPOSITE[usize::from(direction)] {
-                self.game.set_u8(at::SPRITE_UNK2 + sprite, self.kind(k));
+                self.game.set_sprite_unknown2(sprite, self.kind(k));
                 self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
                 return return_value;
             }
@@ -2732,32 +2732,32 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.kind(k) == 5 || self.kind(k) == 0x1f {
             let hookshot_exception =
                 self.kind(k) == 0x1f && self.game.character_rules(sprite).hookshot_pulls;
-            if !hookshot_exception && self.game.get_u8(at::SPRITE_HIT_TIMER + sprite) != 0 {
-                self.game.set_u8(at::SPRITE_UNK2 + sprite, self.kind(k));
+            if !hookshot_exception && self.game.sprite(sprite).hit_timer() != 0 {
+                self.game.set_sprite_unknown2(sprite, self.kind(k));
                 self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
                 return return_value;
             }
-            if hookshot_exception || self.game.get_u8(at::SPRITE_DEFL_BITS + sprite) & 2 != 0 {
-                self.game.set_u8(at::SPRITE_B + sprite, k as u8 + 1);
-                self.game.set_u8(at::SPRITE_UNK2 + sprite, self.kind(k));
+            if hookshot_exception || self.game.sprite(sprite).deflection_bits() & 2 != 0 {
+                self.game.set_sprite_scratch_b(sprite, k as u8 + 1);
+                self.game.set_sprite_unknown2(sprite, self.kind(k));
                 self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
                 return return_value;
             }
         }
-        if self.game.get_u8(at::SPRITE_IGNORE_PROJECTILE + sprite) == 0 {
+        if self.game.sprite(sprite).ignore_projectile() == 0 {
             if self.game.is_armored(sprite) {
-                self.game.set_u8(at::SPRITE_UNK2 + sprite, self.kind(k));
+                self.game.set_sprite_unknown2(sprite, self.kind(k));
                 self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
                 return return_value;
             }
             let direction = usize::from(self.direction(k) & 3);
             self.game
-                .set_u8(at::SPRITE_X_RECOIL + sprite, [0, 0, 0xc0, 0x40][direction]);
+                .set_sprite_recoil_x(sprite, [0, 0, 0xc0, 0x40][direction]);
             self.game
-                .set_u8(at::SPRITE_Y_RECOIL + sprite, [0xc0, 0x40, 0, 0][direction]);
+                .set_sprite_recoil_y(sprite, [0xc0, 0x40, 0, 0][direction]);
             self.game.set_u8(at::CHARACTER_TEMP, k as u8);
             self.check_damage_to_sprite(sprite, self.kind(k));
-            self.game.set_u8(at::SPRITE_UNK2 + sprite, self.kind(k));
+            self.game.set_sprite_unknown2(sprite, self.kind(k));
             self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
             return return_value;
         }
@@ -2782,13 +2782,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         for sprite in (0..16).rev() {
             let scheduled = matches!(self.kind(k), 9 | 0x1f)
                 || ((((sprite as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3)
-                    | self.game.get_u8(at::SPRITE_PAUSE + sprite))
+                    | self.game.sprite(sprite).pause())
                     == 0;
             if scheduled
-                && self.game.get_u8(at::SPRITE_STATE + sprite) >= 9
-                && (self.game.get_u8(at::SPRITE_DEFL_BITS + sprite) & 2 != 0
+                && self.game.sprite(sprite).state() >= 9
+                && (self.game.sprite(sprite).deflection_bits() & 2 != 0
                     || self.object_priority(k) == 0)
-                && self.floor(k) == self.game.get_u8(at::SPRITE_FLOOR + sprite)
+                && self.floor(k) == self.game.sprite(sprite).floor()
                 && self.check_sprite_collision_single(k, sprite)
             {
                 return Some(sprite);
@@ -2821,15 +2821,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return true;
         }
         if self.game.character_rules(sprite).turns_when_shot
-            && self.game.get_u8(at::SPRITE_DELAY_AUX4 + sprite) == 0
+            && self.game.sprite(sprite).aux4_delay() == 0
         {
-            self.game.set_u8(at::SPRITE_DELAY_AUX4 + sprite, 24);
-            self.game.set_u8(
-                at::SPRITE_D + sprite,
-                self.game.get_u8(at::SPRITE_D + sprite) ^ 1,
-            );
+            self.game.set_sprite_aux4_delay(sprite, 24);
+            self.game
+                .set_sprite_scratch_d(sprite, self.game.sprite(sprite).scratch_d() ^ 1);
         }
-        if self.game.get_u8(at::SPRITE_IGNORE_PROJECTILE + sprite) != 0 {
+        if self.game.sprite(sprite).ignore_projectile() != 0 {
             return false;
         }
         let x = self.get_x(k).wrapping_sub(8);
@@ -2840,8 +2838,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let speed = self
             .runtime
             .sprite_project_speed_towards_location(self.game, sprite, x, y, 80);
-        self.game.set_u8(at::SPRITE_Y_RECOIL + sprite, !speed.y);
-        self.game.set_u8(at::SPRITE_X_RECOIL + sprite, !speed.x);
+        self.game.set_sprite_recoil_y(sprite, !speed.y);
+        self.game.set_sprite_recoil_x(sprite, !speed.x);
         self.check_damage_to_sprite(sprite, self.kind(k));
         true
     }
@@ -2863,16 +2861,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     fn check_basic_sprite_collision_in_group(&mut self, k: usize) -> Option<usize> {
         for sprite in (0..16).rev() {
             if ((((sprite as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3)
-                | self.game.get_u8(at::SPRITE_PAUSE + sprite)
-                | self.game.get_u8(at::SPRITE_HIT_TIMER + sprite))
+                | self.game.sprite(sprite).pause()
+                | self.game.sprite(sprite).hit_timer())
                 != 0
             {
                 continue;
             }
-            if self.game.get_u8(at::SPRITE_STATE + sprite) < 9
-                || (self.game.get_u8(at::SPRITE_DEFL_BITS + sprite) & 2 == 0
+            if self.game.sprite(sprite).state() < 9
+                || (self.game.sprite(sprite).deflection_bits() & 2 == 0
                     && self.object_priority(k) != 0)
-                || self.floor(k) != self.game.get_u8(at::SPRITE_FLOOR + sprite)
+                || self.floor(k) != self.game.sprite(sprite).floor()
                 || (self.kind(k) == 0x2c && self.game.character_rules(sprite).ignores_magic_block)
             {
                 continue;
@@ -3534,14 +3532,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if let Some(character) = hit {
             self.set_x_velocity(
                 k,
-                self.x_low(k)
-                    .wrapping_sub(self.game.get_u8(at::SPRITE_X_LO + sprite)),
+                self.x_low(k).wrapping_sub(self.game.sprite(sprite).x_low()),
             );
             self.set_y_velocity(
                 k,
                 self.y_low(k)
-                    .wrapping_sub(self.game.get_u8(at::SPRITE_Y_LO + sprite))
-                    .wrapping_add(self.game.get_u8(at::SPRITE_Z + sprite)),
+                    .wrapping_sub(self.game.sprite(sprite).y_low())
+                    .wrapping_add(self.game.sprite(sprite).z()),
             );
             self.set_state_s(k, character as u8);
             self.runtime.arrow_landed(self.game, Some(sprite));
@@ -3562,7 +3559,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.runtime.arrow_landed(self.game, None);
             j = usize::from(collision);
         }
-        let quiet = self.game.get_u8(at::SPRITE_TYPE + j) == props::STUCK_ARROW;
+        let quiet = self.game.sprite(j).kind() == props::STUCK_ARROW;
         self.game.leave_group(group);
         if !quiet {
             self.sfx2_pan(k, 8);
@@ -3596,29 +3593,29 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if (sprite as i8) >= 0 {
             let (number, sprite) = split_character(usize::from(sprite));
             let group = self.game.enter_group(number);
-            if self.game.get_u8(at::SPRITE_STATE + sprite) < 9
-                || (self.game.get_u8(at::SPRITE_Z + sprite) as i8) < 0
-                || self.game.get_u8(at::SPRITE_IGNORE_PROJECTILE + sprite) != 0
-                || self.game.get_u8(at::SPRITE_DEFL_BITS + sprite) & 2 != 0
+            if self.game.sprite(sprite).state() < 9
+                || (self.game.sprite(sprite).z() as i8) < 0
+                || self.game.sprite(sprite).ignore_projectile() != 0
+                || self.game.sprite(sprite).deflection_bits() & 2 != 0
             {
                 self.game.leave_group(group);
                 self.clear(k);
                 return;
             }
             let sprite_x = u16::from_le_bytes([
-                self.game.get_u8(at::SPRITE_X_LO + sprite),
-                self.game.get_u8(at::SPRITE_X_HI + sprite),
+                self.game.sprite(sprite).x_low(),
+                self.game.sprite(sprite).x_high(),
             ]);
             let sprite_y = u16::from_le_bytes([
-                self.game.get_u8(at::SPRITE_Y_LO + sprite),
-                self.game.get_u8(at::SPRITE_Y_HI + sprite),
+                self.game.sprite(sprite).y_low(),
+                self.game.sprite(sprite).y_high(),
             ]);
             self.set_xy(
                 k,
                 sprite_x.wrapping_add(i16::from(self.x_velocity(k) as i8) as u16),
                 sprite_y
                     .wrapping_add(i16::from(self.y_velocity(k) as i8) as u16)
-                    .wrapping_sub(u16::from(self.game.get_u8(at::SPRITE_Z + sprite))),
+                    .wrapping_sub(u16::from(self.game.sprite(sprite).z())),
             );
             self.game.leave_group(group);
         }
@@ -5226,8 +5223,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         for number in 0..self.game.group_count() {
             let group = self.game.enter_group(number);
             for sprite in (0..16).rev() {
-                if self.game.get_u8(at::SPRITE_TYPE + sprite) == props::PLATFORM {
-                    self.game.set_u8(at::SPRITE_STATE + sprite, 0);
+                if self.game.sprite(sprite).kind() == props::PLATFORM {
+                    self.game.set_sprite_state(sprite, 0);
                     self.game.hero_mut().on_platform = 0;
                 }
             }
@@ -5564,10 +5561,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.hero_mut().on_platform = 0;
             let [x_lo, x_hi] = x.to_le_bytes();
             let [y_lo, y_hi] = y.to_le_bytes();
-            self.game.set_u8(at::SPRITE_X_LO + sprite, x_lo);
-            self.game.set_u8(at::SPRITE_X_HI + sprite, x_hi);
-            self.game.set_u8(at::SPRITE_Y_LO + sprite, y_lo);
-            self.game.set_u8(at::SPRITE_Y_HI + sprite, y_hi);
+            self.game.set_sprite_x_low(sprite, x_lo);
+            self.game.set_sprite_x_high(sprite, x_hi);
+            self.game.set_sprite_y_low(sprite, y_lo);
+            self.game.set_sprite_y_high(sprite, y_hi);
             let position = usize::from((x & 0x1f8) >> 3)
                 + usize::from((y & 0x1f8) << 3)
                 + if floor >= 1 { 0x1000 } else { 0 };
@@ -5581,9 +5578,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     }
                 }
             }
-            self.game
-                .set_u8(at::SPRITE_D + sprite, DIRECTION[direction]);
-            self.game.set_u8(at::SPRITE_FLOOR + sprite, 0);
+            self.game.set_sprite_scratch_d(sprite, DIRECTION[direction]);
+            self.game.set_sprite_floor(sprite, 0);
         } else {
             self.somaria_block_draw(k);
         }
@@ -7618,8 +7614,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             let group = self.game.enter_group(number);
             for sprite in (0..16).rev() {
                 if ((self.game.get_u8(at::FRAME_COUNTER) ^ sprite as u8) & 3) != 0
-                    || self.game.get_u8(at::SPRITE_STATE + sprite) != 9
-                    || self.game.get_u8(at::SPRITE_BUMP_DAMAGE + sprite) & 0x20 != 0
+                    || self.game.sprite(sprite).state() != 9
+                    || self.game.sprite(sprite).bump_damage() & 0x20 != 0
                 {
                     continue;
                 }
@@ -7630,7 +7626,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 {
                     continue;
                 }
-                let kind = self.game.get_u8(at::SPRITE_TYPE + sprite);
+                let kind = self.game.sprite(sprite).kind();
                 match self.game.quest().powder_effect(self.game.memory(), kind) {
                     PowderEffect::Damage => {
                         self.runtime
@@ -7638,13 +7634,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         continue;
                     }
                     PowderEffect::TransformsOnce
-                        if self.game.get_u8(at::SPRITE_HEAD_DIR + sprite) != 0 =>
+                        if self.game.sprite(sprite).head_direction() != 0 =>
                     {
                         continue;
                     }
                     _ => {}
                 }
-                self.game.set_u8(at::SPRITE_HEAD_DIR + sprite, 1);
+                self.game.set_sprite_head_direction(sprite, 1);
                 self.runtime.sprite_spawn_poof_garnish(self.game, sprite);
             }
             self.game.leave_group(group);
@@ -8440,15 +8436,9 @@ mod tests {
             velocity: u8,
         ) -> ProjectSpeed {
             self.projected_from = Some((
-                u16::from_le_bytes([
-                    game.get_u8(at::SPRITE_X_LO + k),
-                    game.get_u8(at::SPRITE_X_HI + k),
-                ]),
-                u16::from_le_bytes([
-                    game.get_u8(at::SPRITE_Y_LO + k),
-                    game.get_u8(at::SPRITE_Y_HI + k),
-                ]),
-                game.get_u8(at::SPRITE_Z + k),
+                u16::from_le_bytes([game.sprite(k).x_low(), game.sprite(k).x_high()]),
+                u16::from_le_bytes([game.sprite(k).y_low(), game.sprite(k).y_high()]),
+                game.sprite(k).z(),
                 velocity,
             ));
             ProjectSpeed {
@@ -8631,9 +8621,9 @@ mod tests {
                 .bytes_mut()
                 .set_quest(crate::quest::ActiveQuest::new(&Held));
             ctx.game.pack_mut().bow = 3;
-            ctx.game.set_u8(at::SPRITE_TYPE + 6, 0xd7);
+            ctx.game.set_sprite_kind(6, 0xd7);
             ctx.check_damage_to_sprite_aggressive(6, 0);
-            assert_eq!(ctx.game.get_u8(at::SPRITE_DELAY_AUX4 + 6), 32);
+            assert_eq!(ctx.game.sprite(6).aux4_delay(), 32);
             assert_eq!(ctx.runtime.damages, vec![(6, 9)]);
         });
     }
