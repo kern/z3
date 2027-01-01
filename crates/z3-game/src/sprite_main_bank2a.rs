@@ -659,7 +659,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game
                 .set_sprite_graphics(k, [16, 10][self.game.sprite(k).scratch_d() as usize]);
         }
-        let room = self.game.get_u8(at::CURRENT_DUNGEON_ROOM);
+        let room = self.game.room().final_torches;
         if room == 2 && room != self.game.sprite(k).room() {
             self.game.set_sprite_aux1_delay(k, 64);
         }
@@ -689,7 +689,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         if (self.game.sprite(k).graphics() as i8) < 0
             || (self.game.sprite(k).ai_state() != 19
                 && self.game.sprite(k).aux4_delay() == 0
-                && self.game.get_u8(at::CURRENT_DUNGEON_ROOM) == 0)
+                && self.game.room().final_torches == 0)
         {
             self.runtime.prep_cel_or_double_ret(self.game, k);
             return;

@@ -108,7 +108,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
         let count = (0..16)
             .filter(|&i| self.game.movables().places[i] & 0x8000 != 0)
             .count() as u8;
-        self.game.set_u8(at::LIT_TORCH_COUNT, count);
+        self.game.room_mut().final_torches = count;
         let (ts, color_math) = match count {
             0 => (0, 0xb3),
             1 => (2, 0x70),

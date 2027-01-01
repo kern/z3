@@ -36,6 +36,8 @@ pub struct Ground {
     pub conveyor: u16,
     pub kind: u16,
     pub number: u16,
+    /// What is hidden below the thing that is lifted or smashed.
+    pub secret: u16,
 }
 
 stored! { Ground, "ground";
@@ -68,4 +70,5 @@ stored! { Ground, "ground";
     TILEDETECT_VAR4: conveyor, u16;
     TILEDETECT_TILE_TYPE: kind, u16;
     INDEX_OF_INTERACTING_TILE: number, u16;
+    DUNG_SECRETS_UNK1: secret, u16;
 }

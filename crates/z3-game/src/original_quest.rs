@@ -5,7 +5,6 @@
 
 use crate::character_rules;
 use crate::characters::{CharacterRules, HiddenFind, OverlordStart, PowderEffect};
-use crate::fields as at;
 use crate::game::Game;
 use crate::game_state::GameState;
 use crate::history::History;
@@ -991,7 +990,7 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
                 game.history_mut().change(0x62);
                 game.sounds_mut().effect_b = 27;
                 game.room_mut().door_counter = 0x50;
-                game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0xd20);
+                game.area_mut().changed_place = 0xd20;
                 return true;
             }
         }

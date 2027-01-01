@@ -251,7 +251,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn chest_host(&mut self, k: usize, game: Game, chances: u8) {
         match self.game.sprite(k).ai_state() {
             0 => {
-                if self.game.get_u8(at::MINIGAME_CREDITS).wrapping_sub(1) >= 2
+                if self.game.room().chances.wrapping_sub(1) >= 2
                     && self.show_solicited_message(k, game.asks) & 0x100 != 0
                 {
                     self.game.set_sprite_ai_state(k, 1);
@@ -259,7 +259,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             1 => {
                 if self.hears_yes() && self.game.pay(game.price) {
-                    self.game.set_u8(at::MINIGAME_CREDITS, chances);
+                    self.game.room_mut().chances = chances;
                     self.show_message(game.begins);
                     self.game.set_sprite_ai_state(k, 2);
                 } else {
@@ -268,7 +268,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             2 => {
-                let m = if self.game.get_u8(at::MINIGAME_CREDITS) == 0 {
+                let m = if self.game.room().chances == 0 {
                     game.over
                 } else {
                     game.goes_on

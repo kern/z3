@@ -531,18 +531,17 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         const KIND: [u8; 9] = [0, 1, 2, 3, 4, 0, 0, 0, 0];
         const CHARACTER: [u8; 4] = [0xc, 0xc, 0xc, 0xff];
         let slot = usize::from(index >> 1);
-        let y = u16::from_le_bytes([
-            self.game.get_u16(at::PUSHEDBLOCKS_Y_LO + slot * 2) as u8,
-            self.game.get_u16(at::PUSHEDBLOCKS_Y_HI + slot * 2) as u8,
-        ])
-        .wrapping_sub(self.game.camera().back_y.wrapping_add(1));
-        let x = u16::from_le_bytes([
-            self.game.get_u16(at::PUSHEDBLOCKS_X_LO + slot * 2) as u8,
-            self.game.get_u16(at::PUSHEDBLOCKS_X_HI + slot * 2) as u8,
-        ])
-        .wrapping_sub(self.game.camera().back_x);
-        let character = CHARACTER
-            [usize::from(KIND[usize::from(self.game.get_u8(at::PUSHEDBLOCKS_SOME_INDEX))])];
+        let y = self
+            .game
+            .movables()
+            .pushed_y(slot)
+            .wrapping_sub(self.game.camera().back_y.wrapping_add(1));
+        let x = self
+            .game
+            .movables()
+            .pushed_x(slot)
+            .wrapping_sub(self.game.camera().back_x);
+        let character = CHARACTER[usize::from(KIND[usize::from(self.game.movables().fall_step)])];
         if character != 0xff {
             self.runtime
                 .draw_push_block_cel(self.game, x as i16, y as i16, character);
@@ -568,13 +567,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.set_ancilla_kind(k, 0);
         self.game.set_u8(at::LINK_SOMETHING_WITH_HOOKSHOT, 0);
         self.game.hero_mut().pushes &= !4;
-        let starting_address = u16::from_le_bytes([
-            self.game.get_u8(at::DOOR_DEBRIS_Y + k),
-            self.game.get_u8(at::DOOR_DEBRIS_X + k),
-        ]);
+        let starting_address = self.game.doors().grave(k);
         self.game.set_u16(at::SCRATCH_B, starting_address);
-        self.game
-            .set_u16(at::BIG_ROCK_STARTING_ADDRESS, starting_address);
+        self.game.area_mut().changed_place = starting_address;
         self.game.room_mut().door_counter = match starting_address {
             0x532 => 0x48,
             0x488 => 0x60,
@@ -2404,7 +2399,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.hero_mut().tool_timer = TIMER[usize::from(phase)];
                 self.game.hero_mut().tool_step = POSE[usize::from(phase)];
                 if phase == 6 {
-                    self.game.set_u8(at::DUNG_SECRETS_UNK1, 0);
+                    at::put_low(0, &mut self.game.ground_mut().secret);
                     let indoors = self.game.scene().indoors != 0;
                     let (kind, x, y) = self.runtime.lift_and_replace_tile(self.game, indoors);
                     self.game.hero_mut().action = 24;
@@ -6677,26 +6672,22 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                                 self.sprite_dungeon_draw_single_push_block(slot * 2);
                                 self.game.set_u16(at::WORK + 14, 4);
                                 let direction = u16::from(self.game.hero().moves_towards) * 2;
-                                self.game.set_u16(
-                                    at::PUSHEDBLOCK_FACING + usize::from(slot) * 2,
-                                    direction,
-                                );
-                                self.game.set_u8(at::PUSH_BLOCK_DIRECTION, direction as u8);
-                                let coord_addr = if horizontal {
-                                    at::PUSHEDBLOCKS_X_LO
+                                self.game.movables_mut().push_facings[usize::from(slot)] =
+                                    direction;
+                                self.game.movables_mut().push_direction = direction as u8;
+                                let movables = self.game.movables();
+                                let coord = if horizontal {
+                                    movables.pushed_x(usize::from(slot))
                                 } else {
-                                    at::PUSHEDBLOCKS_Y_LO
+                                    movables.pushed_y(usize::from(slot))
                                 };
-                                let coord = self.game.get_u16(coord_addr + usize::from(slot) * 2);
                                 let subtract = if horizontal {
                                     self.game.hero().moves_towards != 2
                                 } else {
                                     self.game.hero().moves_towards == 1
                                 };
-                                self.game.set_u16(
-                                    at::PUSHEDBLOCKS_TARGET + usize::from(slot) * 2,
-                                    coord.wrapping_sub(subtract as u16) & 0xf,
-                                )
+                                self.game.movables_mut().push_ends[usize::from(slot)] =
+                                    coord.wrapping_sub(subtract as u16) & 0xf;
                             }
                         }
                     }
@@ -6724,17 +6715,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let pos = self.game.movables().places[object];
         let x = ((pos & 0x007e) << 2).wrapping_add(self.game.room().corner_x & 0xff00);
         let y = ((pos & 0x1f80) >> 4).wrapping_add(self.game.room().corner_y & 0xff00);
-        let offset = usize::from(slot) * 2;
-        self.game
-            .set_u16(at::PUSHEDBLOCKS_X_LO + offset, u16::from(x as u8));
-        self.game
-            .set_u16(at::PUSHEDBLOCKS_X_HI + offset, u16::from((x >> 8) as u8));
-        self.game
-            .set_u16(at::PUSHEDBLOCKS_Y_LO + offset, u16::from(y as u8));
-        self.game
-            .set_u16(at::PUSHEDBLOCKS_Y_HI + offset, u16::from((y >> 8) as u8));
-        self.game.set_u16(at::PUSHEDBLOCKS_TARGET + offset, 0);
-        self.game.set_u16(at::PUSHEDBLOCKS_SUBPIXEL + offset, 0);
+        self.game.movables_mut().start_push(usize::from(slot), x, y);
         if self.game.room().tags[0] != 38
             && self.game.movables().states[object] == 0
             && !self.push_block_attempt_to_push_the_block(0, x, y)

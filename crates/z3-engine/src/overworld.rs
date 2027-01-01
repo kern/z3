@@ -589,10 +589,10 @@ pub fn handle_transitions(
     at::put_low(direction, &mut game.area_mut().leaves_towards);
     at::put_low(direction, &mut game.area_mut().scrolls_towards);
     let direction_enum = dir_to_enum(direction);
-    game.set_u8(at::TRANSITION_DIRECTION, direction_enum);
+    at::put_low(direction_enum, &mut game.area_mut().transition_direction);
     game.area_mut().transition = u16::from(direction_enum);
-    game.set_u8(at::OW_ENTRANCE_VALUE, 0);
-    game.set_u8(at::BIG_ROCK_STARTING_ADDRESS, 0);
+    at::put_low(0, &mut game.area_mut().open_door);
+    at::put_low(0, &mut game.area_mut().changed_place);
     game.set_u16(at::TRANSITION_COUNTER, 0);
     if old_screen & 0x3f == 0 || new_area & 0xbf == 0 {
         game.scene_mut().substep = 0;
@@ -722,7 +722,7 @@ pub fn load_cached_entrance_properties(game: &mut Game<'_>) {
         game.hero_mut().y = game.hero().y.wrapping_sub(0x10);
     }
     (game.hero_mut().facing, game.hero_mut().step_y) = (2, 0);
-    if game.get_u16(at::OW_ENTRANCE_VALUE) == 0xffff {
+    if game.area().open_door == 0xffff {
         game.hero_mut().y = game.hero().y.wrapping_add(0x20);
         game.hero_mut().facing = 0;
     }
@@ -762,11 +762,8 @@ pub fn load_overworld_from_dungeon(
         game.camera_mut().follow_x_low = camera_x;
         game.camera_mut().follow_x_high = camera_x.wrapping_sub(2);
         (game.hero_mut().facing, game.hero_mut().step_y) = (2, 0);
-        game.set_u16(at::OW_ENTRANCE_VALUE, assets.exit_normal_doors()[index]);
-        game.set_u16(
-            at::BIG_ROCK_STARTING_ADDRESS,
-            assets.exit_fancy_doors()[index],
-        );
+        game.area_mut().open_door = assets.exit_normal_doors()[index];
+        game.area_mut().changed_place = assets.exit_fancy_doors()[index];
         let screen = u16::from(assets.exit_screen_indices()[index]);
         game.area_mut().region = screen;
         game.area_mut().number = screen;
@@ -1071,13 +1068,13 @@ pub fn open_spotlight_next(
             game.scene_mut().step = if game.hero().facing != 0 { 0x0a } else { 0x0b };
         }
         game.area_mut().transition_timer = 16;
-        let rock = game.get_u16(at::BIG_ROCK_STARTING_ADDRESS);
-        if (game.get_u8(at::OW_ENTRANCE_VALUE) | rock as u8) != 0 && rock >> 8 != 0 {
+        let rock = game.area().changed_place;
+        if (game.area().open_door.to_le_bytes()[0] | rock as u8) != 0 && rock >> 8 != 0 {
             at::put_low(
                 if rock & 0x8000 != 0 { 0x18 } else { 0 },
                 &mut game.room_mut().door_counter,
             );
-            game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, rock & 0x7fff);
+            game.area_mut().changed_place = rock & 0x7fff;
             at::put_low(0, &mut game.room_mut().door_step);
             game.scene_mut().step = 9;
             game.scene_mut().substep = 0;
@@ -1281,8 +1278,8 @@ pub fn ease_off_scroll_transition(
     at::put_low(0, &mut game.area_mut().leaves_towards);
     if small {
         game.strip_mut().source = game.room().barriers;
-        game.strip_mut().target = game.get_u16(at::MAP16_LOAD_DST_SAVED);
-        game.strip_mut().position = game.get_u16(at::MAP16_LOAD_VAR2_SAVED);
+        game.strip_mut().target = game.strip().other_target;
+        game.strip_mut().position = game.strip().other_position;
     }
     game.scene_mut().step = game.scene().step.wrapping_add(1);
     disable_follower(game);
@@ -1371,7 +1368,7 @@ pub fn update_map_32x32_b(game: &mut Game<'_>, mut update_map_32x32: impl FnMut(
 pub fn update_map_32x32(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     let first = usize::from(game.room().remembered_tiles_end >> 1);
     let tile_index = usize::from(game.room().door_counter >> 1);
-    let base = game.get_u16(at::BIG_ROCK_STARTING_ADDRESS);
+    let base = game.area().changed_place;
     for (index, position_delta) in [0u16, 2, 0x80, 0x82].into_iter().enumerate() {
         let position = base.wrapping_add(position_delta);
         let value = DOOR_ANIMATION_TILES[tile_index + index];
@@ -1871,7 +1868,7 @@ pub fn check_special_switch_area(game: &mut Game<'_>, assets: &impl OverworldAss
         at::put_low(direction, &mut game.area_mut().scrolls_towards);
         game.hero_mut().direction = direction;
         let direction_enum = u16::from(dir_to_enum(direction));
-        game.set_u16(at::TRANSITION_DIRECTION, direction_enum);
+        game.area_mut().transition_direction = direction_enum;
         game.area_mut().transition = direction_enum;
         game.scene_mut().step = 23;
         game.scene_mut().module = 11;
@@ -1890,7 +1887,7 @@ pub fn scroll_and_check_for_special_overworld_exit(
     if let Some(direction) = game.quest().hidden_area_exit(screen, map8) {
         game.hero_mut().direction = direction;
         let transition = u16::from(dir_to_enum(direction));
-        game.set_u8(at::TRANSITION_DIRECTION, transition as u8);
+        at::put_low(transition as u8, &mut game.area_mut().transition_direction);
         game.area_mut().transition = transition;
         game.scene_mut().step = 36;
         game.scene_mut().substep = 0;
@@ -2005,7 +2002,7 @@ fn setup_big_overworld_door(game: &mut Game<'_>, position: u16, tile: u16) {
     if tile & 0x20 != 0 {
         game.room_mut().door_counter = 24;
     }
-    game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, position.wrapping_sub(0x80));
+    game.area_mut().changed_place = position.wrapping_sub(0x80);
     game.sounds_mut().effect_b = 21;
     game.scene_mut().substep = 0;
     at::put_low(0, &mut game.room_mut().door_step);
@@ -2341,8 +2338,8 @@ pub fn load_bird_travel_position(
     let camera_x = assets.bird_camera_x()[index];
     game.camera_mut().follow_x_low = camera_x;
     game.camera_mut().follow_x_high = camera_x.wrapping_sub(2);
-    game.set_u16(at::OW_ENTRANCE_VALUE, 0);
-    game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0);
+    game.area_mut().open_door = 0;
+    game.area_mut().changed_place = 0;
     load_new_screen_properties(game, &mut load_gfx_and_screen_size);
     reset_sprites(game);
     reload_overworld_sprites(game);
@@ -2528,7 +2525,7 @@ pub fn draw_quadrants_and_overlays(
     for index in 0..64 {
         DUNGEON_BG1.write(game, TileWordIndex::new(index), 0xdc4);
     }
-    let mut position = game.get_u16(at::OW_ENTRANCE_VALUE);
+    let mut position = game.area().open_door;
     if !matches!(position, 0 | 0xffff) {
         let (first, second) = if position < 0x8000 {
             (0xda4, 0xda6)
@@ -2544,7 +2541,7 @@ pub fn draw_quadrants_and_overlays(
             second,
         );
         memorize_map16_change(game, position.wrapping_add(2), second);
-        game.set_u16(at::OW_ENTRANCE_VALUE, 0);
+        game.area_mut().open_door = 0;
     }
     handle_overlays_and_bomb_doors(game, load_event_overlay);
 }
@@ -2598,8 +2595,8 @@ pub fn create_initial_new_screen_map_to_scroll(
         }
         (true, 8) => {
             game.room_mut().barriers = game.strip().source.wrapping_sub(0x700);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 10);
+            game.strip_mut().other_target = game.strip().target;
+            game.strip_mut().other_position = 10;
             game.strip_mut().source = 0x1390;
             game.strip_mut().target = 0;
             game.strip_mut().position = 31;
@@ -2607,8 +2604,8 @@ pub fn create_initial_new_screen_map_to_scroll(
         }
         (true, 4) => {
             game.room_mut().barriers = u16::from(game.strip().source.to_le_bytes()[0]);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 24);
+            game.strip_mut().other_target = game.strip().target;
+            game.strip_mut().other_position = 24;
             game.strip_mut().source = 0x790;
             game.strip_mut().target = 0;
             game.strip_mut().position = 7;
@@ -2618,8 +2615,8 @@ pub fn create_initial_new_screen_map_to_scroll(
         }
         (true, 2) => {
             game.room_mut().barriers = game.strip().source.wrapping_sub(0x20);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, 8);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().other_target = 8;
+            game.strip_mut().other_position = game.strip().position;
             game.strip_mut().source = 0x44e;
             game.strip_mut().position = 0;
             game.strip_mut().target = 31;
@@ -2627,8 +2624,8 @@ pub fn create_initial_new_screen_map_to_scroll(
         }
         (true, 1) => {
             game.room_mut().barriers = game.strip().source.wrapping_sub(0x60);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, 0x18);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().other_target = 0x18;
+            game.strip_mut().other_position = game.strip().position;
             game.strip_mut().source = 0x41e;
             game.strip_mut().position = 0;
             game.strip_mut().target = 7;
@@ -3201,7 +3198,7 @@ pub fn finalize_entry_onto_screen(
     mut operate_camera_scroll: impl FnMut(&mut Game<'_>),
 ) {
     handle_moving_animation(game);
-    let direction = usize::from(game.get_u8(at::TRANSITION_DIRECTION));
+    let direction = usize::from(game.area().transition_direction.to_le_bytes()[0]);
     let mut coordinate = if direction & 1 != 0 { 2i32 } else { -2 };
     if direction & 2 != 0 {
         coordinate += i32::from(game.hero().x);
@@ -3232,7 +3229,7 @@ pub fn overworld_func1f(
     mut operate_camera_scroll: impl FnMut(&mut Game<'_>),
 ) {
     handle_moving_animation(game);
-    let direction = game.get_u8(at::TRANSITION_DIRECTION);
+    let direction = game.area().transition_direction.to_le_bytes()[0];
     let velocity = if direction & 1 != 0 { 1i8 } else { -1 };
     if direction & 2 != 0 {
         game.hero_mut().x = game.hero().x.wrapping_add_signed(i16::from(velocity));
@@ -3307,18 +3304,81 @@ pub fn module08_load_and_advance(
     game.scene_mut().substep = 0;
 }
 
+/// How the picture sways while a mirror takes the hero to the other world. It
+/// is kept in place of the star switches, which no outdoor area has.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Ripple {
+    /// 0 to sway to the left, 2 to the right.
+    side: u16,
+    /// The greatest speed to each side.
+    bounds: [i16; 2],
+    pulls: [i16; 2],
+    offset: u16,
+    /// In 1/256 of a pixel.
+    speed: i16,
+    fraction: u16,
+}
+
+impl Ripple {
+    fn kept(game: &Game<'_>) -> Self {
+        let words = game.room().star_switches;
+        Self {
+            side: words[0],
+            bounds: [words[1], words[2]].map(u16::cast_signed),
+            pulls: [words[3], words[4]].map(u16::cast_signed),
+            offset: words[5],
+            speed: words[6].cast_signed(),
+            fraction: words[7],
+        }
+    }
+
+    fn keep(self, game: &mut Game<'_>) {
+        let [left, right] = self.bounds.map(i16::cast_unsigned);
+        let [pull_left, pull_right] = self.pulls.map(i16::cast_unsigned);
+        game.room_mut().star_switches[..8].copy_from_slice(&[
+            self.side,
+            left,
+            right,
+            pull_left,
+            pull_right,
+            self.offset,
+            self.speed.cast_unsigned(),
+            self.fraction,
+        ]);
+    }
+
+    /// Moves on by one step and says how far the picture is to the side. The
+    /// original does not wrap this, so a picture that comes back from the left
+    /// is beyond 0xffff and not near 0.
+    fn advance(&mut self) -> u32 {
+        let side = usize::from(self.side >> 1);
+        let bound = i32::from(self.bounds[side]);
+        let mut speed = i32::from(self.speed) + i32::from(self.pulls[side]);
+        if ((speed - bound) ^ bound) & 0x8000 == 0 {
+            speed = bound;
+            self.offset = 0;
+            self.fraction = 0;
+            self.side ^= 2;
+        }
+        self.speed = speed as i16;
+        let [fraction, pixels] = ((speed + i32::from(self.fraction)) as i16).to_le_bytes();
+        self.fraction = u16::from(fraction);
+        let pixels = i16::from(pixels.cast_signed()).cast_unsigned();
+        let offset = u32::from(self.offset) + u32::from(pixels);
+        self.offset = offset as u16;
+        offset
+    }
+}
+
 pub fn initialize_mirror_raster(game: &mut Game<'_>, mut line_effect: impl FnMut(LineEffect)) {
     game.display_mut().raster_effects = 0;
-    for offset in [0, 10, 12, 14, 16] {
-        game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + offset, 0);
+    Ripple {
+        bounds: [-0x200, 0x200],
+        pulls: [-0x40, 0x40],
+        ..Ripple::default()
     }
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 20, 8);
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 22, 8);
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 18, 21);
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 2, (-0x200i16) as u16);
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 4, 0x200);
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 6, (-0x40i16) as u16);
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 8, 0x40);
+    .keep(game);
+    game.room_mut().star_switches[8..].copy_from_slice(&[0, 21, 8, 8]);
     line_effect(LineEffect::Ripple);
     let horizontal_scroll = game.camera().back_x;
     for scanline in 0..240 {
@@ -3350,37 +3410,15 @@ pub fn mirror_warp_build_waving_raster_table(
         return;
     }
     shift_mirror_raster_table(game);
-    let phase = usize::from(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE) >> 1);
-    let bound = i32::from(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 2 + phase * 2));
-    let mut t = i32::from(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 12))
-        + i32::from(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 6 + phase * 2));
-    if (((t - bound) ^ bound) & 0x8000) == 0 {
-        t = bound;
-        game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 10, 0);
-        game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 14, 0);
-        game.set_u16(
-            at::STAR_SHAPED_SWITCHES_TILE,
-            game.get_u16(at::STAR_SHAPED_SWITCHES_TILE) ^ 2,
-        );
-    }
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 12, t as u16);
-    t += i32::from(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 14));
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 14, (t & 0xff) as u16);
-    if t & 0x8000 != 0 {
-        t |= 0xff;
-    } else {
-        t &= !0xff;
-    }
-    t = i32::from(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 10))
-        + i32::from((t as u16).swap_bytes());
-    game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 10, t as u16);
-    if game.look().countdown >= 0x30 && t & !7 == 0 {
-        game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 2, (-0x100i16) as u16);
-        game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 4, 0x100);
+    let mut ripple = Ripple::kept(game);
+    let mut offset = ripple.advance();
+    if game.look().countdown >= 0x30 && offset & !7 == 0 {
+        ripple.bounds = [-0x100, 0x100];
         game.scene_mut().substep = game.scene().substep.wrapping_add(1);
-        t = 0;
+        offset = 0;
     }
-    let value = (t + i32::from(game.camera().back_x)) as u16;
+    ripple.keep(game);
+    let value = game.camera().back_x.wrapping_add(offset as u16);
     for index in [0, 2, 4, 6] {
         game.set_u16(at::RASTER_LINES + index * 2, value);
     }
@@ -3741,7 +3779,7 @@ pub fn smash_rock_pile_from_lift(
     let x_deltas = [0i16, -1, 0, -1];
     let base = (position >> 1).wrapping_add_signed(tile_deltas[piece]);
     let base = base.wrapping_mul(2);
-    game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, base);
+    game.area_mut().changed_place = base;
     game.room_mut().door_counter = 40;
     game.set_u16(at::WORK, point.y);
     game.set_u16(at::WORK + 2, point.x);
@@ -3838,9 +3876,9 @@ pub fn handle_liftable_tiles(
 
 #[must_use]
 pub fn reveal_secret(game: &mut Game<'_>, assets: &impl OverworldAssets, position: u16) -> u16 {
-    game.set_u8(at::DUNG_SECRETS_UNK1, 0);
+    at::put_low(0, &mut game.ground_mut().secret);
     if let Some(secret) = game.memory().land_secret(position) {
-        game.set_u8(at::DUNG_SECRETS_UNK1, secret);
+        at::put_low(secret, &mut game.ground_mut().secret);
         adjust_secret_for_powder(game);
         return 0;
     }
@@ -3863,16 +3901,16 @@ pub fn reveal_secret(game: &mut Game<'_>, assets: &impl OverworldAssets, positio
         offset += 3;
     };
     if data != 0 && data < 0x80 {
-        game.set_u8(
-            at::DUNG_SECRETS_UNK1,
-            game.get_u8(at::DUNG_SECRETS_UNK1) | data,
+        at::put_low(
+            game.ground().secret.to_le_bytes()[0] | data,
+            &mut game.ground_mut().secret,
         );
     }
     if data < 0x80 {
         adjust_secret_for_powder(game);
         return 0;
     }
-    game.set_u8(at::DUNG_SECRETS_UNK1, 0xff);
+    at::put_low(0xff, &mut game.ground_mut().secret);
     if data != 0x84 && game.history().screens[screen] & History::WALL_BOMBED == 0 {
         if game.quest().secret_needs_bomb_follower(screen)
             && !game.quest().bomb_follower(game.companion().kind)
@@ -3890,7 +3928,7 @@ pub fn reveal_secret(game: &mut Game<'_>, assets: &impl OverworldAssets, positio
 
 pub fn adjust_secret_for_powder(game: &mut Game<'_>) {
     if game.hero().item_in_hand & 0x40 != 0 {
-        game.set_u16(at::DUNG_SECRETS_UNK1, 4);
+        game.ground_mut().secret = 4;
     }
 }
 
@@ -4046,8 +4084,8 @@ fn create_initial_screen_view(
         }
         (true, 8) => {
             game.room_mut().barriers = game.strip().source.wrapping_sub(0x700);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 10);
+            game.strip_mut().other_target = game.strip().target;
+            game.strip_mut().other_position = 10;
             game.strip_mut().source = 0x1390;
             game.strip_mut().target = 0;
             game.strip_mut().position = 31;
@@ -4055,8 +4093,8 @@ fn create_initial_screen_view(
         }
         (true, 4) => {
             game.room_mut().barriers = u16::from(game.strip().source.to_le_bytes()[0]);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 24);
+            game.strip_mut().other_target = game.strip().target;
+            game.strip_mut().other_position = 24;
             game.strip_mut().source = 0x790;
             game.strip_mut().target = 0;
             game.strip_mut().position = 7;
@@ -4066,8 +4104,8 @@ fn create_initial_screen_view(
         }
         (true, 2) => {
             game.room_mut().barriers = game.strip().source.wrapping_sub(0x20);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, 8);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().other_target = 8;
+            game.strip_mut().other_position = game.strip().position;
             game.strip_mut().source = 0x44e;
             game.strip_mut().position = 0;
             game.strip_mut().target = 31;
@@ -4075,8 +4113,8 @@ fn create_initial_screen_view(
         }
         (true, 1) => {
             game.room_mut().barriers = game.strip().source.wrapping_sub(0x60);
-            game.set_u16(at::MAP16_LOAD_DST_SAVED, 0x18);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().other_target = 0x18;
+            game.strip_mut().other_position = game.strip().position;
             game.strip_mut().source = 0x41e;
             game.strip_mut().position = 0;
             game.strip_mut().target = 7;
@@ -4272,6 +4310,23 @@ pub fn scroll_and_check_for_sow_exit(game: &mut Game<'_>, assets: &impl Overworl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ripple_turns_at_its_bound_and_comes_back_past_zero() {
+        let mut ripple = Ripple {
+            bounds: [-0x200, 0x200],
+            pulls: [-0x40, 0x40],
+            speed: -0x1d0,
+            offset: 5,
+            fraction: 9,
+            ..Ripple::default()
+        };
+        assert_eq!(ripple.advance(), 0xfffe);
+        assert_eq!((ripple.side, ripple.speed, ripple.fraction), (2, -0x200, 0));
+        (ripple.speed, ripple.offset) = (0x140, 0xffff);
+        assert_eq!(ripple.advance(), 0x10000, "not wrapped");
+        assert_eq!((ripple.side, ripple.offset, ripple.fraction), (2, 0, 0x80));
+    }
     use crate::game_state::GameState;
 
     struct Assets {
@@ -4871,14 +4926,14 @@ mod tests {
         let mut setup = None;
         initialize_mirror_raster(&mut game, |args| setup = Some(args));
         assert_eq!(game.display().raster_effects, 0xc0);
-        assert_eq!(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE), 0);
-        assert_eq!(game.get_i16(at::STAR_SHAPED_SWITCHES_TILE + 2), -0x200);
-        assert_eq!(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 4), 0x200);
-        assert_eq!(game.get_i16(at::STAR_SHAPED_SWITCHES_TILE + 6), -0x40);
-        assert_eq!(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 8), 0x40);
-        assert_eq!(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 18), 21);
-        assert_eq!(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 20), 8);
-        assert_eq!(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 22), 8);
+        assert_eq!(game.room().star_switches[0], 0);
+        assert_eq!(game.room().star_switches[1].cast_signed(), -0x200);
+        assert_eq!(game.room().star_switches[2], 0x200);
+        assert_eq!(game.room().star_switches[3].cast_signed(), -0x40);
+        assert_eq!(game.room().star_switches[4], 0x40);
+        assert_eq!(game.room().star_switches[9], 21);
+        assert_eq!(game.room().star_switches[10], 8);
+        assert_eq!(game.room().star_switches[11], 8);
         assert_eq!(game.get_u16(at::RASTER_LINES), 0x778);
         assert_eq!(game.get_u16(at::RASTER_LINES + 239 * 2), 0x778);
         assert_eq!(setup, Some(LineEffect::Ripple));
@@ -4892,8 +4947,8 @@ mod tests {
             game.set_u16(at::RASTER_LINES + index * 2, index as u16);
         }
         game.camera_mut().back_x = 0x778;
-        game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 2, (-0x200i16) as u16);
-        game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 6, (-0x40i16) as u16);
+        game.room_mut().star_switches[1] = (-0x200i16) as u16;
+        game.room_mut().star_switches[3] = (-0x40i16) as u16;
         let mut animation_calls = 0;
         mirror_warp_build_waving_raster_table(&mut game, |_| animation_calls += 1);
         assert_eq!(animation_calls, 1);
@@ -5196,8 +5251,8 @@ mod tests {
             |_, _, _| {}
         ));
         assert_eq!(game.room().barriers, 0xb34);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_DST_SAVED), 5);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2_SAVED), 10);
+        assert_eq!(game.strip().other_target, 5);
+        assert_eq!(game.strip().other_position, 10);
         assert_eq!(game.strip().source, 0x1390);
         assert_eq!(game.strip().target, 0);
         assert_eq!(game.strip().position, 31);
@@ -5368,7 +5423,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         let data = assets();
-        game.set_u8(at::TRANSITION_DIRECTION, 3);
+        at::put_low(3, &mut game.area_mut().transition_direction);
         game.hero_mut().x = 0x0e;
         game.scene_mut().step = 9;
         game.scene_mut().substep = 4;
@@ -5398,7 +5453,7 @@ mod tests {
 
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::TRANSITION_DIRECTION, 2);
+        at::put_low(2, &mut game.area_mut().transition_direction);
         game.hero_mut().x = 0x100;
         game.area_mut().transition_timer = 1;
         game.scene_mut().module = 3;
@@ -5424,12 +5479,12 @@ mod tests {
     fn powder_secret_adjustment_only_changes_state_for_the_powder_bit() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::DUNG_SECRETS_UNK1, 0x1234);
+        game.ground_mut().secret = 0x1234;
         adjust_secret_for_powder(&mut game);
-        assert_eq!(game.get_u16(at::DUNG_SECRETS_UNK1), 0x1234);
+        assert_eq!(game.ground().secret, 0x1234);
         game.hero_mut().item_in_hand = 0x40;
         adjust_secret_for_powder(&mut game);
-        assert_eq!(game.get_u16(at::DUNG_SECRETS_UNK1), 4);
+        assert_eq!(game.ground().secret, 4);
     }
 
     #[test]
@@ -5440,7 +5495,7 @@ mod tests {
         data.secrets = vec![0x34, 0x12, 0x82, 0xff, 0xff];
         game.area_mut().number = 2;
         assert_eq!(reveal_secret(&mut game, &data, 0x1234), 0x212);
-        assert_eq!(game.get_u8(at::DUNG_SECRETS_UNK1), 0xff);
+        assert_eq!(game.ground().secret.to_le_bytes()[0], 0xff);
         assert_eq!(game.sounds().effect_b, 0x1b);
 
         game.sounds_mut().effect_b = 0;
@@ -5448,13 +5503,13 @@ mod tests {
         game.set_u8(at::ENHANCED_FEATURES + 1, 0x10);
         game.hero_mut().item_in_hand = 0x40;
         assert_eq!(reveal_secret(&mut game, &data, 0x1234), 0x212);
-        assert_eq!(game.get_u8(at::DUNG_SECRETS_UNK1), 4);
+        assert_eq!(game.ground().secret.to_le_bytes()[0], 4);
         assert_eq!(game.sounds().effect_b, 0x1b);
 
         data.secrets[2] = 5;
         game.hero_mut().item_in_hand = 0;
         assert_eq!(reveal_secret(&mut game, &data, 0x1234), 0);
-        assert_eq!(game.get_u8(at::DUNG_SECRETS_UNK1), 5);
+        assert_eq!(game.ground().secret.to_le_bytes()[0], 5);
     }
 
     #[test]

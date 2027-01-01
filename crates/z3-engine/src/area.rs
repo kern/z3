@@ -26,6 +26,11 @@ pub struct Area {
     pub puzzle_progress: u16,
     pub has_changed: u8,
     pub last_world: u8,
+    /// The tile of the door that is open.
+    pub open_door: u16,
+    /// Where a large change is drawn, and the door to close in the highest bit.
+    pub changed_place: u16,
+    pub transition_direction: u16,
 }
 
 stored! { Area, "area";
@@ -46,4 +51,7 @@ stored! { Area, "area";
     AREA_PUZZLE_PROGRESS: puzzle_progress, u16;
     FLAG_OVERWORLD_AREA_DID_CHANGE: has_changed, u8;
     LAST_LIGHT_VS_DARK_WORLD: last_world, u8;
+    OW_ENTRANCE_VALUE: open_door, u16;
+    BIG_ROCK_STARTING_ADDRESS: changed_place, u16;
+    TRANSITION_DIRECTION: transition_direction, u16;
 }

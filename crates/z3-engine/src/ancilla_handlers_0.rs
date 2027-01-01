@@ -3304,16 +3304,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             0x204f, 0x204f, 0x605e, 0x605e, 0x205e, 0xe05e, 0x604f, 0x604f, 0x604f, 0x604f,
         ];
         self.prep_adjusted_cel_coord(k);
-        let y = self
-            .game
-            .get_u16(at::DOOR_DEBRIS_Y + k * 2)
-            .wrapping_sub(self.game.camera().back_y);
-        let x = self
-            .game
-            .get_u16(at::DOOR_DEBRIS_X + k * 2)
-            .wrapping_sub(self.game.camera().back_x);
-        let frame = usize::from(self.arr25(k))
-            + usize::from(self.game.get_u8(at::DOOR_DEBRIS_DIRECTION + k)) * 4;
+        let y = self.game.doors().debris_y[k].wrapping_sub(self.game.camera().back_y);
+        let x = self.game.doors().debris_x[k].wrapping_sub(self.game.camera().back_x);
+        let frame =
+            usize::from(self.arr25(k)) + usize::from(self.game.doors().debris_directions[k]) * 4;
         let mut index = self.current_cel_index();
         for i in 0..2 {
             let t = frame * 2 + i;
@@ -4979,7 +4973,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if room_state & 0x8000 == 0 {
                 return;
             }
-            let decode_timer = self.game.get_u8(at::CRYSTAL_DECODE_TIMER);
+            let decode_timer = self.game.room().maiden_timer;
             if decode_timer != 0 {
                 if decode_timer == 1 {
                     if is_grand {
@@ -4989,7 +4983,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.runtime
                         .decode_animated_sprite_tile_variable(self.game, picture);
                 }
-                self.game.set_u8(at::CRYSTAL_DECODE_TIMER, decode_timer - 1);
+                self.game.room_mut().maiden_timer = decode_timer - 1;
                 return;
             }
             if self.arr3(k) == 0 && is_grand {
@@ -6112,10 +6106,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_arr3(k, super::BOMB_FRAME_DELAYS[usize::from(state)]);
         }
         if self.item_to_link(k) == 7 && self.arr3(k) == 2 {
-            self.game.set_u16(at::DOOR_DEBRIS_X + k * 2, 0);
+            self.game.doors_mut().debris_x[k] = 0;
             self.runtime
                 .bomb_check_for_destructibles(self.game, self.get_x(k), self.get_y(k), k);
-            if self.game.get_u16(at::DOOR_DEBRIS_X + k * 2) != 0 {
+            if self.game.doors().debris_x[k] != 0 {
                 self.set_step(k, 1);
             }
         }

@@ -1286,7 +1286,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         {
             return;
         }
-        let mut secret = self.game.get_u8(at::DUNG_SECRETS_UNK1);
+        let mut secret = self.game.ground().secret.to_le_bytes()[0];
         if secret == 0 {
             return;
         }
@@ -1353,16 +1353,16 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_sprite_main_delay(slot, 16);
         self.game.set_sprite_floor(slot, self.game.hero().layer);
         self.game.set_sprite_graphics(slot, 0);
-        if self.game.get_u8(at::DUNG_SECRETS_UNK1) != 0xff {
-            if self.game.get_u8(at::DUNG_SECRETS_UNK1) | self.game.scene().indoors == 0
+        if self.game.ground().secret.to_le_bytes()[0] != 0xff {
+            if self.game.ground().secret.to_le_bytes()[0] | self.game.scene().indoors == 0
                 && self.game.sprite(slot).scratch_c().wrapping_sub(2) < 2
             {
                 self.overworld_substitute_alternate_secret();
             }
-            if self.game.get_u16(at::DUNG_SECRETS_UNK1) & 0x80 != 0 {
+            if self.game.ground().secret & 0x80 != 0 {
                 self.game
-                    .set_sprite_graphics(slot, self.game.get_u8(at::DUNG_SECRETS_UNK1) & 0x7f);
-                self.game.set_u8(at::DUNG_SECRETS_UNK1, 0);
+                    .set_sprite_graphics(slot, self.game.ground().secret.to_le_bytes()[0] & 0x7f);
+                at::put_low(0, &mut self.game.ground_mut().secret);
             }
             self.sprite_spawn_secret(slot);
         }
@@ -1396,9 +1396,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn throwable_scenery_transmute_to_debris(&mut self, slot: usize) {
         let graphics = self.game.sprite(slot).graphics();
         if graphics != 0 {
-            self.game.set_u8(at::DUNG_SECRETS_UNK1, graphics);
+            at::put_low(graphics, &mut self.game.ground_mut().secret);
             self.sprite_spawn_secret(slot);
-            self.game.set_u8(at::DUNG_SECRETS_UNK1, 0);
+            at::put_low(0, &mut self.game.ground_mut().secret);
         }
         let kind = if self.game.scene().indoors != 0 {
             0
@@ -3428,8 +3428,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             & SLOT_MASKS[index]
             == 0
         {
-            self.game
-                .set_u8(at::DUNG_SECRETS_UNK1, SECRET_VALUES[index]);
+            at::put_low(SECRET_VALUES[index], &mut self.game.ground_mut().secret);
         }
     }
     pub fn garnish_return_if_prep_fails(&mut self, slot: usize) -> Option<(u16, u16)> {

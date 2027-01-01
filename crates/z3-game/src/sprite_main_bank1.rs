@@ -1856,16 +1856,16 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             }
             2 => {
                 self.game.set_sprite_subtype2(k, 4);
-                self.game.set_u8(at::MINIGAME_CREDITS, 0xff);
+                self.game.room_mut().chances = 0xff;
             }
             3 => {
                 self.game.set_sprite_subtype2(k, 1);
                 self.game.set_sprite_graphics(k, 1);
-                self.game.set_u8(at::MINIGAME_CREDITS, 0xff);
+                self.game.room_mut().chances = 0xff;
             }
             4 => {
                 self.game.set_sprite_subtype2(k, 3);
-                self.game.set_u8(at::MINIGAME_CREDITS, 0xff);
+                self.game.room_mut().chances = 0xff;
             }
             5 | 7 | 8 => {
                 self.runtime.shopkeeper_spawn_item(self.game, k, 0, 7);

@@ -707,7 +707,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             camera.shown_front_y = 0;
             camera.shown_back_y = 0;
             game.bytes_mut().clear_save_block();
-            game.set_u8(at::FLAG_WHICH_MUSIC_TYPE, 0);
+            game.room_mut().has_boss_music = 0;
             crate::misc::load_overworld_songs(game, self);
         }
     }

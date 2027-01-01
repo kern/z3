@@ -219,7 +219,7 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
         r,
         at::TRANSFER_SOURCE_ADDR_10,
         at::TRANSFER_SOURCE_ADDR_15,
-        LINK_TRANSFER_SOURCES8[usize::from(r.get_u8(at::PUSHEDBLOCKS_SOME_INDEX) & 3)],
+        LINK_TRANSFER_SOURCES8[usize::from(r.movables().fall_step & 3)],
         0x100,
     );
 

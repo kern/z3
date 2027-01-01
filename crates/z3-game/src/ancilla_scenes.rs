@@ -956,7 +956,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     break;
                 }
                 let position = POSITION[j];
-                self.game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, position);
+                self.game.area_mut().changed_place = position;
                 self.game.room_mut().door_counter = u16::from(COUNTER[j]);
                 if COUNTER[j] == 0x58 {
                     self.game.sounds_mut().effect_b =
@@ -968,8 +968,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         frame_support::link_calculate_sfx_pan(self.game) | 0x1b;
                 }
                 let debris = position.wrapping_sub(0x80);
-                self.game.set_u8(at::DOOR_DEBRIS_Y + k, debris as u8);
-                self.game.set_u8(at::DOOR_DEBRIS_X + k, (debris >> 8) as u8);
+                self.game.doors_mut().set_grave(k, debris);
                 self.runtime.overworld_do_map_update_32x32_b(self.game);
                 if self.game.sounds().effect_b & 0x3f != 0x1b {
                     self.game.sounds_mut().effect_a =
@@ -1259,7 +1258,7 @@ mod tests {
             ctx.game.hero_mut().x = 0x8f1;
             ctx.game.hero_mut().y = 0x540;
             let k = ctx.add_gravestone(0x24, 4).unwrap();
-            assert_eq!(ctx.game.get_u16(at::BIG_ROCK_STARTING_ADDRESS), 0x99e);
+            assert_eq!(ctx.game.area().changed_place, 0x99e);
             assert_eq!(ctx.game.room().door_counter, 0x30);
             assert_eq!(ctx.get_x(k), 0x8f0);
             assert_eq!(ctx.get_y(k), 0x52e);

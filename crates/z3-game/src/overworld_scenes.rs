@@ -481,7 +481,7 @@ pub fn alter_weathervane(
     mut update_map_32x32: impl FnMut(&mut Game<'_>),
 ) {
     game.room_mut().door_counter = 0x68;
-    game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0xc3e);
+    game.area_mut().changed_place = 0xc3e;
     update_map_32x32(game);
     draw_map16_persist(game, assets, 0xc42, 0xe21);
     draw_map16_persist(game, assets, 0xcc2, 0xe25);
