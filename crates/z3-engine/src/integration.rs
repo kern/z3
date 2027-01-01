@@ -1368,10 +1368,10 @@ pub fn setup_world_map_registers(game: &mut Game<'_>) {
         game.set_u8(at::MAP_ZOOM_STEP, 4);
         game.set_u8(at::MAP_ZOOM_TIMER, 12);
         game.set_u8(at::OVERWORLD_MAP_FLAGS, 1);
-        let y = ((game.get_u16(at::LINK_Y_COORD_SPEXIT) >> 4).wrapping_sub(0x48)) & !1;
+        let y = ((game.returns().from_special_area.y >> 4).wrapping_sub(0x48)) & !1;
         game.camera_mut().front_y = y;
         game.set_u16(at::MAP_TILT_CENTER_Y, y.wrapping_add(0x100));
-        let x = (game.get_u16(at::LINK_X_COORD_SPEXIT) >> 4).wrapping_sub(0x80) as i16;
+        let x = (game.returns().from_special_area.x >> 4).wrapping_sub(0x80) as i16;
         let scaled = ((5 * x.unsigned_abs()) >> 1) as i16;
         game.camera_mut().front_x =
             (if x < 0 { -scaled } else { scaled } as u16).wrapping_add(0x80) & !1;

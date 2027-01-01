@@ -18,6 +18,7 @@ use crate::look::Look;
 use crate::menu::Menu;
 use crate::movables::Movables;
 use crate::pack::Pack;
+use crate::returns::Returns;
 use crate::room::Room;
 use crate::scene::Scene;
 use crate::solid::Solid;
@@ -245,6 +246,15 @@ impl<'a> Game<'a> {
 
     pub fn movables_mut(&mut self) -> &mut Movables {
         self.bytes.movables_mut()
+    }
+
+    #[must_use]
+    pub fn returns(&self) -> &Returns {
+        self.bytes.returns()
+    }
+
+    pub fn returns_mut(&mut self) -> &mut Returns {
+        self.bytes.returns_mut()
     }
 
     #[must_use]

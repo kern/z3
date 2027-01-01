@@ -36,6 +36,7 @@ use crate::overlord_state::Controllers;
 use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
+use crate::returns::Returns;
 use crate::room::Room;
 use crate::saves::Saves;
 use crate::scene::Scene;
@@ -77,6 +78,7 @@ pub struct GameState {
     pub(crate) stairs: Stairs,
     pub(crate) doors: Doors,
     pub(crate) movables: Movables,
+    pub(crate) returns: Returns,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -125,6 +127,7 @@ impl PartialEq for GameState {
             && self.stairs == other.stairs
             && self.doors == other.doors
             && self.movables == other.movables
+            && self.returns == other.returns
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -192,6 +195,7 @@ impl GameState {
             stairs: Stairs::default(),
             doors: Doors::default(),
             movables: Movables::default(),
+            returns: Returns::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -254,7 +258,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 28] = [
+        let owners: [&dyn Stored; 29] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -281,6 +285,7 @@ impl GameState {
             &self.stairs,
             &self.doors,
             &self.movables,
+            &self.returns,
             &self.garnish,
             &self.world,
         ];
@@ -288,7 +293,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 28] = [
+        let owners: [&mut dyn Stored; 29] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -315,6 +320,7 @@ impl GameState {
             &mut self.stairs,
             &mut self.doors,
             &mut self.movables,
+            &mut self.returns,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -499,6 +505,15 @@ impl GameState {
 
     pub fn movables_mut(&mut self) -> &mut Movables {
         &mut self.movables
+    }
+
+    #[must_use]
+    pub fn returns(&self) -> &Returns {
+        &self.returns
+    }
+
+    pub fn returns_mut(&mut self) -> &mut Returns {
+        &mut self.returns
     }
 
     #[must_use]

@@ -1420,10 +1420,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             return;
         }
         self.game.display_mut().mosaic = 3;
-        self.game.set_u8(
-            at::MAPBAK_RASTER_EFFECTS,
-            self.game.display().raster_effects,
-        );
+        self.game.returns_mut().covered.raster_effects = self.game.display().raster_effects;
         self.game.display_mut().brightness = 0x80;
         self.game.display_mut().raster_effects = 0;
         self.game.area_mut().load_step = 1;
@@ -1438,27 +1435,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game.get_u8(at::MAIN_PALETTE_BUFFER + i),
             );
         }
-        self.game
-            .set_u16(at::MAPBAK_BG1_X_OFFSET, self.game.camera().shake_x);
-        self.game
-            .set_u16(at::MAPBAK_BG1_Y_OFFSET, self.game.camera().shake_y);
+        self.game.returns_mut().covered.shake_x = self.game.camera().shake_x;
+        self.game.returns_mut().covered.shake_y = self.game.camera().shake_y;
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
-        for (d, s) in [
-            (at::MAPBAK_FRONT_SCROLL_X, at::FRONT_SCROLL_X),
-            (at::MAPBAK_BACK_SCROLL_X, at::BACK_SCROLL_X),
-            (at::MAPBAK_FRONT_SCROLL_Y, at::FRONT_SCROLL_Y),
-            (at::MAPBAK_BACK_SCROLL_Y, at::BACK_SCROLL_Y),
-        ] {
-            self.game.set_u16(d, self.game.get_u16(s));
-            self.game.set_u16(s, 0);
-        }
-        self.game.camera_mut().text_x = 0;
-        self.game.camera_mut().text_y = 0;
-        self.game.set_u16(
-            at::MAPBAK_BLEND_CONTROL,
-            self.game.get_u16(at::BLEND_CONTROL),
-        );
+        self.game.cover_view();
+        self.game.returns_mut().covered.blend = self.game.get_u16(at::BLEND_CONTROL);
         self.game.display_mut().blend_control = 2;
         self.game.display_mut().blend_mode = 0x20;
         for i in 0..2048 {
@@ -1574,20 +1556,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.display_mut().brightness = 0x80;
         self.game.display_mut().raster_effects = 0;
         self.game.area_mut().load_step = self.game.area().load_step.wrapping_add(1);
-        self.game.set_u16(
-            at::BLEND_CONTROL,
-            self.game.get_u16(at::MAPBAK_BLEND_CONTROL),
-        );
-        for (d, s) in [
-            (at::FRONT_SCROLL_X, at::MAPBAK_FRONT_SCROLL_X),
-            (at::BACK_SCROLL_X, at::MAPBAK_BACK_SCROLL_X),
-            (at::FRONT_SCROLL_Y, at::MAPBAK_FRONT_SCROLL_Y),
-            (at::BACK_SCROLL_Y, at::MAPBAK_BACK_SCROLL_Y),
-        ] {
-            self.game.set_u16(d, self.game.get_u16(s));
-        }
-        self.game.camera_mut().shake_x = self.game.get_u16(at::MAPBAK_BG1_X_OFFSET);
-        self.game.camera_mut().shake_y = self.game.get_u16(at::MAPBAK_BG1_Y_OFFSET);
+        self.game
+            .set_u16(at::BLEND_CONTROL, self.game.returns().covered.blend);
+        self.game.uncover_view();
+        self.game.camera_mut().shake_x = self.game.returns().covered.shake_x;
+        self.game.camera_mut().shake_y = self.game.returns().covered.shake_y;
         self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
     }
     pub fn dungeon_map_restore(&mut self) {
@@ -1600,7 +1573,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.scene_mut().step = 0;
         self.game.area_mut().load_step = 0;
         self.game.scene_mut().substep = 0;
-        self.game.display_mut().raster_effects = self.game.get_u8(at::MAPBAK_RASTER_EFFECTS);
+        self.game.display_mut().raster_effects = self.game.returns().covered.raster_effects;
     }
     pub fn dungeon_map_draw_floor_number_objects(&mut self, mut sprite: usize) -> usize {
         let t5 = self.dungeon_facts().floors;
@@ -1888,40 +1861,18 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         if brightness != 0 {
             return;
         }
-        self.game.set_u8(
-            at::MAPBAK_RASTER_EFFECTS,
-            self.game.display().raster_effects,
-        );
+        self.game.returns_mut().covered.raster_effects = self.game.display().raster_effects;
         self.runtime.enable_force_blank(self.game);
         self.game.display_mut().mosaic = 3;
         self.game.area_mut().load_step = 1;
         self.game
             .set_u16(at::MAPBAK_TM, self.game.get_u16(at::VISIBLE_LAYERS));
-        for (dst, src) in [
-            (at::MAPBAK_FRONT_SCROLL_X, at::FRONT_SCROLL_X),
-            (at::MAPBAK_BACK_SCROLL_X, at::BACK_SCROLL_X),
-            (at::MAPBAK_FRONT_SCROLL_Y, at::FRONT_SCROLL_Y),
-            (at::MAPBAK_BACK_SCROLL_Y, at::BACK_SCROLL_Y),
-        ] {
-            self.game.set_u16(dst, self.game.get_u16(src));
-        }
-        let camera = self.game.camera_mut();
-        camera.front_x = 0;
-        camera.back_x = 0;
-        camera.text_x = 0;
-        camera.front_y = 0;
-        camera.back_y = 0;
-        camera.text_y = 0;
-        self.game.set_u16(
-            at::MAPBAK_BLEND_CONTROL,
-            self.game.get_u16(at::BLEND_CONTROL),
-        );
+        self.game.cover_view();
+        self.game.returns_mut().covered.blend = self.game.get_u16(at::BLEND_CONTROL);
         self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x1fc);
         if self.game.area().number.to_le_bytes()[0] < 0x80 {
-            self.game
-                .set_u16(at::LINK_Y_COORD_SPEXIT, self.game.hero().y);
-            self.game
-                .set_u16(at::LINK_X_COORD_SPEXIT, self.game.hero().x);
+            self.game.returns_mut().from_special_area.y = self.game.hero().y;
+            self.game.returns_mut().from_special_area.x = self.game.hero().x;
         }
         if self.game.quest().is_raining(self.game.memory()) {
             self.game.display_mut().blend_control = 0x80;
@@ -1968,11 +1919,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.set_u8(at::OVERWORLD_MAP_FLAGS, zoom as u8 | 0x80);
             self.game.set_u8(at::MAP_ZOOM_TIMER, [33, 12][zoom]);
             if zoom == 1 {
-                let y = ((self.game.get_u16(at::LINK_Y_COORD_SPEXIT) >> 4).wrapping_sub(0x48)) & !1;
+                let y = ((self.game.returns().from_special_area.y >> 4).wrapping_sub(0x48)) & !1;
                 self.game.camera_mut().front_y = y;
                 self.game
                     .set_u16(at::MAP_TILT_CENTER_Y, y.wrapping_add(0x100));
-                let x = (self.game.get_u16(at::LINK_X_COORD_SPEXIT) >> 4).wrapping_sub(0x80) as i16;
+                let x = (self.game.returns().from_special_area.x >> 4).wrapping_sub(0x80) as i16;
                 let scaled = ((5 * x.unsigned_abs()) >> 1) as i16;
                 let x = (if x < 0 { -scaled } else { scaled } as u16).wrapping_add(0x80) & !1;
                 self.game.camera_mut().front_x = x;
@@ -2004,8 +1955,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
 
     fn world_map_cel_coordinates(&self) -> Option<(u16, u16)> {
-        let world_y = self.game.get_u16(at::LINK_Y_COORD_SPEXIT);
-        let world_x = self.game.get_u16(at::LINK_X_COORD_SPEXIT);
+        let world_y = self.game.returns().from_special_area.y;
+        let world_x = self.game.returns().from_special_area.x;
         if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) == 0 {
             let index = -(i32::from(world_y >> 4))
                 + i32::from(self.game.get_u16(at::MAP_TILT_CENTER_Y))
@@ -2134,8 +2085,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         {
             self.world_map_add_sprite(16, 2, 0x3e, 0, x.wrapping_sub(4), y.wrapping_sub(4));
         }
-        let saved_x = self.game.get_u16(at::LINK_X_COORD_SPEXIT);
-        let saved_y = self.game.get_u16(at::LINK_Y_COORD_SPEXIT);
+        let saved_x = self.game.returns().from_special_area.x;
+        let saved_y = self.game.returns().from_special_area.y;
         let birds = self.game.quest().travel_destinations();
         for i in 0..8 {
             self.game.set_u8(at::BIRD_TRAVEL_X_LO + i, birds[i].x as u8);
@@ -2144,8 +2095,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.set_u8(at::BIRD_TRAVEL_Y_LO + i, birds[i].y as u8);
             self.game
                 .set_u8(at::BIRD_TRAVEL_Y_HI + i, (birds[i].y >> 8) as u8);
-            self.game.set_u16(at::LINK_X_COORD_SPEXIT, birds[i].x);
-            self.game.set_u16(at::LINK_Y_COORD_SPEXIT, birds[i].y);
+            self.game.returns_mut().from_special_area.x = birds[i].x;
+            self.game.returns_mut().from_special_area.y = birds[i].y;
             if let Some((x, y)) = self.world_map_cel_coordinates() {
                 let flags = if i == usize::from(choice & 7) {
                     0x30 + (self.game.scene().frame & 6)
@@ -2155,8 +2106,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.world_map_add_sprite(i, 0, flags, BIRD_CHAR[i], x, y);
             }
         }
-        self.game.set_u16(at::LINK_X_COORD_SPEXIT, saved_x);
-        self.game.set_u16(at::LINK_Y_COORD_SPEXIT, saved_y);
+        self.game.returns_mut().from_special_area.x = saved_x;
+        self.game.returns_mut().from_special_area.y = saved_y;
     }
 
     pub fn world_map_add_sprite(
@@ -2495,10 +2446,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.hero_mut().on_conveyor_belt = 0;
         self.game.hero_mut().move_checks = 0;
         self.game.hero_mut().wears_cape = 0;
-        self.game
-            .set_u16(at::MAPBAK_BG1_X_OFFSET, self.game.look().countdown);
-        self.game
-            .set_u16(at::MAPBAK_BG1_Y_OFFSET, self.game.look().direction);
+        self.game.returns_mut().covered.shake_x = self.game.look().countdown;
+        self.game.returns_mut().covered.shake_y = self.game.look().direction;
         let palette = self.game.bytes_at(at::AUX_PALETTE_BUFFER, 256).to_vec();
         self.game
             .bytes_at_mut(at::MAPBAK_PALETTE, 256)
@@ -2508,10 +2457,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .fill(0);
         self.game.look_mut().countdown = 0;
         self.game.look_mut().direction = 0;
-        self.game.set_u16(
-            at::MAPBAK_BLEND_CONTROL,
-            self.game.get_u16(at::BLEND_CONTROL),
-        );
+        self.game.returns_mut().covered.blend = self.game.get_u16(at::BLEND_CONTROL);
         self.game.set_u8(at::SEQUENCE_COUNTER, 32);
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
@@ -2586,7 +2532,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.scene_mut().substep = 0;
         self.game.scene_mut().module = self.game.scene().interrupted;
         self.game.scene_mut().step = 0;
-        self.game.display_mut().raster_effects = self.game.get_u8(at::MAPBAK_RASTER_EFFECTS);
+        self.game.display_mut().raster_effects = self.game.returns().covered.raster_effects;
         self.runtime.flute_finish(self.game);
     }
     pub fn messaging_overworld_map(&mut self) {
@@ -2623,8 +2569,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         {
             self.world_map_add_sprite(0, 2, 0x3e, 0, x.wrapping_sub(4), y.wrapping_sub(4));
         }
-        let saved_y = self.game.get_u16(at::LINK_Y_COORD_SPEXIT);
-        let saved_x = self.game.get_u16(at::LINK_X_COORD_SPEXIT);
+        let saved_y = self.game.returns().from_special_area.y;
+        let saved_x = self.game.returns().from_special_area.x;
         let bird = 15usize;
         if self.game.area().number.to_le_bytes()[0] < 0x40
             && (self.game.get_u8(at::BIRD_TRAVEL_X_LO + bird)
@@ -2639,20 +2585,14 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     self.game.get_u8(at::BIRDTRAVEL_VAR1 + bird).wrapping_add(1),
                 );
             }
-            self.game.set_u16(
-                at::LINK_X_COORD_SPEXIT,
-                u16::from_le_bytes([
-                    self.game.get_u8(at::BIRD_TRAVEL_X_LO + bird),
-                    self.game.get_u8(at::BIRD_TRAVEL_X_HI + bird),
-                ]),
-            );
-            self.game.set_u16(
-                at::LINK_Y_COORD_SPEXIT,
-                u16::from_le_bytes([
-                    self.game.get_u8(at::BIRD_TRAVEL_Y_LO + bird),
-                    self.game.get_u8(at::BIRD_TRAVEL_Y_HI + bird),
-                ]),
-            );
+            self.game.returns_mut().from_special_area.x = u16::from_le_bytes([
+                self.game.get_u8(at::BIRD_TRAVEL_X_LO + bird),
+                self.game.get_u8(at::BIRD_TRAVEL_X_HI + bird),
+            ]);
+            self.game.returns_mut().from_special_area.y = u16::from_le_bytes([
+                self.game.get_u8(at::BIRD_TRAVEL_Y_LO + bird),
+                self.game.get_u8(at::BIRD_TRAVEL_Y_HI + bird),
+            ]);
             if let Some((x, y)) = self.world_map_cel_coordinates() {
                 const BIRD_FLAGS: [u8; 4] = [0x34, 0x74, 0xf4, 0xb4];
                 self.world_map_add_sprite(
@@ -2682,8 +2622,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 x = x.wrapping_sub(4);
                 y = y.wrapping_sub(4);
             }
-            self.game.set_u16(at::LINK_X_COORD_SPEXIT, x);
-            self.game.set_u16(at::LINK_Y_COORD_SPEXIT, y);
+            self.game.returns_mut().from_special_area.x = x;
+            self.game.returns_mut().from_special_area.y = y;
             if let Some((x, y)) = self.world_map_cel_coordinates() {
                 let (big, flags, character) = if character == 0 {
                     (
@@ -2697,8 +2637,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.world_map_add_sprite(14 - icon, big, flags, character, x, y);
             }
         }
-        self.game.set_u16(at::LINK_X_COORD_SPEXIT, saved_x);
-        self.game.set_u16(at::LINK_Y_COORD_SPEXIT, saved_y);
+        self.game.returns_mut().from_special_area.x = saved_x;
+        self.game.returns_mut().from_special_area.y = saved_y;
     }
     pub fn world_map_calculate_cel_coordinates(&mut self) -> bool {
         if let Some((x, y)) = self.world_map_cel_coordinates() {
