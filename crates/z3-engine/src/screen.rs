@@ -100,6 +100,7 @@ impl View {
     pub fn of(game: &Game<'_>) -> Self {
         let byte = |place| game.get_u8(place);
         let pair = |x, y| (game.get_u16(x), game.get_u16(y));
+        let camera = game.camera();
         let flat = byte(at::LAYER_MODE) & 7 == 7;
         Self {
             windows: [at::SCENERY_WINDOW, at::TEXT_WINDOW, at::SPRITE_WINDOW].map(byte),
@@ -111,9 +112,9 @@ impl View {
             windowed_visible: byte(at::WINDOWED_VISIBLE_LAYERS),
             windowed_blended: byte(at::WINDOWED_BLEND_LAYERS),
             scroll: [
-                pair(at::FRONT_SCROLL_X_SHOWN, at::FRONT_SCROLL_Y_SHOWN),
-                pair(at::BACK_SCROLL_X_SHOWN, at::BACK_SCROLL_Y_SHOWN),
-                pair(at::TEXT_SCROLL_X, at::TEXT_SCROLL_Y),
+                (camera.shown_front_x, camera.shown_front_y),
+                (camera.shown_back_x, camera.shown_back_y),
+                (camera.text_x, camera.text_y),
             ],
             brightness: byte(at::BRIGHTNESS),
             mosaic: byte(at::MOSAIC),
@@ -162,14 +163,14 @@ impl Margins {
         }
         // A bound that was passed already does not limit the picture.
         let up_to = |end: u16, from: u16| usize::from(end).wrapping_sub(usize::from(from));
-        let word = |place| game.get_u16(place);
+        let camera = game.camera();
         let main_module = game.get_u8(at::MAIN_MODULE_INDEX);
         let module = if main_module == MESSAGE {
             game.get_u8(at::SAVED_MODULE_FOR_MENU)
         } else {
             main_module
         };
-        let (x, y) = (word(at::BACK_SCROLL_X), word(at::BACK_SCROLL_Y));
+        let (x, y) = (camera.back_x, camera.back_y);
         let mut shown = match module {
             9 if main_module == MESSAGE
                 && game.get_u8(at::SUBMODULE_INDEX) == LARGE_MAP
@@ -178,14 +179,14 @@ impl Margins {
                 wanted
             }
             9 => Self {
-                left: up_to(x, word(at::ROOM_BOUNDS_Y + 4)),
-                right: up_to(word(at::ROOM_BOUNDS_Y + 6), x),
-                bottom: up_to(word(at::ROOM_BOUNDS_Y + 2), y),
-                top: up_to(y, word(at::ROOM_BOUNDS_Y)),
+                left: up_to(x, camera.bounds_y[2]),
+                right: up_to(camera.bounds_y[3], x),
+                bottom: up_to(camera.bounds_y[1], y),
+                top: up_to(y, camera.bounds_y[0]),
             },
             7 => {
-                let far = |bounds: at::Field, quadrant: u8, side: usize| {
-                    word(bounds + (usize::from(quadrant >> 1) + side) * 2)
+                let far = |bounds: [u16; 4], quadrant: u8, side: usize| {
+                    bounds[usize::from(quadrant >> 1) + side]
                 };
                 let across = game.get_u8(at::QUADRANT_FULLSIZE_X);
                 let down = game.get_u8(at::QUADRANT_FULLSIZE_Y);
@@ -194,10 +195,10 @@ impl Margins {
                     && game.get_u8(at::BLEND_LAYERS) != 0;
                 let side = |dots: u16| if dark { 0 } else { usize::from(dots) };
                 Self {
-                    left: side(x.saturating_sub(far(at::ROOM_BOUNDS_X, across, 0))),
-                    right: side(far(at::ROOM_BOUNDS_X, across, 2).saturating_sub(x)),
-                    bottom: usize::from(far(at::ROOM_BOUNDS_Y, down, 2).saturating_sub(y)),
-                    top: usize::from(y.saturating_sub(far(at::ROOM_BOUNDS_Y, down, 0))),
+                    left: side(x.saturating_sub(far(camera.bounds_x, across, 0))),
+                    right: side(far(camera.bounds_x, across, 2).saturating_sub(x)),
+                    bottom: usize::from(far(camera.bounds_y, down, 2).saturating_sub(y)),
+                    top: usize::from(y.saturating_sub(far(camera.bounds_y, down, 0))),
                 }
             }
             20 | 0 | 1 => wanted,

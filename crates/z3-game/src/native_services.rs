@@ -118,8 +118,8 @@ impl AttractRuntime for NativeGameServices<'_> {
         }
         game.set_u8(at::VISIBLE_LAYERS, 0x11);
         game.set_u8(at::BLEND_LAYERS, 0);
-        game.set_u16(at::FRONT_SCROLL_X, 0x80);
-        game.set_u16(at::FRONT_SCROLL_Y, 0xc8);
+        game.camera_mut().front_x = 0x80;
+        game.camera_mut().front_y = 0xc8;
         game.set_u16(at::MAP_TILT_CENTER_Y, 0x1c9);
         game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
         game.set_u8(at::ATTRACT_SEQUENCE, 0);

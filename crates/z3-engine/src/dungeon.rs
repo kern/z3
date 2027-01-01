@@ -4,6 +4,7 @@
 //! arithmetic from `c/src/dungeon.c`. Cross-translation-unit calls and ROM assets
 //! are exposed through [`DungeonHooks`].
 
+use crate::camera::Camera;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::game_state::GameState;
@@ -4265,29 +4266,31 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let submodule = self.game.get_u8(at::SUBMODULE_INDEX);
         let (horizontal, vertical) = if submodule == 0 {
             (
-                self.game.get_u16(at::BACK_SCROLL_X) & !0x1ff,
-                self.game.get_u16(at::BACK_SCROLL_Y) & !0x1ff,
+                self.game.camera().back_x & !0x1ff,
+                self.game.camera().back_y & !0x1ff,
             )
         } else if submodule == 21 || (6..18).contains(&submodule) {
             (
-                self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(0x20) & !0x1ff,
-                self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(0x20) & !0x1ff,
+                self.game.camera().back_x.wrapping_add(0x20) & !0x1ff,
+                self.game.camera().back_y.wrapping_add(0x20) & !0x1ff,
             )
         } else {
             let direction = self.game.hero().direction & 0xf;
             if direction >> 1 < 2 {
                 (
                     self.game
-                        .get_u16(at::BACK_SCROLL_X)
+                        .camera()
+                        .back_x
                         .wrapping_add(HEADER_ADJUSTMENT[usize::from(direction >> 1)] as u16)
                         & !0x1ff,
-                    self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(0x20) & !0x1ff,
+                    self.game.camera().back_y.wrapping_add(0x20) & !0x1ff,
                 )
             } else {
                 (
-                    self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(0x20) & !0x1ff,
+                    self.game.camera().back_x.wrapping_add(0x20) & !0x1ff,
                     self.game
-                        .get_u16(at::BACK_SCROLL_Y)
+                        .camera()
+                        .back_y
                         .wrapping_add(HEADER_ADJUSTMENT[usize::from(direction >> 3)] as u16)
                         & !0x1ff,
                 )
@@ -4419,10 +4422,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .get_u16(at::DUNG_FLOOR_X_OFFS)
                 .wrapping_sub(movement);
             self.game.set_u16(at::DUNG_FLOOR_X_OFFS, offset);
-            self.game.set_u16(
-                at::FRONT_SCROLL_X,
-                self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(offset),
-            );
+            self.game.camera_mut().front_x = self.game.camera().back_x.wrapping_add(offset);
         } else {
             self.game.set_u16(at::DUNG_FLOOR_Y_VEL, movement);
             let offset = self
@@ -4430,10 +4430,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .get_u16(at::DUNG_FLOOR_Y_OFFS)
                 .wrapping_sub(movement);
             self.game.set_u16(at::DUNG_FLOOR_Y_OFFS, offset);
-            self.game.set_u16(
-                at::FRONT_SCROLL_Y,
-                self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(offset),
-            );
+            self.game.camera_mut().front_y = self.game.camera().back_y.wrapping_add(offset);
         }
     }
 
@@ -5504,12 +5501,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         } else {
             1
         };
-        self.game.set_u16(at::BG1_X_OFFSET, horizontal);
-        self.game
-            .set_u16(at::BG1_Y_OFFSET, (0u16).wrapping_sub(horizontal));
+        self.game.camera_mut().shake_x = horizontal;
+        self.game.camera_mut().shake_y = (0u16).wrapping_sub(horizontal);
         if self.game.get_u8(at::DUNG_HDR_TAG + slot) == 0 {
-            self.game.set_u16(at::BG1_X_OFFSET, 0);
-            self.game.set_u16(at::BG1_Y_OFFSET, 0);
+            self.game.camera_mut().shake_x = 0;
+            self.game.camera_mut().shake_y = 0;
         }
     }
 
@@ -5553,10 +5549,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .get_u16(at::DUNG_FLOOR_X_OFFS)
             .wrapping_sub(velocity);
         self.game.set_u16(at::DUNG_FLOOR_X_OFFS, offset);
-        self.game.set_u16(
-            at::FRONT_SCROLL_X,
-            self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(offset),
-        );
+        self.game.camera_mut().front_x = self.game.camera().back_x.wrapping_add(offset);
         if velocity != 0 {
             let first =
                 MOVING_WALL_TAB1[usize::from(self.game.get_u8(at::MOVING_WALL_VAR2) >> 1)] as u16;
@@ -5594,10 +5587,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .get_u16(at::DUNG_FLOOR_X_OFFS)
             .wrapping_add(velocity);
         self.game.set_u16(at::DUNG_FLOOR_X_OFFS, offset);
-        self.game.set_u16(
-            at::FRONT_SCROLL_X,
-            self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(offset),
-        );
+        self.game.camera_mut().front_x = self.game.camera().back_x.wrapping_add(offset);
         if velocity != 0 {
             let first = MOVING_WALL_TAB0[usize::from(self.game.get_u8(at::MOVING_WALL_VAR2) >> 1)];
             if offset >= first
@@ -5624,8 +5614,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
         self.game.hero_mut().is_held = 0;
         self.game.set_u8(at::FLAG_UNK1, 0);
-        self.game.set_u16(at::BG1_X_OFFSET, 0);
-        self.game.set_u16(at::BG1_Y_OFFSET, 0);
+        self.game.camera_mut().shake_x = 0;
+        self.game.camera_mut().shake_y = 0;
     }
 
     pub fn moving_wall_move_a_little(&mut self) -> u16 {
@@ -6815,34 +6805,20 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             - (self.game.get_u16(at::DUNGEON_ROOM_INDEX_PREV) & 0x0f) as i16)
             * 0x200) as u16;
         self.game.hero_mut().x = self.game.hero().x.wrapping_add(x_delta);
-        self.game.set_u16(
-            at::BACK_SCROLL_X,
-            self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(x_delta),
-        );
-        for offset in [0usize, 2, 4, 6] {
-            self.game.set_u16(
-                at::ROOM_BOUNDS_X + offset,
-                self.game
-                    .get_u16(at::ROOM_BOUNDS_X + offset)
-                    .wrapping_add(x_delta),
-            );
+        self.game.camera_mut().back_x = self.game.camera().back_x.wrapping_add(x_delta);
+        for edge in 0..4 {
+            self.game.camera_mut().bounds_x[edge] =
+                self.game.camera().bounds_x[edge].wrapping_add(x_delta);
         }
 
         let y_delta = ((((self.game.get_u16(at::DUNGEON_ROOM_INDEX) & 0xf0) >> 4) as i16
             - ((self.game.get_u16(at::DUNGEON_ROOM_INDEX_PREV) & 0xf0) >> 4) as i16)
             * 0x200) as u16;
         self.game.hero_mut().y = self.game.hero().y.wrapping_add(y_delta);
-        self.game.set_u16(
-            at::BACK_SCROLL_Y,
-            self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(y_delta),
-        );
-        for offset in [0usize, 2, 4, 6] {
-            self.game.set_u16(
-                at::ROOM_BOUNDS_Y + offset,
-                self.game
-                    .get_u16(at::ROOM_BOUNDS_Y + offset)
-                    .wrapping_add(y_delta),
-            );
+        self.game.camera_mut().back_y = self.game.camera().back_y.wrapping_add(y_delta);
+        for edge in 0..4 {
+            self.game.camera_mut().bounds_y[edge] =
+                self.game.camera().bounds_y[edge].wrapping_add(y_delta);
         }
     }
 
@@ -6856,32 +6832,18 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .wrapping_add(u16::from(flag))
             << 8;
         self.game.hero_mut().x = self.game.hero().x.wrapping_add(x_delta);
-        self.game.set_u16(
-            at::BACK_SCROLL_X,
-            self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(x_delta),
-        );
-        for offset in [0usize, 2, 4, 6] {
-            self.game.set_u16(
-                at::ROOM_BOUNDS_X + offset,
-                self.game
-                    .get_u16(at::ROOM_BOUNDS_X + offset)
-                    .wrapping_add(x_delta),
-            );
+        self.game.camera_mut().back_x = self.game.camera().back_x.wrapping_add(x_delta);
+        for edge in 0..4 {
+            self.game.camera_mut().bounds_x[edge] =
+                self.game.camera().bounds_x[edge].wrapping_add(x_delta);
         }
 
         let y_delta = u16::from((room & 0xf0) >> 3).wrapping_sub(self.game.hero().y >> 8) << 8;
         self.game.hero_mut().y = self.game.hero().y.wrapping_add(y_delta);
-        self.game.set_u16(
-            at::BACK_SCROLL_Y,
-            self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(y_delta),
-        );
-        for offset in [0usize, 2, 4, 6] {
-            self.game.set_u16(
-                at::ROOM_BOUNDS_Y + offset,
-                self.game
-                    .get_u16(at::ROOM_BOUNDS_Y + offset)
-                    .wrapping_add(y_delta),
-            );
+        self.game.camera_mut().back_y = self.game.camera().back_y.wrapping_add(y_delta);
+        for edge in 0..4 {
+            self.game.camera_mut().bounds_y[edge] =
+                self.game.camera().bounds_y[edge].wrapping_add(y_delta);
         }
         let y_high = (self.game.hero().y >> 8) as u8;
         for index in 0..20 {
@@ -6991,28 +6953,20 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn mirror_bg1_bg2_offs(&mut self) {
-        self.game
-            .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X));
-        self.game
-            .set_u16(at::FRONT_SCROLL_Y, self.game.get_u16(at::BACK_SCROLL_Y));
+        self.game.camera_mut().front_x = self.game.camera().back_x;
+        self.game.camera_mut().front_y = self.game.camera().back_y;
     }
 
     pub fn dungeon_transition_adjust_camera_x(&mut self, argument: u8) {
         let index = usize::from(argument) * 2;
-        self.game
-            .set_u16(at::LEFT_RIGHT_SCROLL_TARGET, UP_DOWN_SCROLL_X[index]);
-        self.game.set_u16(
-            at::LEFT_RIGHT_SCROLL_TARGET_END,
-            UP_DOWN_SCROLL_X[index + 1],
-        );
+        self.game.camera_mut().targets[2] = UP_DOWN_SCROLL_X[index];
+        self.game.camera_mut().targets[3] = UP_DOWN_SCROLL_X[index + 1];
     }
 
     pub fn dungeon_transition_adjust_camera_y(&mut self, argument: u8) {
         let index = usize::from(argument);
-        self.game
-            .set_u16(at::UP_DOWN_SCROLL_TARGET, UP_DOWN_SCROLL_Y[index]);
-        self.game
-            .set_u16(at::UP_DOWN_SCROLL_TARGET_END, UP_DOWN_SCROLL_Y[index + 1]);
+        self.game.camera_mut().targets[0] = UP_DOWN_SCROLL_Y[index];
+        self.game.camera_mut().targets[1] = UP_DOWN_SCROLL_Y[index + 1];
     }
 
     pub fn calculate_transition_landing(&mut self) -> u8 {
@@ -7965,34 +7919,34 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
         }
         self.hooks.orient_lamp_light_cone(&mut self.game);
-        let bg2x = self.game.get_u16(at::BACK_SCROLL_X);
-        let bg2y = self.game.get_u16(at::BACK_SCROLL_Y);
-        let mut bg1x = self.game.get_u16(at::FRONT_SCROLL_X);
-        let mut bg1y = self.game.get_u16(at::FRONT_SCROLL_Y);
-        let adjusted_bg2x = bg2x.wrapping_add(self.game.get_u16(at::BG1_X_OFFSET));
-        let adjusted_bg2y = bg2y.wrapping_add(self.game.get_u16(at::BG1_Y_OFFSET));
-        let mut adjusted_bg1x = bg1x.wrapping_add(self.game.get_u16(at::BG1_X_OFFSET));
-        let mut adjusted_bg1y = bg1y.wrapping_add(self.game.get_u16(at::BG1_Y_OFFSET));
-        self.game.set_u16(at::BACK_SCROLL_X, adjusted_bg2x);
-        self.game.set_u16(at::BACK_SCROLL_X_SHOWN, adjusted_bg2x);
-        self.game.set_u16(at::BACK_SCROLL_Y, adjusted_bg2y);
-        self.game.set_u16(at::BACK_SCROLL_Y_SHOWN, adjusted_bg2y);
+        let bg2x = self.game.camera().back_x;
+        let bg2y = self.game.camera().back_y;
+        let mut bg1x = self.game.camera().front_x;
+        let mut bg1y = self.game.camera().front_y;
+        let adjusted_bg2x = bg2x.wrapping_add(self.game.camera().shake_x);
+        let adjusted_bg2y = bg2y.wrapping_add(self.game.camera().shake_y);
+        let mut adjusted_bg1x = bg1x.wrapping_add(self.game.camera().shake_x);
+        let mut adjusted_bg1y = bg1y.wrapping_add(self.game.camera().shake_y);
+        self.game.camera_mut().back_x = adjusted_bg2x;
+        self.game.camera_mut().shown_back_x = adjusted_bg2x;
+        self.game.camera_mut().back_y = adjusted_bg2y;
+        self.game.camera_mut().shown_back_y = adjusted_bg2y;
         if self.game.get_u8(at::DUNG_HDR_COLLISION_2_MIRROR) != 0 {
             adjusted_bg1x = adjusted_bg2x.wrapping_add(self.game.get_u16(at::DUNG_FLOOR_X_OFFS));
             adjusted_bg1y = adjusted_bg2y.wrapping_add(self.game.get_u16(at::DUNG_FLOOR_Y_OFFS));
             bg1x = adjusted_bg1x;
             bg1y = adjusted_bg1y;
         }
-        self.game.set_u16(at::FRONT_SCROLL_X, adjusted_bg1x);
-        self.game.set_u16(at::FRONT_SCROLL_X_SHOWN, adjusted_bg1x);
-        self.game.set_u16(at::FRONT_SCROLL_Y, adjusted_bg1y);
-        self.game.set_u16(at::FRONT_SCROLL_Y_SHOWN, adjusted_bg1y);
+        self.game.camera_mut().front_x = adjusted_bg1x;
+        self.game.camera_mut().shown_front_x = adjusted_bg1x;
+        self.game.camera_mut().front_y = adjusted_bg1y;
+        self.game.camera_mut().shown_front_y = adjusted_bg1y;
         self.sprite_dungeon_draw_all_push_blocks();
         self.hooks.sprite_main(&mut self.game);
-        self.game.set_u16(at::BACK_SCROLL_X, bg2x);
-        self.game.set_u16(at::BACK_SCROLL_Y, bg2y);
-        self.game.set_u16(at::FRONT_SCROLL_X, bg1x);
-        self.game.set_u16(at::FRONT_SCROLL_Y, bg1y);
+        self.game.camera_mut().back_x = bg2x;
+        self.game.camera_mut().back_y = bg2y;
+        self.game.camera_mut().front_x = bg1x;
+        self.game.camera_mut().front_y = bg1y;
         self.hooks.link_cel_main(&mut self.game);
         self.hooks.hud_refill_logic(&mut self.game);
         self.hooks.hud_floor_indicator(&mut self.game);
@@ -8225,10 +8179,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_inter_room_trans_state7(&mut self) {
-        self.game
-            .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X));
-        self.game
-            .set_u16(at::FRONT_SCROLL_Y, self.game.get_u16(at::BACK_SCROLL_Y));
+        self.game.camera_mut().front_x = self.game.camera().back_x;
+        self.game.camera_mut().front_y = self.game.camera().back_y;
         let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
         if !self.game.quest().keeps_layers_on_arrival(room) {
             let layers =
@@ -8650,10 +8602,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .hero()
                 .y
                 .wrapping_add(if descending { 0xffd0 } else { 48 });
-        self.game
-            .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X));
-        self.game
-            .set_u16(at::FRONT_SCROLL_Y, self.game.get_u16(at::BACK_SCROLL_Y));
+        self.game.camera_mut().front_x = self.game.camera().back_x;
+        self.game.camera_mut().front_y = self.game.camera().back_y;
         self.dungeon_adjust_for_room_layout();
         let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
         let mut main = 0x16;
@@ -8679,10 +8629,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_transition_adjust_for_fat_stair_scroll(&mut self) {
-        self.game
-            .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X));
-        self.game
-            .set_u16(at::FRONT_SCROLL_Y, self.game.get_u16(at::BACK_SCROLL_Y));
+        self.game.camera_mut().front_x = self.game.camera().back_x;
+        self.game.camera_mut().front_y = self.game.camera().back_y;
         self.dungeon_adjust_for_room_layout();
         let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
         let mut main = 0x16;
@@ -9094,7 +9042,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 let counter = self.game.get_u8(at::DUNG_FLOOR_Y_OFFS);
                 let index = usize::from(counter & 3);
                 let target = 0x688u16
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
+                    .wrapping_sub(self.game.camera().back_y)
                     .wrapping_sub(0x24);
                 self.game.set_u16(
                     at::WATER_RASTER_VAR3,
@@ -9117,7 +9065,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game
                     .set_u8(at::DUNG_FLOOR_Y_OFFS, counter.wrapping_add(1));
                 let lower = 0x688u16
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
+                    .wrapping_sub(self.game.camera().back_y)
                     .wrapping_sub(self.game.get_u16(at::WATER_RASTER_VAR2));
                 let upper = lower.wrapping_add(height);
                 self.game.set_u16(at::SPOTLIGHT_Y_LOWER, lower);
@@ -9311,7 +9259,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_X, 0x100);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0x100);
         self.set_and_save_visited_quadrant_flags();
     }
 
@@ -9321,7 +9269,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_X, 0xff00);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0xff00);
         self.set_and_save_visited_quadrant_flags();
     }
 
@@ -9331,7 +9279,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_Y, 0x100);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0x100);
         self.set_and_save_visited_quadrant_flags();
     }
 
@@ -9341,18 +9289,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_Y, 0xff00);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0xff00);
         self.set_and_save_visited_quadrant_flags();
-    }
-
-    fn adjust_room_bounds_a(&mut self, base: Field, delta: u16) {
-        self.w16(base, self.r16(base).wrapping_add(delta));
-        self.w16(base + 4, self.r16(base + 4).wrapping_add(delta));
-    }
-
-    fn adjust_room_bounds_b(&mut self, base: Field, delta: u16) {
-        self.w16(base + 2, self.r16(base + 2).wrapping_add(delta));
-        self.w16(base + 6, self.r16(base + 6).wrapping_add(delta));
     }
 
     fn finish_room_edge_plane_change(&mut self) {
@@ -9417,13 +9355,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_X, 0xff00);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0xff00);
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_x(self.game.get_u8(at::LINK_QUADRANT_X) ^ 1);
         self.handle_edge_transition_adjust_camera_boundaries(3);
         self.game.set_u8(at::SUBMODULE_INDEX, 1);
         if self.game.get_u8(at::LINK_QUADRANT_X) != 0 {
-            self.adjust_room_bounds_b(at::ROOM_BOUNDS_X, 0xfe00);
+            Camera::move_sides(&mut self.game.camera_mut().bounds_x, 1, 0xfe00);
             self.game.set_u8(
                 at::DUNGEON_ROOM_INDEX_PREV,
                 self.game.get_u8(at::DUNGEON_ROOM_INDEX),
@@ -9466,13 +9404,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_Y, 0xff00);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0xff00);
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_y(self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2);
         self.handle_edge_transition_adjust_camera_boundaries(1);
         self.game.set_u8(at::SUBMODULE_INDEX, 1);
         if self.game.get_u8(at::LINK_QUADRANT_Y) != 0 {
-            self.adjust_room_bounds_b(at::ROOM_BOUNDS_Y, 0xfe00);
+            Camera::move_sides(&mut self.game.camera_mut().bounds_y, 1, 0xfe00);
             self.game.set_u8(
                 at::DUNGEON_ROOM_INDEX_PREV,
                 self.game.get_u8(at::DUNGEON_ROOM_INDEX),
@@ -9518,13 +9456,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_Y, 0x100);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0x100);
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_y(self.game.get_u8(at::LINK_QUADRANT_Y));
         self.handle_edge_transition_adjust_camera_boundaries(0);
         self.game.set_u8(at::SUBMODULE_INDEX, 1);
         if self.game.get_u8(at::LINK_QUADRANT_Y) == 0 {
-            self.adjust_room_bounds_b(at::ROOM_BOUNDS_Y, 0x200);
+            Camera::move_sides(&mut self.game.camera_mut().bounds_y, 1, 0x200);
             self.game.set_u8(
                 at::DUNGEON_ROOM_INDEX_PREV,
                 self.game.get_u8(at::DUNGEON_ROOM_INDEX),
@@ -9559,13 +9497,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
         );
         self.dungeon_adjust_quadrant();
-        self.adjust_room_bounds_a(at::ROOM_BOUNDS_X, 0x100);
+        Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0x100);
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_x(self.game.get_u8(at::LINK_QUADRANT_X));
         self.handle_edge_transition_adjust_camera_boundaries(2);
         self.game.set_u8(at::SUBMODULE_INDEX, 1);
         if self.game.get_u8(at::LINK_QUADRANT_X) == 0 {
-            self.adjust_room_bounds_b(at::ROOM_BOUNDS_X, 0x200);
+            Camera::move_sides(&mut self.game.camera_mut().bounds_x, 1, 0x200);
             self.game.set_u8(
                 at::DUNGEON_ROOM_INDEX_PREV,
                 self.game.get_u8(at::DUNGEON_ROOM_INDEX),
@@ -9667,23 +9605,23 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 index += 1;
             }
             let low = CAMERA_BOUNDS_X[index];
-            self.game.set_u16(at::CAMERA_X_COORD_SCROLL_LOW, low);
-            self.game.set_u16(at::CAMERA_X_COORD_SCROLL_HI, low + 2);
+            self.game.camera_mut().follow_x_low = low;
+            self.game.camera_mut().follow_x_high = low + 2;
         } else {
             let mut index = if direction & 4 != 0 { 0 } else { 2 };
             if self.game.get_u8(at::LINK_QUADRANT_Y) != 0 {
                 index += 1;
             }
             let low = CAMERA_BOUNDS_Y[index];
-            self.game.set_u16(at::CAMERA_Y_COORD_SCROLL_LOW, low);
-            self.game.set_u16(at::CAMERA_Y_COORD_SCROLL_HI, low + 2);
+            self.game.camera_mut().follow_y_low = low;
+            self.game.camera_mut().follow_y_high = low + 2;
         }
     }
 
     pub fn dungeon_handle_camera(&mut self) {
         let y_velocity = self.game.hero().step_y;
         if y_velocity != 0 {
-            let z = if self.game.get_u8(at::ALLOW_SCROLL_Z) != 0 && self.game.hero().z != 0xffff {
+            let z = if self.game.camera().follows_height != 0 && self.game.hero().z != 0xffff {
                 self.game.hero().z
             } else {
                 0
@@ -9694,52 +9632,29 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             for _ in 0..y_velocity.unsigned_abs() {
                 let mut quadrant = usize::from(self.game.get_u8(at::QUADRANT_FULLSIZE_Y) >> 1);
                 let reached = if y_velocity < 0 {
-                    y <= self.game.get_u16(at::CAMERA_Y_COORD_SCROLL_LOW)
+                    y <= self.game.camera().follow_y_low
                 } else {
                     quadrant += 2;
-                    y >= self.game.get_u16(at::CAMERA_Y_COORD_SCROLL_HI)
+                    y >= self.game.camera().follow_y_high
                 };
-                if !reached
-                    || self.game.get_u16(at::BACK_SCROLL_Y)
-                        == self.game.get_u16(at::ROOM_BOUNDS_Y + quadrant * 2)
-                {
+                if !reached || self.game.camera().back_y == self.game.camera().bounds_y[quadrant] {
                     continue;
                 }
-                self.game.set_u16(
-                    at::BACK_SCROLL_Y,
-                    self.game
-                        .get_u16(at::BACK_SCROLL_Y)
-                        .wrapping_add_signed(scroll),
-                );
+                self.game.camera_mut().back_y =
+                    self.game.camera().back_y.wrapping_add_signed(scroll);
                 if self.game.get_u16(at::DUNGEON_ROOM_INDEX) == 0xffff {
                     continue;
                 }
-                self.game.set_u16(
-                    at::FRONT_SCROLL_Y_FRACTION,
-                    self.game
-                        .get_u16(at::FRONT_SCROLL_Y_FRACTION)
-                        .wrapping_add(0x8000),
-                );
-                let half = (scroll >> 1)
-                    + i16::from(self.game.get_u16(at::FRONT_SCROLL_Y_FRACTION) & 0x8000 == 0);
-                self.game.set_u16(
-                    at::FRONT_SCROLL_Y,
-                    self.game
-                        .get_u16(at::FRONT_SCROLL_Y)
-                        .wrapping_add_signed(half),
-                );
-                self.game.set_u16(
-                    at::CAMERA_Y_COORD_SCROLL_LOW,
-                    self.game
-                        .get_u16(at::CAMERA_Y_COORD_SCROLL_LOW)
-                        .wrapping_add_signed(scroll),
-                );
-                self.game.set_u16(
-                    at::CAMERA_Y_COORD_SCROLL_HI,
-                    self.game
-                        .get_u16(at::CAMERA_Y_COORD_SCROLL_LOW)
-                        .wrapping_add(2),
-                );
+                self.game.camera_mut().front_y_fraction =
+                    self.game.camera().front_y_fraction.wrapping_add(0x8000);
+                let half =
+                    (scroll >> 1) + i16::from(self.game.camera().front_y_fraction & 0x8000 == 0);
+                self.game.camera_mut().front_y =
+                    self.game.camera().front_y.wrapping_add_signed(half);
+                self.game.camera_mut().follow_y_low =
+                    self.game.camera().follow_y_low.wrapping_add_signed(scroll);
+                self.game.camera_mut().follow_y_high =
+                    self.game.camera().follow_y_low.wrapping_add(2);
             }
         }
         let x_velocity = self.game.hero().step_x;
@@ -9749,52 +9664,29 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             for _ in 0..x_velocity.unsigned_abs() {
                 let mut quadrant = usize::from(self.game.get_u8(at::QUADRANT_FULLSIZE_X) >> 1);
                 let reached = if x_velocity < 0 {
-                    x <= self.game.get_u16(at::CAMERA_X_COORD_SCROLL_LOW)
+                    x <= self.game.camera().follow_x_low
                 } else {
                     quadrant += 2;
-                    x >= self.game.get_u16(at::CAMERA_X_COORD_SCROLL_HI)
+                    x >= self.game.camera().follow_x_high
                 };
-                if !reached
-                    || self.game.get_u16(at::BACK_SCROLL_X)
-                        == self.game.get_u16(at::ROOM_BOUNDS_X + quadrant * 2)
-                {
+                if !reached || self.game.camera().back_x == self.game.camera().bounds_x[quadrant] {
                     continue;
                 }
-                self.game.set_u16(
-                    at::BACK_SCROLL_X,
-                    self.game
-                        .get_u16(at::BACK_SCROLL_X)
-                        .wrapping_add_signed(scroll),
-                );
+                self.game.camera_mut().back_x =
+                    self.game.camera().back_x.wrapping_add_signed(scroll);
                 if self.game.get_u16(at::DUNGEON_ROOM_INDEX) == 0xffff {
                     continue;
                 }
-                self.game.set_u16(
-                    at::FRONT_SCROLL_X_FRACTION,
-                    self.game
-                        .get_u16(at::FRONT_SCROLL_X_FRACTION)
-                        .wrapping_add(0x8000),
-                );
-                let half = (scroll >> 1)
-                    + i16::from(self.game.get_u16(at::FRONT_SCROLL_X_FRACTION) & 0x8000 == 0);
-                self.game.set_u16(
-                    at::FRONT_SCROLL_X,
-                    self.game
-                        .get_u16(at::FRONT_SCROLL_X)
-                        .wrapping_add_signed(half),
-                );
-                self.game.set_u16(
-                    at::CAMERA_X_COORD_SCROLL_LOW,
-                    self.game
-                        .get_u16(at::CAMERA_X_COORD_SCROLL_LOW)
-                        .wrapping_add_signed(scroll),
-                );
-                self.game.set_u16(
-                    at::CAMERA_X_COORD_SCROLL_HI,
-                    self.game
-                        .get_u16(at::CAMERA_X_COORD_SCROLL_LOW)
-                        .wrapping_add(2),
-                );
+                self.game.camera_mut().front_x_fraction =
+                    self.game.camera().front_x_fraction.wrapping_add(0x8000);
+                let half =
+                    (scroll >> 1) + i16::from(self.game.camera().front_x_fraction & 0x8000 == 0);
+                self.game.camera_mut().front_x =
+                    self.game.camera().front_x.wrapping_add_signed(half);
+                self.game.camera_mut().follow_x_low =
+                    self.game.camera().follow_x_low.wrapping_add_signed(scroll);
+                self.game.camera_mut().follow_x_high =
+                    self.game.camera().follow_x_low.wrapping_add(2);
             }
         }
         if self.game.get_u16(at::DUNGEON_ROOM_INDEX) != 0xffff
@@ -9803,10 +9695,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 0 | 2 | 3 | 4 | 6..=u8::MAX
             )
         {
-            self.game
-                .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X));
-            self.game
-                .set_u16(at::FRONT_SCROLL_Y, self.game.get_u16(at::BACK_SCROLL_Y));
+            self.game.camera_mut().front_x = self.game.camera().back_x;
+            self.game.camera_mut().front_y = self.game.camera().back_y;
         }
     }
 
@@ -9824,27 +9714,27 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let counter = self.game.get_u8(at::TRANSITION_COUNTER).wrapping_add(1);
         self.game.set_u8(at::TRANSITION_COUNTER, counter);
         let direction = usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION));
-        self.game.set_u16(at::BG1_X_OFFSET, 0);
-        self.game.set_u16(at::BG1_Y_OFFSET, 0);
+        self.game.camera_mut().shake_x = 0;
+        self.game.camera_mut().shake_y = 0;
         let delta = STAIRCASE_TAB3[direction] as u16;
         let value = if direction >= 2 {
-            let value = self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(delta) & !1;
-            self.game.set_u16(at::FRONT_SCROLL_X, value);
-            self.game.set_u16(at::BACK_SCROLL_X, value);
+            let value = self.game.camera().back_x.wrapping_add(delta) & !1;
+            self.game.camera_mut().front_x = value;
+            self.game.camera_mut().back_x = value;
             if counter >= STAIRCASE_TAB4[direction] as u8 {
                 self.game.hero_mut().x = self.game.hero().x.wrapping_add(delta);
             }
             value
         } else {
-            let value = self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(delta) & !1;
-            self.game.set_u16(at::FRONT_SCROLL_Y, value);
-            self.game.set_u16(at::BACK_SCROLL_Y, value);
+            let value = self.game.camera().back_y.wrapping_add(delta) & !1;
+            self.game.camera_mut().front_y = value;
+            self.game.camera_mut().back_y = value;
             if counter >= STAIRCASE_TAB4[direction] as u8 {
                 self.game.hero_mut().y = self.game.hero().y.wrapping_add(delta);
             }
             value
         };
-        if value & 0x1fc == self.game.get_u16(at::UP_DOWN_SCROLL_TARGET + direction * 2) {
+        if value & 0x1fc == self.game.camera().targets[direction] {
             self.set_and_save_visited_quadrant_flags();
             self.game.set_u8(
                 at::SUBSUBMODULE_INDEX,
@@ -9863,12 +9753,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let mut direction = usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION));
         let value = self
             .game
-            .get_u16(at::BACK_SCROLL_Y)
+            .camera()
+            .back_y
             .wrapping_add(STAIRCASE_TAB3[direction] as u16)
             & !3;
-        self.game.set_u16(at::FRONT_SCROLL_Y, value);
-        self.game.set_u16(at::BACK_SCROLL_Y, value);
-        if value & 0x1fc == self.game.get_u16(at::UP_DOWN_SCROLL_TARGET + direction * 2) {
+        self.game.camera_mut().front_y = value;
+        self.game.camera_mut().back_y = value;
+        if value & 0x1fc == self.game.camera().targets[direction] {
             if self.game.get_u8(at::SUBMODULE_INDEX) >= 18 {
                 direction += 2;
             }
@@ -10091,8 +9982,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.get_u16(at::BACK_SCROLL_Y_CACHED),
             );
         }
-        if self.game.get_u16(at::BACK_SCROLL_X) == self.game.get_u16(at::BACK_SCROLL_X_CACHED)
-            && self.game.get_u16(at::BACK_SCROLL_Y) == self.game.get_u16(at::BACK_SCROLL_Y_CACHED)
+        if self.game.camera().back_x == self.game.get_u16(at::BACK_SCROLL_X_CACHED)
+            && self.game.camera().back_y == self.game.get_u16(at::BACK_SCROLL_Y_CACHED)
         {
             self.game.set_u8(
                 at::SUBSUBMODULE_INDEX,
@@ -10300,8 +10191,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             | (u16::from(self.game.get_u8(at::PUSHEDBLOCKS_Y_HI + index * 2)) << 8);
         let x = u16::from(self.game.get_u8(at::PUSHEDBLOCKS_X_LO + index * 2))
             | (u16::from(self.game.get_u8(at::PUSHEDBLOCKS_X_HI + index * 2)) << 8);
-        let y = y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(1));
-        let x = x.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+        let y = y.wrapping_sub(self.game.camera().back_y.wrapping_add(1));
+        let x = x.wrapping_sub(self.game.camera().back_x);
         if self.game.get_u8(at::PUSHEDBLOCKS_SOME_INDEX) < 3 {
             let cel = at::CEL_BUF.numbered(crate::cel::FIRST_ENTRY, cel);
             self.w8(cel, x as u8);
@@ -11096,11 +10987,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.hero_mut().pit_state = 3;
         self.game.hero_mut().hidden = 12;
         self.game.hero_mut().gait_change = 16;
-        let relative_y = self
-            .game
-            .hero()
-            .y
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)) as u8;
+        let relative_y = self.game.hero().y.wrapping_sub(self.game.camera().back_y) as u8;
         self.game.hero_mut().carries = 0;
         self.game.hero_mut().lift_state = 0;
         self.game.set_u8(at::SOME_ANIMATION_TIMER, 0);
@@ -11201,11 +11088,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             self.w16(at::LINK_X_COORD_EXIT, self.game.hero().x);
             self.w16(at::LINK_Y_COORD_EXIT, self.game.hero().y);
-            for i in 0..8 {
-                self.game.set_u8(
-                    at::OW_SCROLL_VARS0_EXIT + i,
-                    self.game.get_u8(at::ROOM_BOUNDS_Y + i),
-                );
+            for edge in 0..4 {
+                let bound = self.game.camera().bounds_y[edge];
+                self.game
+                    .set_u16(at::OW_SCROLL_VARS0_EXIT + edge * 2, bound);
             }
             self.game.set_u8(
                 at::AUX_TILE_THEME_EXIT,
@@ -11220,8 +11106,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::OVERWORLD_SCREEN_INDEX, 0);
             self.game.set_u16(at::OVERLAY_INDEX, 0);
         }
-        self.game.set_u16(at::BG1_X_OFFSET, 0);
-        self.game.set_u16(at::BG1_Y_OFFSET, 0);
+        self.game.camera_mut().shake_x = 0;
+        self.game.camera_mut().shake_y = 0;
         self.game.set_u16(at::DEATH_VAR5, 0);
         let starting_point = self.game.get_u8(at::SAVED_FOLLOWER_Y) == 0
             && self
@@ -11240,77 +11126,41 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.set_u16(at::DUNGEON_ROOM_INDEX, entrance.room);
         self.game.set_u16(at::DUNGEON_ROOM_INDEX2, entrance.room);
-        for address in [
-            at::FRONT_SCROLL_Y,
-            at::BACK_SCROLL_Y,
-            at::BACK_SCROLL_Y_SHOWN,
-            at::FRONT_SCROLL_Y_SHOWN,
-        ] {
-            self.game.set_u16(address, entrance.scroll_y);
-        }
-        for address in [
-            at::FRONT_SCROLL_X,
-            at::BACK_SCROLL_X,
-            at::BACK_SCROLL_X_SHOWN,
-            at::FRONT_SCROLL_X_SHOWN,
-        ] {
-            self.game.set_u16(address, entrance.scroll_x);
-        }
+        let value = entrance.scroll_y;
+        let camera = self.game.camera_mut();
+        camera.front_y = value;
+        camera.back_y = value;
+        camera.shown_back_y = value;
+        camera.shown_front_y = value;
+        let value = entrance.scroll_x;
+        let camera = self.game.camera_mut();
+        camera.front_x = value;
+        camera.back_x = value;
+        camera.shown_back_x = value;
+        camera.shown_front_x = value;
         if self.game.quest().has_begun(self.game.memory()) {
             self.game.hero_mut().y = entrance.player_y;
             self.game.hero_mut().x = entrance.player_x;
         }
-        self.game
-            .set_u16(at::CAMERA_Y_COORD_SCROLL_LOW, entrance.camera_y);
-        self.game.set_u16(
-            at::CAMERA_Y_COORD_SCROLL_HI,
-            entrance.camera_y.wrapping_add(2),
-        );
-        self.game
-            .set_u16(at::CAMERA_X_COORD_SCROLL_LOW, entrance.camera_x);
-        self.game.set_u16(
-            at::CAMERA_X_COORD_SCROLL_HI,
-            entrance.camera_x.wrapping_add(2),
-        );
+        self.game.camera_mut().follow_y_low = entrance.camera_y;
+        self.game.camera_mut().follow_y_high = entrance.camera_y.wrapping_add(2);
+        self.game.camera_mut().follow_x_low = entrance.camera_x;
+        self.game.camera_mut().follow_x_high = entrance.camera_x.wrapping_add(2);
         self.game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, 0x1f8);
         self.game
             .set_u16(at::OW_ENTRANCE_VALUE, entrance.door_settings);
-        self.game.set_u16(at::UP_DOWN_SCROLL_TARGET, 0);
-        self.game.set_u16(at::UP_DOWN_SCROLL_TARGET_END, 0x110);
-        self.game.set_u16(at::LEFT_RIGHT_SCROLL_TARGET, 0);
-        self.game.set_u16(at::LEFT_RIGHT_SCROLL_TARGET_END, 0x100);
-        self.game.set_u16(
-            at::ROOM_BOUNDS_Y,
-            u16::from(entrance.relative_coords[0]) << 8,
-        );
-        self.game.set_u16(
-            at::ROOM_BOUNDS_Y + 0x2,
-            u16::from(entrance.relative_coords[1]) << 8,
-        );
-        self.game.set_u16(
-            at::ROOM_BOUNDS_Y + 0x4,
-            u16::from(entrance.relative_coords[2]) << 8 | 0x10,
-        );
-        self.game.set_u16(
-            at::ROOM_BOUNDS_Y + 0x6,
-            u16::from(entrance.relative_coords[3]) << 8 | 0x10,
-        );
-        self.game.set_u16(
-            at::ROOM_BOUNDS_X,
-            u16::from(entrance.relative_coords[4]) << 8,
-        );
-        self.game.set_u16(
-            at::ROOM_BOUNDS_X + 0x2,
-            u16::from(entrance.relative_coords[5]) << 8,
-        );
-        self.game.set_u16(
-            at::ROOM_BOUNDS_X + 0x4,
-            u16::from(entrance.relative_coords[6]) << 8,
-        );
-        self.game.set_u16(
-            at::ROOM_BOUNDS_X + 0x6,
-            u16::from(entrance.relative_coords[7]) << 8,
-        );
+        self.game.camera_mut().targets[0] = 0;
+        self.game.camera_mut().targets[1] = 0x110;
+        self.game.camera_mut().targets[2] = 0;
+        self.game.camera_mut().targets[3] = 0x100;
+        self.game.camera_mut().bounds_y[0] = u16::from(entrance.relative_coords[0]) << 8;
+        self.game.camera_mut().bounds_y[1] = u16::from(entrance.relative_coords[1]) << 8;
+        self.game.camera_mut().bounds_y[2] = u16::from(entrance.relative_coords[2]) << 8 | 0x10;
+        self.game.camera_mut().bounds_y[3] = u16::from(entrance.relative_coords[3]) << 8 | 0x10;
+        self.game.camera_mut().bounds_x[0] = u16::from(entrance.relative_coords[4]) << 8;
+        self.game.camera_mut().bounds_x[1] = u16::from(entrance.relative_coords[5]) << 8;
+        self.game.camera_mut().bounds_x[2] = u16::from(entrance.relative_coords[6]) << 8;
+        self.game.camera_mut().bounds_x[3] = u16::from(entrance.relative_coords[7]) << 8;
         self.game.hero_mut().facing = if starting_point || matches!(index, 0 | 0x43) {
             2
         } else {
@@ -12205,8 +12055,8 @@ mod tests {
         assert_eq!(dungeon.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION), 2);
         assert_eq!(
             (
-                dungeon.game.get_u16(at::CAMERA_X_COORD_SCROLL_LOW),
-                dungeon.game.get_u16(at::CAMERA_X_COORD_SCROLL_HI)
+                dungeon.game.camera().follow_x_low,
+                dungeon.game.camera().follow_x_high
             ),
             (383, 385)
         );
@@ -12216,8 +12066,8 @@ mod tests {
         dungeon.handle_edge_transition_adjust_camera_boundaries(3);
         assert_eq!(
             (
-                dungeon.game.get_u16(at::CAMERA_Y_COORD_SCROLL_LOW),
-                dungeon.game.get_u16(at::CAMERA_Y_COORD_SCROLL_HI)
+                dungeon.game.camera().follow_y_low,
+                dungeon.game.camera().follow_y_high
             ),
             (136, 138)
         );

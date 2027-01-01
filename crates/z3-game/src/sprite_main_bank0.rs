@@ -1501,7 +1501,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             .game
             .sprite(slot)
             .x_low()
-            .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X));
+            .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
         self.game.set_u8(cel_address, screen_x);
         if screen_x.wrapping_add(32) < 64 {
             self.game.set_sprite_state(slot, 0);
@@ -1511,7 +1511,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             .game
             .sprite(slot)
             .y_low()
-            .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y));
+            .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
         self.game.set_u8(cel_address + 1, screen_y);
         if screen_y.wrapping_add(16) < 32 {
             self.game.set_sprite_state(slot, 0);
@@ -2407,10 +2407,10 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             let history = graphics * 32 + piece;
             let x = (u16::from(self.game.get_u8(at::BEAMOS_X_LO + history))
                 | (u16::from(self.game.get_u8(at::BEAMOS_X_HI + history)) << 8))
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+                .wrapping_sub(self.game.camera().back_x);
             let y = (u16::from(self.game.get_u8(at::BEAMOS_Y_LO + history))
                 | (u16::from(self.game.get_u8(at::BEAMOS_Y_HI + history)) << 8))
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+                .wrapping_sub(self.game.camera().back_y);
             crate::cel::set_helper0(self.game, first_cel + entry, x, y, 0x5c, info.flags, 0);
         }
     }
@@ -3162,9 +3162,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         }
         let first_cel = crate::cel::current_index(self.game);
         let spread = u16::from(self.game.sprite(slot).z().min(32) >> 3);
-        let y = self
-            .sprite_y(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+        let y = self.sprite_y(slot).wrapping_sub(self.game.camera().back_y);
         crate::cel::set_helper0(
             self.game,
             first_cel + 4,
@@ -3258,12 +3256,12 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             let x_low = self
                 .game
                 .get_u8(at::MOLDORM_X_LO + history)
-                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X));
+                .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
             let y_low = self
                 .game
                 .get_u8(at::MOLDORM_Y_LO + history)
                 .wrapping_sub(self.game.get_u8(at::BEAMOS_X_HI + history))
-                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y));
+                .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
             if let Some((spawned, _)) = self.runtime.sprite_spawn_dynamically(self.game, slot, 0) {
                 self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 11);
                 self.game.set_sprite_state(spawned, 4);
@@ -3271,15 +3269,11 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 self.game.set_sprite_scratch_a(spawned, 31);
                 self.set_sprite_x(
                     spawned,
-                    self.game
-                        .get_u16(at::BACK_SCROLL_X)
-                        .wrapping_add(u16::from(x_low)),
+                    self.game.camera().back_x.wrapping_add(u16::from(x_low)),
                 );
                 self.set_sprite_y(
                     spawned,
-                    self.game
-                        .get_u16(at::BACK_SCROLL_Y)
-                        .wrapping_add(u16::from(y_low)),
+                    self.game.camera().back_y.wrapping_add(u16::from(y_low)),
                 );
                 self.game.set_sprite_flags2(spawned, 3);
                 self.game.set_sprite_cel_flags(spawned, 0xc);
@@ -3358,13 +3352,13 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             cel.x = self
                 .game
                 .get_u8(at::MOLDORM_X_LO + history)
-                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X));
+                .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
             if self.game.get_i8(at::BEAMOS_X_HI + history) >= 0 {
                 cel.y = self
                     .game
                     .get_u8(at::MOLDORM_Y_LO + history)
                     .wrapping_sub(self.game.get_u8(at::BEAMOS_X_HI + history))
-                    .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y));
+                    .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
             }
             let angle = usize::from(self.game.get_u8(at::BEAMOS_Y_HI + history));
             cel.charnum = if segment_count != 7 || segment != 0 {
@@ -3389,13 +3383,13 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             cel.x = self
                 .game
                 .get_u8(at::MOLDORM_X_LO + history)
-                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X));
+                .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
             if self.game.get_i8(at::BEAMOS_X_HI + history) >= 0 {
                 cel.y = self
                     .game
                     .get_u8(at::MOLDORM_Y_LO + history)
                     .wrapping_add(10)
-                    .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y));
+                    .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
             }
             cel.charnum = 0x6c;
             cel.flags = 0x34;
@@ -3416,11 +3410,11 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 self.game
                     .sprite(slot)
                     .x_low()
-                    .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X)),
+                    .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]),
                 self.game
                     .sprite(slot)
                     .y_low()
-                    .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y)),
+                    .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]),
                 CHARACTER[frame],
                 FLAGS[frame] | 0x31,
                 2,
@@ -3442,12 +3436,12 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 .game
                 .sprite(slot)
                 .scratch_d()
-                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X));
+                .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
             let y = self
                 .game
                 .sprite(slot)
                 .wall_collision()
-                .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y));
+                .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
             for (entry, piece) in (0..2).rev().enumerate() {
                 let index = base + piece;
                 crate::cel::set_plain(
@@ -3944,9 +3938,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         };
         let first_cel = self.cel_current_index();
         let graphics = usize::from(self.game.sprite(slot).graphics());
-        let y_base = self
-            .sprite_y(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+        let y_base = self.sprite_y(slot).wrapping_sub(self.game.camera().back_y);
         for (entry, piece) in (0..3).rev().enumerate() {
             let table = graphics * 3 + piece;
             let big = BIG[table];
@@ -7425,8 +7417,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                         .wrapping_sub(self.game.hero().y)
                         .wrapping_add(24)
                         < 41
-                    && self.game.get_u16(at::BG1_X_OFFSET) | self.game.get_u16(at::BG1_Y_OFFSET)
-                        != 0
+                    && self.game.camera().shake_x | self.game.camera().shake_y != 0
                 {
                     self.game.set_sprite_ai_state(slot, 1);
                 }

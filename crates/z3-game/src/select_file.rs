@@ -151,8 +151,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
 
     /// `Module01_FileSelect`.
     pub fn run_file_select_module(&mut self) {
-        self.game.set_u16(at::TEXT_SCROLL_X, 0);
-        self.game.set_u16(at::TEXT_SCROLL_Y, 0);
+        self.game.camera_mut().text_x = 0;
+        self.game.camera_mut().text_y = 0;
         match self.game.get_u8(at::SUBMODULE_INDEX) {
             0 => self.initialize_file_select(),
             1 => {
@@ -755,7 +755,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         self.game.set_u8(at::R20, 0);
         self.game.set_u8(at::NAME_CURSOR_Y, 0x83);
         self.game.set_u16(at::NAME_SCROLL_X, 0x1f0);
-        self.game.set_u16(at::TEXT_SCROLL_X, 0);
+        self.game.camera_mut().text_x = 0;
         let offset = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER)) * SAVE_SIZE;
         self.game.set_u16(at::NAME_SAVE_OFFSET, offset as u16);
         self.save_file[offset..offset + SAVE_SIZE].fill(0);

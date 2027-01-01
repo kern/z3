@@ -183,7 +183,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.build_backgrounds();
         self.game.set_u8(at::MESSAGING_MODULE, 0);
         self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x112);
-        self.game.set_u16(at::BACK_SCROLL_Y, 0);
+        self.game.camera_mut().back_y = 0;
         self.game.set_u16(at::ATTRACT_LEGEND_CTR, 0x1010);
         self.game.set_u8(
             at::ATTRACT_STATE,
@@ -263,8 +263,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             .world_map_load_light_world_map(self.screen, self.game);
         self.game.set_u16(at::MAP_TILT_CENTER_Y, 0xed);
         self.game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
-        self.game.set_u16(at::FRONT_SCROLL_X_SHOWN, 0x80);
-        self.game.set_u16(at::FRONT_SCROLL_Y_SHOWN, 0xc0);
+        self.game.camera_mut().shown_front_x = 0x80;
+        self.game.camera_mut().shown_front_y = 0xc0;
         self.game.set_u8(at::MAP_ZOOM_TIMER, 255);
         self.control_map_zoom();
         self.game.set_u8(at::ATTRACT_VAR10, 1);
@@ -412,14 +412,12 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.runtime.intro_initialize_memory_darken(self.game);
         self.runtime.overworld_load_all_palettes(self.game);
         self.game.set_u8(at::TEXT_SCROLL_Y, 0);
-        for a in [
-            at::MAP_TILT_CENTER_Y,
-            at::MAP_TILT_CENTER_X,
-            at::FRONT_SCROLL_X_SHOWN,
-            at::FRONT_SCROLL_Y_SHOWN,
-            at::BACK_SCROLL_X_SHOWN,
-            at::BACK_SCROLL_Y_SHOWN,
-        ] {
+        let camera = self.game.camera_mut();
+        camera.shown_front_x = 0;
+        camera.shown_front_y = 0;
+        camera.shown_back_x = 0;
+        camera.shown_back_y = 0;
+        for a in [at::MAP_TILT_CENTER_Y, at::MAP_TILT_CENTER_X] {
             self.game.set_u16(a, 0);
         }
         self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
@@ -669,7 +667,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             }
             self.game.set_u8(
                 at::BACK_SCROLL_X_SHOWN,
-                self.game.get_u8(at::BACK_SCROLL_X_SHOWN).wrapping_sub(1),
+                self.game.camera().shown_back_x.to_le_bytes()[0].wrapping_sub(1),
             );
         }
         if self.game.get_u8(at::ATTRACT_LEGEND_FLAG) != 0 {
@@ -742,7 +740,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
                 self.inc8(at::ATTRACT_VAR15);
             }
         }
-        if self.game.get_u16(at::BACK_SCROLL_Y_SHOWN) == 0 {
+        if self.game.camera().shown_back_y == 0 {
             self.show_timed_text_message();
             if self.game.get_u16(at::CEL_PRIORITY_VALUE) == 0 {
                 let v = self.game.get_u8(at::ATTRACT_VAR13);
@@ -756,17 +754,11 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
                 }
             }
         } else {
-            self.game.set_u16(
-                at::BACK_SCROLL_Y_SHOWN,
-                self.game.get_u16(at::BACK_SCROLL_Y_SHOWN).wrapping_sub(1),
-            );
-            self.game.set_u16(
-                at::FRONT_SCROLL_Y_SHOWN,
-                self.game.get_u16(at::FRONT_SCROLL_Y_SHOWN).wrapping_sub(1),
-            );
+            self.game.camera_mut().shown_back_y = self.game.camera().shown_back_y.wrapping_sub(1);
+            self.game.camera_mut().shown_front_y = self.game.camera().shown_front_y.wrapping_sub(1);
         }
         for i in (0..=1).rev() {
-            let y = ([88_u16, 32][i]).wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y_SHOWN));
+            let y = ([88_u16, 32][i]).wrapping_sub(self.game.camera().shown_back_y);
             if (y.wrapping_add(32) as i16) >= 0 {
                 self.game.set_u8(at::ATTRACT_X_BASE, [80, 104][i]);
                 self.game.set_u8(at::ATTRACT_Y_BASE, y as u8);
@@ -914,13 +906,11 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             .set_layer_map(Layer::Front, LayerMap::large(0x1000));
         self.screen.set_layer_map(Layer::Back, LayerMap::large(0));
         self.runtime.setup_conclusion_raster(self.screen, self.game);
-        for a in [
-            at::MAP_TILT_CENTER_Y,
-            at::MAP_TILT_CENTER_X,
-            at::FRONT_SCROLL_X_SHOWN,
-            at::FRONT_SCROLL_Y_SHOWN,
-            at::TEXT_SCROLL_Y,
-        ] {
+        let camera = self.game.camera_mut();
+        camera.shown_front_x = 0;
+        camera.shown_front_y = 0;
+        camera.text_y = 0;
+        for a in [at::MAP_TILT_CENTER_Y, at::MAP_TILT_CENTER_X] {
             self.game.set_u16(a, 0);
         }
         self.runtime
@@ -928,7 +918,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
     pub fn show_timed_text_message(&mut self) {
         self.game
-            .set_u16(at::ATTRACT_VAR12, self.game.get_u16(at::BACK_SCROLL_Y));
+            .set_u16(at::ATTRACT_VAR12, self.game.camera().back_y);
         self.game.set_u8(at::BUTTONS_HELD_2, 0);
         self.game.set_u8(at::BUTTONS_PRESSED_2, 0);
         self.game.set_u8(at::BUTTONS_PRESSED, 0);

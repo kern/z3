@@ -186,13 +186,13 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             self.move_y(k);
             let x = self.get_x(k);
             let y = self.get_y(k);
-            if y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)) < 0x38 {
+            if y.wrapping_sub(self.game.camera().back_y) < 0x38 {
                 self.game.set_u16(
                     at::BREAKTOWERSEAL_Y,
-                    self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(0x40),
+                    self.game.camera().back_y.wrapping_add(0x40),
                 );
                 self.game.set_u16(at::BREAKTOWERSEAL_X, x.wrapping_add(8));
-                self.set_y(k, self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(0x38));
+                self.set_y(k, self.game.camera().back_y.wrapping_add(0x38));
                 self.set_step(k, self.step(k).wrapping_add(1));
                 self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
                 self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
@@ -277,13 +277,13 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         .get_u16(at::BREAKTOWERSEAL_X)
                         .wrapping_add(x_offset as u16)
                         .wrapping_sub(8)
-                        .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+                        .wrapping_sub(self.game.camera().back_x);
                     let y = self
                         .game
                         .get_u16(at::BREAKTOWERSEAL_Y)
                         .wrapping_add(y_offset as u16)
                         .wrapping_sub(8)
-                        .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+                        .wrapping_sub(self.game.camera().back_y);
                     let [x_lo, x_hi] = x.to_le_bytes();
                     let [y_lo, y_hi] = y.to_le_bytes();
                     self.game
@@ -385,7 +385,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         }
         self.set_y_velocity(k, velocity);
         self.move_y(k);
-        let scroll = self.game.get_u16(at::BACK_SCROLL_Y);
+        let scroll = self.game.camera().back_y;
         if self.get_y(k).wrapping_sub(scroll) < 0x49 {
             self.set_y(k, scroll.wrapping_add(0x49));
             if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
@@ -680,7 +680,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         if y < 200 && self.game.get_u8(at::SKULLWOODSFIRE_VAR4) != 1 {
                             self.game.set_u8(at::SKULLWOODSFIRE_VAR4, 1);
                             let pan = usize::from(
-                                0x98_u8.wrapping_sub(self.game.get_u8(at::BACK_SCROLL_X)) >> 5,
+                                0x98_u8.wrapping_sub(self.game.camera().back_x.to_le_bytes()[0])
+                                    >> 5,
                             );
                             self.game.set_u8(at::SOUND_EFFECT_1, PAN[pan] | 0x0c);
                         }
@@ -691,9 +692,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         self.game.set_u16(at::SKULLWOODSFIRE_X_ARR + slot * 2, x);
                         self.game.set_u16(at::SKULLWOODSFIRE_Y_ARR + slot * 2, y);
                         if self.game.get_u8(at::SOUND_EFFECT_1) == 0 {
-                            let pan = usize::from(
-                                x.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)) as u8 >> 5,
-                            );
+                            let pan =
+                                usize::from(x.wrapping_sub(self.game.camera().back_x) as u8 >> 5);
                             self.game.set_u8(at::SOUND_EFFECT_1, PAN[pan] | 0x2a);
                         }
                     }
@@ -705,11 +705,11 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 let x = self
                     .game
                     .get_u16(at::SKULLWOODSFIRE_X_ARR + slot * 2)
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+                    .wrapping_sub(self.game.camera().back_x);
                 let y = self
                     .game
                     .get_u16(at::SKULLWOODSFIRE_Y_ARR + slot * 2)
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
+                    .wrapping_sub(self.game.camera().back_y)
                     .wrapping_add(i16::from(Y[frame]) as u16);
                 self.set_cel(index, x, y, CHAR[frame], 0x32, EXT[frame]);
                 index += 1;
@@ -739,10 +739,10 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 self.set_cel(
                     index,
                     168_u16
-                        .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X))
+                        .wrapping_sub(self.game.camera().back_x)
                         .wrapping_add(i16::from(OVERLAY_X[table]) as u16),
                     200_u16
-                        .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
+                        .wrapping_sub(self.game.camera().back_y)
                         .wrapping_add(i16::from(OVERLAY_Y[table]) as u16),
                     OVERLAY_CHAR[table],
                     OVERLAY_FLAGS[table] | 0x32,

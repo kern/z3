@@ -40,8 +40,8 @@ fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::OverworldLoadGfx);
     inc8(r, at::SUBMODULE_INDEX);
     r.hero_mut().action = 20;
-    r.set_u16(at::BG1_X_OFFSET, 0);
-    r.set_u16(at::BG1_Y_OFFSET, 0);
+    r.camera_mut().shake_x = 0;
+    r.camera_mut().shake_y = 0;
     r.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
     (r.hero_mut().step_y, r.hero_mut().step_x) = (0, 0);
     r.set_u16(at::MAIN_PALETTE_BUFFER, 0x7fff);

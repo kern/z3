@@ -857,11 +857,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     pub fn set_default_window_position(&mut self) {
-        let y = self
-            .game
-            .hero()
-            .y
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+        let y = self.game.hero().y.wrapping_sub(self.game.camera().back_y);
         self.game.set_u16(
             at::TEXT_MSGBOX_TOPLEFT,
             TEXT_POSITIONS[usize::from(y < 0x78)],
@@ -1502,11 +1498,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             );
         }
         self.game
-            .set_u16(at::MAPBAK_BG1_X_OFFSET, self.game.get_u16(at::BG1_X_OFFSET));
+            .set_u16(at::MAPBAK_BG1_X_OFFSET, self.game.camera().shake_x);
         self.game
-            .set_u16(at::MAPBAK_BG1_Y_OFFSET, self.game.get_u16(at::BG1_Y_OFFSET));
-        self.game.set_u16(at::BG1_X_OFFSET, 0);
-        self.game.set_u16(at::BG1_Y_OFFSET, 0);
+            .set_u16(at::MAPBAK_BG1_Y_OFFSET, self.game.camera().shake_y);
+        self.game.camera_mut().shake_x = 0;
+        self.game.camera_mut().shake_y = 0;
         for (d, s) in [
             (at::MAPBAK_FRONT_SCROLL_X, at::FRONT_SCROLL_X),
             (at::MAPBAK_BACK_SCROLL_X, at::BACK_SCROLL_X),
@@ -1516,8 +1512,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.set_u16(d, self.game.get_u16(s));
             self.game.set_u16(s, 0);
         }
-        self.game.set_u16(at::TEXT_SCROLL_X, 0);
-        self.game.set_u16(at::TEXT_SCROLL_Y, 0);
+        self.game.camera_mut().text_x = 0;
+        self.game.camera_mut().text_y = 0;
         self.game.set_u16(
             at::MAPBAK_BLEND_CONTROL,
             self.game.get_u16(at::BLEND_CONTROL),
@@ -1591,9 +1587,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let x = usize::from((input >> 3) & 1);
         self.game.set_u16(
             at::DUNGMAP_VAR4,
-            self.game
-                .get_u16(at::BACK_SCROLL_Y)
-                .wrapping_add([0x60u16, 0xffa0][x]),
+            self.game.camera().back_y.wrapping_add([0x60u16, 0xffa0][x]),
         );
         if x == 0 {
             r6 = r6.wrapping_sub(0x300) & 0xfff;
@@ -1615,20 +1609,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             at::DUNGMAP_VAR8,
             self.game.get_i16(at::DUNGMAP_VAR8).wrapping_add(delta),
         );
-        self.game.set_i16(
-            at::BACK_SCROLL_Y,
-            self.game.get_i16(at::BACK_SCROLL_Y).wrapping_add(scroll),
-        );
-        if self.game.get_u16(at::BACK_SCROLL_Y) == self.game.get_u16(at::DUNGMAP_VAR4) {
+        self.game.camera_mut().back_y =
+            (self.game.camera().back_y.cast_signed().wrapping_add(scroll)).cast_unsigned();
+        if self.game.camera().back_y == self.game.get_u16(at::DUNGMAP_VAR4) {
             self.game.set_u8(at::DUNGMAP_VAR2, 0)
         }
     }
     pub fn dungeon_map_slide(&mut self) {
         let d = self.game.get_u16(at::DUNGMAP_VAR4);
-        self.game.set_u16(
-            at::BACK_SCROLL_Y,
-            self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(d),
-        );
+        self.game.camera_mut().back_y = self.game.camera().back_y.wrapping_add(d);
         self.game.set_u16(
             at::DUNGMAP_VAR5,
             self.game.get_u16(at::DUNGMAP_VAR5).wrapping_sub(d),
@@ -1666,10 +1655,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         ] {
             self.game.set_u16(d, self.game.get_u16(s));
         }
-        self.game
-            .set_u16(at::BG1_X_OFFSET, self.game.get_u16(at::MAPBAK_BG1_X_OFFSET));
-        self.game
-            .set_u16(at::BG1_Y_OFFSET, self.game.get_u16(at::MAPBAK_BG1_Y_OFFSET));
+        self.game.camera_mut().shake_x = self.game.get_u16(at::MAPBAK_BG1_X_OFFSET);
+        self.game.camera_mut().shake_y = self.game.get_u16(at::MAPBAK_BG1_Y_OFFSET);
         self.game.set_u8(
             at::COLORS_CHANGED,
             self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
@@ -1940,13 +1927,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 .hero()
                 .y
                 .wrapping_add(16)
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+                .wrapping_sub(self.game.camera().back_y);
             let x = self
                 .game
                 .hero()
                 .x
                 .wrapping_add(7)
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+                .wrapping_sub(self.game.camera().back_x);
             let flags = [0x20, 0x10][usize::from(self.game.hero().layer & 1)] | 2;
             crate::cel::set_plain(self.game, 0x74, x as u8, y as u8, 0xaa, flags, 2);
         }
@@ -2018,16 +2005,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         ] {
             self.game.set_u16(dst, self.game.get_u16(src));
         }
-        for address in [
-            at::FRONT_SCROLL_X,
-            at::BACK_SCROLL_X,
-            at::TEXT_SCROLL_X,
-            at::FRONT_SCROLL_Y,
-            at::BACK_SCROLL_Y,
-            at::TEXT_SCROLL_Y,
-        ] {
-            self.game.set_u16(address, 0)
-        }
+        let camera = self.game.camera_mut();
+        camera.front_x = 0;
+        camera.back_x = 0;
+        camera.text_x = 0;
+        camera.front_y = 0;
+        camera.back_y = 0;
+        camera.text_y = 0;
         self.game.set_u16(
             at::MAPBAK_BLEND_CONTROL,
             self.game.get_u16(at::BLEND_CONTROL),
@@ -2090,35 +2074,35 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.set_u8(at::MAP_ZOOM_TIMER, [33, 12][zoom]);
             if zoom == 1 {
                 let y = ((self.game.get_u16(at::LINK_Y_COORD_SPEXIT) >> 4).wrapping_sub(0x48)) & !1;
-                self.game.set_u16(at::FRONT_SCROLL_Y, y);
+                self.game.camera_mut().front_y = y;
                 self.game
                     .set_u16(at::MAP_TILT_CENTER_Y, y.wrapping_add(0x100));
                 let x = (self.game.get_u16(at::LINK_X_COORD_SPEXIT) >> 4).wrapping_sub(0x80) as i16;
                 let scaled = ((5 * x.unsigned_abs()) >> 1) as i16;
                 let x = (if x < 0 { -scaled } else { scaled } as u16).wrapping_add(0x80) & !1;
-                self.game.set_u16(at::FRONT_SCROLL_X, x);
+                self.game.camera_mut().front_x = x;
             } else {
-                self.game.set_u16(at::FRONT_SCROLL_Y, 200);
+                self.game.camera_mut().front_y = 200;
                 self.game.set_u16(at::MAP_TILT_CENTER_Y, 456);
-                self.game.set_u16(at::FRONT_SCROLL_X, 128);
+                self.game.camera_mut().front_x = 128;
             }
         }
         if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) != 0 {
             let k = usize::from((self.game.get_u8(at::BUTTONS_HELD) & 12) >> 1);
-            let cur = self.game.get_i16(at::FRONT_SCROLL_Y);
+            let cur = self.game.camera().front_y.cast_signed();
             if cur != MAP_SCROLL_TARGET[k] {
-                self.game
-                    .set_i16(at::FRONT_SCROLL_Y, cur.wrapping_add(MAP_SCROLL_STEP[k]));
+                self.game.camera_mut().front_y =
+                    (cur.wrapping_add(MAP_SCROLL_STEP[k])).cast_unsigned();
                 self.game.set_u16(
                     at::MAP_TILT_CENTER_Y,
-                    self.game.get_u16(at::FRONT_SCROLL_Y).wrapping_add(0x100),
+                    self.game.camera().front_y.wrapping_add(0x100),
                 );
             }
             let k = usize::from((self.game.get_u8(at::BUTTONS_HELD) & 3) * 2 + 1);
-            let cur = self.game.get_i16(at::FRONT_SCROLL_X);
+            let cur = self.game.camera().front_x.cast_signed();
             if cur != MAP_SCROLL_TARGET[k] {
-                self.game
-                    .set_i16(at::FRONT_SCROLL_X, cur.wrapping_add(MAP_SCROLL_STEP[k]));
+                self.game.camera_mut().front_x =
+                    (cur.wrapping_add(MAP_SCROLL_STEP[k])).cast_unsigned();
             }
         }
         self.world_map_handle_sprites();
@@ -2149,7 +2133,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             };
             Some((
                 u16::from(projected_x)
-                    .wrapping_sub(self.game.get_u16(at::FRONT_SCROLL_X))
+                    .wrapping_sub(self.game.camera().front_x)
                     .wrapping_add(0x80),
                 u16::from(y.wrapping_add(12)),
             ))
@@ -2192,7 +2176,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             } else {
                 projected.wrapping_add(0x80)
             }
-            .wrapping_sub(self.game.get_u16(at::FRONT_SCROLL_X));
+            .wrapping_sub(self.game.camera().front_x);
             let extension = self.game.side_reach(0x48);
             if x.wrapping_add(0x80 + extension) >= 0x100 + extension * 2 {
                 return None;
@@ -2346,24 +2330,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         };
         self.runtime.interface_gameplay_step(self.game, !skip_world);
         self.run_interface();
-        let x = self.game.get_u16(at::BG1_X_OFFSET);
-        let y = self.game.get_u16(at::BG1_Y_OFFSET);
-        self.game.set_u16(
-            at::BACK_SCROLL_X_SHOWN,
-            self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(x),
-        );
-        self.game.set_u16(
-            at::BACK_SCROLL_Y_SHOWN,
-            self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(y),
-        );
-        self.game.set_u16(
-            at::FRONT_SCROLL_X_SHOWN,
-            self.game.get_u16(at::FRONT_SCROLL_X).wrapping_add(x),
-        );
-        self.game.set_u16(
-            at::FRONT_SCROLL_Y_SHOWN,
-            self.game.get_u16(at::FRONT_SCROLL_Y).wrapping_add(y),
-        );
+        let x = self.game.camera().shake_x;
+        let y = self.game.camera().shake_y;
+        self.game.camera_mut().shown_back_x = self.game.camera().back_x.wrapping_add(x);
+        self.game.camera_mut().shown_back_y = self.game.camera().back_y.wrapping_add(y);
+        self.game.camera_mut().shown_front_x = self.game.camera().front_x.wrapping_add(x);
+        self.game.camera_mut().shown_front_y = self.game.camera().front_y.wrapping_add(y);
     }
     pub fn module_messaging_0(&self) {
         panic!("Module_Messaging_0 is an unreachable C assertion")
@@ -2486,7 +2458,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .game
             .hero()
             .y
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
+            .wrapping_sub(self.game.camera().back_y)
             .wrapping_add(12);
         let radius = self.game.get_u16(at::SPOTLIGHT_VAR1);
         let mut lower = r14.wrapping_sub(radius);
@@ -2498,7 +2470,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game
                 .hero()
                 .x
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X))
+                .wrapping_sub(self.game.camera().back_x)
                 .wrapping_add(8),
         );
         let mut shape_line = 1u16;
@@ -2682,8 +2654,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.get_u16(at::BLEND_CONTROL),
         );
         self.game.set_u8(at::SEQUENCE_COUNTER, 32);
-        self.game.set_u16(at::BG1_X_OFFSET, 0);
-        self.game.set_u16(at::BG1_Y_OFFSET, 0);
+        self.game.camera_mut().shake_x = 0;
+        self.game.camera_mut().shake_y = 0;
         self.game.set_u8(at::HUD_FLOOR_CHANGED_TIMER, 0);
         self.runtime.hud_floor_indicator(self.game);
         self.game.set_u8(

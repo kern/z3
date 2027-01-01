@@ -308,11 +308,13 @@ pub fn check_if_active(game: &mut Game<'_>, k: usize) {
     }
     let j = usize::from(game.get_u8(at::FRAME_COUNTER) & 1);
     let x = game
-        .get_u16(at::BACK_SCROLL_X)
+        .camera()
+        .back_x
         .wrapping_add(K_OVERLORD_IN_RANGE_OFFS[j] as u16)
         .wrapping_sub(get_x(game, k));
     let y = game
-        .get_u16(at::BACK_SCROLL_Y)
+        .camera()
+        .back_y
         .wrapping_add(K_OVERLORD_IN_RANGE_OFFS[j] as u16)
         .wrapping_sub(get_y(game, k));
     if usize::from(x >> 15) == j && usize::from(y >> 15) == j {

@@ -1353,11 +1353,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let x = self
             .game
             .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+            .wrapping_sub(self.game.camera().back_x);
         let y = self
             .game
             .get_u16(at::CUR_SPRITE_Y)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
+            .wrapping_sub(self.game.camera().back_y)
             .wrapping_sub(u16::from(self.game.sprite(k).z()));
         (x | y) & 0xff00 != 0
     }
@@ -3145,13 +3145,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 let piece = cel::read(self.game, index);
                 if self.game.get_u8(at::BYTEWISE_EXTENDED_CEL + index) & 1 == 0
                     && (u16::from(piece.x)
-                        .wrapping_add(self.game.get_u16(at::BACK_SCROLL_X))
+                        .wrapping_add(self.game.camera().back_x)
                         .wrapping_sub(lx)
                         .wrapping_add(12) as u8)
                         < 24
                     && piece.y < 0xf0
                     && (u16::from(piece.y)
-                        .wrapping_add(self.game.get_u16(at::BACK_SCROLL_Y))
+                        .wrapping_add(self.game.camera().back_y)
                         .wrapping_sub(ly)
                         .wrapping_add(4) as u8)
                         < 16

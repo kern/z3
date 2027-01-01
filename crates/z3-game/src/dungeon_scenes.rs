@@ -161,8 +161,8 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                     self.set_bg1(position, 0x1ec);
                     self.set_bg2(position, 0x1ec);
                 }
-                self.game.set_u16(at::BG1_Y_OFFSET, 0);
-                self.game.set_u16(at::BG1_X_OFFSET, 0);
+                self.game.camera_mut().shake_y = 0;
+                self.game.camera_mut().shake_x = 0;
                 self.game.set_u16(at::DUNG_FLOOR_X_OFFS, 0);
                 self.game.set_u16(at::DUNG_FLOOR_Y_OFFS, 0);
                 self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
@@ -249,7 +249,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                     self.write_attr2(xy(column, row), 0);
                 }
             }
-            self.game.set_u16(at::ROOM_BOUNDS_Y, 0xffc0);
+            self.game.camera_mut().bounds_y[0] = 0xffc0;
             self.game.set_u8(at::SUBMODULE_INDEX, 0);
             self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
         }
@@ -307,13 +307,14 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
         self.game.set_u16(
             at::DUNG_FLOOR_X_OFFS,
             self.game
-                .get_u16(at::BACK_SCROLL_X)
+                .camera()
+                .back_x
                 .wrapping_sub(self.game.hero().x)
                 .wrapping_add(0x79),
         );
         self.game.set_u16(
             at::DUNG_FLOOR_Y_OFFS,
-            0x30u16.wrapping_sub(u16::from(self.game.get_u16(at::FRONT_SCROLL_Y) as u8)),
+            0x30u16.wrapping_sub(u16::from(self.game.camera().front_y as u8)),
         );
         self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 1);
     }

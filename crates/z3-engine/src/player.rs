@@ -401,7 +401,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.set_u8(at::LINK_DIRECTION_FACING_CACHED, facing);
         self.game.set_u16(
             at::CAMERA_X_COORD_SCROLL_LOW_CACHED,
-            self.game.get_u16(at::CAMERA_X_COORD_SCROLL_LOW),
+            self.game.camera().follow_x_low,
         );
         for (dst, src) in [
             (at::QUADRANT_FULLSIZE_X_CACHED, at::QUADRANT_FULLSIZE_X),
@@ -579,12 +579,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.get_u16(at::PUSHEDBLOCKS_Y_LO + slot * 2) as u8,
             self.game.get_u16(at::PUSHEDBLOCKS_Y_HI + slot * 2) as u8,
         ])
-        .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(1));
+        .wrapping_sub(self.game.camera().back_y.wrapping_add(1));
         let x = u16::from_le_bytes([
             self.game.get_u16(at::PUSHEDBLOCKS_X_LO + slot * 2) as u8,
             self.game.get_u16(at::PUSHEDBLOCKS_X_HI + slot * 2) as u8,
         ])
-        .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+        .wrapping_sub(self.game.camera().back_x);
         let character = CHARACTER
             [usize::from(KIND[usize::from(self.game.get_u8(at::PUSHEDBLOCKS_SOME_INDEX))])];
         if character != 0xff {
@@ -1147,7 +1147,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     self.runtime.ancilla_sfx2_near(self.game, 33);
                 }
                 self.game.hero_mut().untouchable = 0;
-                self.game.set_u8(at::ALLOW_SCROLL_Z, 0);
+                self.game.camera_mut().follows_height = 0;
                 self.game.hero_mut().recoil = 0;
                 self.game.hero_mut().speed_z = -1;
                 self.game.hero_mut().z = 0xffff;
@@ -3412,7 +3412,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         {
             self.game.hero_mut().untouchable = 0;
         }
-        self.game.set_u8(at::ALLOW_SCROLL_Z, 0);
+        self.game.camera_mut().follows_height = 0;
         self.game.hero_mut().recoil = 0;
         self.game.hero_mut().speed_z = -1;
         self.game.hero_mut().z = 0xffff;
@@ -4018,11 +4018,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().pit_state = 3;
             self.game.hero_mut().hidden = 12;
             self.game.hero_mut().gait_change = 16;
-            let y = (self
-                .game
-                .hero()
-                .y
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))) as u8;
+            let y = (self.game.hero().y.wrapping_sub(self.game.camera().back_y)) as u8;
             let hero = self.game.hero_mut();
             hero.carries = 0;
             hero.lift_state = 0;
@@ -4272,15 +4268,17 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if c >= 2 {
             self.game.hero_mut().y = self.game.hero().y.wrapping_add(
                 self.game
-                    .get_u16(at::FRONT_SCROLL_Y)
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)),
+                    .camera()
+                    .front_y
+                    .wrapping_sub(self.game.camera().back_y),
             );
             self.game
                 .set_u16(at::RELATED_TO_MOVING_FLOOR_Y, self.game.hero().y);
             self.game.hero_mut().x = self.game.hero().x.wrapping_add(
                 self.game
-                    .get_u16(at::FRONT_SCROLL_X)
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)),
+                    .camera()
+                    .front_x
+                    .wrapping_sub(self.game.camera().back_x),
             );
             self.game
                 .set_u16(at::RELATED_TO_MOVING_FLOOR_X, self.game.hero().x)
@@ -4302,13 +4300,15 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 .wrapping_sub(self.game.get_u16(at::RELATED_TO_MOVING_FLOOR_Y));
             self.game.hero_mut().y = self.game.hero().y.wrapping_add(
                 self.game
-                    .get_u16(at::BACK_SCROLL_Y)
-                    .wrapping_sub(self.game.get_u16(at::FRONT_SCROLL_Y)),
+                    .camera()
+                    .back_y
+                    .wrapping_sub(self.game.camera().front_y),
             );
             self.game.hero_mut().x = self.game.hero().x.wrapping_add(
                 self.game
-                    .get_u16(at::BACK_SCROLL_X)
-                    .wrapping_sub(self.game.get_u16(at::FRONT_SCROLL_X)),
+                    .camera()
+                    .back_x
+                    .wrapping_sub(self.game.camera().front_x),
             );
             if self.game.hero().direction != 0 {
                 self.game.hero_mut().step_x = (self
@@ -5483,8 +5483,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.set_u8(at::LINK_IS_NEAR_MOVEABLE_STATUE, 0);
             self.game.hero_mut().on_conveyor_belt = 0;
             self.game.hero_mut().on_ice = 0;
-            self.game.set_u16(at::BG1_Y_OFFSET, 0);
-            self.game.set_u16(at::BG1_X_OFFSET, 0);
+            self.game.camera_mut().shake_y = 0;
+            self.game.camera_mut().shake_x = 0;
             if !self.game.hero_keeps_shape() && self.game.world_state().world != 0 {
                 self.game.hero_mut().action = PlayerState::PermaBunny as u8;
                 self.game.hero_mut().is_bunny = 1;
@@ -6571,7 +6571,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         {
             self.link_cancel_dash();
             self.game.hero_mut().untouchable = 1;
-            self.game.set_u8(at::ALLOW_SCROLL_Z, 1);
+            self.game.camera_mut().follows_height = 1;
             self.game.hero_mut().action = 11;
             self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().jump_z = 0xffff;
@@ -6614,7 +6614,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     self.game.hero_mut().untouchable = 1;
                     self.game.hero_mut().pushes = 0;
                     self.game.hero_mut().gait = 0;
-                    self.game.set_u8(at::ALLOW_SCROLL_Z, 1);
+                    self.game.camera_mut().follows_height = 1;
                     self.game.hero_mut().recoil = 2;
                     self.game.hero_mut().jump_speed_z = 20;
                     self.game.hero_mut().jump_speed_z_first = 20;
@@ -6776,7 +6776,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().jump_z |= 0xff;
             self.game.hero_mut().action = PlayerState::FallOfLeftRightLedge as u8;
             self.game.hero_mut().untouchable = 1;
-            self.game.set_u8(at::ALLOW_SCROLL_Z, 1);
+            self.game.camera_mut().follows_height = 1;
             self.game.hero_mut().pushes = 0;
             self.game.hero_mut().gait = 0;
             if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
@@ -6811,7 +6811,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().jump_z |= 0xff;
             self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().untouchable = 1;
-            self.game.set_u8(at::ALLOW_SCROLL_Z, 1);
+            self.game.camera_mut().follows_height = 1;
             self.game.hero_mut().pushes = 0;
             self.game.hero_mut().gait = 0;
             return;
@@ -6848,7 +6848,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().action = PlayerState::JumpOffLedgeDiag as u8;
             self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().untouchable = 1;
-            self.game.set_u8(at::ALLOW_SCROLL_Z, 1);
+            self.game.camera_mut().follows_height = 1;
             self.game.hero_mut().pushes = 0;
             self.game.hero_mut().gait = 0;
             return;
@@ -8467,10 +8467,10 @@ mod tests {
         game.set_u8(at::DUNG_HDR_COLLISION, 2);
         game.hero_mut().y = 0x100;
         game.hero_mut().x = 0x200;
-        game.set_u16(at::FRONT_SCROLL_Y, 0x30);
-        game.set_u16(at::BACK_SCROLL_Y, 0x10);
-        game.set_u16(at::FRONT_SCROLL_X, 0x50);
-        game.set_u16(at::BACK_SCROLL_X, 0x20);
+        game.camera_mut().front_y = 0x30;
+        game.camera_mut().back_y = 0x10;
+        game.camera_mut().front_x = 0x50;
+        game.camera_mut().back_x = 0x20;
         game.hero_mut().direction = 1;
         let mut p = Player {
             game: &mut game,

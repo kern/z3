@@ -337,8 +337,8 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.bytes_at_mut(at::MAIN_PALETTE_BUFFER, 512)
             .copy_from_slice(&palette);
         game.set_u16(at::BLEND_CONTROL, game.get_u16(at::MAPBAK_BLEND_CONTROL));
-        game.set_u16(at::TEXT_SCROLL_X, 0);
-        game.set_u16(at::TEXT_SCROLL_Y, 0);
+        game.camera_mut().text_x = 0;
+        game.camera_mut().text_y = 0;
         for (dst, src) in [
             (at::FRONT_SCROLL_X, at::MAPBAK_FRONT_SCROLL_X),
             (at::BACK_SCROLL_X, at::MAPBAK_BACK_SCROLL_X),
@@ -757,24 +757,18 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             game.set_u8(at::DEATH_VAR4, 0);
             game.set_u8(at::DEATH_VAR5, 0);
             game.set_u8(at::QUEUED_MUSIC_CONTROL, 0);
-            for address in [
-                at::FRONT_SCROLL_X,
-                at::BACK_SCROLL_X,
-                at::TEXT_SCROLL_X,
-                at::FRONT_SCROLL_Y,
-                at::BACK_SCROLL_Y,
-                at::TEXT_SCROLL_Y,
-            ] {
-                game.set_u16(address, 0);
-            }
-            for address in [
-                at::FRONT_SCROLL_X_SHOWN,
-                at::BACK_SCROLL_X_SHOWN,
-                at::FRONT_SCROLL_Y_SHOWN,
-                at::BACK_SCROLL_Y_SHOWN,
-            ] {
-                game.set_u16(address, 0);
-            }
+            let camera = game.camera_mut();
+            camera.front_x = 0;
+            camera.back_x = 0;
+            camera.text_x = 0;
+            camera.front_y = 0;
+            camera.back_y = 0;
+            camera.text_y = 0;
+            let camera = game.camera_mut();
+            camera.shown_front_x = 0;
+            camera.shown_back_x = 0;
+            camera.shown_front_y = 0;
+            camera.shown_back_y = 0;
             game.bytes_mut().clear_save_block();
             game.set_u8(at::FLAG_WHICH_MUSIC_TYPE, 0);
             crate::misc::load_overworld_songs(game, self);
@@ -1044,8 +1038,8 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             let y = game.sprite(i).y();
             game.sprite(i).state() == 0
                 || game.sprite(i).flags4() & 0x40 != 0
-                || x.wrapping_sub(game.get_u16(at::BACK_SCROLL_X)) >= 256
-                || y.wrapping_sub(game.get_u16(at::BACK_SCROLL_Y)) >= 256
+                || x.wrapping_sub(game.camera().back_x) >= 256
+                || y.wrapping_sub(game.camera().back_y) >= 256
         }) && game.controllers().room_clear()
             && !crate::sprite::blocks_other_groups(game, true)
     }
@@ -1115,14 +1109,14 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             }
         }
         if idx < 2 {
-            game.set_u16(
-                at::FRONT_SCROLL_X,
-                game.get_u16(at::BACK_SCROLL_X)
-                    .wrapping_sub(game.hero().x.wrapping_sub(0x77))
-                    .wrapping_add(T0[idx]),
-            );
+            game.camera_mut().front_x = game
+                .camera()
+                .back_x
+                .wrapping_sub(game.hero().x.wrapping_sub(0x77))
+                .wrapping_add(T0[idx]);
             let v = game
-                .get_u16(at::BACK_SCROLL_Y)
+                .camera()
+                .back_y
                 .wrapping_sub(game.hero().y.wrapping_sub(0x58))
                 .wrapping_add(T1[idx])
                 .wrapping_add_signed(T2[idx])
@@ -1132,16 +1126,16 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             } else {
                 v.min(T4[idx] as u16)
             };
-            game.set_u16(at::FRONT_SCROLL_Y, v.wrapping_add_signed(-T3[idx]));
+            game.camera_mut().front_y = v.wrapping_add_signed(-T3[idx]);
         } else {
-            game.set_u16(
-                at::FRONT_SCROLL_Y,
-                game.get_u16(at::BACK_SCROLL_Y)
-                    .wrapping_sub(game.hero().y.wrapping_sub(0x72))
-                    .wrapping_add(T1[idx]),
-            );
+            game.camera_mut().front_y = game
+                .camera()
+                .back_y
+                .wrapping_sub(game.hero().y.wrapping_sub(0x72))
+                .wrapping_add(T1[idx]);
             let v = game
-                .get_u16(at::BACK_SCROLL_X)
+                .camera()
+                .back_x
                 .wrapping_sub(game.hero().x.wrapping_sub(0x58))
                 .wrapping_add(T0[idx])
                 .wrapping_add_signed(T2[idx])
@@ -1151,7 +1145,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             } else {
                 v.min(T4[idx] as u16)
             };
-            game.set_u16(at::FRONT_SCROLL_X, v.wrapping_add_signed(-T3[idx]));
+            game.camera_mut().front_x = v.wrapping_add_signed(-T3[idx]);
         }
     }
     fn link_handle_moving_animation_full_long_entry(&mut self, game: &mut Game<'_>) {

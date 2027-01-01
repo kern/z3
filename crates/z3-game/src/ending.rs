@@ -325,8 +325,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::PaletteLoadOwbg2);
         self.external(EndingCall::OverworldCopyPalettesToCache);
         self.external(EndingCall::OverworldLoadOverlays2);
-        self.game.set_u16(at::FRONT_SCROLL_Y, 0);
-        self.game.set_u16(at::FRONT_SCROLL_X, 0);
+        self.game.camera_mut().front_y = 0;
+        self.game.camera_mut().front_x = 0;
         self.dec8(at::SUBMODULE_INDEX);
     }
 
@@ -403,37 +403,21 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
 
     pub fn module18_ganon_emerges(&mut self) {
         let saved = [
-            self.game.get_u16(at::BACK_SCROLL_X),
-            self.game.get_u16(at::BACK_SCROLL_Y),
-            self.game.get_u16(at::FRONT_SCROLL_X),
-            self.game.get_u16(at::FRONT_SCROLL_Y),
+            self.game.camera().back_x,
+            self.game.camera().back_y,
+            self.game.camera().front_x,
+            self.game.camera().front_y,
         ];
-        let xo = self.game.get_u16(at::BG1_X_OFFSET);
-        let yo = self.game.get_u16(at::BG1_Y_OFFSET);
-        self.game
-            .set_u16(at::BACK_SCROLL_X, saved[0].wrapping_add(xo));
-        self.game.set_u16(
-            at::BACK_SCROLL_X_SHOWN,
-            self.game.get_u16(at::BACK_SCROLL_X),
-        );
-        self.game
-            .set_u16(at::BACK_SCROLL_Y, saved[1].wrapping_add(yo));
-        self.game.set_u16(
-            at::BACK_SCROLL_Y_SHOWN,
-            self.game.get_u16(at::BACK_SCROLL_Y),
-        );
-        self.game
-            .set_u16(at::FRONT_SCROLL_X, saved[2].wrapping_add(xo));
-        self.game.set_u16(
-            at::FRONT_SCROLL_X_SHOWN,
-            self.game.get_u16(at::FRONT_SCROLL_X),
-        );
-        self.game
-            .set_u16(at::FRONT_SCROLL_Y, saved[3].wrapping_add(yo));
-        self.game.set_u16(
-            at::FRONT_SCROLL_Y_SHOWN,
-            self.game.get_u16(at::FRONT_SCROLL_Y),
-        );
+        let xo = self.game.camera().shake_x;
+        let yo = self.game.camera().shake_y;
+        self.game.camera_mut().back_x = saved[0].wrapping_add(xo);
+        self.game.camera_mut().shown_back_x = self.game.camera().back_x;
+        self.game.camera_mut().back_y = saved[1].wrapping_add(yo);
+        self.game.camera_mut().shown_back_y = self.game.camera().back_y;
+        self.game.camera_mut().front_x = saved[2].wrapping_add(xo);
+        self.game.camera_mut().shown_front_x = self.game.camera().front_x;
+        self.game.camera_mut().front_y = saved[3].wrapping_add(yo);
+        self.game.camera_mut().shown_front_y = self.game.camera().front_y;
         self.external(EndingCall::SpriteMain);
         for (a, v) in [
             (at::BACK_SCROLL_X, saved[0]),
@@ -1621,10 +1605,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.hero_mut().step_y = 0;
         let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= 0x40 && r & 1 == 0 {
-            if self.game.get_u16(at::BACK_SCROLL_Y) != ENDING_TARGET_Y[i] {
+            if self.game.camera().back_y != ENDING_TARGET_Y[i] {
                 self.game.hero_mut().step_y = ENDING_Y_VEL[i]
             }
-            if self.game.get_u16(at::BACK_SCROLL_X) != ENDING_TARGET_X[i] {
+            if self.game.camera().back_x != ENDING_TARGET_X[i] {
                 self.game.hero_mut().step_x = ENDING_X_VEL[i]
             }
         }
@@ -1640,21 +1624,19 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         let i = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
         let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= 0x40 && r & 1 == 0 {
-            if self.game.get_u16(at::BACK_SCROLL_Y) != ENDING_TARGET_Y[i] {
-                self.game.set_u16(
-                    at::BACK_SCROLL_Y,
-                    self.game
-                        .get_u16(at::BACK_SCROLL_Y)
-                        .wrapping_add_signed(ENDING_Y_VEL[i] as i16),
-                )
+            if self.game.camera().back_y != ENDING_TARGET_Y[i] {
+                self.game.camera_mut().back_y = self
+                    .game
+                    .camera()
+                    .back_y
+                    .wrapping_add_signed(ENDING_Y_VEL[i] as i16)
             }
-            if self.game.get_u16(at::BACK_SCROLL_X) != ENDING_TARGET_X[i] {
-                self.game.set_u16(
-                    at::BACK_SCROLL_X,
-                    self.game
-                        .get_u16(at::BACK_SCROLL_X)
-                        .wrapping_add_signed(ENDING_X_VEL[i] as i16),
-                )
+            if self.game.camera().back_x != ENDING_TARGET_X[i] {
+                self.game.camera_mut().back_x = self
+                    .game
+                    .camera()
+                    .back_x
+                    .wrapping_add_signed(ENDING_X_VEL[i] as i16)
             }
         }
         self.credits_handle_scene_fade()
@@ -2218,16 +2200,13 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         );
         let oi = self.game.get_u8(at::OVERLAY_INDEX);
         if oi == 0x9c {
-            let t = (u32::from(self.game.get_u16(at::FRONT_SCROLL_Y)) << 16
-                | u32::from(self.game.get_u16(at::FRONT_SCROLL_Y_FRACTION)))
+            let t = (u32::from(self.game.camera().front_y) << 16
+                | u32::from(self.game.camera().front_y_fraction))
             .wrapping_sub(0x2000);
-            self.game.set_u16(at::FRONT_SCROLL_Y_FRACTION, t as u16);
-            self.game.set_u16(
-                at::FRONT_SCROLL_Y,
-                ((t >> 16) as u16).wrapping_add(self.game.get_u16(at::CAMERA_STEP)),
-            );
-            self.game
-                .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X))
+            self.game.camera_mut().front_y_fraction = t as u16;
+            self.game.camera_mut().front_y =
+                ((t >> 16) as u16).wrapping_add(self.game.get_u16(at::CAMERA_STEP));
+            self.game.camera_mut().front_x = self.game.camera().back_x
         } else if oi == 0x97 || oi == 0x9d {
             for (a, s) in [
                 (at::FRONT_SCROLL_Y, at::FRONT_SCROLL_Y_FRACTION),
@@ -2240,12 +2219,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
         }
         if self.game.get_u16(at::DUNGEON_ROOM_INDEX) == 0x181 {
-            self.game.set_u16(
-                at::FRONT_SCROLL_Y,
-                self.game.get_u16(at::BACK_SCROLL_Y) | 0x100,
-            );
-            self.game
-                .set_u16(at::FRONT_SCROLL_X, self.game.get_u16(at::BACK_SCROLL_X))
+            self.game.camera_mut().front_y = self.game.camera().back_y | 0x100;
+            self.game.camera_mut().front_x = self.game.camera().back_x
         }
     }
     // Kept scalar to mirror the two C branches and make each memory alias auditable.
@@ -2496,10 +2471,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u16(at::SEQUENCE_COUNTER, 0x6800);
         self.game.set_u16(at::SEQUENCE_TIMER, 0);
         self.game.set_u16(at::INTRO_SWORD_20, 0);
-        self.game.set_u16(at::BACK_SCROLL_Y, (-0x48i16) as u16);
-        self.game.set_u16(at::BACK_SCROLL_X, 0x90);
-        self.game.set_u16(at::TEXT_SCROLL_Y, 0);
-        self.game.set_u16(at::TEXT_SCROLL_X, 0);
+        self.game.camera_mut().back_y = (-0x48i16) as u16;
+        self.game.camera_mut().back_x = 0x90;
+        self.game.camera_mut().text_y = 0;
+        self.game.camera_mut().text_x = 0;
         self.credits_add_next_attribution();
         self.game.set_u8(at::MUSIC_CONTROL, 0x22);
         self.game.set_u8(at::BLEND_CONTROL, 0);
@@ -2520,25 +2495,25 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
         self.credits_animate_the_triangles();
         if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
-            let x = self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(1);
-            self.game.set_u16(at::BACK_SCROLL_X, x);
+            let x = self.game.camera().back_x.wrapping_add(1);
+            self.game.camera_mut().back_x = x;
             if x == 0xc00 {
                 self.runtime
                     .set_layer_map(Layer::Back, LayerMap::large(0x1000));
             }
             let a1 = x >> 1;
             let a0 = a1.wrapping_add(x);
-            self.game.set_u16(at::ROOM_BOUNDS_Y + 0x4, a1);
-            self.game.set_u16(at::ROOM_BOUNDS_Y, a0);
-            self.game.set_u16(at::ROOM_BOUNDS_Y + 0x2, a0 >> 1);
-            self.game.set_u16(at::ROOM_BOUNDS_Y + 0x6, a1 >> 1);
-            let y = self.game.get_u16(at::TEXT_SCROLL_Y);
+            self.game.camera_mut().bounds_y[2] = a1;
+            self.game.camera_mut().bounds_y[0] = a0;
+            self.game.camera_mut().bounds_y[1] = a0 >> 1;
+            self.game.camera_mut().bounds_y[3] = a1 >> 1;
+            let y = self.game.camera().text_y;
             if y == 3288 {
                 self.game.set_u16(at::SEQUENCE_COUNTER, 0x80);
                 self.inc8(at::SUBMODULE_INDEX);
             } else {
                 let y = y.wrapping_add(1);
-                self.game.set_u16(at::TEXT_SCROLL_Y, y);
+                self.game.camera_mut().text_y = y;
                 if y & 7 == 0 {
                     self.game.set_u16(at::SEQUENCE_TIMER, y >> 3);
                     self.credits_add_next_attribution();

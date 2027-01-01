@@ -148,7 +148,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         let screen_x = self
             .game
             .garnish_x_low(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X) as u8);
+            .wrapping_sub(self.game.camera().back_x as u8);
         if screen_x >= 248 {
             self.game.set_garnish_kind(slot, 0);
             return;
@@ -160,7 +160,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         let screen_y = self
             .game
             .garnish_y_low(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y) as u8);
+            .wrapping_sub(self.game.camera().back_y as u8);
         if screen_y >= 240 {
             self.game.set_garnish_kind(slot, 0);
             return;
@@ -179,10 +179,8 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         let sprite = usize::from(self.game.garnish_source_sprite(slot));
         self.set_cel_plain(
             self.current_cel_index(),
-            u16::from(self.game.garnish_x_low(slot))
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)),
-            u16::from(self.game.garnish_y_low(slot))
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)),
+            u16::from(self.game.garnish_x_low(slot)).wrapping_sub(self.game.camera().back_x),
+            u16::from(self.game.garnish_y_low(slot)).wrapping_sub(self.game.camera().back_y),
             0xaa,
             self.game.sprite(sprite).cel_flags() | self.game.sprite(sprite).object_priority(),
             2,

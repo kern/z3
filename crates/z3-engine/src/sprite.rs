@@ -453,14 +453,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         (0..16).all(|i| {
             self.game.sprite(i).state() == 0
                 || self.game.sprite(i).flags4() & 0x40 != 0
-                || self
-                    .sprite_get_x(i)
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X))
-                    >= 256
-                || self
-                    .sprite_get_y(i)
-                    .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
-                    >= 256
+                || self.sprite_get_x(i).wrapping_sub(self.game.camera().back_x) >= 256
+                || self.sprite_get_y(i).wrapping_sub(self.game.camera().back_y) >= 256
         }) && self.sprite_check_if_overlords_clear()
             && !blocks_other_groups(&self.game, true)
     }
@@ -589,11 +583,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let x = self
             .game
             .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+            .wrapping_sub(self.game.camera().back_x);
         let y = self
             .game
             .get_u16(at::CUR_SPRITE_Y)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+            .wrapping_sub(self.game.camera().back_y);
         self.game.set_u16(at::WORK, x);
         self.game.set_u16(
             at::WORK + 2,
@@ -2790,7 +2784,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         {
             return;
         }
-        let y = world_y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+        let y = world_y.wrapping_sub(self.game.camera().back_y);
         info.y = y;
         if y.wrapping_add(0x10) >= 0x100 {
             return;
@@ -3467,8 +3461,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let first_ext = cel::current_size(&self.game);
         let sprite_x = self.sprite_get_x(slot);
         let sprite_y = self.sprite_get_y(slot);
-        let scroll_x = sprite_x.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)) as u8;
-        let scroll_y = sprite_y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)) as u8;
+        let scroll_x = sprite_x.wrapping_sub(self.game.camera().back_x) as u8;
+        let scroll_y = sprite_y.wrapping_sub(self.game.camera().back_y) as u8;
         for offset in 0..=count {
             let index = first + offset;
             let mut entry = cel::read(&self.game, index);
@@ -3482,14 +3476,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             };
             self.w8(
                 ext_address,
-                ext.wrapping_add(u8::from(
-                    x.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)) >= 0x100,
-                )),
+                ext.wrapping_add(u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100)),
             );
-            if y.wrapping_add(0x10)
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
-                >= 0x100
-            {
+            if y.wrapping_add(0x10).wrapping_sub(self.game.camera().back_y) >= 0x100 {
                 entry.y = 0xf0;
                 cel::write(&mut self.game, index, entry);
             }
@@ -3536,10 +3525,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn garnish_return_if_prep_fails(&mut self, slot: usize) -> Option<(u16, u16)> {
         let x = self
             .garnish_get_x(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+            .wrapping_sub(self.game.camera().back_x);
         let y = self
             .garnish_get_y(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+            .wrapping_sub(self.game.camera().back_y);
         if x >= 256 || y >= 256 {
             self.game.set_garnish_kind(slot, 0);
             None
@@ -3555,16 +3544,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         {
             return;
         }
-        let link_x = self
-            .game
-            .hero()
-            .x
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)) as u8;
-        let link_y = self
-            .game
-            .hero()
-            .y
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)) as u8;
+        let link_x = self.game.hero().x.wrapping_sub(self.game.camera().back_x) as u8;
+        let link_y = self.game.hero().y.wrapping_sub(self.game.camera().back_y) as u8;
         if link_x.wrapping_sub(x).wrapping_add(12) < 24
             && link_y.wrapping_sub(y).wrapping_add(22) < 28
         {
@@ -4088,14 +4069,15 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let extension = self.game.side_reach(0x40);
         let x = self
             .game
-            .get_u16(at::BACK_SCROLL_X)
+            .camera()
+            .back_x
             .wrapping_add(if (direction as i8) < 0 {
                 0u16.wrapping_sub(0x10 + extension)
             } else {
                 0x110 + extension
             });
         let (above, below) = (self.game.reach_above(), self.game.reach_below());
-        let top = self.game.get_u16(at::BACK_SCROLL_Y);
+        let top = self.game.camera().back_y;
         let mut y = top.wrapping_sub(0x30 + above);
         for _ in 0..22 + (above + below).div_ceil(16) {
             self.sprite_overworld_proximity_motivated_load(x, y);
@@ -4109,13 +4091,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         let extension = self.game.side_reach(0x40);
-        let mut x = self
-            .game
-            .get_u16(at::BACK_SCROLL_X)
-            .wrapping_sub(0x30 + extension);
+        let mut x = self.game.camera().back_x.wrapping_sub(0x30 + extension);
         let y = self
             .game
-            .get_u16(at::BACK_SCROLL_Y)
+            .camera()
+            .back_y
             .wrapping_add(if (direction as i8) < 0 {
                 0xfff0 - self.game.reach_above()
             } else {
@@ -4147,21 +4127,17 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_activate_all_proxima(&mut self) {
-        let saved_scroll = self.game.get_u16(at::BACK_SCROLL_X);
+        let saved_scroll = self.game.camera().back_x;
         let saved_direction = self.game.get_u8(at::CAMERA_STEP + 0x1);
         self.game.set_u8(at::CAMERA_STEP + 0x1, 0xff);
         let extension = self.game.side_reach(0x40);
-        self.game
-            .set_u16(at::BACK_SCROLL_X, saved_scroll.wrapping_sub(extension));
+        self.game.camera_mut().back_x = saved_scroll.wrapping_sub(extension);
         for _ in 0..=(21 + (extension >> 3)) {
             self.sprite_activate_when_proximal();
-            self.game.set_u16(
-                at::BACK_SCROLL_X,
-                self.game.get_u16(at::BACK_SCROLL_X).wrapping_add(16),
-            );
+            self.game.camera_mut().back_x = self.game.camera().back_x.wrapping_add(16);
         }
         self.game.set_u8(at::CAMERA_STEP + 0x1, saved_direction);
-        self.game.set_u16(at::BACK_SCROLL_X, saved_scroll);
+        self.game.camera_mut().back_x = saved_scroll;
     }
 
     pub fn overworld_load_sprites(&mut self) {
@@ -4878,10 +4854,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_place_rupulse_spark_2(&mut self, slot: usize) {
         let x = self
             .sprite_get_x(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+            .wrapping_sub(self.game.camera().back_x);
         let y = self
             .sprite_get_y(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+            .wrapping_sub(self.game.camera().back_y);
         if x & !0xff != 0 || y & !0xff != 0 {
             return;
         }
@@ -5187,11 +5163,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let x = self
             .garnish_get_x(slot)
             .wrapping_add(u16::from(XY[frame]))
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
+            .wrapping_sub(self.game.camera().back_x);
         let y = self
             .garnish_get_y(slot)
             .wrapping_add(u16::from(XY[frame]))
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+            .wrapping_sub(self.game.camera().back_y);
         if x < 256 && y < 256 {
             self.set_cel_plain(
                 self.current_cel_index(),
@@ -6140,8 +6116,8 @@ mod tests {
         sprites.cel_allocate_from_region_a(4);
         sprites.sprite_set_x(0, 0x0120);
         sprites.sprite_set_y(0, 0x0040);
-        sprites.game.set_u16(at::BACK_SCROLL_X, 0x0100);
-        sprites.game.set_u16(at::BACK_SCROLL_Y, 0);
+        sprites.game.camera_mut().back_x = 0x0100;
+        sprites.game.camera_mut().back_y = 0;
         sprites.game.set_sprite_main_delay(0, 12);
         sprites.sprite_fall_draw(
             0,
@@ -6205,7 +6181,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
-        sprites.game.set_u16(at::BACK_SCROLL_X, 0x300);
+        sprites.game.camera_mut().back_x = 0x300;
         sprites.game.hero_mut().x = 0x380;
         sprites.game.set_sprite_flags5(3, 0x10);
         sprites.sprite_set_x(3, 0x330);

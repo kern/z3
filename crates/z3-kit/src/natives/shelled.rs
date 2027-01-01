@@ -122,13 +122,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 at::CUR_SPRITE_X,
                 self.game
                     .get_u8(at::CUR_SPRITE_X)
-                    .wrapping_add(self.game.get_u8(at::BACK_SCROLL_X)),
+                    .wrapping_add(self.game.camera().back_x.to_le_bytes()[0]),
             );
             self.game.set_u8(
                 at::CUR_SPRITE_Y,
                 self.game
                     .get_u8(at::CUR_SPRITE_Y)
-                    .wrapping_add(self.game.get_u8(at::BACK_SCROLL_Y)),
+                    .wrapping_add(self.game.camera().back_y.to_le_bytes()[0]),
             );
             self.bursts(k);
         }

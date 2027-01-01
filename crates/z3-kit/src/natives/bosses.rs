@@ -1310,16 +1310,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn last_knight(&mut self, slot: usize) {
         self.game.set_sprite_cel_flags(slot, 7);
         let shake = self.game.sprite(slot).aux4_delay();
-        self.game.set_u16(
-            at::BG1_Y_OFFSET,
-            if shake == 0 {
-                0
-            } else if shake & 1 != 0 {
-                u16::MAX
-            } else {
-                1
-            },
-        );
+        self.game.camera_mut().shake_y = if shake == 0 {
+            0
+        } else if shake & 1 != 0 {
+            u16::MAX
+        } else {
+            1
+        };
         match self.game.sprite(slot).scratch_g() {
             0 => {
                 self.check_damage_to_and_from_link(slot);

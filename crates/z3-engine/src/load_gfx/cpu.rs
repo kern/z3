@@ -1811,7 +1811,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             .memory
             .hero()
             .y
-            .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_Y))
+            .wrapping_sub(self.memory.camera().back_y)
             .wrapping_add(12);
         let radius = self.memory.get_u16(at::SPOTLIGHT_VAR1);
         self.memory
@@ -1823,7 +1823,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             self.memory
                 .hero()
                 .x
-                .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_X))
+                .wrapping_sub(self.memory.camera().back_x)
                 .wrapping_add(8),
         );
         self.memory.set_u16(at::SPOTLIGHT_VAR4, radius);
@@ -1907,7 +1907,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let center = self
             .memory
             .get_u16(at::WATER_RASTER_VAR1)
-            .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_Y));
+            .wrapping_sub(self.memory.camera().back_y);
         self.memory.set_u16(
             at::SPOTLIGHT_Y_LOWER,
             center.wrapping_sub(self.memory.get_u16(at::WATER_RASTER_VAR2)),
@@ -1923,7 +1923,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let center_x = self
             .memory
             .get_u16(at::WATER_RASTER_VAR0)
-            .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_X));
+            .wrapping_sub(self.memory.camera().back_x);
         self.memory.set_u16(at::SPOTLIGHT_VAR3, center_x);
         let spread = self.memory.get_u16(at::WATER_RASTER_VAR3).saturating_sub(1);
         let left = center_x.wrapping_sub(spread).min(255);
@@ -1981,12 +1981,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             at::SPOTLIGHT_Y_LOWER,
             self.memory
                 .get_u16(at::WATER_RASTER_VAR1)
-                .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_Y)),
+                .wrapping_sub(self.memory.camera().back_y),
         );
         let center_x = self
             .memory
             .get_u16(at::WATER_RASTER_VAR0)
-            .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_X));
+            .wrapping_sub(self.memory.camera().back_x);
         self.memory.set_u16(at::SPOTLIGHT_VAR3, center_x);
         let radius = self.memory.get_u16(at::WATER_RASTER_VAR3) ^ 1;
         let mut line = 0usize;

@@ -100,13 +100,13 @@ impl Change {
                 state.windows[1] = if inside { (0x30, 0xd8) } else { HIDDEN };
             }
             Self::CreditsBackdrop => {
-                state.scroll[1].0 = game.get_u16(match line {
-                    0..0x52 => at::ROOM_BOUNDS_Y,
-                    0x5a..0x62 => at::ROOM_BOUNDS_Y + 2,
-                    0x62..0x67 => at::ROOM_BOUNDS_Y + 4,
-                    0x67..0x77 => at::ROOM_BOUNDS_Y + 6,
-                    _ => at::BACK_SCROLL_X,
-                });
+                state.scroll[1].0 = match line {
+                    0..0x52 => game.camera().bounds_y[0],
+                    0x5a..0x62 => game.camera().bounds_y[1],
+                    0x62..0x67 => game.camera().bounds_y[2],
+                    0x67..0x77 => game.camera().bounds_y[3],
+                    _ => game.camera().back_x,
+                };
             }
         }
     }

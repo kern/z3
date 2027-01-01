@@ -145,8 +145,8 @@ pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl Overworld
         } else {
             1
         };
-        game.set_u16(at::BG1_X_OFFSET, x);
-        game.set_u16(at::BG1_Y_OFFSET, 0u16.wrapping_sub(x));
+        game.camera_mut().shake_x = x;
+        game.camera_mut().shake_y = 0u16.wrapping_sub(x);
     }
     if state > 5 {
         return;
@@ -207,8 +207,8 @@ pub fn animate_entrance_turtle_rock(
     } else {
         1
     };
-    game.set_u16(at::BG1_X_OFFSET, x);
-    game.set_u16(at::BG1_Y_OFFSET, 0u16.wrapping_sub(x));
+    game.camera_mut().shake_x = x;
+    game.camera_mut().shake_y = 0u16.wrapping_sub(x);
     let state = game.get_u8(at::SUBSUBMODULE_INDEX);
     match state {
         0..=3 => {
@@ -232,8 +232,8 @@ pub fn animate_entrance_turtle_rock(
                 game.set_u16(at::MAIN_PALETTE_BUFFER + (0x58 + index) * 2, 0);
                 game.set_u16(at::AUX_PALETTE_BUFFER + (0x68 + index) * 2, 0);
             }
-            game.set_u16(at::FRONT_SCROLL_Y, game.get_u16(at::BACK_SCROLL_Y));
-            game.set_u16(at::FRONT_SCROLL_X, game.get_u16(at::BACK_SCROLL_X));
+            game.camera_mut().front_y = game.camera().back_y;
+            game.camera_mut().front_x = game.camera().back_x;
             game.set_u8(at::SUBSUBMODULE_INDEX, 5);
             game.set_u8(
                 at::COLORS_CHANGED,
@@ -594,8 +594,8 @@ pub fn entrance_play_jingle(game: &mut Game<'_>) {
     game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
     game.hero_mut().is_held = 0;
     game.set_u8(at::FLAG_UNK1, 0);
-    game.set_u16(at::BG1_X_OFFSET, 0);
-    game.set_u16(at::BG1_Y_OFFSET, 0);
+    game.camera_mut().shake_x = 0;
+    game.camera_mut().shake_y = 0;
 }
 
 pub fn entrance_advance_and_boom(game: &mut Game<'_>) {
@@ -876,8 +876,8 @@ mod tests {
         );
         assert_eq!(fixed_color, Some(0));
         assert_eq!(game.get_u8(at::SAVE_OW_EVENT_INFO + 7), 0x20);
-        assert_eq!(game.get_u16(at::BG1_X_OFFSET), 0xffff);
-        assert_eq!(game.get_u16(at::BG1_Y_OFFSET), 1);
+        assert_eq!(game.camera().shake_x, 0xffff);
+        assert_eq!(game.camera().shake_y, 1);
         assert_eq!(game.get_u16(at::TILE_EDITS), 0x10);
         assert_eq!(game.get_u16(at::TILE_EDITS + 0x2), 0xfe47);
         assert_eq!(game.get_u16(at::TILE_EDITS + 0x4), 0x1e3);
@@ -897,13 +897,13 @@ mod tests {
         game.set_u8(at::HOLD_SCREEN_UPDATES, 5);
         game.hero_mut().is_held = 5;
         game.set_u8(at::FLAG_UNK1, 5);
-        game.set_u16(at::BG1_X_OFFSET, 0x1234);
+        game.camera_mut().shake_x = 0x1234;
         animate_entrance_ganons_tower(&mut game, &data, |_| panic!());
         assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 0);
         assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
         assert_eq!(game.get_u8(at::TRIGGER_SPECIAL_ENTRANCE), 0);
         assert_eq!(game.get_u8(at::HOLD_SCREEN_UPDATES), 0);
-        assert_eq!(game.get_u16(at::BG1_X_OFFSET), 0);
+        assert_eq!(game.camera().shake_x, 0);
         assert_eq!(game.get_u8(at::SOUND_EFFECT_2), 27);
         assert_eq!(game.get_u8(at::MUSIC_CONTROL), 13);
         assert_eq!(game.get_u8(at::SOUND_EFFECT_AMBIENT), 9);

@@ -49,14 +49,12 @@ impl QuestScenes for OriginalScenes {
         AttractRuntime::intro_initialize_memory_darken(host, game);
         AttractRuntime::overworld_load_all_palettes(host, game);
         game.set_u8(at::TEXT_SCROLL_Y, 0);
-        for address in [
-            at::MAP_TILT_CENTER_Y,
-            at::MAP_TILT_CENTER_X,
-            at::FRONT_SCROLL_X_SHOWN,
-            at::FRONT_SCROLL_Y_SHOWN,
-            at::BACK_SCROLL_X_SHOWN,
-            at::BACK_SCROLL_Y_SHOWN,
-        ] {
+        let camera = game.camera_mut();
+        camera.shown_front_x = 0;
+        camera.shown_front_y = 0;
+        camera.shown_back_x = 0;
+        camera.shown_back_y = 0;
+        for address in [at::MAP_TILT_CENTER_Y, at::MAP_TILT_CENTER_X] {
             game.set_u16(address, 0);
         }
         game.set_u8(at::MUSIC_CONTROL, 0xf1);

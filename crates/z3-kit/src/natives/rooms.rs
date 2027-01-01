@@ -140,7 +140,7 @@ pub fn boulders(game: &mut Game<'_>, hooks: &mut impl RoomHooks, kind: u8) {
     if counter & 63 != 0 {
         return;
     }
-    let vertical_delta = ((game.get_u16(at::BACK_SCROLL_Y) >> 8) as u8)
+    let vertical_delta = ((game.camera().back_y >> 8) as u8)
         .wrapping_sub((game.get_u16(at::SPRCOLL_Y_BASE) >> 8) as u8)
         .wrapping_sub(2);
     if (vertical_delta as i8) < 0 {
@@ -148,11 +148,12 @@ pub fn boulders(game: &mut Game<'_>, hooks: &mut impl RoomHooks, kind: u8) {
     }
     if let Some((j, _)) = hooks.spawn_sprite(game, 0, kind, 15) {
         let x = game
-            .get_u16(at::BACK_SCROLL_X)
+            .camera()
+            .back_x
             .wrapping_add(u16::from(hooks.random_number(game) & 127))
             .wrapping_add(64);
         sprite_set_x(game, j, x);
-        sprite_set_y(game, j, game.get_u16(at::BACK_SCROLL_Y).wrapping_sub(0x30));
+        sprite_set_y(game, j, game.camera().back_y.wrapping_sub(0x30));
         write_index(game, at::SPRITE_FLOOR, j, 0);
         write_index(game, at::SPRITE_D, j, 0);
         write_index(game, at::SPRITE_Z, j, 0);
@@ -304,8 +305,8 @@ pub fn flying_tiles(
     kind: u8,
     places: [&[u8]; 2],
 ) {
-    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
-    let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+    let x = get_x(game, k).wrapping_sub(game.camera().back_x);
+    let y = get_y(game, k).wrapping_sub(game.camera().back_y);
     if x & 0xff00 != 0 || y & 0xff00 != 0 {
         return;
     }
@@ -399,8 +400,8 @@ pub fn crumbling_floor(
             game.set_controller_timer(k, timer.wrapping_sub(1));
             return;
         }
-        let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
-        let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+        let x = get_x(game, k).wrapping_sub(game.camera().back_x);
+        let y = get_y(game, k).wrapping_sub(game.camera().back_y);
         if x & 0xff00 == 0 && y & 0xff00 == 0 {
             let value = game.controller_scratch_c(k).wrapping_add(1);
             game.set_controller_scratch_c(k, value);
@@ -521,8 +522,8 @@ const FALL_TURNS: [u8; 8] = [255, 224, 192, 160, 128, 96, 64, 32];
 
 /// Someone falls in once the [`tripwire`] of the room is torn.
 pub fn falls_in(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8) {
-    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
-    let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+    let x = get_x(game, k).wrapping_sub(game.camera().back_x);
+    let y = get_y(game, k).wrapping_sub(game.camera().back_y);
     if x & 0xff00 != 0 || y & 0xff00 != 0 {
         return;
     }
@@ -591,8 +592,8 @@ const AROUND_Y: [u8; 16] = [
 
 /// Balls fly in from all walls.
 pub fn cannons_all_around(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8) {
-    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
-    let y = get_y(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+    let x = get_x(game, k).wrapping_sub(game.camera().back_x);
+    let y = get_y(game, k).wrapping_sub(game.camera().back_y);
     if (x | y) & 0xff00 != 0 || game.get_u8(at::FRAME_COUNTER) & 0xf != 0 {
         return;
     }
@@ -608,7 +609,7 @@ pub fn cannons_all_around(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: us
 
 /// Balls roll down, and a large one at times.
 pub fn cannons_above(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8) {
-    let x = get_x(game, k).wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+    let x = get_x(game, k).wrapping_sub(game.camera().back_x);
     if x & 0xff00 != 0 {
         game.set_controller_timer(k, 255);
         return;

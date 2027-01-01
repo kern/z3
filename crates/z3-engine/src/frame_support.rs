@@ -110,7 +110,7 @@ pub fn get_random_number(r: &mut Game<'_>) -> u8 {
 
 #[must_use]
 pub fn calculate_sfx_pan(r: &Game<'_>, x: u16) -> u8 {
-    let x = x.wrapping_sub(r.get_u16(at::BACK_SCROLL_X).wrapping_add(80));
+    let x = x.wrapping_sub(r.camera().back_x.wrapping_add(80));
     let o = if x < 80 {
         0
     } else {
@@ -126,7 +126,7 @@ pub fn link_calculate_sfx_pan(r: &Game<'_>) -> u8 {
 
 #[must_use]
 pub fn calculate_sfx_pan_arbitrary(r: &Game<'_>, a: u8) -> u8 {
-    TORCH_PANS[usize::from(a.wrapping_sub(r.get_u16(at::BACK_SCROLL_X) as u8) >> 5 & 7)]
+    TORCH_PANS[usize::from(a.wrapping_sub(r.camera().back_x as u8) >> 5 & 7)]
 }
 
 fn play_sfx_set_pan(r: &mut Game<'_>, a: u8) -> u8 {

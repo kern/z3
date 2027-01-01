@@ -1320,12 +1320,12 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::SUBMODULE_INDEX, 7);
         game.set_u8(at::BRIGHTNESS, 5);
-        game.set_u16(at::FRONT_SCROLL_X, 0x1000);
-        game.set_u16(at::BACK_SCROLL_X, 0x2000);
-        game.set_u16(at::FRONT_SCROLL_Y, 0x3000);
-        game.set_u16(at::BACK_SCROLL_Y, 0x4000);
-        game.set_u16(at::BG1_X_OFFSET, 0x12);
-        game.set_u16(at::BG1_Y_OFFSET, 0x34);
+        game.camera_mut().front_x = 0x1000;
+        game.camera_mut().back_x = 0x2000;
+        game.camera_mut().front_y = 0x3000;
+        game.camera_mut().back_y = 0x4000;
+        game.camera_mut().shake_x = 0x12;
+        game.camera_mut().shake_y = 0x34;
         let dictionary: [&[u8]; 0] = [];
         let messages: [&[u8]; 0] = [];
         let assets = MessagingAssets {
@@ -1351,10 +1351,10 @@ mod tests {
 
         assert_eq!(services.interface_steps, [true]);
         assert_eq!(game.get_u8(at::BRIGHTNESS), 4);
-        assert_eq!(game.get_u16(at::BACK_SCROLL_X_SHOWN), 0x2012);
-        assert_eq!(game.get_u16(at::FRONT_SCROLL_X_SHOWN), 0x1012);
-        assert_eq!(game.get_u16(at::BACK_SCROLL_Y_SHOWN), 0x4034);
-        assert_eq!(game.get_u16(at::FRONT_SCROLL_Y_SHOWN), 0x3034);
+        assert_eq!(game.camera().shown_back_x, 0x2012);
+        assert_eq!(game.camera().shown_front_x, 0x1012);
+        assert_eq!(game.camera().shown_back_y, 0x4034);
+        assert_eq!(game.camera().shown_front_y, 0x3034);
     }
 
     #[test]

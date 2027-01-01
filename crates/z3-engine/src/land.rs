@@ -263,25 +263,20 @@ const fn cell_of((column, row): TilePlace) -> usize {
 }
 
 /// High bytes of places in the world, with how many follow each other.
-const HIGH_ACROSS: [(Field, usize); 16] = [
+const HIGH_ACROSS: [(Field, usize); 11] = [
     (at::LINK_X_COORD_COPY.at(1), 1),
     (at::LINK_X_COORD_PREV.at(1), 1),
     (at::LINK_X_COORD_CACHED.at(1), 1),
     (at::LINK_X_COORD_SAFE_RETURN_HI, 1),
     (at::AREA_LINK_X.at(1), 1),
     (at::BOOMERANG_TEMP_X.at(1), 1),
-    (at::BACK_SCROLL_X.at(1), 1),
-    (at::BACK_SCROLL_X_SHOWN.at(1), 1),
     (at::BACK_SCROLL_X_CACHED.at(1), 1),
-    (at::FRONT_SCROLL_X.at(1), 1),
-    (at::FRONT_SCROLL_X_SHOWN.at(1), 1),
     (at::MAPBAK_BACK_SCROLL_X.at(1), 1),
     (at::MAPBAK_FRONT_SCROLL_X.at(1), 1),
     (at::CUR_SPRITE_X.at(1), 1),
     (at::FOLLOWER_X_HI, 20),
-    (at::CAMERA_X_COORD_SCROLL_LOW.at(1), 1),
 ];
-const HIGH_DOWN: [(Field, usize); 18] = [
+const HIGH_DOWN: [(Field, usize); 13] = [
     (at::LINK_Y_COORD_ORIGINAL.at(1), 1),
     (at::LINK_Y_COORD_COPY.at(1), 1),
     (at::LINK_Y_COORD_PREV.at(1), 1),
@@ -289,17 +284,12 @@ const HIGH_DOWN: [(Field, usize); 18] = [
     (at::LINK_Y_COORD_SAFE_RETURN_HI, 1),
     (at::AREA_LINK_Y.at(1), 1),
     (at::BOOMERANG_TEMP_Y.at(1), 1),
-    (at::BACK_SCROLL_Y.at(1), 1),
-    (at::BACK_SCROLL_Y_SHOWN.at(1), 1),
     (at::BACK_SCROLL_Y_CACHED.at(1), 1),
-    (at::FRONT_SCROLL_Y.at(1), 1),
-    (at::FRONT_SCROLL_Y_SHOWN.at(1), 1),
     (at::MAPBAK_BACK_SCROLL_Y.at(1), 1),
     (at::MAPBAK_FRONT_SCROLL_Y.at(1), 1),
     (at::CUR_SPRITE_Y.at(1), 1),
     (at::TILEDETECT_WHICH_Y_POS.at(1), 1),
     (at::FOLLOWER_Y_HI, 20),
-    (at::CAMERA_Y_COORD_SCROLL_LOW.at(1), 1),
 ];
 
 impl GameState {
@@ -372,10 +362,7 @@ impl GameState {
     /// The place at the top left corner of the original's part of the picture.
     #[must_use]
     pub fn camera_place(&self) -> WidePlace {
-        self.wide_place(
-            self.get_u16(at::BACK_SCROLL_X),
-            self.get_u16(at::BACK_SCROLL_Y),
-        )
+        self.wide_place(self.camera().back_x, self.camera().back_y)
     }
 
     /// Where the character in a slot is.
@@ -536,6 +523,7 @@ impl GameState {
         let (x, y) = ((across * MOVE) as u16, (down * MOVE) as u16);
         self.hero.x = self.hero.x.wrapping_sub(x);
         self.hero.y = self.hero.y.wrapping_sub(y);
+        self.camera.move_back(x, y);
         self.characters.move_places(x, y);
         self.effects.move_places(x, y);
         self.controllers.move_places(x, y);
@@ -654,6 +642,9 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     ] {
         game.set_u8(flag, 0);
     }
+    let camera = game.camera_mut();
+    camera.shake_x = 0;
+    camera.shake_y = 0;
     for word in [
         at::OVERWORLD_SCREEN_INDEX,
         at::OVERWORLD_AREA_INDEX,
@@ -662,8 +653,6 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
         at::NUM_MEMORIZED_TILES,
         at::OVERWORLD_OFFSET_BASE_X,
         at::OVERWORLD_OFFSET_BASE_Y,
-        at::BG1_X_OFFSET,
-        at::BG1_Y_OFFSET,
     ] {
         game.set_u16(word, 0);
     }
@@ -755,20 +744,14 @@ fn move_camera(game: &mut Game<'_>) {
     };
     let (left, top) = game.memory().origin();
     let (x, y) = ((start(0, x) - left) as u16, (start(1, y) - top) as u16);
-    for place in [
-        at::BACK_SCROLL_X,
-        at::BACK_SCROLL_X_SHOWN,
-        at::FRONT_SCROLL_X,
-    ] {
-        game.set_u16(place, x);
-    }
-    for place in [
-        at::BACK_SCROLL_Y,
-        at::BACK_SCROLL_Y_SHOWN,
-        at::FRONT_SCROLL_Y,
-    ] {
-        game.set_u16(place, y);
-    }
+    let camera = game.camera_mut();
+    camera.back_x = x;
+    camera.shown_back_x = x;
+    camera.front_x = x;
+    let camera = game.camera_mut();
+    camera.back_y = y;
+    camera.shown_back_y = y;
+    camera.front_y = y;
 }
 
 fn keep_window_near(game: &mut Game<'_>) {

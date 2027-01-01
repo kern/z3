@@ -561,8 +561,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 if self.game.hero().facing == 0
                     && x.wrapping_sub(self.game.hero().x).wrapping_add(39) < 47
                     && y.wrapping_sub(self.game.hero().y).wrapping_add(40) < 46
-                    && self.game.get_u16(at::BG1_X_OFFSET) | self.game.get_u16(at::BG1_Y_OFFSET)
-                        != 0
+                    && self.game.camera().shake_x | self.game.camera().shake_y != 0
                 {
                     self.game.set_sprite_ai_state(k, 1);
                 }
@@ -618,9 +617,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     u16::from_le_bytes([self.game.sprite(k).y_low(), self.game.sprite(k).y_high()]);
                 if x.wrapping_sub(self.game.hero().x).wrapping_add(24) < 65
                     && y.wrapping_sub(self.game.hero().y).wrapping_add(32) < 81
-                    && (self.game.get_u16(at::BG1_X_OFFSET) | self.game.get_u16(at::BG1_Y_OFFSET))
-                        as u8
-                        != 0
+                    && (self.game.camera().shake_x | self.game.camera().shake_y) as u8 != 0
                 {
                     self.game.set_sprite_velocity_z(k, 20);
                     self.game.set_sprite_ai_state(k, 1);
@@ -2671,14 +2668,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         self.body().sprite_move_xy(k);
         self.bat_crash_draw_hardcoded_garbage(k);
-        self.game.set_u16(at::BG1_Y_OFFSET, 0);
+        self.game.camera_mut().shake_y = 0;
         let shake = self.game.sprite(k).aux3_delay();
         if shake != 0 {
             if shake == 1 {
                 self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
             }
-            self.game
-                .set_u16(at::BG1_Y_OFFSET, if shake & 1 != 0 { 1 } else { u16::MAX });
+            self.game.camera_mut().shake_y = if shake & 1 != 0 { 1 } else { u16::MAX };
         }
         if self.game.sprite(k).main_delay() == 0 {
             let gfx = self.game.sprite(k).graphics().wrapping_add(1) & 3;
@@ -3557,8 +3553,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.runtime.sfx3_with_pan(self.game, j, 0x1e);
         self.game.set_sprite_scratch_c(j, 1);
         let random = self.runtime.random_number(self.game);
-        let mut x = self.game.get_u16(at::BACK_SCROLL_X);
-        let mut y = self.game.get_u16(at::BACK_SCROLL_Y);
+        let mut x = self.game.camera().back_x;
+        let mut y = self.game.camera().back_y;
         if random & 2 != 0 {
             x = x.wrapping_add(random as u16);
             y = y.wrapping_add(OFFSET[usize::from(random & 1)] as u16);
@@ -3718,7 +3714,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.body().cel_allocate_from_region_b(12);
         let world_y =
             u16::from_le_bytes([self.game.sprite(k).y_low(), self.game.sprite(k).y_high()]);
-        let screen_y = world_y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
+        let screen_y = world_y.wrapping_sub(self.game.camera().back_y);
         let cel_base = crate::cel::current_index(self.game);
         for i in (0..3).rev() {
             crate::cel::set_helper0(

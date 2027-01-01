@@ -1403,8 +1403,8 @@ impl<S: GameServices> GameLoop<'_, '_, '_, S> {
 }
 
 pub fn setup_world_map_registers(game: &mut Game<'_>) {
-    game.set_u16(at::FRONT_SCROLL_X, 0x80);
-    game.set_u16(at::FRONT_SCROLL_Y, 0xc8);
+    game.camera_mut().front_x = 0x80;
+    game.camera_mut().front_y = 0xc8;
     game.set_u16(at::MAP_TILT_CENTER_Y, 0x1c9);
     game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
     for address in [
@@ -1421,14 +1421,12 @@ pub fn setup_world_map_registers(game: &mut Game<'_>) {
         game.set_u8(at::MAP_ZOOM_TIMER, 12);
         game.set_u8(at::OVERWORLD_MAP_FLAGS, 1);
         let y = ((game.get_u16(at::LINK_Y_COORD_SPEXIT) >> 4).wrapping_sub(0x48)) & !1;
-        game.set_u16(at::FRONT_SCROLL_Y, y);
+        game.camera_mut().front_y = y;
         game.set_u16(at::MAP_TILT_CENTER_Y, y.wrapping_add(0x100));
         let x = (game.get_u16(at::LINK_X_COORD_SPEXIT) >> 4).wrapping_sub(0x80) as i16;
         let scaled = ((5 * x.unsigned_abs()) >> 1) as i16;
-        game.set_u16(
-            at::FRONT_SCROLL_X,
-            (if x < 0 { -scaled } else { scaled } as u16).wrapping_add(0x80) & !1,
-        );
+        game.camera_mut().front_x =
+            (if x < 0 { -scaled } else { scaled } as u16).wrapping_add(0x80) & !1;
     } else if game.get_u8(at::MAIN_MODULE_INDEX) != 20 {
         game.set_u8(at::MAP_ZOOM_STEP, 4);
         game.set_u8(at::MAP_ZOOM_TIMER, 33);

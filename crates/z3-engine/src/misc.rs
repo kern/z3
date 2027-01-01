@@ -454,8 +454,8 @@ pub fn module16_04_fade_and_end<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if v != 0 {
         return;
     }
-    r.set_u16(at::BG1_X_OFFSET, 0);
-    r.set_u16(at::BG1_Y_OFFSET, 0);
+    r.camera_mut().shake_x = 0;
+    r.camera_mut().shake_y = 0;
     r.hero_mut().step_y = 0;
     r.hero_mut().is_held = 0;
     hooks.call(r, MiscCall::PaletteRevertSwap);
@@ -836,7 +836,7 @@ mod tests {
     fn sound_pan_uses_signed_wrapped_screen_delta() {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
-        r.set_u16(at::BACK_SCROLL_X, 100);
+        r.camera_mut().back_x = 100;
         assert_eq!(calculate_sfx_pan(&r, 99), 0x80);
         assert_eq!(calculate_sfx_pan(&r, 259), 0);
         assert_eq!(calculate_sfx_pan(&r, 260), 0x40);

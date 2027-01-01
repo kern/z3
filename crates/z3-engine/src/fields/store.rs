@@ -51,13 +51,13 @@ macro_rules! numbers {
 
 numbers! { u8 i8 u16 }
 
-impl<const N: usize> Bytes for [u8; N] {
+impl<T: Bytes, const N: usize> Bytes for [T; N] {
     fn byte(&self, offset: usize) -> u8 {
-        self[offset]
+        self[offset / size_of::<T>()].byte(offset % size_of::<T>())
     }
 
     fn set_byte(&mut self, offset: usize, value: u8) {
-        self[offset] = value;
+        self[offset / size_of::<T>()].set_byte(offset % size_of::<T>(), value);
     }
 }
 

@@ -203,8 +203,8 @@ impl Game<'_> {
     /// [`Self::stop_drawing_near`].
     pub(crate) fn draw_near(&mut self, x: u16, y: u16) {
         if self.memory().reach().is_some() {
-            let x = x.wrapping_sub(self.get_u16(at::BACK_SCROLL_X));
-            let y = y.wrapping_sub(self.get_u16(at::BACK_SCROLL_Y));
+            let x = x.wrapping_sub(self.camera().back_x);
+            let y = y.wrapping_sub(self.camera().back_y);
             self.bytes_mut().drawing_near = Some(spot(x, y));
         }
     }

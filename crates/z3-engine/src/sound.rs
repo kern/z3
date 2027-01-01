@@ -149,7 +149,7 @@ mod tests {
     fn emitter_coordinates_and_existing_pan_bits_are_preserved() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::BACK_SCROLL_X, 0x300);
+        game.camera_mut().back_x = 0x300;
         game.hero_mut().x = 0x380;
         assert_eq!(SoundRequest::at_player(&game, 0x1c).raw(), 0x1c);
         assert_eq!(SoundRequest::at_world_x(&game, 0x1c, 0x330).raw(), 0x9c);

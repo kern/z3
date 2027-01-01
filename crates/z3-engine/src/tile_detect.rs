@@ -180,11 +180,11 @@ pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, ind
     if game.get_u8(at::DUNG_HDR_COLLISION) == 2 {
         game.hero_mut().layer = 1;
         let x2 = x
-            .wrapping_add(game.get_u16(at::FRONT_SCROLL_X))
-            .wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+            .wrapping_add(game.camera().front_x)
+            .wrapping_sub(game.camera().back_x);
         let y2 = y
-            .wrapping_add(game.get_u16(at::FRONT_SCROLL_Y))
-            .wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+            .wrapping_add(game.camera().front_y)
+            .wrapping_sub(game.camera().back_y);
         hookshot_single_layer(game, hooks, x2, y2, direction);
         game.hero_mut().layer = 0;
     }

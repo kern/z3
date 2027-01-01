@@ -361,11 +361,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if delay == 0 {
                     self.game.set_sprite_ai_state(slot, 2);
                     self.game.set_sprite_main_delay(slot, 127);
-                    self.game.set_u16(at::BG1_X_OFFSET, 0);
+                    self.game.camera_mut().shake_x = 0;
                     self.game.set_sprite_graphics(slot, 4);
                 } else {
-                    self.game
-                        .set_u16(at::BG1_X_OFFSET, if delay & 1 != 0 { 0xffff } else { 1 });
+                    self.game.camera_mut().shake_x = if delay & 1 != 0 { 0xffff } else { 1 };
                     self.game.hero_mut().is_held = 1;
                 }
             }

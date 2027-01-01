@@ -7,6 +7,7 @@
 
 use crate::ancilla_state::Effects;
 use crate::artwork::Placed;
+use crate::camera::Camera;
 use crate::cues::Cue;
 use crate::delays::LargeDelays;
 use crate::facts::Facts;
@@ -35,6 +36,7 @@ pub struct GameState {
     pub(crate) characters: Characters,
     pub(crate) effects: Effects,
     pub(crate) controllers: Controllers,
+    pub(crate) camera: Camera,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -63,6 +65,7 @@ impl PartialEq for GameState {
             && self.characters == other.characters
             && self.effects == other.effects
             && self.controllers == other.controllers
+            && self.camera == other.camera
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -110,6 +113,7 @@ impl GameState {
             characters: Characters::default(),
             effects: Effects::default(),
             controllers: Controllers::default(),
+            camera: Camera::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -172,12 +176,13 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 8] = [
+        let owners: [&dyn Stored; 9] = [
             &self.hero,
             &self.pack,
             &self.characters,
             &self.effects,
             &self.controllers,
+            &self.camera,
             &self.garnish,
             &*self.quest_state,
             &self.world,
@@ -186,17 +191,27 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 8] = [
+        let owners: [&mut dyn Stored; 9] = [
             &mut self.hero,
             &mut self.pack,
             &mut self.characters,
             &mut self.effects,
             &mut self.controllers,
+            &mut self.camera,
             &mut self.garnish,
             &mut *self.quest_state,
             &mut self.world,
         ];
         (&mut self.memory, owners.into_iter())
+    }
+
+    #[must_use]
+    pub fn camera(&self) -> &Camera {
+        &self.camera
+    }
+
+    pub fn camera_mut(&mut self) -> &mut Camera {
+        &mut self.camera
     }
 
     #[must_use]

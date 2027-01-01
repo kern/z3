@@ -1031,8 +1031,8 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn bring_menu_down(&mut self) {
-        let y = self.game.get_u16(at::TEXT_SCROLL_Y).wrapping_sub(8);
-        self.game.set_u16(at::TEXT_SCROLL_Y, y);
+        let y = self.game.camera().text_y.wrapping_sub(8);
+        self.game.camera_mut().text_y = y;
         if y == 0xff18 {
             self.increment(at::OVERWORLD_MAP_STATE);
         }
@@ -1095,7 +1095,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         if self.game.get_u8(at::BUTTONS_HELD) & JOY_SELECT != 0
             && self.game.quest().hero_is_armed(self.game.memory())
         {
-            self.game.set_u16(at::TEXT_SCROLL_Y, 0xfff8);
+            self.game.camera_mut().text_y = 0xfff8;
             self.close_menu();
             self.runtime.display_select_menu(self.game);
             return;
@@ -1170,8 +1170,8 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn close_menu(&mut self) {
-        let y = self.game.get_u16(at::TEXT_SCROLL_Y).wrapping_add(8);
-        self.game.set_u16(at::TEXT_SCROLL_Y, y);
+        let y = self.game.camera().text_y.wrapping_add(8);
+        self.game.camera_mut().text_y = y;
         if y != 0 {
             return;
         }

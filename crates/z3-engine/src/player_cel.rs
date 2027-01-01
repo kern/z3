@@ -885,7 +885,7 @@ pub fn calculate_x_offset_relative_link(game: &mut Game<'_>, x: u8) {
         .hero()
         .x
         .wrapping_add((x as i8 as i16) as u16)
-        .wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+        .wrapping_sub(game.camera().back_x);
     game.set_u16(at::BIT9_OF_XCOORD, (result >> 8) & 1);
 }
 
@@ -975,7 +975,7 @@ pub fn draw_dungeon_fall_shadow(game: &mut Game<'_>, r4loc: usize, mut x: u8) {
     let y = game
         .get_u16(at::TILEDETECT_WHICH_Y_POS)
         .wrapping_sub(12)
-        .wrapping_sub(game.get_u16(at::BACK_SCROLL_Y))
+        .wrapping_sub(game.camera().back_y)
         .wrapping_add(29) as u8;
     let table = if game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) != 0 {
         kShadow_cel_indexes_1
@@ -1077,8 +1077,8 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
         }
         game.hero_mut().y = y_backup.wrapping_add(kPlayerCel_StairsOffsY[t] as i16 as u16);
     }
-    let xcoord = game.hero().x.wrapping_sub(game.get_u16(at::BACK_SCROLL_X)) as u8;
-    let ycoord = game.hero().y.wrapping_sub(game.get_u16(at::BACK_SCROLL_Y)) as u8;
+    let xcoord = game.hero().x.wrapping_sub(game.camera().back_x) as u8;
+    let ycoord = game.hero().y.wrapping_sub(game.camera().back_y) as u8;
     game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
     game.set_u8(at::PLAYER_CEL_X_OFFSET, 0x80);
     let foot = game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) != 0;
@@ -1523,7 +1523,7 @@ fn draw_normal_shadow(game: &mut Game<'_>, foot: bool, x: u8, r4: usize) {
     let oy = game
         .hero()
         .y
-        .wrapping_sub(game.get_u16(at::BACK_SCROLL_Y))
+        .wrapping_sub(game.camera().back_y)
         .wrapping_add(kOffsToShadowGivenDir_Y[dir] as i16 as u16);
     if oy >= 256 {
         return;
@@ -1595,8 +1595,8 @@ fn draw_body(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r2: usize, r4: usize
 }
 
 fn apply_visibility(game: &mut Game<'_>, hooks: &impl PlayerCelHooks, foot: bool, r4: usize) {
-    let x = game.hero().x.wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
-    let y = game.hero().y.wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+    let x = game.hero().x.wrapping_sub(game.camera().back_x);
+    let y = game.hero().y.wrapping_sub(game.camera().back_y);
     let doorway = game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0
         && (!(4..252).contains(&x) || !(4..224).contains(&y));
     let mut hide_shadow = true;
@@ -1709,7 +1709,7 @@ mod tests {
         game.hero_mut().tool_buttons = 0x80;
         game.hero_mut().sword_step = 2;
         game.hero_mut().x = 0x1f8;
-        game.set_u16(at::BACK_SCROLL_X, 0);
+        game.camera_mut().back_x = 0;
         game.set_u16(at::CEL_PRIORITY_VALUE, 0x2000);
         game.set_u16(at::LINK_PALETTE_BITS_OF_CEL, 0xe00);
         assert_eq!(
@@ -1740,7 +1740,7 @@ mod tests {
         game.hero_mut().sword_step = 2;
         game.hero_mut().facing = 0;
         game.hero_mut().x = 0x1f8;
-        game.set_u16(at::BACK_SCROLL_X, 0);
+        game.camera_mut().back_x = 0;
         game.set_u16(at::CEL_PRIORITY_VALUE, 0x2000);
         game.set_u16(at::LINK_PALETTE_BITS_OF_CEL, 0xe00);
         let mut expected = game.memory().to_image();

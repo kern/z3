@@ -1,6 +1,7 @@
 //! The engine's view of the state it is working on.
 
 use crate::ancilla_state::{AncillaMut, AncillaRef};
+use crate::camera::Camera;
 use crate::fields as at;
 use crate::game_state::GameState;
 use crate::hero::Hero;
@@ -47,6 +48,15 @@ impl<'a> Game<'a> {
     }
 
     /// What the hero owns.
+    #[must_use]
+    pub fn camera(&self) -> &Camera {
+        self.bytes.camera()
+    }
+
+    pub fn camera_mut(&mut self) -> &mut Camera {
+        self.bytes.camera_mut()
+    }
+
     #[must_use]
     pub fn pack(&self) -> &Pack {
         self.bytes.pack()

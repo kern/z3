@@ -365,7 +365,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             .game
             .sprite(k)
             .y_low()
-            .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y))
+            .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0])
             >= 0xd0
         {
             self.game.set_sprite_state(k, 0);

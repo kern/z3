@@ -358,7 +358,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if j == 0 {
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_u16(at::BG1_X_OFFSET, 0);
+                    self.game.camera_mut().shake_x = 0;
                     self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
                     self.game.set_sprite_velocity_z(k, 48);
                     self.game.set_sprite_velocity_x(k, 0);
@@ -367,8 +367,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     if j == 0xbf {
                         self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
                     }
-                    self.game
-                        .set_u16(at::BG1_X_OFFSET, if j & 1 != 0 { u16::MAX } else { 1 });
+                    self.game.camera_mut().shake_x = if j & 1 != 0 { u16::MAX } else { 1 };
                     self.game.hero_mut().is_held = 1;
                 }
             }

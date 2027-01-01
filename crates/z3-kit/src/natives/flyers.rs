@@ -881,10 +881,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.hero_mut().speed_y = 0;
             self.game.hero_mut().step_y = 0;
             self.game.hero_mut().step_x = 0;
-            if y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
-                .wrapping_sub(16)
-                >= 0x100
-            {
+            if y.wrapping_sub(self.game.camera().back_y).wrapping_sub(16) >= 0x100 {
                 self.game.hero_mut().is_held = 0;
                 self.game.hero_mut().untouchable = 0;
                 carries_off(self);

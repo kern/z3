@@ -447,8 +447,8 @@ pub fn animate_movement<H: TagalongHooks>(
     r.set_u16(at::CEL_EXT_CUR_PTR, 0xa20 + spr_offs);
     r.set_u16(at::CEL_CUR_PTR, 0x800 + spr_offs * 4);
     let mut oi = usize::from(spr_offs);
-    let scrolly = yin.wrapping_sub(r.get_u16(at::BACK_SCROLL_Y));
-    let scrollx = xin.wrapping_sub(r.get_u16(at::BACK_SCROLL_X));
+    let scrolly = yin.wrapping_sub(r.camera().back_y);
+    let scrollx = xin.wrapping_sub(r.camera().back_x);
     let mut sk = 0usize;
     let mut draw_extra = true;
     if follower == 1 || follower == 6 || ain & 0x20 == 0 {

@@ -290,7 +290,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_graphics(k, [6, 14][self.game.sprite(k).scratch_d() as usize]);
             }
             16 => {
-                self.game.set_u16(at::BG1_Y_OFFSET, 0);
+                self.game.camera_mut().shake_y = 0;
                 if delay != 0 {
                     if delay == 1 {
                         does(self, k, King::Shakes(false));
@@ -304,14 +304,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                             does(self, k, King::Threatens);
                         }
                     } else {
-                        self.game.set_u16(
-                            at::BG1_Y_OFFSET,
-                            if delay.wrapping_sub(1) & 1 != 0 {
-                                u16::MAX
-                            } else {
-                                1
-                            },
-                        );
+                        self.game.camera_mut().shake_y = if delay.wrapping_sub(1) & 1 != 0 {
+                            u16::MAX
+                        } else {
+                            1
+                        };
                         self.game.hero_mut().is_held = 1;
                     }
                 } else {
