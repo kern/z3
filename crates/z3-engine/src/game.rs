@@ -15,6 +15,7 @@ use crate::game_state::GameState;
 use crate::ground::Ground;
 use crate::hero::Hero;
 use crate::look::Look;
+use crate::maps::Maps;
 use crate::menu::Menu;
 use crate::movables::Movables;
 use crate::pack::Pack;
@@ -23,6 +24,7 @@ use crate::room::Room;
 use crate::scene::Scene;
 use crate::solid::Solid;
 use crate::sounds::Sounds;
+use crate::spark::Spark;
 use crate::stairs::Stairs;
 use crate::strip::Strip;
 use crate::window::Window;
@@ -255,6 +257,24 @@ impl<'a> Game<'a> {
 
     pub fn returns_mut(&mut self) -> &mut Returns {
         self.bytes.returns_mut()
+    }
+
+    #[must_use]
+    pub fn maps(&self) -> &Maps {
+        self.bytes.maps()
+    }
+
+    pub fn maps_mut(&mut self) -> &mut Maps {
+        self.bytes.maps_mut()
+    }
+
+    #[must_use]
+    pub fn spark(&self) -> &Spark {
+        self.bytes.spark()
+    }
+
+    pub fn spark_mut(&mut self) -> &mut Spark {
+        self.bytes.spark_mut()
     }
 
     #[must_use]

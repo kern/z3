@@ -2750,10 +2750,10 @@ mod tests {
             // Region A starts at byte 0x30 after Cel_ResetRegionBases.  Weapon
             // tink reserves four cel entries even when no ancilla slots exist.
             game.set_u16(at::CEL_REGION_BASE, 0x30);
-            game.set_u8(at::REPULSESPARK_TIMER, 3); // repulsespark_timer
-            game.set_u8(at::REPULSESPARK_ANIM_DELAY, 1); // repulsespark_anim_delay
-            game.set_u8(at::REPULSESPARK_X_LO, 0x40); // repulsespark_x_lo
-            game.set_u8(at::REPULSESPARK_Y_LO, 0x50); // repulsespark_y_lo
+            game.spark_mut().step = 3; // repulsespark_timer
+            game.spark_mut().delay = 1; // repulsespark_anim_delay
+            game.spark_mut().x = 0x40; // repulsespark_x_lo
+            game.spark_mut().y = 0x50; // repulsespark_y_lo
 
             SpriteHooks::ancilla_main(services, &mut game);
 

@@ -2457,24 +2457,18 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn weapon_tink(&mut self) {
-        if self.game.get_u8(at::REPULSESPARK_TIMER) == 0 {
+        if self.game.spark().step == 0 {
             return;
         }
         self.game.cast_mut().are_alert = 2;
-        let delay = self
-            .game
-            .get_u8(at::REPULSESPARK_ANIM_DELAY)
-            .wrapping_sub(1);
-        self.game.set_u8(at::REPULSESPARK_ANIM_DELAY, delay);
+        let delay = self.game.spark().delay.wrapping_sub(1);
+        self.game.spark_mut().delay = delay;
         if (delay as i8) < 0 {
-            self.game.set_u8(
-                at::REPULSESPARK_TIMER,
-                self.game.get_u8(at::REPULSESPARK_TIMER).wrapping_sub(1),
-            );
-            self.game.set_u8(at::REPULSESPARK_ANIM_DELAY, 1);
+            self.game.spark_mut().step = self.game.spark().step.wrapping_sub(1);
+            self.game.spark_mut().delay = 1;
         }
         let region = if self.game.drawing().sorts != 0 {
-            if self.game.get_u8(at::REPULSESPARK_FLOOR_STATUS) != 0 {
+            if self.game.spark().layer != 0 {
                 b'F'
             } else {
                 b'D'
@@ -2485,20 +2479,21 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.runtime.allocate_cel_region(self.game, region, 0x10);
         let x = self
             .game
-            .get_u8(at::REPULSESPARK_X_LO)
+            .spark()
+            .x
             .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
         let y = self
             .game
-            .get_u8(at::REPULSESPARK_Y_LO)
+            .spark()
+            .y
             .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
         if x >= 0xf8 || y >= 0xf0 {
-            self.game.set_u8(at::REPULSESPARK_TIMER, 0);
+            self.game.spark_mut().step = 0;
             return;
         }
         let index = self.current_cel_index();
-        let flags =
-            [0x22, 0x12, 0x22, 0x22][usize::from(self.game.get_u8(at::REPULSESPARK_FLOOR_STATUS))];
-        let timer = self.game.get_u8(at::REPULSESPARK_TIMER);
+        let flags = [0x22, 0x12, 0x22, 0x22][usize::from(self.game.spark().layer)];
+        let timer = self.game.spark().step;
         if timer >= 3 {
             cel::set_plain(
                 self.game,

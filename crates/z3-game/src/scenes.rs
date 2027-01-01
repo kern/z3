@@ -54,9 +54,9 @@ impl QuestScenes for OriginalScenes {
         camera.shown_front_y = 0;
         camera.shown_back_x = 0;
         camera.shown_back_y = 0;
-        for address in [at::MAP_TILT_CENTER_Y, at::MAP_TILT_CENTER_X] {
-            game.set_u16(address, 0);
-        }
+        let maps = game.maps_mut();
+        maps.center_y = 0;
+        maps.center_x = 0;
         game.sounds_mut().song = 0xf1;
         game.set_u8(at::ATTRACT_SEQUENCE, 0);
         game.scene_mut().module = 0;

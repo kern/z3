@@ -4,6 +4,7 @@
 
 use crate::fields::{self as at, Field};
 use crate::game::Game;
+use crate::maps::Maps;
 use crate::numbers::Amount;
 use crate::quest::{Celebration, MirroredFollower, SystemMessage};
 use crate::returns::Checkpoint;
@@ -8034,10 +8035,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if world != 0 {
                 let y = self.game.hero().y;
                 let x = self.game.hero().x;
-                self.game.set_u8(at::BIRD_TRAVEL_Y_LO + 0xf, y as u8);
-                self.game.set_u8(at::BIRD_TRAVEL_Y_HI + 0xf, (y >> 8) as u8);
-                self.game.set_u8(at::BIRD_TRAVEL_X_LO + 0xf, x as u8);
-                self.game.set_u8(at::BIRD_TRAVEL_X_HI + 0xf, (x >> 8) as u8)
+                self.game.maps_mut().set_mark(Maps::PORTAL, (x, y));
             }
             self.game.scene_mut().step = 35;
             self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);

@@ -29,6 +29,7 @@ use crate::groups::CharacterGroup;
 use crate::hero::Hero;
 use crate::land::Lands;
 use crate::look::Look;
+use crate::maps::Maps;
 use crate::menu::Menu;
 use crate::movables::Movables;
 use crate::numbers::LargeAmounts;
@@ -42,6 +43,7 @@ use crate::saves::Saves;
 use crate::scene::Scene;
 use crate::solid::Solid;
 use crate::sounds::Sounds;
+use crate::spark::Spark;
 use crate::sprite_state::Characters;
 use crate::stairs::Stairs;
 use crate::strip::Strip;
@@ -79,6 +81,8 @@ pub struct GameState {
     pub(crate) doors: Doors,
     pub(crate) movables: Movables,
     pub(crate) returns: Returns,
+    pub(crate) maps: Maps,
+    pub(crate) spark: Spark,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -128,6 +132,8 @@ impl PartialEq for GameState {
             && self.doors == other.doors
             && self.movables == other.movables
             && self.returns == other.returns
+            && self.maps == other.maps
+            && self.spark == other.spark
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -196,6 +202,8 @@ impl GameState {
             doors: Doors::default(),
             movables: Movables::default(),
             returns: Returns::default(),
+            maps: Maps::default(),
+            spark: Spark::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -258,7 +266,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 29] = [
+        let owners: [&dyn Stored; 31] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -286,6 +294,8 @@ impl GameState {
             &self.doors,
             &self.movables,
             &self.returns,
+            &self.maps,
+            &self.spark,
             &self.garnish,
             &self.world,
         ];
@@ -293,7 +303,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 29] = [
+        let owners: [&mut dyn Stored; 31] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -321,6 +331,8 @@ impl GameState {
             &mut self.doors,
             &mut self.movables,
             &mut self.returns,
+            &mut self.maps,
+            &mut self.spark,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -514,6 +526,24 @@ impl GameState {
 
     pub fn returns_mut(&mut self) -> &mut Returns {
         &mut self.returns
+    }
+
+    #[must_use]
+    pub fn maps(&self) -> &Maps {
+        &self.maps
+    }
+
+    pub fn maps_mut(&mut self) -> &mut Maps {
+        &mut self.maps
+    }
+
+    #[must_use]
+    pub fn spark(&self) -> &Spark {
+        &self.spark
+    }
+
+    pub fn spark_mut(&mut self) -> &mut Spark {
+        &mut self.spark
     }
 
     #[must_use]

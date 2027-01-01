@@ -544,7 +544,7 @@ fn show_panel(state: &mut GameState) {
             }
         })
     });
-    let cell = state.get_u16(at::TEXT_MSGBOX_TOPLEFT) & 0x3ff;
+    let cell = state.dialogue().box_corner & 0x3ff;
     state.place_artwork(Placed {
         image: PANEL.clone(),
         origin: Origin::Screen,

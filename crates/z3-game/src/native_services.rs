@@ -120,8 +120,8 @@ impl AttractRuntime for NativeGameServices<'_> {
         game.display_mut().blend_layers = 0;
         game.camera_mut().front_x = 0x80;
         game.camera_mut().front_y = 0xc8;
-        game.set_u16(at::MAP_TILT_CENTER_Y, 0x1c9);
-        game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
+        game.maps_mut().center_y = 0x1c9;
+        game.maps_mut().center_x = 0x100;
         game.set_u8(at::ATTRACT_SEQUENCE, 0);
         game.hero_mut().set_z_low(0);
         game.set_u8(at::ATTRACT_VAR10, 0);
@@ -599,15 +599,7 @@ impl FileSelectRuntime for NativeGameServices<'_> {
     fn copy_selected_save_to_memory(&mut self, game: &mut Game<'_>, save_file: &[u8], slot: usize) {
         // CopySaveToWRAM clears the bird-travel scratch slot before loading a
         // selected file. These values can survive a save/quit into file select.
-        for address in [
-            at::BIRD_TRAVEL_X_LO + 0xf,
-            at::BIRD_TRAVEL_X_HI + 0xf,
-            at::BIRD_TRAVEL_Y_LO + 0xf,
-            at::BIRD_TRAVEL_Y_HI + 0xf,
-            at::BIRDTRAVEL_VAR1 + 0xf,
-        ] {
-            game.set_u8(address, 0);
-        }
+        game.maps_mut().forget_portal();
         game.bytes_mut()
             .load_saved_game(&save_file[slot * 0x500..(slot + 1) * 0x500]);
         game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 7);

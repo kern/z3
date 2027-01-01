@@ -1432,7 +1432,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     .wrapping_add(carry),
             );
             self.game.set_sprite_main_delay(j, 2);
-            self.game.set_u8(at::INTRO_TIMES_PAL_FLASH, 32);
+            self.game.look_mut().flashes = 32;
         }
     }
     pub fn toppo_flustered(&mut self, k: usize) {
@@ -3441,16 +3441,13 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 ((0i8.wrapping_sub(self.game.ancilla(j).y_velocity() as i8)) >> 1) as u8,
             );
             self.game.set_sprite_aux4_delay(k, 32);
-            self.game.set_u8(at::REPULSESPARK_TIMER, 5);
-            self.game
-                .set_u8(at::REPULSESPARK_X_LO, self.game.ancilla(j).x_low());
-            self.game.set_u8(
-                at::REPULSESPARK_Y_LO,
-                self.game
-                    .ancilla(j)
-                    .y_low()
-                    .wrapping_sub(self.game.ancilla(j).height()),
-            );
+            self.game.spark_mut().step = 5;
+            self.game.spark_mut().x = self.game.ancilla(j).x_low();
+            self.game.spark_mut().y = self
+                .game
+                .ancilla(j)
+                .y_low()
+                .wrapping_sub(self.game.ancilla(j).height());
             self.game.sounds_mut().effect_a = 5;
         }
     }
@@ -3941,7 +3938,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     self.game.set_sprite_ai_state(k, 3);
                     self.game.set_sprite_main_delay(k, 80);
                 } else if d == 120 {
-                    self.game.set_u8(at::INTRO_TIMES_PAL_FLASH, 120);
+                    self.game.look_mut().flashes = 120;
                 } else if d < 128 && d & 3 == 0 {
                     self.game.sounds_mut().effect_b = 0x2b;
                     if self.game.sprite(k).subtype2() != 14 {

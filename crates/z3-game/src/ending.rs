@@ -452,8 +452,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 }
             }
             3 => {
-                self.game.set_u8(at::BIRDTRAVEL_VAR1, 8);
-                self.game.set_u8(at::BIRDTRAVEL_VAR1 + 0x1, 0);
+                self.game.maps_mut().mark_step[0] = 8;
+                self.game.maps_mut().mark_step[0x1] = 0;
                 self.external(EndingCall::FluteMenuLoadSelectedScreen);
                 self.external(EndingCall::LoadOwMusicIfNeeded);
                 self.game.sounds_mut().song = 9;
@@ -1371,7 +1371,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.dec8(at::SEQUENCE_TIMER);
         }
         self.external(EndingCall::SetBackdropcolorBlack);
-        let flashes = self.game.get_u8(at::INTRO_TIMES_PAL_FLASH);
+        let flashes = self.game.look().flashes;
         if flashes != 0 {
             if flashes & 3 != 0 {
                 let i = self.game.get_u8(at::INTRO_SWORD_24) as usize;
@@ -1383,7 +1383,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game
                     .set_u8(at::INTRO_SWORD_24, if i == 2 { 0 } else { i as u8 + 1 })
             }
-            self.dec8(at::INTRO_TIMES_PAL_FLASH);
+            at::count_down(&mut self.game.look_mut().flashes);
         }
         let yp = self.game.get_u16(at::SEQUENCE_COUNTER);
         const CH: [u8; 10] = [0, 2, 0x20, 0x22, 4, 6, 8, 0xa, 0xc, 0xe];
@@ -1406,16 +1406,14 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.sounds_mut().effect_a = 1
             } else if yp == 14 {
                 self.game.set_u16(at::INTRO_SWORD_24, 0);
-                self.game.set_u8(at::INTRO_TIMES_PAL_FLASH, 0x20);
+                self.game.look_mut().flashes = 0x20;
                 self.game.sounds_mut().effect_a = 0x2c
             }
             self.game.set_u16(at::SEQUENCE_COUNTER, yp.wrapping_add(16))
         }
         match self.game.get_u8(at::INTRO_SWORD_20) >> 1 {
             0 => {
-                if self.game.get_u8(at::INTRO_TIMES_PAL_FLASH) == 0
-                    && self.game.get_u16(at::SEQUENCE_COUNTER) == 30
-                {
+                if self.game.look().flashes == 0 && self.game.get_u16(at::SEQUENCE_COUNTER) == 30 {
                     self.add8(at::INTRO_SWORD_20, 2);
                 }
             }

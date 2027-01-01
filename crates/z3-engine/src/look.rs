@@ -29,6 +29,8 @@ pub struct Look {
     pub character_colors_6_indoors: u8,
     pub hud_colors: u8,
     pub room_colors: u8,
+    /// How long the screen still flashes.
+    pub flashes: u8,
 }
 
 stored! { Look, "look";
@@ -50,4 +52,5 @@ stored! { Look, "look";
     PALETTE_SP6R_INDOORS: character_colors_6_indoors, u8;
     HUD_PALETTE: hud_colors, u8;
     PALETTE_MAIN_INDOORS: room_colors, u8;
+    INTRO_TIMES_PAL_FLASH: flashes, u8;
 }

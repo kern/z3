@@ -6,6 +6,7 @@
 
 use crate::fields as at;
 use crate::game::Game;
+use crate::maps::Maps;
 use crate::numbers::Amount;
 use crate::quest::{DungeonFacts, MapIcon, SystemMessage};
 
@@ -387,7 +388,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .system_message(SystemMessage::AfterDeathMenu);
         self.game.dialogue_mut().number = menu;
         self.initialize_state_loop();
-        self.game.set_u16(at::TEXT_MSGBOX_TOPLEFT, 0x61e8);
+        self.game.dialogue_mut().box_corner = 0x61e8;
         self.game.dialogue_mut().render_step = 2;
         for _ in 0..5 {
             self.text_render();
@@ -444,10 +445,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn draw_finish(&mut self) {
         self.draw_border_initialize();
-        self.game.set_u16(
-            at::TILE_EDITS,
-            self.game.get_u16(at::TEXT_MSGBOX_TOPLEFT_COPY).swap_bytes(),
-        );
+        self.game
+            .set_u16(at::TILE_EDITS, self.game.dialogue().box_row.swap_bytes());
         self.game.set_u16(at::TILE_EDITS + 2, 0x2e42);
         self.game.set_u16(at::TILE_EDITS + 4, 0x387f);
         self.game.set_u16(at::TILE_EDITS + 6, 0xffff);
@@ -513,11 +512,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     self.command_done(c)
                 }
                 CMD_LINE1 | CMD_LINE2 | CMD_LINE3 => {
-                    self.game.set_u16(
-                        at::VWF_CURLINE,
-                        ROW_POSITIONS[usize::from(c.command() - CMD_LINE1)],
-                    );
-                    self.game.set_u16(at::VWF_FLAG_NEXT_LINE, 1);
+                    self.game.dialogue_mut().line =
+                        ROW_POSITIONS[usize::from(c.command() - CMD_LINE1)];
+                    self.game.dialogue_mut().starts_line = 1;
                     self.command_done(c)
                 }
                 CMD_WAIT => {
@@ -721,8 +718,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let v = self.game.get_u8(at::DIALOGUE_STEP).wrapping_add(1);
             self.game.set_u8(at::DIALOGUE_STEP, v);
             if v & 15 == 0 {
-                self.game.set_u16(at::VWF_CURLINE, 4);
-                self.game.set_u16(at::VWF_FLAG_NEXT_LINE, 1);
+                self.game.dialogue_mut().line = 4;
+                self.game.dialogue_mut().starts_line = 1;
                 return true;
             }
             if r == 0 {
@@ -736,13 +733,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.sounds_mut().effect_b = 12
         }
         self.game.dialogue_mut().speed_left = self.game.dialogue().speed;
-        if self.game.get_u16(at::VWF_FLAG_NEXT_LINE) != 0 {
-            let i = usize::from(self.game.get_u16(at::VWF_CURLINE) >> 1);
-            self.game.set_u16(at::VWF_LINE_PTR, [0, 0x2a0, 0x540][i]);
-            self.game.set_u16(at::VWF_VAR1, [0, 0x40, 0x80][i]);
-            self.game.set_u16(at::VWF_FLAG_NEXT_LINE, 0)
+        if self.game.dialogue().starts_line != 0 {
+            let i = usize::from(self.game.dialogue().line >> 1);
+            self.game.dialogue_mut().line_start = [0, 0x2a0, 0x540][i];
+            self.game.dialogue_mut().letter = [0, 0x40, 0x80][i];
+            self.game.dialogue_mut().starts_line = 0
         }
-        let i = usize::from(self.game.get_u16(at::VWF_VAR1));
+        let i = usize::from(self.game.dialogue().letter);
         let width = self
             .assets
             .font_widths
@@ -757,16 +754,16 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.composite_glyph_half(
             glyph * 16,
             bit_pos,
-            usize::from(self.game.get_u16(at::VWF_LINE_PTR)),
+            usize::from(self.game.dialogue().line_start),
             width,
         );
         self.composite_glyph_half(
             (glyph + 16) * 16,
             bit_pos,
-            usize::from(self.game.get_u16(at::VWF_LINE_PTR)) + 0x150,
+            usize::from(self.game.dialogue().line_start) + 0x150,
             width,
         );
-        self.game.set_u16(at::VWF_VAR1, (i + 1) as u16);
+        self.game.dialogue_mut().letter = (i + 1) as u16;
     }
 
     fn composite_glyph_half(&mut self, source: usize, bit_pos: usize, line: usize, width: u8) {
@@ -816,21 +813,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     pub fn init_vwf_state(&mut self) {
-        for a in [
-            at::VWF_CURLINE,
-            at::VWF_FLAG_NEXT_LINE,
-            at::VWF_VAR1,
-            at::VWF_LINE_PTR,
-        ] {
-            self.game.set_u16(a, 0)
-        }
+        let dialogue = self.game.dialogue_mut();
+        dialogue.line = 0;
+        dialogue.starts_line = 0;
+        dialogue.letter = 0;
+        dialogue.line_start = 0;
     }
     pub fn set_default_window_position(&mut self) {
         let y = self.game.hero().y.wrapping_sub(self.game.camera().back_y);
-        self.game.set_u16(
-            at::TEXT_MSGBOX_TOPLEFT,
-            TEXT_POSITIONS[usize::from(y < 0x78)],
-        );
+        self.game.dialogue_mut().box_corner = TEXT_POSITIONS[usize::from(y < 0x78)];
     }
     pub fn initialize_state_loop(&mut self) {
         for (index, &value) in TEXT_INITIALIZATION.iter().enumerate() {
@@ -908,10 +899,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     let v = self.game.get_u8(at::DIALOGUE_NUMBER + usize::from(t >> 1));
                     out.push(0x34 + if t & 1 != 0 { v >> 4 } else { v & 15 });
                 }
-                CMD_POSITION => self.game.set_u16(
-                    at::TEXT_MSGBOX_TOPLEFT,
-                    TEXT_POSITIONS[usize::from(cmd.param())],
-                ),
+                CMD_POSITION => {
+                    self.game.dialogue_mut().box_corner = TEXT_POSITIONS[usize::from(cmd.param())]
+                }
                 CMD_COLOR => {
                     self.game.dialogue_mut().tile =
                         (0x387f & 0xe300) | 0x180 | (u16::from(cmd.param()) << 10) & 0x3c00
@@ -932,23 +922,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.dialogue_mut().read_position = 0;
     }
     pub fn draw_border_initialize(&mut self) {
-        self.game.set_u16(
-            at::TEXT_MSGBOX_TOPLEFT_COPY,
-            self.game.get_u16(at::TEXT_MSGBOX_TOPLEFT),
-        );
+        self.game.dialogue_mut().box_row = self.game.dialogue().box_corner;
     }
     pub fn draw_border_row(&mut self, word_offset: usize, y: usize) -> usize {
         let y = y >> 1;
         self.game.set_u16(
             at::TILE_EDITS + word_offset * 2,
-            self.game.get_u16(at::TEXT_MSGBOX_TOPLEFT_COPY).swap_bytes(),
+            self.game.dialogue().box_row.swap_bytes(),
         );
-        self.game.set_u16(
-            at::TEXT_MSGBOX_TOPLEFT_COPY,
-            self.game
-                .get_u16(at::TEXT_MSGBOX_TOPLEFT_COPY)
-                .wrapping_add(0x20),
-        );
+        self.game.dialogue_mut().box_row = self.game.dialogue().box_row.wrapping_add(0x20);
         self.game
             .set_u16(at::TILE_EDITS + (word_offset + 1) * 2, 0x2f00);
         self.game
@@ -976,25 +958,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn refresh(&mut self) {
         self.draw_border_initialize();
-        self.game.set_u16(
-            at::TEXT_MSGBOX_TOPLEFT_COPY,
-            self.game
-                .get_u16(at::TEXT_MSGBOX_TOPLEFT_COPY)
-                .wrapping_add(0x21),
-        );
+        self.game.dialogue_mut().box_row = self.game.dialogue().box_row.wrapping_add(0x21);
         let mut d = 0usize;
         let mut s = 0usize;
         for _ in 0..6 {
             self.game.set_u16(
                 at::TILE_EDITS + d * 2,
-                self.game.get_u16(at::TEXT_MSGBOX_TOPLEFT_COPY).swap_bytes(),
+                self.game.dialogue().box_row.swap_bytes(),
             );
-            self.game.set_u16(
-                at::TEXT_MSGBOX_TOPLEFT_COPY,
-                self.game
-                    .get_u16(at::TEXT_MSGBOX_TOPLEFT_COPY)
-                    .wrapping_add(0x20),
-            );
+            self.game.dialogue_mut().box_row = self.game.dialogue().box_row.wrapping_add(0x20);
             self.game.set_u16(at::TILE_EDITS + (d + 1) * 2, 0x2900);
             for i in 0..21 {
                 self.game.set_u16(
@@ -1059,15 +1031,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
 
     pub fn copy_save_to_memory(&mut self, offset: usize) {
-        for address in [
-            at::BIRD_TRAVEL_X_LO + 0xf,
-            at::BIRD_TRAVEL_X_HI + 0xf,
-            at::BIRD_TRAVEL_Y_LO + 0xf,
-            at::BIRD_TRAVEL_Y_HI + 0xf,
-            at::BIRDTRAVEL_VAR1 + 0xf,
-        ] {
-            self.game.set_u8(address, 0);
-        }
+        self.game.maps_mut().forget_portal();
         self.game
             .bytes_mut()
             .load_saved_game(&self.save_file[offset..offset + 0x500]);
@@ -1163,15 +1127,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
 
     fn dungeon_map_draw_rooms(&mut self) {
-        self.game.set_u8(at::DUNGMAP_VAR2, 0);
-        self.game.set_u16(at::DUNGMAP_IDX, 0);
+        self.game.maps_mut().is_scrolling = 0;
+        self.game.maps_mut().marker_row = 0;
         let lowest_floor = 0u8.wrapping_sub((self.dungeon_facts().floors & 0xf) as u8);
         let dungeon_floor = self.game.get_u16(at::DUNG_CUR_FLOOR.unbounded());
         if dungeon_floor != u16::from(lowest_floor) {
             self.game.menu_mut().map_floor = dungeon_floor & 0xff;
         } else {
             self.game.menu_mut().map_floor = dungeon_floor.wrapping_add(1);
-            self.game.set_u16(at::DUNGMAP_IDX, 2);
+            self.game.maps_mut().marker_row = 2;
         }
         self.dungeon_map_draw_floor_numbers(0, !0x1000);
         self.dungeon_map_draw_border(0, !0x1000);
@@ -1463,7 +1427,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             return;
         }
         self.dungeon_map_floor_select();
-        if self.game.get_u8(at::DUNGMAP_VAR2) != 0 {
+        if self.game.maps().is_scrolling != 0 {
             self.dungeon_map_scroll_floors()
         }
     }
@@ -1472,7 +1436,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let up = (t5 >> 4) as u8 & 15;
         let down = t5 as u8 & 15;
         if up.wrapping_add(down) < 3
-            || self.game.get_u8(at::DUNGMAP_VAR2) != 0
+            || self.game.maps().is_scrolling != 0
             || self.game.buttons().held & 12 == 0
         {
             return;
@@ -1499,16 +1463,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.dungeon_map_draw_floor_numbers(r6, !0x1000);
         self.dungeon_map_draw_border(r6, !0x1000);
         self.dungeon_map_draw_layout(r6);
-        self.game.set_u8(
-            at::DUNGMAP_VAR2,
-            self.game.get_u8(at::DUNGMAP_VAR2).wrapping_add(1),
-        );
+        self.game.maps_mut().is_scrolling = self.game.maps().is_scrolling.wrapping_add(1);
         self.game.set_u16(at::WORK + 10, u16::from(input));
         let x = usize::from((input >> 3) & 1);
-        self.game.set_u16(
-            at::DUNGMAP_VAR4,
-            self.game.camera().back_y.wrapping_add([0x60u16, 0xffa0][x]),
-        );
+        self.game.maps_mut().scrolls_to =
+            self.game.camera().back_y.wrapping_add([0x60u16, 0xffa0][x]);
         if x == 0 {
             r6 = r6.wrapping_sub(0x300) & 0xfff;
             self.game.menu_mut().map_floor = floor.wrapping_add(1);
@@ -1520,27 +1479,22 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let x = usize::from((self.game.get_u16(at::WORK + 10) >> 3) & 1);
         let delta = [-4i16, 4][x];
         let scroll = [4i16, -4][x];
-        self.game.set_i16(
-            at::DUNGMAP_VAR5,
-            self.game.get_i16(at::DUNGMAP_VAR5).wrapping_add(delta),
-        );
+        self.game.maps_mut().hero_y =
+            (self.game.maps().hero_y.cast_signed().wrapping_add(delta)).cast_unsigned();
         self.game.set_i16(
             at::DUNGMAP_VAR8,
             self.game.get_i16(at::DUNGMAP_VAR8).wrapping_add(delta),
         );
         self.game.camera_mut().back_y =
             (self.game.camera().back_y.cast_signed().wrapping_add(scroll)).cast_unsigned();
-        if self.game.camera().back_y == self.game.get_u16(at::DUNGMAP_VAR4) {
-            self.game.set_u8(at::DUNGMAP_VAR2, 0)
+        if self.game.camera().back_y == self.game.maps().scrolls_to {
+            self.game.maps_mut().is_scrolling = 0
         }
     }
     pub fn dungeon_map_slide(&mut self) {
-        let d = self.game.get_u16(at::DUNGMAP_VAR4);
+        let d = self.game.maps().scrolls_to;
         self.game.camera_mut().back_y = self.game.camera().back_y.wrapping_add(d);
-        self.game.set_u16(
-            at::DUNGMAP_VAR5,
-            self.game.get_u16(at::DUNGMAP_VAR5).wrapping_sub(d),
-        );
+        self.game.maps_mut().hero_y = self.game.maps().hero_y.wrapping_sub(d);
         let n = self.game.menu().bottle_row.wrapping_sub(1);
         self.game.menu_mut().bottle_row = n;
         if n == 0 {
@@ -1898,14 +1852,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     pub fn world_map_player_control(&mut self) {
-        if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) & 0x80 != 0 {
-            self.game.set_u8(
-                at::OVERWORLD_MAP_FLAGS,
-                self.game.get_u8(at::OVERWORLD_MAP_FLAGS) & !0x80,
-            );
+        if self.game.maps().zoom & 0x80 != 0 {
+            self.game.maps_mut().zoom &= !0x80;
             self.overworld_map_setup_raster();
         }
-        if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) == 0 && self.did_press_button_for_map() {
+        if self.game.maps().zoom == 0 && self.did_press_button_for_map() {
             self.game.area_mut().load_step = 6;
             return;
         }
@@ -1915,34 +1866,30 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         } else if self.game.buttons().pressed_more & 0x30 != 0 || self.did_press_button_for_map() {
             self.game.sounds_mut().effect_b = 36;
             at::put_low(8, &mut self.game.room_mut().object_width);
-            let zoom = usize::from(self.game.get_u8(at::OVERWORLD_MAP_FLAGS) ^ 1);
-            self.game.set_u8(at::OVERWORLD_MAP_FLAGS, zoom as u8 | 0x80);
-            self.game.set_u8(at::MAP_ZOOM_TIMER, [33, 12][zoom]);
+            let zoom = usize::from(self.game.maps().zoom ^ 1);
+            self.game.maps_mut().zoom = zoom as u8 | 0x80;
+            self.game.maps_mut().zoom_timer = [33, 12][zoom];
             if zoom == 1 {
                 let y = ((self.game.returns().from_special_area.y >> 4).wrapping_sub(0x48)) & !1;
                 self.game.camera_mut().front_y = y;
-                self.game
-                    .set_u16(at::MAP_TILT_CENTER_Y, y.wrapping_add(0x100));
+                self.game.maps_mut().center_y = y.wrapping_add(0x100);
                 let x = (self.game.returns().from_special_area.x >> 4).wrapping_sub(0x80) as i16;
                 let scaled = ((5 * x.unsigned_abs()) >> 1) as i16;
                 let x = (if x < 0 { -scaled } else { scaled } as u16).wrapping_add(0x80) & !1;
                 self.game.camera_mut().front_x = x;
             } else {
                 self.game.camera_mut().front_y = 200;
-                self.game.set_u16(at::MAP_TILT_CENTER_Y, 456);
+                self.game.maps_mut().center_y = 456;
                 self.game.camera_mut().front_x = 128;
             }
         }
-        if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) != 0 {
+        if self.game.maps().zoom != 0 {
             let k = usize::from((self.game.buttons().held & 12) >> 1);
             let cur = self.game.camera().front_y.cast_signed();
             if cur != MAP_SCROLL_TARGET[k] {
                 self.game.camera_mut().front_y =
                     (cur.wrapping_add(MAP_SCROLL_STEP[k])).cast_unsigned();
-                self.game.set_u16(
-                    at::MAP_TILT_CENTER_Y,
-                    self.game.camera().front_y.wrapping_add(0x100),
-                );
+                self.game.maps_mut().center_y = self.game.camera().front_y.wrapping_add(0x100);
             }
             let k = usize::from((self.game.buttons().held & 3) * 2 + 1);
             let cur = self.game.camera().front_x.cast_signed();
@@ -1957,9 +1904,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     fn world_map_cel_coordinates(&self) -> Option<(u16, u16)> {
         let world_y = self.game.returns().from_special_area.y;
         let world_x = self.game.returns().from_special_area.x;
-        if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) == 0 {
+        if self.game.maps().zoom == 0 {
             let index = -(i32::from(world_y >> 4))
-                + i32::from(self.game.get_u16(at::MAP_TILT_CENTER_Y))
+                + i32::from(self.game.maps().center_y)
                 + i32::from((world_y >> 3) & 1)
                 - 0xc0;
             let projection = OVERWORLD_MAP_PROJECTION[index as usize];
@@ -1986,7 +1933,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         } else {
             let vertical = 0u16
                 .wrapping_sub(world_y >> 4)
-                .wrapping_add(self.game.get_u16(at::MAP_TILT_CENTER_Y))
+                .wrapping_add(self.game.maps().center_y)
                 .wrapping_sub(0x80);
             if vertical >= 0x100 {
                 return None;
@@ -2035,7 +1982,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         match self.game.area().load_step {
             0 => self.world_map_fade_out(),
             1 => {
-                self.game.set_u8(at::BIRDTRAVEL_VAR1, 0);
+                self.game.maps_mut().mark_step[0] = 0;
                 self.runtime.world_map_load_light(self.game)
             }
             2 => self.runtime.world_map_load_sprite_gfx(self.game),
@@ -2070,7 +2017,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         if timer != 0 {
             self.game.set_u8(at::SEQUENCE_COUNTER, timer - 1)
         }
-        let mut choice = self.game.get_u8(at::BIRDTRAVEL_VAR1);
+        let mut choice = self.game.maps().mark_step[0];
         if self.game.buttons().pressed & 10 != 0 {
             choice = choice.wrapping_sub(1);
             self.game.sounds_mut().effect_b = 32
@@ -2079,7 +2026,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             choice = choice.wrapping_add(1);
             self.game.sounds_mut().effect_b = 32
         }
-        self.game.set_u8(at::BIRDTRAVEL_VAR1, choice & 7);
+        self.game.maps_mut().mark_step[0] = choice & 7;
         if self.game.scene().frame & 0x10 != 0
             && let Some((x, y)) = self.world_map_cel_coordinates()
         {
@@ -2089,12 +2036,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let saved_y = self.game.returns().from_special_area.y;
         let birds = self.game.quest().travel_destinations();
         for i in 0..8 {
-            self.game.set_u8(at::BIRD_TRAVEL_X_LO + i, birds[i].x as u8);
-            self.game
-                .set_u8(at::BIRD_TRAVEL_X_HI + i, (birds[i].x >> 8) as u8);
-            self.game.set_u8(at::BIRD_TRAVEL_Y_LO + i, birds[i].y as u8);
-            self.game
-                .set_u8(at::BIRD_TRAVEL_Y_HI + i, (birds[i].y >> 8) as u8);
+            self.game.maps_mut().set_mark(i, (birds[i].x, birds[i].y));
             self.game.returns_mut().from_special_area.x = birds[i].x;
             self.game.returns_mut().from_special_area.y = birds[i].y;
             if let Some((x, y)) = self.world_map_cel_coordinates() {
@@ -2153,7 +2095,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         panic!("Module_Messaging_6 is an unreachable C assertion")
     }
     pub fn overworld_map_setup_raster(&mut self) {
-        let zoomed = self.game.get_u8(at::OVERWORLD_MAP_FLAGS) != 0;
+        let zoomed = self.game.maps().zoom != 0;
         self.runtime.overworld_map_setup_raster(self.game, zoomed);
     }
     pub fn get_light_overworld_tilemap(&self) -> Option<&[u8]> {
@@ -2571,28 +2513,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
         let saved_y = self.game.returns().from_special_area.y;
         let saved_x = self.game.returns().from_special_area.x;
-        let bird = 15usize;
-        if self.game.area().number.to_le_bytes()[0] < 0x40
-            && (self.game.get_u8(at::BIRD_TRAVEL_X_LO + bird)
-                | self.game.get_u8(at::BIRD_TRAVEL_X_HI + bird)
-                | self.game.get_u8(at::BIRD_TRAVEL_Y_LO + bird)
-                | self.game.get_u8(at::BIRD_TRAVEL_Y_HI + bird))
-                != 0
-        {
+        let portal = self.game.maps().mark(Maps::PORTAL);
+        if self.game.area().number.to_le_bytes()[0] < 0x40 && portal != (0, 0) {
             if frame == 0 {
-                self.game.set_u8(
-                    at::BIRDTRAVEL_VAR1 + bird,
-                    self.game.get_u8(at::BIRDTRAVEL_VAR1 + bird).wrapping_add(1),
-                );
+                at::count(&mut self.game.maps_mut().mark_step[Maps::PORTAL]);
             }
-            self.game.returns_mut().from_special_area.x = u16::from_le_bytes([
-                self.game.get_u8(at::BIRD_TRAVEL_X_LO + bird),
-                self.game.get_u8(at::BIRD_TRAVEL_X_HI + bird),
-            ]);
-            self.game.returns_mut().from_special_area.y = u16::from_le_bytes([
-                self.game.get_u8(at::BIRD_TRAVEL_Y_LO + bird),
-                self.game.get_u8(at::BIRD_TRAVEL_Y_HI + bird),
-            ]);
+            let shown = &mut self.game.returns_mut().from_special_area;
+            (shown.x, shown.y) = portal;
             if let Some((x, y)) = self.world_map_cel_coordinates() {
                 const BIRD_FLAGS: [u8; 4] = [0x34, 0x74, 0xf4, 0xb4];
                 self.world_map_add_sprite(
@@ -2707,12 +2634,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let marker_x = x
             .wrapping_add(0x90)
             .wrapping_add(((self.game.hero().x & 0x1e0) >> 5) as u8);
-        self.game.set_u16(at::DUNGMAP_VAR3, u16::from(marker_x));
-        self.game.set_u16(at::DUNGMAP_VAR6, u16::from(y));
+        self.game.maps_mut().hero_x = u16::from(marker_x);
+        self.game.maps_mut().hero_floor_y = u16::from(y);
         let marker_y = y
-            .wrapping_add(DUNG_TAB24[usize::from(self.game.get_u16(at::DUNGMAP_IDX) >> 1)] as u8)
+            .wrapping_add(DUNG_TAB24[usize::from(self.game.maps().marker_row >> 1)] as u8)
             .wrapping_add(((self.game.hero().y & 0x1e0) >> 5) as u8);
-        self.game.set_u16(at::DUNGMAP_VAR5, u16::from(marker_y));
+        self.game.maps_mut().hero_y = u16::from(marker_y);
 
         let boss_floor =
             usize::from(low_floors.wrapping_add(self.dungeon_facts().boss_floor as u8));
@@ -2751,7 +2678,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn dungeon_map_handle_movement_input(&mut self) {
         self.dungeon_map_floor_select();
-        if self.game.get_u8(at::DUNGMAP_VAR2) != 0 {
+        if self.game.maps().is_scrolling != 0 {
             self.dungeon_map_scroll_floors();
         }
     }
@@ -2801,15 +2728,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         );
     }
     pub fn dungeon_map_draw_blinking_indicator(&mut self, sprite: usize) -> usize {
-        let y = if self.game.get_u16(at::DUNGMAP_VAR5) < 256 {
-            self.game.get_u8(at::DUNGMAP_VAR5)
+        let y = if self.game.maps().hero_y < 256 {
+            self.game.maps().hero_y.to_le_bytes()[0]
         } else {
             0xf0
         };
         crate::cel::set_plain(
             self.game,
             sprite,
-            self.game.get_u8(at::DUNGMAP_VAR3).wrapping_sub(3),
+            self.game.maps().hero_x.to_le_bytes()[0].wrapping_sub(3),
             y.wrapping_sub(3),
             0x34,
             DUNG_TAB38[usize::from((self.game.scene().frame >> 2) & 3)],
@@ -2818,15 +2745,14 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         sprite + 1
     }
     pub fn dungeon_map_draw_location_marker(&mut self, sprite: usize, marker: u16) -> usize {
-        let base_x = self.game.get_u8(at::DUNGMAP_VAR3) & 0xf0;
-        let base_y = self
-            .game
-            .get_u8(at::DUNGMAP_VAR6)
+        let base_x = self.game.maps().hero_x.to_le_bytes()[0] & 0xf0;
+        let base_y = self.game.maps().hero_floor_y.to_le_bytes()[0]
             .wrapping_add(DUNG_TAB24[marker as usize] as u8);
         for i in (0..4).rev() {
             let mut frame = usize::from((self.game.scene().frame >> 2) & 1);
-            if self.game.get_u8(at::DUNGMAP_VAR5).wrapping_add(1) & 0xf0 == base_y.wrapping_add(1)
-                && self.game.get_u16(at::DUNGMAP_VAR5) < 256
+            if self.game.maps().hero_y.to_le_bytes()[0].wrapping_add(1) & 0xf0
+                == base_y.wrapping_add(1)
+                && self.game.maps().hero_y < 256
             {
                 frame += 2;
             }
@@ -3184,7 +3110,7 @@ mod tests {
     #[test]
     fn line_layout_builds_exact_border_packet() {
         fixture(|m| {
-            m.game.set_u16(at::TEXT_MSGBOX_TOPLEFT, 0x6125);
+            m.game.dialogue_mut().box_corner = 0x6125;
             m.draw_border_initialize();
             assert_eq!(m.draw_border_row(0, 0), 26);
             assert_eq!(m.game.get_u16(at::TILE_EDITS), 0x2561);
