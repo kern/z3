@@ -256,7 +256,7 @@ pub fn do_updates(
         write_bytes(screen, dst, game.bytes_at(at::HUD_TILE_INDICES_BUFFER, 330))?;
     }
     if game.display().colors_changed != 0 {
-        screen.set_colors(&read_words(game, at::MAIN_PALETTE_BUFFER));
+        screen.set_colors(&game.colors().shown);
     }
     game.display_mut().hud_changed = 0;
     game.display_mut().colors_changed = 0;

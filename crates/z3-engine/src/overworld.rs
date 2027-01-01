@@ -1778,14 +1778,8 @@ pub fn set_fixed_color_and_scroll(game: &mut Game<'_>) {
     let screen = game.area().number;
     let look = game.quest().screen_look(screen, game.room().number);
     game.display_mut().blend_layers = u8::from(look.backdrop_on_sub_screen);
-    for address in [
-        at::MAIN_PALETTE_BUFFER,
-        at::AUX_PALETTE_BUFFER,
-        at::MAIN_PALETTE_BUFFER + 64,
-        at::AUX_PALETTE_BUFFER + 64,
-    ] {
-        game.set_u16(address, look.backdrop);
-    }
+    game.colors_mut().set(0, look.backdrop);
+    game.colors_mut().set(32, look.backdrop);
     game.display_mut().tint_red = 0x20;
     game.display_mut().tint_green = 0x40;
     game.display_mut().tint_blue = 0x80;
@@ -2175,8 +2169,8 @@ pub fn highland_palette_animation(game: &mut Game<'_>) {
     if matches!(frame, 5 | 44 | 90) {
         for index in 1..8 {
             for base in [0x30usize, 0x38, 0x48, 0x70, 0x78] {
-                let value = game.get_u16(at::AUX_PALETTE_BUFFER + (base + index) * 2);
-                game.set_u16(at::MAIN_PALETTE_BUFFER + (base + index) * 2, value);
+                let value = game.colors().goal[base + index];
+                game.colors_mut().shown[base + index] = value;
             }
         }
     } else if matches!(frame, 3 | 36 | 88) {
@@ -2185,10 +2179,7 @@ pub fn highland_palette_animation(game: &mut Game<'_>) {
         }
         for index in 1..8 {
             for (group, base) in [0x30usize, 0x38, 0x48, 0x70, 0x78].into_iter().enumerate() {
-                game.set_u16(
-                    at::MAIN_PALETTE_BUFFER + (base + index) * 2,
-                    colors.flash[group * 7 + index - 1],
-                );
+                game.colors_mut().shown[base + index] = colors.flash[group * 7 + index - 1];
             }
         }
     }
@@ -2199,10 +2190,7 @@ pub fn highland_palette_animation(game: &mut Game<'_>) {
         Embers::Steady => 32,
     };
     for index in 0..8 {
-        game.set_u16(
-            at::MAIN_PALETTE_BUFFER + (0x68 + index) * 2,
-            colors.glow[offset + index],
-        );
+        game.colors_mut().shown[0x68 + index] = colors.glow[offset + index];
     }
 }
 
@@ -3568,12 +3556,12 @@ pub fn mirror_warp_load_sprites_and_colors(
         game.display_mut().blend_layers = 1;
     }
     for index in 0..96 {
-        game.set_u16(at::MAIN_PALETTE_BUFFER + (32 + index) * 2, 0x7fff);
+        game.colors_mut().shown[32 + index] = 0x7fff;
     }
-    game.set_u16(at::MAIN_PALETTE_BUFFER, 0x7fff);
+    game.colors_mut().shown[0] = 0x7fff;
     if game.quest().warp_clears_backdrop(game.area().number) {
-        game.set_u16(at::MAIN_PALETTE_BUFFER, 0);
-        game.set_u16(at::MAIN_PALETTE_BUFFER + 32 * 2, 0);
+        game.colors_mut().shown[0] = 0;
+        game.colors_mut().shown[32] = 0;
     }
     reset_sprites(game);
     reload_overworld_sprites(game);

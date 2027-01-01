@@ -9,8 +9,6 @@ mod upload;
 
 use crate::fields::{self as at, Field};
 use crate::game_state::GameState;
-#[cfg(test)]
-use crate::z3_mapping::{OriginalImage, OriginalPlace};
 pub use cpu::GraphicsCpu;
 pub use upload::GraphicsUpload;
 use z3_core::artwork::*;
@@ -145,22 +143,6 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
             canvas: self.canvas,
             assets: self.assets,
         }
-    }
-
-    #[cfg(test)]
-    fn read16(&self, address: Field) -> u16 {
-        self.memory.get_u16(address)
-    }
-
-    #[cfg(test)]
-    fn palette(&self, base: Field, index: usize) -> u16 {
-        self.read16(base + index * 2)
-    }
-
-    #[cfg(test)]
-    fn set_palette(&mut self, base: Field, index: usize, value: u16) {
-        self.memory
-            .copy_legacy_in((base + index * 2).address(), &value.to_le_bytes());
     }
 
     pub fn original_divide(dividend: u16, divisor: u8) -> u16 {
@@ -919,7 +901,7 @@ fn leave_default_graphics_scratch(memory: &mut GameState, source: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::z3_mapping::{OriginalImage, OriginalPlace};
+    use crate::z3_mapping::OriginalImage;
 
     #[test]
     fn decompressor_covers_all_five_commands_and_overlap() {
@@ -993,14 +975,8 @@ mod tests {
         let mut canvas = vec![0u16; 0x8000];
         let assets = FixtureAssets;
         let mut hooks = NoHooks;
-        memory.copy_legacy_in(
-            (at::AUX_PALETTE_BUFFER + 2).address(),
-            &0x4210u16.to_le_bytes(),
-        );
-        memory.copy_legacy_in(
-            (at::MAIN_PALETTE_BUFFER + 2).address(),
-            &0x0000u16.to_le_bytes(),
-        );
+        memory.colors_mut().goal[1] = 0x4210;
+        memory.colors_mut().shown[1] = 0;
         let mut gfx = LoadGfx {
             memory: &mut memory,
             canvas: &mut canvas,
@@ -1008,12 +984,12 @@ mod tests {
             hooks: &mut hooks,
         };
         gfx.palette_filter_restore_additive(2, 4);
-        assert_eq!(gfx.palette(at::MAIN_PALETTE_BUFFER, 1), 0x0421);
-        gfx.set_palette(at::AUX_PALETTE_BUFFER, 0x80, 0x1111);
-        gfx.set_palette(at::AUX_PALETTE_BUFFER, 0xf0, 0x2222);
+        assert_eq!(gfx.memory.colors().shown[1], 0x0421);
+        gfx.memory.colors_mut().goal[0x80] = 0x1111;
+        gfx.memory.colors_mut().goal[0xf0] = 0x2222;
         gfx.palette_assert_translucency_swap();
-        assert_eq!(gfx.palette(at::MAIN_PALETTE_BUFFER, 0x80), 0x2222);
-        assert_eq!(gfx.palette(at::MAIN_PALETTE_BUFFER, 0xf0), 0x1111);
+        assert_eq!(gfx.memory.colors().shown[0x80], 0x2222);
+        assert_eq!(gfx.memory.colors().shown[0xf0], 0x1111);
         assert_eq!(gfx.memory.look().is_swapped, 1);
     }
 
@@ -1121,16 +1097,10 @@ mod tests {
         gfx.palette_load_owbg_main();
         for row in 0..5 {
             let first = 0x31 + row * 0x10;
-            assert_eq!(
-                &gfx.memory.legacy_bytes(
-                    (at::AUX_PALETTE_BUFFER + first * 2).address()
-                        ..(at::AUX_PALETTE_BUFFER + (first + 7) * 2).address()
-                )[..],
-                &[0; 14]
-            );
-            assert_eq!(gfx.palette(at::AUX_PALETTE_BUFFER, first + 7), 0xffff);
+            assert_eq!(gfx.memory.colors().goal[first..first + 7], [0; 7]);
+            assert_eq!(gfx.memory.colors().goal[first + 7], 0xffff);
         }
-        assert_eq!(gfx.palette(at::MAIN_PALETTE_BUFFER, 0x31), 0xffff);
+        assert_eq!(gfx.memory.colors().shown[0x31], 0xffff);
     }
 
     struct FixtureAssets;

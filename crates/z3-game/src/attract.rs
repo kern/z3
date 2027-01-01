@@ -98,9 +98,6 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.set_u8(a, v);
         v
     }
-    fn set_palette(&mut self, base: Field, i: usize, v: u16) {
-        self.game.set_u16(base + i * 2, v);
-    }
     pub fn draw_sprite_set2(&mut self, p: &[AttractCelInfo]) {
         let mut index = 64 + usize::from(self.game.get_u8(at::ATTRACT_CEL_IDX));
         self.game.set_u8(
@@ -177,7 +174,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.runtime.palette_load_ow_bg_main(self.game);
         self.runtime.palette_load_hud(self.game);
         self.runtime.palette_load_link_armor_and_gloves(self.game);
-        self.set_palette(at::MAIN_PALETTE_BUFFER, 0x1d, 0x3800);
+        self.game.colors_mut().shown[0x1d] = 0x3800;
         at::count(&mut self.game.display_mut().colors_changed);
         self.game.set_u8(at::TEXT_SCROLL_Y, 20);
         self.build_backgrounds();
@@ -316,7 +313,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.look_mut().character_colors_5 = 14;
         self.game.look_mut().character_colors_6 = 3;
         self.dungeon_save_and_load_all_palettes(0, 0x7e);
-        self.set_palette(at::MAIN_PALETTE_BUFFER, 0x1d, 0x3800);
+        self.game.colors_mut().shown[0x1d] = 0x3800;
         self.game.dialogue_mut().step = 0;
         self.game.dialogue_mut().number = 0x113;
         self.game.set_u8(at::ATTRACT_VAR10, 2);
@@ -350,7 +347,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.look_mut().character_colors_5 = 14;
         self.game.look_mut().character_colors_6 = 3;
         self.dungeon_save_and_load_all_palettes(1, 0x7f);
-        self.set_palette(at::MAIN_PALETTE_BUFFER, 0x1d, 0x3800);
+        self.game.colors_mut().shown[0x1d] = 0x3800;
         self.game.dialogue_mut().step = 0;
         self.game.dialogue_mut().number = 0x114;
         for (a, v) in [
@@ -381,8 +378,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.look_mut().palette_target = 0;
         self.palette_load_dungeon_bundle();
         self.dungeon_save_and_load_all_palettes(2, 0x7f);
-        self.set_palette(at::AUX_PALETTE_BUFFER, 0x1d, 0x3800);
-        self.set_palette(at::MAIN_PALETTE_BUFFER, 0x1d, 0x3800);
+        self.game.colors_mut().goal[0x1d] = 0x3800;
+        self.game.colors_mut().shown[0x1d] = 0x3800;
         self.game.dialogue_mut().step = 0;
         self.game.dialogue_mut().number = 0x115;
         self.game.set_u8(at::ATTRACT_VAR10, 255);

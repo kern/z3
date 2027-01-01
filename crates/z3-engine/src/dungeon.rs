@@ -3888,13 +3888,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .filter(|&index| self.game.movables().places[index] & 0x8000 != 0)
             .count();
         let (color1, color2) = if count == 0 { (0, 0) } else { (0x2940, 0x4e60) };
-        if self.game.get_u16(at::AUX_PALETTE_BUFFER + 0x7b * 2) != color1 {
-            self.game.set_u16(at::AUX_PALETTE_BUFFER + 0x7b * 2, color1);
-            self.game
-                .set_u16(at::MAIN_PALETTE_BUFFER + 0x7b * 2, color1);
-            self.game.set_u16(at::AUX_PALETTE_BUFFER + 0x7c * 2, color2);
-            self.game
-                .set_u16(at::MAIN_PALETTE_BUFFER + 0x7c * 2, color2);
+        if self.game.colors().goal[0x7b] != color1 {
+            self.game.colors_mut().goal[0x7b] = color1;
+            self.game.colors_mut().shown[0x7b] = color1;
+            self.game.colors_mut().goal[0x7c] = color2;
+            self.game.colors_mut().shown[0x7c] = color2;
             self.game.display_mut().colors_changed =
                 self.game.display().colors_changed.wrapping_add(1);
         }

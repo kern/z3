@@ -44,8 +44,8 @@ fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.camera_mut().shake_y = 0;
     r.room_mut().progress = 0;
     (r.hero_mut().step_y, r.hero_mut().step_x) = (0, 0);
-    r.set_u16(at::MAIN_PALETTE_BUFFER, 0x7fff);
-    r.set_u16(at::MAIN_PALETTE_BUFFER + 64, 0x7fff);
+    r.colors_mut().shown[0] = 0x7fff;
+    r.colors_mut().shown[32] = 0x7fff;
     hooks.call(r, MiscCall::TerminateInteractives(0));
     hooks.call(r, MiscCall::LinkResetProperties);
 }

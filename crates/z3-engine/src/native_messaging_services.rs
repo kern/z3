@@ -57,9 +57,8 @@ pub fn dungeon_map_recover_graphics<Q: QuestScenes>(
     game.display_mut().pending_picture_job = 0;
     game.scene_mut().substep = 0;
     game.display_mut().raster_effects = raster;
-    let palette = game.bytes_at(at::MAPBAK_PALETTE, 512).to_vec();
-    game.bytes_at_mut(at::MAIN_PALETTE_BUFFER, 512)
-        .copy_from_slice(&palette);
+    let colors = game.colors_mut();
+    colors.shown = colors.kept;
     let plusminus = game.look().tint_change;
     for address in [at::TINT_RED, at::TINT_GREEN, at::TINT_BLUE] {
         game.set_u8(address, game.get_u8(address) | plusminus);
@@ -153,10 +152,7 @@ pub fn death_step<Q: QuestScenes>(
             services.with_load_gfx(game, |gfx| {
                 gfx.palette_filter_restore_bg_subtractive_strict()
             });
-            game.set_u16(
-                at::MAIN_PALETTE_BUFFER,
-                game.get_u16(at::MAIN_PALETTE_BUFFER + 0x40),
-            );
+            game.colors_mut().shown[0] = game.colors().shown[32];
             let main_module = game.scene().module;
             services.with_load_gfx(game, |gfx| gfx.iris_spotlight_configure_table());
             game.scene_mut().module = main_module;
@@ -165,11 +161,11 @@ pub fn death_step<Q: QuestScenes>(
             }
             for palette in 2..=7 {
                 for color in 0..16 {
-                    game.set_u16(at::MAIN_PALETTE_BUFFER + (palette * 16 + color) * 2, 0x18);
+                    game.colors_mut().shown[palette * 16 + color] = 0x18;
                 }
             }
-            game.set_u16(at::MAIN_PALETTE_BUFFER, 0x18);
-            game.set_u16(at::MAIN_PALETTE_BUFFER + 0x40, 0x18);
+            game.colors_mut().shown[0] = 0x18;
+            game.colors_mut().shown[32] = 0x18;
             services.with_load_gfx(game, |gfx| gfx.iris_spotlight_reset_table());
             game.display_mut().tint_red = 0x20;
             game.display_mut().tint_green = 0x40;
@@ -192,10 +188,7 @@ pub fn death_step<Q: QuestScenes>(
             services.with_load_gfx(game, |gfx| {
                 gfx.palette_filter_restore_bg_subtractive_strict()
             });
-            game.set_u16(
-                at::MAIN_PALETTE_BUFFER,
-                game.get_u16(at::MAIN_PALETTE_BUFFER + 0x40),
-            );
+            game.colors_mut().shown[0] = game.colors().shown[32];
             if game.look().direction.to_le_bytes()[0] != 0xff {
                 return;
             }
@@ -254,12 +247,10 @@ pub fn death_step<Q: QuestScenes>(
         }
         12 => {
             if game.amount(Amount::HealthRefill) == 0 {
-                let palette = game.bytes_at(at::MAPBAK_PALETTE, 256).to_vec();
-                game.bytes_at_mut(at::AUX_PALETTE_BUFFER, 256)
-                    .copy_from_slice(&palette);
-                game.bytes_at_mut(at::MAIN_PALETTE_BUFFER + 0x40, 192)
-                    .fill(0);
-                game.set_u16(at::MAIN_PALETTE_BUFFER, 0);
+                let colors = game.colors_mut();
+                colors.goal[..0x80].copy_from_slice(&colors.kept[..0x80]);
+                colors.shown[0x20..0x80].fill(0);
+                colors.shown[0] = 0;
                 game.look_mut().countdown = 0;
                 game.look_mut().direction = 2;
                 game.set_u16(at::BLEND_CONTROL, game.returns().covered.blend);
@@ -293,10 +284,7 @@ pub fn death_step<Q: QuestScenes>(
         }
         15 => {
             services.with_load_gfx(game, |gfx| gfx.palette_filter_restore_bg_additive_strict());
-            game.set_u16(
-                at::MAIN_PALETTE_BUFFER,
-                game.get_u16(at::MAIN_PALETTE_BUFFER + 0x40),
-            );
+            game.colors_mut().shown[0] = game.colors().shown[32];
             if game.look().countdown.to_le_bytes()[0] != 32 {
                 return;
             }

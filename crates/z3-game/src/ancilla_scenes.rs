@@ -387,9 +387,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 self.game.pack_mut().crystals |= CRYSTAL_BITS[palace];
                 self.game.scene_mut().step = 0x18;
                 self.game.scene_mut().substep = 0;
-                for offset in 0x40..0x100 {
-                    self.game.set_u8(at::AUX_PALETTE_BUFFER + offset, 0);
-                }
+                self.game.colors_mut().goal[0x20..0x80].fill(0);
                 self.game.look_mut().countdown = 0;
                 self.game.look_mut().direction = 0;
             }

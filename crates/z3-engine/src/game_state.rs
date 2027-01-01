@@ -13,6 +13,7 @@ use crate::artwork::Placed;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
 use crate::cast::Cast;
+use crate::colors::Colors;
 use crate::companion::Companion;
 use crate::cues::Cue;
 use crate::delays::LargeDelays;
@@ -83,6 +84,7 @@ pub struct GameState {
     pub(crate) returns: Returns,
     pub(crate) maps: Maps,
     pub(crate) spark: Spark,
+    pub(crate) colors: Colors,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -134,6 +136,7 @@ impl PartialEq for GameState {
             && self.returns == other.returns
             && self.maps == other.maps
             && self.spark == other.spark
+            && self.colors == other.colors
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -204,6 +207,7 @@ impl GameState {
             returns: Returns::default(),
             maps: Maps::default(),
             spark: Spark::default(),
+            colors: Colors::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -266,7 +270,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 31] = [
+        let owners: [&dyn Stored; 32] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -296,6 +300,7 @@ impl GameState {
             &self.returns,
             &self.maps,
             &self.spark,
+            &self.colors,
             &self.garnish,
             &self.world,
         ];
@@ -303,7 +308,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 31] = [
+        let owners: [&mut dyn Stored; 32] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -333,6 +338,7 @@ impl GameState {
             &mut self.returns,
             &mut self.maps,
             &mut self.spark,
+            &mut self.colors,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -544,6 +550,15 @@ impl GameState {
 
     pub fn spark_mut(&mut self) -> &mut Spark {
         &mut self.spark
+    }
+
+    #[must_use]
+    pub fn colors(&self) -> &Colors {
+        &self.colors
+    }
+
+    pub fn colors_mut(&mut self) -> &mut Colors {
+        &mut self.colors
     }
 
     #[must_use]
