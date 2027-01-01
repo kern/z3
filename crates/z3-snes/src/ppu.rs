@@ -6,6 +6,9 @@ pub const RENDER_NEW: u8 = 1;
 pub const RENDER_MODE7_4X: u8 = 2;
 pub const RENDER_HEIGHT_240: u8 = 4;
 pub const RENDER_NO_SPRITE_LIMITS: u8 = 8;
+/// Goes through the lines, so that all registers end up as they would, but
+/// draws nothing.
+pub const RENDER_REGISTERS_ONLY: u8 = 0x80;
 pub const PPU_SAVE_BLOCK_LEN: usize = 67_305;
 
 const SPRITE_SIZES: [[i32; 2]; 8] = [
@@ -1055,8 +1058,234 @@ impl Ppu {
         }
     }
 
+    /// The same dots as [`Self::handle_pixel`] gives, a layer and a tile at a time.
+    ///
+    /// Each layer leaves its dots in a buffer: the color's number in the low
+    /// byte, the layer above it, and in the top four bits how near it is.
+    fn draw_whole_line(&mut self, shown: core::ops::Range<i32>, y: i32, row: usize) {
+        let mut windows = [[false; X_PIXELS]; 6];
+        for (layer, hidden) in windows.iter_mut().enumerate() {
+            let selected = self.window_select >> (layer * 4) & 0xa != 0;
+            let asked =
+                layer == 5 || (self.screen_windowed[0] | self.screen_windowed[1]) >> layer & 1 != 0;
+            if selected && asked {
+                for x in shown.clone() {
+                    hidden[(x + EXTRA_LEFT_RIGHT as i32) as usize] = self.window_state(layer, x);
+                }
+            }
+        }
+        let uses_other =
+            self.add_subscreen && self.math_enabled != 0 && self.prevent_math_mode != 3;
+        let mut buffers = self.bg_buffers;
+        self.draw_layers(&mut buffers[0], &windows, &shown, y, false);
+        if uses_other {
+            self.draw_layers(&mut buffers[1], &windows, &shown, y, true);
+        }
+        self.bg_buffers = buffers;
+
+        let fixed = [self.fixed_color_r, self.fixed_color_g, self.fixed_color_b].map(i32::from);
+        let parts = |dot: u16| {
+            let color = self.cgram[usize::from(dot & 0xff)];
+            [0, 5, 10].map(|shift| i32::from(color >> shift & 31))
+        };
+        // Never, outside the window, inside it, or everywhere.
+        let applies = |rule: u8, inside: bool| match rule {
+            0 => false,
+            1 => !inside,
+            2 => inside,
+            _ => true,
+        };
+        let start = row + (shown.start + i32::from(self.extra_left_right)) as usize * 4;
+        let columns = (shown.start + EXTRA_LEFT_RIGHT as i32) as usize
+            ..(shown.end + EXTRA_LEFT_RIGHT as i32) as usize;
+        let output = self.render_buffer[start..].as_chunks_mut::<4>().0;
+        if self.clip_mode == 0 && (self.prevent_math_mode == 3 || self.math_enabled & 0x3f == 0) {
+            for (place, &dot) in output.iter_mut().zip(&buffers[0][columns]) {
+                let color = self.cgram[usize::from(dot & 0xff)];
+                let [r, g, b] =
+                    [0, 5, 10].map(|shift| self.brightness_mult[usize::from(color >> shift & 31)]);
+                *place = [b, g, r, 0];
+            }
+            return;
+        }
+        for (place, column) in output.iter_mut().zip(columns) {
+            let dot = buffers[0][column];
+            let inside = windows[5][column];
+            let mut color = parts(dot);
+            if applies(self.clip_mode, inside) {
+                color = [0; 3];
+            }
+            let layer = dot >> 8 & 15;
+            if layer < 6
+                && self.math_enabled >> layer & 1 != 0
+                && !applies(self.prevent_math_mode, inside)
+            {
+                let other = buffers[1][column];
+                let from_layer = self.add_subscreen && other >> 8 & 15 != 5;
+                let added = if from_layer { parts(other) } else { fixed };
+                let halve = self.half_color && (from_layer || !self.add_subscreen);
+                for (value, added) in color.iter_mut().zip(added) {
+                    if self.subtract_color {
+                        *value -= added;
+                    } else {
+                        *value += added;
+                    }
+                    *value = (*value >> u32::from(halve)).clamp(0, 31);
+                }
+            }
+            let [r, g, b] = color.map(|value| self.brightness_mult[value as usize]);
+            *place = [b, g, r, 0];
+        }
+    }
+
+    fn draw_layers(
+        &self,
+        buffer: &mut [u16; X_PIXELS],
+        windows: &[[bool; X_PIXELS]; 6],
+        shown: &core::ops::Range<i32>,
+        y: i32,
+        sub: bool,
+    ) {
+        const NEAREST: u16 = 15;
+        let mode = match self.mode {
+            1 => 8,
+            _ if self.mode7_ext_bg => 9,
+            _ => 7,
+        };
+        let order = LAYERS[mode].iter().zip(PRIORITIES[mode]);
+        let order = order.take(LAYER_COUNTS[mode]).enumerate();
+        // How near each layer's dots are, by their priority.
+        let mut near = [[0u16; 4]; 5];
+        for (index, (&layer, priority)) in order {
+            near[usize::from(layer)][usize::from(priority)] = (NEAREST - index as u16) << 12;
+        }
+        buffer.fill(0x0500);
+        let used = |layer: usize| self.enabled(usize::from(sub), layer);
+        for layer in (0..4).filter(|&layer| used(layer) && near[layer] != [0; 4]) {
+            let mut shown = shown.clone();
+            if layer == 2 {
+                // As in C, the text layer is never wider than the console's picture.
+                shown = shown.start.max(0)..shown.end.min(256);
+            }
+            let hidden = self
+                .windowed(usize::from(sub), layer)
+                .then_some(&windows[layer]);
+            if self.mode == 1 && !self.mosaic(layer) {
+                self.draw_tiles(buffer, hidden, shown, y, layer, near[layer]);
+            } else {
+                self.draw_dots(buffer, hidden, shown, y, layer, near[layer]);
+            }
+        }
+        if used(4) && self.line_has_sprites {
+            let hidden = self.windowed(usize::from(sub), 4).then_some(&windows[4]);
+            for x in shown.clone() {
+                let column = (x + EXTRA_LEFT_RIGHT as i32) as usize;
+                let dot = self.obj_buffer[column];
+                let color = dot & 0xff;
+                if color == 0 || hidden.is_some_and(|hidden| hidden[column]) {
+                    continue;
+                }
+                let layer = if color < 0xc0 { 6 } else { 4 };
+                let priority = usize::from(dot >> 14);
+                let dot = near[4][priority] | layer << 8 | color;
+                buffer[column] = buffer[column].max(dot);
+            }
+        }
+    }
+
+    /// One dot after the other, for coarse layers and the flat map.
+    fn draw_dots(
+        &self,
+        buffer: &mut [u16; X_PIXELS],
+        hidden: Option<&[bool; X_PIXELS]>,
+        shown: core::ops::Range<i32>,
+        y: i32,
+        layer: usize,
+        near: [u16; 4],
+    ) {
+        let size = i32::from(self.mosaic_size);
+        // A block that begins in a window, or outside, shows the first dot next to it.
+        let mut from = shown.start;
+        for x in shown {
+            let column = (x + EXTRA_LEFT_RIGHT as i32) as usize;
+            if hidden.is_some_and(|hidden| hidden[column]) {
+                from = x + 1;
+                continue;
+            }
+            for (priority, near) in near.into_iter().enumerate().filter(|&(_, near)| near != 0) {
+                let (mut lx, mut ly) = (x, y);
+                if self.mosaic(layer) {
+                    lx = (lx - lx.rem_euclid(size)).max(from);
+                    ly -= ly % size;
+                }
+                let color = if self.mode == 7 {
+                    self.mode7_pixel(lx, layer, priority != 0)
+                } else {
+                    lx += i32::from(self.bg_layer[layer].h_scroll);
+                    ly += i32::from(self.bg_layer[layer].v_scroll);
+                    self.bg_pixel(lx & 0x3ff, ly & 0x3ff, layer, priority != 0)
+                };
+                if color != 0 {
+                    buffer[column] = buffer[column].max(near | (layer as u16) << 8 | color);
+                }
+            }
+        }
+    }
+
+    /// Whole tiles with three or fifteen colors.
+    fn draw_tiles(
+        &self,
+        buffer: &mut [u16; X_PIXELS],
+        hidden: Option<&[bool; X_PIXELS]>,
+        shown: core::ops::Range<i32>,
+        y: i32,
+        layer: usize,
+        near: [u16; 4],
+    ) {
+        let l = self.bg_layer[layer];
+        let fine = BIT_DEPTHS[1][layer] > 2;
+        let y = (y + i32::from(l.v_scroll)) & 0x3ff;
+        let mut map = usize::from(l.tilemap_address) + ((y >> 3 & 31) << 5) as usize;
+        if y & 0x100 != 0 && l.tilemap_higher {
+            map += if l.tilemap_wider { 0x800 } else { 0x400 };
+        }
+        let mut x = shown.start;
+        while x < shown.end {
+            let place = (x + i32::from(l.h_scroll)) & 0x3ff;
+            let first = place & 7;
+            let count = (8 - first).min(shown.end - x);
+            let beside = if place & 0x100 != 0 && l.tilemap_wider {
+                0x400
+            } else {
+                0
+            };
+            let tile = self.vram[(map + beside + (place >> 3 & 31) as usize) & 0x7fff];
+            let row = if tile & 0x8000 != 0 { 7 - y % 8 } else { y % 8 } as usize;
+            let size = if fine { 16 } else { 8 };
+            let picture = usize::from(l.tile_address) + usize::from(tile & 0x3ff) * size + row;
+            let mut planes = u32::from(self.vram[picture & 0x7fff]);
+            if fine {
+                planes |= u32::from(self.vram[(picture + 8) & 0x7fff]) << 16;
+            }
+            if planes != 0 {
+                let palette = (tile >> 10 & 7) << if fine { 4 } else { 2 };
+                let look = near[usize::from(tile >> 13 & 1)] | (layer as u16) << 8 | palette;
+                for (offset, dot) in (first..first + count).enumerate() {
+                    let shift = if tile & 0x4000 != 0 { dot } else { 7 - dot };
+                    let bits = planes >> shift;
+                    let color = bits & 1 | bits >> 7 & 2 | bits >> 14 & 4 | bits >> 21 & 8;
+                    let column = (x + EXTRA_LEFT_RIGHT as i32) as usize + offset;
+                    if color != 0 && !hidden.is_some_and(|hidden| hidden[column]) {
+                        buffer[column] = buffer[column].max(look | color as u16);
+                    }
+                }
+            }
+            x += count;
+        }
+    }
+
     pub fn run_line(&mut self, line: usize) {
-        if line == 0 {
+        if line == 0 || self.render_flags & RENDER_REGISTERS_ONLY != 0 {
             return;
         }
         if self.mosaic_size != self.last_mosaic_modulo {
@@ -1103,8 +1332,12 @@ impl Ppu {
         } else {
             (0, 256)
         };
-        for x in first_x..last_x {
-            self.handle_pixel(x, line as i32, row);
+        if self.render_flags & RENDER_NEW != 0 && matches!(self.mode, 1 | 7) {
+            self.draw_whole_line(first_x..last_x, line as i32, row);
+        } else {
+            for x in first_x..last_x {
+                self.handle_pixel(x, line as i32, row);
+            }
         }
         let side = usize::from(self.extra_left_right);
         let left_clear = side
@@ -1297,5 +1530,79 @@ mod tests {
         assert_eq!(p.render_buffer.len(), pitch * 224 * 4);
         let final_row = &p.render_buffer[pitch * 895..pitch * 896];
         assert!(final_row.iter().any(|&byte| byte != 0));
+    }
+
+    /// Random screens, drawn a line at a time and a dot at a time.
+    #[test]
+    fn whole_lines_have_the_dots_of_the_slow_way() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 20) as u32
+        };
+        for case in 0..400 {
+            let mut p = Ppu::new();
+            for word in p.vram.iter_mut() {
+                // Empty tiles are common in the game.
+                *word = if next() % 3 == 0 { 0 } else { next() as u16 };
+            }
+            p.cgram.fill_with(|| next() as u16 & 0x7fff);
+            p.oam.fill_with(|| next() as u16);
+            p.forced_blank = false;
+            p.mode = if case % 4 == 3 { 7 } else { 1 };
+            p.mode7_ext_bg = next() % 2 == 0;
+            p.mode7_large_field = next() % 2 == 0;
+            p.mode7_character_fill = next() % 2 == 0;
+            p.mode7_matrix.fill_with(|| next() as i16 >> 4);
+            p.screen_enabled = [next() as u8 & 31, next() as u8 & 31];
+            p.screen_windowed = [next() as u8 & 31, next() as u8 & 31];
+            if case % 3 == 0 {
+                // Coarse blocks begin at windows only when drawn as a line.
+                p.screen_windowed = [0; 2];
+            }
+            p.window_select = next() & 0xff_ffff;
+            (p.window1_left, p.window1_right) = (next() as u8, next() as u8);
+            (p.window2_left, p.window2_right) = (next() as u8, next() as u8);
+            p.mosaic_size = 1 + next() as u8 % 16;
+            p.mosaic_enabled = if case % 3 == 0 { next() as u8 & 15 } else { 0 };
+            p.clip_mode = next() as u8 & 3;
+            p.prevent_math_mode = next() as u8 & 3;
+            p.add_subscreen = next() % 2 == 0;
+            p.subtract_color = next() % 2 == 0;
+            p.half_color = next() % 2 == 0;
+            p.math_enabled = next() as u8 & 0x3f;
+            (p.fixed_color_r, p.fixed_color_g, p.fixed_color_b) =
+                (next() as u8 & 31, next() as u8 & 31, next() as u8 & 31);
+            p.brightness = next() as u8 & 15;
+            for layer in p.bg_layer.iter_mut() {
+                *layer = BgLayer {
+                    h_scroll: next() as u16 & 0x3ff,
+                    v_scroll: next() as u16 & 0x3ff,
+                    tilemap_wider: next() % 2 == 0,
+                    tilemap_higher: next() % 2 == 0,
+                    tilemap_address: next() as u16 & 0x7c00,
+                    tile_address: next() as u16 & 0x7000,
+                };
+            }
+            let side = [0, 40, 96][case % 3];
+            p.extra_left_right = side as u8;
+            p.set_extra_side_space(side, side / 2, 0);
+            let pitch = (256 + side * 2) * 4;
+            p.begin_drawing(pitch, 224, RENDER_NEW);
+            for line in [1, 2, 9, 100, 224] {
+                p.run_line(line);
+                let row = (line - 1) * pitch;
+                let whole = p.render_buffer[row..row + pitch].to_vec();
+                for x in -(side as i32)..256 + side as i32 / 2 {
+                    p.handle_pixel(x, line as i32, row);
+                }
+                assert!(
+                    whole == p.render_buffer[row..row + pitch],
+                    "case {case} line {line}"
+                );
+            }
+        }
     }
 }

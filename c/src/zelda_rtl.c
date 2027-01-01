@@ -907,3 +907,13 @@ bool ZeldaLoadSnapshotForTest(const uint8 *data, size_t size) {
   LoadSnesState(&loadFunc, &state);
   return state.p == state.pend;
 }
+
+size_t ZeldaSaveSnapshotForTest(uint8 *data, size_t capacity) {
+  ByteArray arr = { 0 };
+  SaveSnesState(&saveFunc, &arr);
+  size_t size = arr.size;
+  if (size <= capacity)
+    memcpy(data, arr.data, size);
+  ByteArray_Destroy(&arr);
+  return size;
+}

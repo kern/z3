@@ -131,12 +131,10 @@ $fast/check_scenes $c/stream_oracle $assets ${Z3_SCENE_SEED:-1}
 $fast/check_scenes $c/stream_oracle $assets ${Z3_SCENE_SEED:-1} 131071
 END
 
-echo "== All recordings, whole: picture, sound and state"
-# The native player's check takes thirteen threads of its own.
-Z3_REPLAY_JOBS=${Z3_REPLAY_JOBS:-$jobs}
-export Z3_REPLAY_JOBS
+echo "== All recordings, whole: picture, sound, memory and saved states"
+# Uses all processors itself. What C has is kept in build/c-answers and made again
+# when C, the assets or a recording change.
 together 1 <<END
-$fast/check_native_player $assets
-scripts/test-recording-sweeps.sh
+$fast/check_recordings $c/replay_fingerprints $assets
 END
 echo "everything is the same as in C"

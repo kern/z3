@@ -189,6 +189,13 @@ roughly 35 to 60 minutes on a ten-core Mac. It runs on macOS.
 scripts/test-parity.sh
 ```
 
+The recordings alone take four minutes, or one with `--quick`, which draws one
+picture in 16 and compares everything else in every frame:
+
+```sh
+target/release/check_recordings build/c-oracle/replay_fingerprints zelda3_assets.dat --quick
+```
+
 It shows that
 
 - all 13 recordings, over a million turns, give the same state, the same dots and the same sound,

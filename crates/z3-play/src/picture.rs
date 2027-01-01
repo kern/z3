@@ -106,6 +106,17 @@ impl Painter {
         &self.picture
     }
 
+    /// Goes on as [`Self::draw`] does, without a picture.
+    pub fn skip(&mut self, canvas: &Canvas, game: &mut Game<'_>) {
+        self.state.scroll = canvas.view.scroll;
+        let end = HEIGHT + self.margins.bottom;
+        for line in 0..end {
+            self.lines.apply(game, line, &mut self.state);
+            split_text(game, line, &mut self.state);
+        }
+        self.lines.apply(game, end, &mut self.state);
+    }
+
     /// Draws what the game showed last.
     pub fn draw(&mut self, canvas: &Canvas, game: &mut Game<'_>) -> &Picture {
         let wanted = self.margins;
@@ -186,9 +197,7 @@ fn paint_line(
         layers,
     }
     .with_scenery(line + 1, used, row.len());
-    for (x, dot) in row.iter_mut().enumerate() {
-        *dot = layers.dot(x);
-    }
+    layers.paint(row);
     if let Some(ground) = ground {
         ground.paint(&layers, line, row, Depth::Backdrop);
     }
@@ -281,64 +290,38 @@ impl Line<'_> {
         for &layer in layers.iter().filter(|&&layer| used & 1 << layer != 0) {
             let size = i32::from(self.canvas.view.mosaic >> 4) + 1;
             let coarse = size > 1 && self.canvas.view.mosaic & 1 << layer != 0;
-            let align = |at: i32| if coarse { at - at % size } else { at };
-            let columns = (0..width as i32).map(|x| align(x - self.left));
+            let align = |at: i32| if coarse { at - at.rem_euclid(size) } else { at };
+            // The first block begins where the picture does, and also where the
+            // scenery that is stored does: what is beyond may be old.
+            let columns = (0..width as i32).map(|column| {
+                let x = column - self.left;
+                let stored = -(STORED.left as i32);
+                let first = if x < stored {
+                    -self.left
+                } else {
+                    stored.max(-self.left)
+                };
+                align(x).max(first)
+            });
             let dots = match self.canvas.view.flat_map {
                 Some(center) => {
                     let y = if coarse { y - (y - 1) % size } else { y };
                     let row = FlatRow::new(center, self.state, y);
                     columns.map(|x| row.dot(self.canvas, x)).collect()
                 }
-                None => columns.map(|x| self.tile_dot(layer, x, align(y))).collect(),
+                None if coarse => {
+                    let tiles = TileRow::new(&self, layer, align(y));
+                    columns.map(|x| tiles.dot(x)).collect()
+                }
+                None => {
+                    let mut dots = vec![Dot::default(); width];
+                    TileRow::new(&self, layer, y).fill(&mut dots, -self.left);
+                    dots
+                }
             };
             self.layers[layer] = dots;
         }
         self
-    }
-
-    fn tile_dot(&self, layer: usize, x: i32, y: i32) -> Dot {
-        // The text layer is as wide as the original's picture.
-        let text_rows = 0..=TEXT_ROWS;
-        if layer == TEXT && !((0..WIDTH as i32).contains(&x) && text_rows.contains(&y)) {
-            return Dot::default();
-        }
-        let map = self.canvas.maps[layer];
-        let (scroll_x, scroll_y) = self.state.scroll[layer];
-        let far = (layer == BACK && !is_stored(x, y))
-            .then_some(self.area)
-            .flatten()
-            .map(|(state, blocks)| {
-                let x = scroll_x.wrapping_add_signed(x as i16);
-                let y = scroll_y.wrapping_add_signed(y as i16);
-                area_tile(state, blocks, x, y)
-            });
-        let x = (x + i32::from(scroll_x)) as usize & 0x1ff;
-        let y = (y + i32::from(scroll_y)) as usize & 0x1ff;
-        let mut cell = (map.start & 0xfc00) + (y >> 3 & 31) * 32 + (x >> 3 & 31);
-        if map.large {
-            cell += (x >> 8) * 0x400 + (y >> 8) * 0x800;
-        }
-        let tile = far.unwrap_or(self.canvas.pictures[cell & 0x7fff]);
-        let (start, planes) = if layer == TEXT {
-            (TEXT_PICTURES, 2)
-        } else {
-            (SCENERY_PICTURES, 4)
-        };
-        let row = if tile & 0x8000 != 0 { 7 - y % 8 } else { y % 8 };
-        let column = if tile & 0x4000 != 0 { x % 8 } else { 7 - x % 8 };
-        let picture = start + usize::from(tile & 0x3ff) * planes * 4 + row;
-        let mut color = 0;
-        for pair in 0..planes / 2 {
-            let bits = self.canvas.pictures[(picture + pair * 8) & 0x7fff] >> column;
-            color |= (bits & 1 | bits >> 7 & 2) << (pair * 2);
-        }
-        if color != 0 {
-            color += (tile >> 10 & 7) << planes;
-        }
-        Dot {
-            color,
-            priority: u8::from(tile & 0x2000 != 0),
-        }
     }
 
     fn windowed(&self, layer: usize, x: i32) -> bool {
@@ -352,33 +335,53 @@ impl Line<'_> {
         inside(0) || inside(1)
     }
 
-    /// The nearest dot of a set of layers, with its layer.
-    fn nearest(&self, column: usize, shown: u8, windowed: u8) -> (usize, Rgb) {
+    /// The nearest dots of a set of layers, each with its layer.
+    fn nearest(&self, shown: u8, windowed: u8, width: usize) -> Vec<Nearest> {
         let order: &[_] = match self.canvas.view.flat_map {
             Some(_) => &FLAT_MAP_ORDER,
             None => &ORDER,
         };
-        let x = column as i32 - self.left;
-        let mut hidden = !shown;
-        for layer in 0..5 {
-            if windowed & !hidden & 1 << layer != 0 && self.windowed(layer, x) {
-                hidden |= 1 << layer;
-            }
-        }
-        for &(layer, priority) in order {
-            if hidden & 1 << layer != 0 {
+        let mut nearest = vec![Nearest::BACKDROP; width];
+        for (layer, dots) in self.layers.iter().enumerate() {
+            if shown & 1 << layer == 0 || dots.is_empty() {
                 continue;
             }
-            let Some(dot) = self.layers[layer].get(column) else {
-                continue;
-            };
-            if dot.color != 0 && dot.priority == priority {
-                let solid = layer == CHARACTERS && dot.color < FIRST_MIXED_COLOR;
-                let layer = if solid { SOLID_CHARACTERS } else { layer };
-                return (layer, self.color(dot.color));
+            // How near the layer's dots are by their priority, 0 for never.
+            let mut near = [0; 4];
+            for (place, &(of, priority)) in order.iter().enumerate() {
+                if of == layer {
+                    near[usize::from(priority)] = (order.len() - place) as u16;
+                }
+            }
+            let hides = windowed & 1 << layer != 0;
+            if layer == CHARACTERS || hides {
+                for (column, (nearest, dot)) in nearest.iter_mut().zip(dots).enumerate() {
+                    let near = near[usize::from(dot.priority & 3)];
+                    if dot.color == 0
+                        || near == 0
+                        || hides && self.windowed(layer, column as i32 - self.left)
+                    {
+                        continue;
+                    }
+                    let solid = layer == CHARACTERS && dot.color < FIRST_MIXED_COLOR;
+                    let layer = if solid { SOLID_CHARACTERS } else { layer };
+                    *nearest = (*nearest).max(Nearest::new(near, layer, dot.color));
+                }
+            } else {
+                // These have two priorities. Without branches, many dots at once.
+                let [low, high] = [0, 1].map(|priority: usize| match near[priority] {
+                    0 => 0,
+                    near => Nearest::new(near, layer, 0).0,
+                });
+                for (nearest, dot) in nearest.iter_mut().zip(dots) {
+                    let look = if dot.priority == 0 { low } else { high };
+                    let seen = dot.color != 0 && look != 0;
+                    let new = if seen { look | dot.color } else { 0 };
+                    nearest.0 = nearest.0.max(new);
+                }
             }
         }
-        (BACKDROP, self.color(0))
+        nearest
     }
 
     fn color(&self, number: u16) -> Rgb {
@@ -386,47 +389,65 @@ impl Line<'_> {
         [0, 5, 10].map(|shift| i32::from(color >> shift & 31))
     }
 
-    fn dot(&self, column: usize) -> [u8; 3] {
+    fn paint(&self, row: &mut [[u8; 3]]) {
+        const WITH_LAYERS: u8 = 2;
+        const SUBTRACT: u8 = 0x80;
+        const HALVE: u8 = 0x40;
         let view = &self.canvas.view;
-        let (layer, mut color) = self.nearest(column, view.visible, view.windowed_visible);
-        let in_window = self.windowed(BACKDROP, column as i32 - self.left);
-        // Never, outside the window, inside it, or everywhere.
-        let applies = |rule: u8| match rule & 3 {
-            0 => false,
-            1 => !in_window,
-            2 => in_window,
-            _ => true,
+        let front = self.nearest(view.visible, view.windowed_visible, row.len());
+        let with_layers = view.blend_control & WITH_LAYERS != 0;
+        let (clips, spares) = (view.blend_control >> 6 & 3, view.blend_control >> 4 & 3);
+        // Dots to mix with. There are none if no layer is ever mixed.
+        let mixes = view.blend_mode & 0x3f != 0 && spares != 3;
+        let behind = if mixes && with_layers {
+            self.nearest(view.blended, view.windowed_blended, row.len())
+        } else {
+            Vec::new()
         };
-        if applies(view.blend_control >> 6) {
-            color = [0; 3];
-        }
-        let mixes = layer < SOLID_CHARACTERS && view.blend_mode & 1 << layer != 0;
-        if mixes && !applies(view.blend_control >> 4) {
-            const WITH_LAYERS: u8 = 2;
-            const SUBTRACT: u8 = 0x80;
-            const HALVE: u8 = 0x40;
-            let other = if view.blend_control & WITH_LAYERS != 0 {
-                let (layer, color) = self.nearest(column, view.blended, view.windowed_blended);
-                (layer != BACKDROP).then_some(color)
-            } else {
-                None
-            };
-            let halve = view.blend_mode & HALVE != 0
-                && (other.is_some() || view.blend_control & WITH_LAYERS == 0);
-            let added = other.unwrap_or_else(|| self.tint());
-            for (value, added) in color.iter_mut().zip(added) {
-                if view.blend_mode & SUBTRACT != 0 {
-                    *value -= added;
-                } else {
-                    *value += added;
-                }
-                if halve {
-                    *value >>= 1;
-                }
-                *value = (*value).clamp(0, 31);
+        let uses_window = [clips, spares].iter().any(|rule| matches!(rule, 1 | 2));
+        let shades: [u8; 32] =
+            std::array::from_fn(|value| shade((value << 3 | value >> 2) as i32, view.brightness));
+        if !mixes && clips == 0 {
+            for (dot, front) in row.iter_mut().zip(&front) {
+                let color = self.canvas.colors[usize::from(front.color())];
+                *dot = [0, 5, 10].map(|shift| shades[usize::from(color >> shift & 31)]);
             }
+            return;
         }
-        color.map(|value| shade(value << 3 | value >> 2, view.brightness))
+        let tint = self.tint();
+        for (column, (dot, front)) in row.iter_mut().zip(&front).enumerate() {
+            let in_window = uses_window && self.windowed(BACKDROP, column as i32 - self.left);
+            // Never, outside the window, inside it, or everywhere.
+            let applies = |rule: u8| match rule {
+                0 => false,
+                1 => !in_window,
+                2 => in_window,
+                _ => true,
+            };
+            let mut color = if applies(clips) {
+                [0; 3]
+            } else {
+                self.color(front.color())
+            };
+            let layer = front.layer();
+            let mixed = layer < SOLID_CHARACTERS && view.blend_mode & 1 << layer != 0;
+            if mixed && !applies(spares) {
+                let other = behind
+                    .get(column)
+                    .filter(|dot| dot.layer() != BACKDROP)
+                    .map(|dot| self.color(dot.color()));
+                let halve = view.blend_mode & HALVE != 0 && (other.is_some() || !with_layers);
+                for (value, added) in color.iter_mut().zip(other.unwrap_or(tint)) {
+                    if view.blend_mode & SUBTRACT != 0 {
+                        *value -= added;
+                    } else {
+                        *value += added;
+                    }
+                    *value = (*value >> u32::from(halve)).clamp(0, 31);
+                }
+            }
+            *dot = color.map(|value| shades[value as usize]);
+        }
     }
 
     fn paint_artwork(&self, picture: &Placed, line: i64, row: &mut [[u8; 3]]) {
@@ -492,6 +513,147 @@ impl Line<'_> {
             }
         }
         color
+    }
+}
+
+/// The nearest dot of some layers at one place: how near it is, the higher the
+/// nearer, its layer and its color's number, in four, four and eight bits.
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+struct Nearest(u16);
+
+impl Nearest {
+    const BACKDROP: Self = Self::new(0, BACKDROP, 0);
+
+    const fn new(near: u16, layer: usize, color: u16) -> Self {
+        Self(near << 12 | (layer as u16) << 8 | color)
+    }
+
+    fn layer(self) -> usize {
+        usize::from(self.0 >> 8 & 15)
+    }
+
+    fn color(self) -> u16 {
+        self.0 & 0xff
+    }
+}
+
+/// One row of dots through a layer's tiles.
+struct TileRow<'a> {
+    line: &'a Line<'a>,
+    layer: usize,
+    y: i32,
+}
+
+/// Eight dots in a row.
+struct TileDots {
+    /// A bit of each dot's color in each byte.
+    planes: u32,
+    palette: u16,
+    priority: u8,
+    flipped: bool,
+}
+
+impl TileDots {
+    fn dot(&self, column: usize) -> Dot {
+        let shift = if self.flipped { column } else { 7 - column };
+        let bits = self.planes >> shift;
+        let color = (bits & 1 | bits >> 7 & 2 | bits >> 14 & 4 | bits >> 21 & 8) as u16;
+        Dot {
+            color: if color == 0 { 0 } else { color + self.palette },
+            priority: self.priority,
+        }
+    }
+}
+
+impl<'a> TileRow<'a> {
+    fn new(line: &'a Line<'a>, layer: usize, y: i32) -> Self {
+        Self { line, layer, y }
+    }
+
+    /// The text layer is as wide as the original's picture.
+    fn is_empty(&self, x: i32) -> bool {
+        self.layer == TEXT && !((0..WIDTH as i32).contains(&x) && (0..=TEXT_ROWS).contains(&self.y))
+    }
+
+    fn scrolled(&self, x: i32) -> usize {
+        (x + i32::from(self.line.state.scroll[self.layer].0)) as usize & 0x1ff
+    }
+
+    /// The tile that a place in the picture is in.
+    fn tile(&self, x: i32) -> TileDots {
+        let Self { line, layer, y } = *self;
+        let map = line.canvas.maps[layer];
+        let (scroll_x, scroll_y) = line.state.scroll[layer];
+        let far = (layer == BACK && !is_stored(x, y))
+            .then_some(line.area)
+            .flatten()
+            .map(|(state, blocks)| {
+                let x = scroll_x.wrapping_add_signed(x as i16);
+                let y = scroll_y.wrapping_add_signed(y as i16);
+                area_tile(state, blocks, x, y)
+            });
+        let x = self.scrolled(x);
+        let y = (y + i32::from(scroll_y)) as usize & 0x1ff;
+        let mut cell = (map.start & 0xfc00) + (y >> 3 & 31) * 32 + (x >> 3 & 31);
+        if map.large {
+            cell += (x >> 8) * 0x400 + (y >> 8) * 0x800;
+        }
+        let pictures = &line.canvas.pictures;
+        let tile = far.unwrap_or(pictures[cell & 0x7fff]);
+        let (start, size) = if layer == TEXT {
+            (TEXT_PICTURES, 8)
+        } else {
+            (SCENERY_PICTURES, 16)
+        };
+        let row = if tile & 0x8000 != 0 { 7 - y % 8 } else { y % 8 };
+        let picture = start + usize::from(tile & 0x3ff) * size + row;
+        let mut planes = u32::from(pictures[picture & 0x7fff]);
+        if layer != TEXT {
+            planes |= u32::from(pictures[(picture + 8) & 0x7fff]) << 16;
+        }
+        TileDots {
+            planes,
+            palette: (tile >> 10 & 7) << if layer == TEXT { 2 } else { 4 },
+            priority: u8::from(tile & 0x2000 != 0),
+            flipped: tile & 0x4000 != 0,
+        }
+    }
+
+    fn dot(&self, x: i32) -> Dot {
+        if self.is_empty(x) {
+            return Dot::default();
+        }
+        self.tile(x).dot(self.scrolled(x) % 8)
+    }
+
+    /// Fills a row that begins at a place in the picture.
+    fn fill(&self, dots: &mut [Dot], left: i32) {
+        // Where the tiles come from changes here, maybe within one.
+        let edges = [
+            0,
+            WIDTH as i32,
+            -(STORED.left as i32),
+            (WIDTH + STORED.right) as i32,
+        ];
+        let end = left + dots.len() as i32;
+        let mut x = left;
+        while x < end {
+            let first = self.scrolled(x) % 8;
+            let stop = edges
+                .into_iter()
+                .filter(|&edge| edge > x)
+                .fold(end.min(x + 8 - first as i32), i32::min);
+            if !self.is_empty(x) {
+                let tile = self.tile(x);
+                let place = (x - left) as usize..(stop - left) as usize;
+                if tile.planes != 0 {
+                    for (dot, column) in dots[place].iter_mut().zip(first..) {
+                        *dot = tile.dot(column);
+                    }
+                }
+            }
+            x = stop;
+        }
     }
 }
 

@@ -207,6 +207,7 @@ EQUIVALENT_NAMES = {
   "ZeldaExportApuQueueForTest" => "oracle_snapshot",
   # Oracle-only wrapper around the already translated snapshot loader.
   "ZeldaLoadSnapshotForTest" => "load_snes_state",
+  "ZeldaSaveSnapshotForTest" => "save_snes_state",
   # Oracle-only reference replay loader, paired with the Rust oracle client.
   "ZeldaLoadReferenceReplayForTest" => "load_reference_replay",
 
@@ -390,6 +391,7 @@ EQUIVALENT_NAMES = {
   "PpuDrawSprites" => "evaluate_sprites",
   "PpuDrawWholeLine" => "run_line",
   "PpuWindows_Calc" => "window_state",
+  "PpuMosaicOffset" => "draw_dots",
   "PpuWindows_Clear" => "run_line",
   "for" => "run_line",
   "ppu_free" => "default",
