@@ -80,6 +80,7 @@ pub mod scenes;
 pub mod screen;
 pub mod sequence;
 pub mod settings;
+pub mod shared;
 pub mod solid;
 pub mod sound;
 pub mod sounds;

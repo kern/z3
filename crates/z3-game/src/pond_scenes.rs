@@ -5,6 +5,26 @@ use crate::ancilla::*;
 use crate::fields::{self as at, Field};
 use crate::frame_support;
 use crate::misc::RECEIVE_ITEM_GFX;
+use crate::scene_data::PondRupees;
+
+/// What an effect has that is kept for each rupee, in the order of
+/// [`PondRupees::rupee`].
+const EFFECT_FIELDS: [Field; 14] = [
+    at::ANCILLA_Y_LO,
+    at::ANCILLA_Y_HI,
+    at::ANCILLA_X_LO,
+    at::ANCILLA_X_HI,
+    at::ANCILLA_Z,
+    at::ANCILLA_Y_VEL,
+    at::ANCILLA_X_VEL,
+    at::ANCILLA_Z_VEL,
+    at::ANCILLA_Y_SUBPIXEL,
+    at::ANCILLA_X_SUBPIXEL,
+    at::ANCILLA_Z_SUBPIXEL,
+    at::ANCILLA_ITEM_TO_LINK,
+    at::ANCILLA_STEP,
+    at::ANCILLA_TIMER,
+];
 
 pub trait PondScenes {
     fn add_tossed_pond_item(&mut self, kind: u8, item: u8, limit: u8) -> Option<usize>;
@@ -140,7 +160,8 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         self.game.hero_mut().lift_state = 0;
         self.game.hero_mut().facing = 0;
         self.game.hero_mut().pose_step = 0;
-        self.game.bytes_at_mut(at::BOMBOS_Y_HI + 0x8, 10).fill(0);
+        self.game
+            .put(|rupees: &mut PondRupees| &mut rupees.are_there, [0; 10]);
         let x = self.game.hero().x.wrapping_add(4);
         let y = self.game.hero().y.wrapping_sub(12);
         let mut item = START[usize::from(arg)];
@@ -148,21 +169,40 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         let mut slot = 9_usize;
         loop {
             let j = item as usize;
-            self.game.set_u8(at::BOMBOS_Y_HI + 0x8 + slot, 1);
-            self.game.set_u8(at::ETHER_X + 0x3 + slot, Z_VEL[j]);
-            self.game.set_u8(at::QUAKE_ARR1 + slot, Y_VEL[j] as u8);
             self.game
-                .set_u8(at::QUAKE_VAR1 + 0x1 + slot, X_VEL[j] as u8);
-            self.game.set_u8(at::BOMBOS_Y_LO + 0x30 + slot, 0);
-            self.game.set_u8(at::BOMBOS_X_LO + 0x6 + slot, 0);
-            self.game.set_u8(at::BOMBOS_Y_LO + 0x3c + slot, 16);
-            self.game.set_u8(at::BOMBOS_Y_HI + 0x16 + slot, 53);
-            self.game.set_u8(at::BOMBOS_Y_LO + 0x18 + slot, x as u8);
+                .put(|rupees: &mut PondRupees| &mut rupees.are_there[slot], 1);
+            self.game.put(
+                |rupees: &mut PondRupees| &mut rupees.z_velocities[slot],
+                Z_VEL[j],
+            );
+            self.game.put(
+                |rupees: &mut PondRupees| &mut rupees.y_velocities[slot],
+                Y_VEL[j] as u8,
+            );
+            self.game.put(
+                |rupees: &mut PondRupees| &mut rupees.x_velocities[slot],
+                X_VEL[j] as u8,
+            );
             self.game
-                .set_u8(at::BOMBOS_Y_LO + 0x24 + slot, (x >> 8) as u8);
-            self.game.set_u8(at::BOMBOS_Y_LO + slot, y as u8);
+                .put(|rupees: &mut PondRupees| &mut rupees.heights[slot], 0);
             self.game
-                .set_u8(at::BOMBOS_Y_LO + 0xc + slot, (y >> 8) as u8);
+                .put(|rupees: &mut PondRupees| &mut rupees.steps[slot], 0);
+            self.game
+                .put(|rupees: &mut PondRupees| &mut rupees.times[slot], 16);
+            self.game
+                .put(|rupees: &mut PondRupees| &mut rupees.items[slot], 53);
+            self.game
+                .put(|rupees: &mut PondRupees| &mut rupees.x_low[slot], x as u8);
+            self.game.put(
+                |rupees: &mut PondRupees| &mut rupees.x_high[slot],
+                (x >> 8) as u8,
+            );
+            self.game
+                .put(|rupees: &mut PondRupees| &mut rupees.y_low[slot], y as u8);
+            self.game.put(
+                |rupees: &mut PondRupees| &mut rupees.y_high[slot],
+                (y >> 8) as u8,
+            );
             slot = slot.wrapping_sub(1);
             item -= 1;
             if item == end {
@@ -173,82 +213,23 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
     }
 
     fn happiness_pond_get_state(&mut self, ancilla: usize, pond: usize) {
-        const SOURCE: [Field; 14] = [
-            at::HAPPINESS_POND_Y_LO,
-            at::HAPPINESS_POND_Y_HI,
-            at::HAPPINESS_POND_X_LO,
-            at::HAPPINESS_POND_X_HI,
-            at::HAPPINESS_POND_Z,
-            at::HAPPINESS_POND_Y_VEL,
-            at::HAPPINESS_POND_X_VEL,
-            at::HAPPINESS_POND_Z_VEL,
-            at::HAPPINESS_POND_Y_SUBPIXEL,
-            at::HAPPINESS_POND_X_SUBPIXEL,
-            at::HAPPINESS_POND_Z_SUBPIXEL,
-            at::HAPPINESS_POND_ITEM_TO_LINK,
-            at::HAPPINESS_POND_STEP,
-            at::HAPPINESS_POND_TIMER,
-        ];
-        const DESTINATION: [Field; 14] = [
-            at::ANCILLA_Y_LO,
-            at::ANCILLA_Y_HI,
-            at::ANCILLA_X_LO,
-            at::ANCILLA_X_HI,
-            at::ANCILLA_Z,
-            at::ANCILLA_Y_VEL,
-            at::ANCILLA_X_VEL,
-            at::ANCILLA_Z_VEL,
-            at::ANCILLA_Y_SUBPIXEL,
-            at::ANCILLA_X_SUBPIXEL,
-            at::ANCILLA_Z_SUBPIXEL,
-            at::ANCILLA_ITEM_TO_LINK,
-            at::ANCILLA_STEP,
-            at::ANCILLA_TIMER,
-        ];
-        for (source, destination) in SOURCE.into_iter().zip(DESTINATION) {
-            let mut value = self.read(source + pond);
-            if source == at::HAPPINESS_POND_TIMER && value != 0 {
+        let rupees: PondRupees = self.game.shared();
+        for (place, field) in EFFECT_FIELDS.into_iter().enumerate() {
+            let mut value = rupees.rupee(pond)[place];
+            if field == at::ANCILLA_TIMER && value != 0 {
                 value -= 1;
             }
-            self.write(destination + ancilla, value);
+            self.write(field + ancilla, value);
         }
     }
 
     fn happiness_pond_save_state(&mut self, pond: usize, ancilla: usize) {
-        const DESTINATION: [Field; 14] = [
-            at::HAPPINESS_POND_Y_LO,
-            at::HAPPINESS_POND_Y_HI,
-            at::HAPPINESS_POND_X_LO,
-            at::HAPPINESS_POND_X_HI,
-            at::HAPPINESS_POND_Z,
-            at::HAPPINESS_POND_Y_VEL,
-            at::HAPPINESS_POND_X_VEL,
-            at::HAPPINESS_POND_Z_VEL,
-            at::HAPPINESS_POND_Y_SUBPIXEL,
-            at::HAPPINESS_POND_X_SUBPIXEL,
-            at::HAPPINESS_POND_Z_SUBPIXEL,
-            at::HAPPINESS_POND_ITEM_TO_LINK,
-            at::HAPPINESS_POND_TIMER,
-            at::HAPPINESS_POND_STEP,
-        ];
-        const SOURCE: [Field; 14] = [
-            at::ANCILLA_Y_LO,
-            at::ANCILLA_Y_HI,
-            at::ANCILLA_X_LO,
-            at::ANCILLA_X_HI,
-            at::ANCILLA_Z,
-            at::ANCILLA_Y_VEL,
-            at::ANCILLA_X_VEL,
-            at::ANCILLA_Z_VEL,
-            at::ANCILLA_Y_SUBPIXEL,
-            at::ANCILLA_X_SUBPIXEL,
-            at::ANCILLA_Z_SUBPIXEL,
-            at::ANCILLA_ITEM_TO_LINK,
-            at::ANCILLA_TIMER,
-            at::ANCILLA_STEP,
-        ];
-        for (destination, source) in DESTINATION.into_iter().zip(SOURCE) {
-            self.write(destination + pond, self.read(source + ancilla));
+        for (place, field) in EFFECT_FIELDS.into_iter().enumerate() {
+            let value = self.read(field + ancilla);
+            self.game.put(
+                |rupees: &mut PondRupees| rupees.rupee_mut(pond)[place],
+                value,
+            );
         }
     }
 
@@ -303,14 +284,15 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         self.game.hero_mut().lift_state = 2;
         self.game.hero_mut().carries = 0;
         for pond in (0..10).rev() {
-            if self.game.get_u8(at::BOMBOS_Y_HI + 0x8 + pond) != 0 {
+            if self.game.shared::<PondRupees>().are_there[pond] != 0 {
                 self.happiness_pond_execute_rupee(k, pond);
-                if self.game.get_u8(at::BOMBOS_X_LO + 0x6 + pond) == 2 {
-                    self.game.set_u8(at::BOMBOS_Y_HI + 0x8 + pond, 0);
+                if self.game.shared::<PondRupees>().steps[pond] == 2 {
+                    self.game
+                        .put(|rupees: &mut PondRupees| &mut rupees.are_there[pond], 0);
                 }
             }
         }
-        if (0..10).all(|pond| self.game.get_u8(at::BOMBOS_Y_HI + 0x8 + pond) == 0) {
+        if (0..10).all(|pond| self.game.shared::<PondRupees>().are_there[pond] == 0) {
             self.clear(k);
         }
     }

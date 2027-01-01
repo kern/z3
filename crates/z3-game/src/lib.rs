@@ -32,6 +32,7 @@ pub mod palette_scenes;
 pub mod pond_scenes;
 #[cfg(test)]
 mod receipt_oracle_tests;
+pub mod scene_data;
 pub mod scenes;
 pub mod select_file;
 pub mod sprite_main_bank0;

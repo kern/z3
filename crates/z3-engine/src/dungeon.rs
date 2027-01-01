@@ -12,6 +12,7 @@ use crate::game_state::GameState;
 use crate::lists::{Block, Lists};
 use crate::numbers::Amount;
 use crate::quest::{BossExitSequence, ChestGame, FloorChange, SystemMessage};
+use crate::shared::WallBlast;
 use crate::sound::{SoundPort, SoundRequest};
 use crate::stairs::StairKind;
 use crate::swim_state::SwimAxis;
@@ -4649,22 +4650,22 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         {
             index = (self.game.hero().x >> 8) & 1;
         }
-        self.game.set_u16(
-            at::BLASTWALL_VAR5 + 0x1c,
+        self.game.put(
+            |blast: &mut WallBlast| &mut blast.direction,
             u16::from(BLAST_WALL_TAB0[usize::from(index)]),
         );
         let position = self
             .game
             .get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS.unbounded() + door * 2)
             .wrapping_add(BLAST_WALL_TAB1[usize::from(index)]);
-        self.game.set_u16(
-            at::BLASTWALL_VAR5 + 0x1a,
+        self.game.put(
+            |blast: &mut WallBlast| &mut blast.center_x,
             (position & 0x7e)
                 .wrapping_mul(4)
                 .wrapping_add(self.game.room().corner_x),
         );
-        self.game.set_u16(
-            at::BLASTWALL_VAR5 + 0x18,
+        self.game.put(
+            |blast: &mut WallBlast| &mut blast.center_y,
             ((position & 0x1f80) >> 4).wrapping_add(self.game.room().corner_y),
         );
         self.game.sounds_mut().effect_b = 27;
@@ -5677,7 +5678,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_clear_away_exploding_wall(&mut self) {
         self.game.hero_mut().is_held = 6;
         self.game.cast_mut().are_paused = 6;
-        if self.game.get_u8(at::BLASTWALL_VAR5) != 6 {
+        if self.game.shared::<WallBlast>().frames[0] != 6 {
             return;
         }
         self.game.room_mut().load_mark = 0;

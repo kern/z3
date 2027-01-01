@@ -6,6 +6,7 @@ use crate::fields as at;
 use crate::frame_support;
 use crate::player::{Player, PlayerRuntime};
 use crate::pond_scenes::PondScenes;
+use crate::scene_data::{TowerSeal, Weathervane, WoodsFire};
 
 pub trait AncillaScenes {
     fn weathervane_explosion(&mut self, k: usize);
@@ -103,14 +104,21 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
     }
 
     fn weathervane_explosion(&mut self, k: usize) {
-        let master_timer = self.game.get_u16(at::WEATHERVANE_VAR2).wrapping_sub(1);
-        self.game.set_u16(at::WEATHERVANE_VAR2, master_timer);
+        let master_timer = self.game.shared::<Weathervane>().time.wrapping_sub(1);
+        self.game.put(
+            |weathervane: &mut Weathervane| &mut weathervane.time,
+            master_timer,
+        );
         if master_timer != 0 {
             return;
         }
-        self.game.set_u16(at::WEATHERVANE_VAR2, 1);
-        if self.game.get_u8(at::WEATHERVANE_VAR1) == 0 {
-            self.game.set_u8(at::WEATHERVANE_VAR1, 1);
+        self.game
+            .put(|weathervane: &mut Weathervane| &mut weathervane.time, 1);
+        if self.game.shared::<Weathervane>().has_burst == 0 {
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.has_burst,
+                1,
+            );
             self.game.sounds_mut().song = 0xf3;
         }
         let cycle = self.state_g(k).wrapping_sub(1);
@@ -132,29 +140,47 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 self.add_cutscene_duck(0x38, 0);
             }
         }
-        self.game.set_u8(at::WEATHERVANE_VAR13, k as u8);
-        self.game.set_u8(at::WEATHERVANE_VAR14, 0);
+        self.game.put(
+            |weathervane: &mut Weathervane| &mut weathervane.slot,
+            k as u8,
+        );
+        self.game.put(
+            |weathervane: &mut Weathervane| &mut weathervane.next_picture,
+            0,
+        );
         for i in (0..12).rev() {
-            let state = self.game.get_u8(at::WEATHERVANE_ARR12 + i);
+            let state = self.game.shared::<Weathervane>().frames[i];
             if state == 0xff {
                 continue;
             }
-            let timer = self.game.get_u8(at::WEATHERVANE_ARR11 + i).wrapping_sub(1);
-            self.game.set_u8(at::WEATHERVANE_ARR11 + i, timer);
+            let timer = self.game.shared::<Weathervane>().delays[i].wrapping_sub(1);
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.delays[i],
+                timer,
+            );
             if (timer as i8) < 0 {
-                self.game.set_u8(at::WEATHERVANE_ARR11 + i, 1);
-                self.game.set_u8(at::WEATHERVANE_ARR12 + i, state ^ 1);
+                self.game.put(
+                    |weathervane: &mut Weathervane| &mut weathervane.delays[i],
+                    1,
+                );
+                self.game.put(
+                    |weathervane: &mut Weathervane| &mut weathervane.frames[i],
+                    state ^ 1,
+                );
             }
-            self.set_item_to_link(k, self.game.get_u8(at::WEATHERVANE_ARR12 + i));
-            self.set_y_low(k, self.game.get_u8(at::WEATHERVANE_ARR6 + i));
-            self.set_y_high(k, self.game.get_u8(at::WEATHERVANE_ARR7 + i));
-            self.set_x_low(k, self.game.get_u8(at::WEATHERVANE_ARR8 + i));
-            self.set_x_high(k, self.game.get_u8(at::WEATHERVANE_ARR9 + i));
-            self.set_height(k, self.game.get_u8(at::WEATHERVANE_ARR10 + i));
-            self.set_y_velocity(k, self.game.get_u8(at::WEATHERVANE_ARR3 + i));
-            self.set_x_velocity(k, self.game.get_u8(at::WEATHERVANE_ARR4 + i));
-            let z_velocity = self.game.get_u8(at::WEATHERVANE_ARR5 + i).wrapping_sub(1);
-            self.game.set_u8(at::WEATHERVANE_ARR5 + i, z_velocity);
+            self.set_item_to_link(k, self.game.shared::<Weathervane>().frames[i]);
+            self.set_y_low(k, self.game.shared::<Weathervane>().y_low[i]);
+            self.set_y_high(k, self.game.shared::<Weathervane>().y_high[i]);
+            self.set_x_low(k, self.game.shared::<Weathervane>().x_low[i]);
+            self.set_x_high(k, self.game.shared::<Weathervane>().x_high[i]);
+            self.set_height(k, self.game.shared::<Weathervane>().heights[i]);
+            self.set_y_velocity(k, self.game.shared::<Weathervane>().y_velocities[i]);
+            self.set_x_velocity(k, self.game.shared::<Weathervane>().x_velocities[i]);
+            let z_velocity = self.game.shared::<Weathervane>().z_velocities[i].wrapping_sub(1);
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.z_velocities[i],
+                z_velocity,
+            );
             self.set_z_velocity(k, z_velocity);
             self.move_y(k);
             self.move_x(k);
@@ -162,15 +188,33 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             let dead = self.height(k) >= 0xf0;
             self.draw_weathervane_debris(k);
             if dead {
-                self.game.set_u8(at::WEATHERVANE_ARR12 + i, 0xff);
+                self.game.put(
+                    |weathervane: &mut Weathervane| &mut weathervane.frames[i],
+                    0xff,
+                );
             }
-            self.game.set_u8(at::WEATHERVANE_ARR6 + i, self.y_low(k));
-            self.game.set_u8(at::WEATHERVANE_ARR7 + i, self.y_high(k));
-            self.game.set_u8(at::WEATHERVANE_ARR8 + i, self.x_low(k));
-            self.game.set_u8(at::WEATHERVANE_ARR9 + i, self.x_high(k));
-            self.game.set_u8(at::WEATHERVANE_ARR10 + i, self.height(k));
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.y_low[i],
+                self.y_low(k),
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.y_high[i],
+                self.y_high(k),
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.x_low[i],
+                self.x_low(k),
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.x_high[i],
+                self.x_high(k),
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.heights[i],
+                self.height(k),
+            );
         }
-        if (0..12).all(|i| self.game.get_u8(at::WEATHERVANE_ARR12 + i) == 0xff) {
+        if (0..12).all(|i| self.game.shared::<Weathervane>().frames[i] == 0xff) {
             self.clear(k);
         }
     }
@@ -185,11 +229,12 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             let x = self.get_x(k);
             let y = self.get_y(k);
             if y.wrapping_sub(self.game.camera().back_y) < 0x38 {
-                self.game.set_u16(
-                    at::BREAKTOWERSEAL_Y,
+                self.game.put(
+                    |seal: &mut TowerSeal| &mut seal.y,
                     self.game.camera().back_y.wrapping_add(0x40),
                 );
-                self.game.set_u16(at::BREAKTOWERSEAL_X, x.wrapping_add(8));
+                self.game
+                    .put(|seal: &mut TowerSeal| &mut seal.x, x.wrapping_add(8));
                 self.set_y(k, self.game.camera().back_y.wrapping_add(0x38));
                 self.set_step(k, self.step(k).wrapping_add(1));
                 self.game.sounds_mut().ambient = 5;
@@ -203,7 +248,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             if self.step(k) == 1 && self.game.scene().step == 0 {
                 let radius = self.gt_cutscene_advance_radius(k, 16);
                 if radius >= 48 {
-                    self.game.set_u8(at::BREAKTOWERSEAL_VAR4, 48);
+                    self.game.put(|seal: &mut TowerSeal| &mut seal.radius, 48);
                     self.set_step(k, self.step(k).wrapping_add(1));
                 }
             }
@@ -212,8 +257,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     0 => central_only = true,
                     1 => {}
                     2 => {
-                        let timer = self.game.get_u8(at::BREAKTOWERSEAL_VAR5).wrapping_sub(1);
-                        self.game.set_u8(at::BREAKTOWERSEAL_VAR5, timer);
+                        let timer = self.game.shared::<TowerSeal>().time.wrapping_sub(1);
+                        self.game.put(|seal: &mut TowerSeal| &mut seal.time, timer);
                         if timer == 0 {
                             self.game.area_mut().special_entrance = 5;
                             self.game.scene_mut().substep = 0;
@@ -244,17 +289,14 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 for slot in (0..7).rev() {
                     if self.game.scene().step == 0 && step != 1 && self.game.scene().frame & 1 == 0
                     {
-                        self.game.set_u8(
-                            at::BREAKTOWERSEAL_VAR3 + slot,
-                            self.game
-                                .get_u8(at::BREAKTOWERSEAL_VAR3 + slot)
-                                .wrapping_add(1)
-                                & 0x3f,
+                        self.game.put(
+                            |seal: &mut TowerSeal| &mut seal.angles[slot],
+                            self.game.shared::<TowerSeal>().angles[slot].wrapping_add(1) & 0x3f,
                         );
                     }
                     let radial = Self::radial_projection(
-                        self.game.get_u8(at::BREAKTOWERSEAL_VAR3 + slot),
-                        self.game.get_u8(at::BREAKTOWERSEAL_VAR4),
+                        self.game.shared::<TowerSeal>().angles[slot],
+                        self.game.shared::<TowerSeal>().radius,
                     );
                     let x_offset = if radial.r6 != 0 {
                         -i16::from(radial.r4)
@@ -268,26 +310,28 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     };
                     let x = self
                         .game
-                        .get_u16(at::BREAKTOWERSEAL_X)
+                        .shared::<TowerSeal>()
+                        .x
                         .wrapping_add(x_offset as u16)
                         .wrapping_sub(8)
                         .wrapping_sub(self.game.camera().back_x);
                     let y = self
                         .game
-                        .get_u16(at::BREAKTOWERSEAL_Y)
+                        .shared::<TowerSeal>()
+                        .y
                         .wrapping_add(y_offset as u16)
                         .wrapping_sub(8)
                         .wrapping_sub(self.game.camera().back_y);
                     let [x_lo, x_hi] = x.to_le_bytes();
                     let [y_lo, y_hi] = y.to_le_bytes();
                     self.game
-                        .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_X_LO + slot, x_lo);
+                        .put(|seal: &mut TowerSeal| &mut seal.x_low[slot], x_lo);
                     self.game
-                        .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_X_HI + slot, x_hi);
+                        .put(|seal: &mut TowerSeal| &mut seal.x_high[slot], x_hi);
                     self.game
-                        .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_Y_LO + slot, y_lo);
+                        .put(|seal: &mut TowerSeal| &mut seal.y_low[slot], y_lo);
                     self.game
-                        .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_Y_HI + slot, y_hi);
+                        .put(|seal: &mut TowerSeal| &mut seal.y_high[slot], y_hi);
                     self.gt_cutscene_draw_crystal(index, x, y);
                     index += 1;
                 }
@@ -297,13 +341,13 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let [x_lo, x_hi] = x.to_le_bytes();
         let [y_lo, y_hi] = y.to_le_bytes();
         self.game
-            .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_X_LO + 7, x_lo);
+            .put(|seal: &mut TowerSeal| &mut seal.x_low[7], x_lo);
         self.game
-            .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_X_HI + 7, x_hi);
+            .put(|seal: &mut TowerSeal| &mut seal.x_high[7], x_hi);
         self.game
-            .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_Y_LO + 7, y_lo);
+            .put(|seal: &mut TowerSeal| &mut seal.y_low[7], y_lo);
         self.game
-            .set_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_Y_HI + 7, y_hi);
+            .put(|seal: &mut TowerSeal| &mut seal.y_high[7], y_hi);
         self.gt_cutscene_draw_crystal(index, x, y);
         if self.step(k) == 0 {
             self.add_occasional_sparkle(k);
@@ -425,7 +469,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             }
         }
         for i in (0..=0x17).rev() {
-            self.game.set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR1 + i, 0xff);
+            self.game
+                .put(|seal: &mut TowerSeal| &mut seal.sparkle_frames[i], 0xff);
         }
         self.runtime.decode_animated_sprite_tile(self.game, 0x28);
         self.game.look_mut().character_colors_6_indoors = 4;
@@ -437,10 +482,11 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.set_y_fraction(k, 0);
         self.set_x_fraction(k, 0);
         self.set_step(k, 0);
-        self.game.set_u8(at::BREAKTOWERSEAL_VAR5, 240);
-        self.game.set_u8(at::BREAKTOWERSEAL_VAR4, 0);
+        self.game.put(|seal: &mut TowerSeal| &mut seal.time, 240);
+        self.game.put(|seal: &mut TowerSeal| &mut seal.radius, 0);
         for (i, angle) in [0, 10, 22, 32, 42, 54].into_iter().enumerate() {
-            self.game.set_u8(at::BREAKTOWERSEAL_VAR3 + i, angle);
+            self.game
+                .put(|seal: &mut TowerSeal| &mut seal.angles[i], angle);
         }
         self.set_xy(k, self.game.hero().x, self.game.hero().y.wrapping_sub(16));
         Some(k)
@@ -477,19 +523,53 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.sounds_mut().effect_a = 0;
         self.game.sounds_mut().song = 0xf2;
         self.game.sounds_mut().ambient = 0x17;
-        self.game.set_u8(at::WEATHERVANE_VAR1, 0);
-        self.game.set_u16(at::WEATHERVANE_VAR2, 0x280);
+        self.game.put(
+            |weathervane: &mut Weathervane| &mut weathervane.has_burst,
+            0,
+        );
+        self.game
+            .put(|weathervane: &mut Weathervane| &mut weathervane.time, 0x280);
         for i in (0..12).rev() {
-            self.game.set_u8(at::WEATHERVANE_ARR3 + i, 0);
-            self.game.set_u8(at::WEATHERVANE_ARR4 + i, ARR4[i] as u8);
-            self.game.set_u8(at::WEATHERVANE_ARR5 + i, ARR5[i]);
-            self.game.set_u8(at::WEATHERVANE_ARR6 + i, ARR6[i]);
-            self.game.set_u8(at::WEATHERVANE_ARR7 + i, 7);
-            self.game.set_u8(at::WEATHERVANE_ARR8 + i, ARR8[i]);
-            self.game.set_u8(at::WEATHERVANE_ARR9 + i, 2);
-            self.game.set_u8(at::WEATHERVANE_ARR10 + i, ARR10[i]);
-            self.game.set_u8(at::WEATHERVANE_ARR11 + i, 1);
-            self.game.set_u8(at::WEATHERVANE_ARR12 + i, (i & 1) as u8);
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.y_velocities[i],
+                0,
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.x_velocities[i],
+                ARR4[i] as u8,
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.z_velocities[i],
+                ARR5[i],
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.y_low[i],
+                ARR6[i],
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.y_high[i],
+                7,
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.x_low[i],
+                ARR8[i],
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.x_high[i],
+                2,
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.heights[i],
+                ARR10[i],
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.delays[i],
+                1,
+            );
+            self.game.put(
+                |weathervane: &mut Weathervane| &mut weathervane.frames[i],
+                (i & 1) as u8,
+            );
         }
         Some(k)
     }
@@ -630,7 +710,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         const OVERLAY_EXT: [u8; 24] = [
             2, 2, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0,
         ];
-        if self.game.get_u8(at::SKULLWOODSFIRE_VAR4) != 0 && self.item_to_link(k) != 4 {
+        if self.game.shared::<WoodsFire>().reached_end != 0 && self.item_to_link(k) != 4 {
             let timer = self.aux_timer(k).wrapping_sub(1);
             self.set_aux_timer(k, timer);
             if (timer as i8) < 0 {
@@ -640,25 +720,27 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         }
         let mut index = self.current_cel_index();
         for slot in (0..4).rev() {
-            let timer = self
-                .game
-                .get_u8(at::SKULLWOODSFIRE_VAR5 + slot)
-                .wrapping_sub(1);
-            self.game.set_u8(at::SKULLWOODSFIRE_VAR5 + slot, timer);
+            let timer = self.game.shared::<WoodsFire>().delays[slot].wrapping_sub(1);
+            self.game
+                .put(|fire: &mut WoodsFire| &mut fire.delays[slot], timer);
             if (timer as i8) < 0 {
-                self.game.set_u8(at::SKULLWOODSFIRE_VAR5 + slot, 5);
-                let mut frame = self.game.get_u8(at::SKULLWOODSFIRE_VAR0 + slot);
+                self.game
+                    .put(|fire: &mut WoodsFire| &mut fire.delays[slot], 5);
+                let mut frame = self.game.shared::<WoodsFire>().frames[slot];
                 if frame != 128 {
                     frame = frame.wrapping_add(1);
-                    self.game.set_u8(at::SKULLWOODSFIRE_VAR0 + slot, frame);
+                    self.game
+                        .put(|fire: &mut WoodsFire| &mut fire.frames[slot], frame);
                     if frame == 0 || frame == 4 {
                         if frame == 4 {
-                            self.game.set_u8(at::SKULLWOODSFIRE_VAR0 + slot, 0);
+                            self.game
+                                .put(|fire: &mut WoodsFire| &mut fire.frames[slot], 0);
                         }
-                        let y = self.game.get_u16(at::SKULLWOODSFIRE_VAR9).wrapping_sub(8);
-                        self.game.set_u16(at::SKULLWOODSFIRE_VAR9, y);
-                        if y < 200 && self.game.get_u8(at::SKULLWOODSFIRE_VAR4) != 1 {
-                            self.game.set_u8(at::SKULLWOODSFIRE_VAR4, 1);
+                        let y = self.game.shared::<WoodsFire>().y.wrapping_sub(8);
+                        self.game.put(|fire: &mut WoodsFire| &mut fire.y, y);
+                        if y < 200 && self.game.shared::<WoodsFire>().reached_end != 1 {
+                            self.game
+                                .put(|fire: &mut WoodsFire| &mut fire.reached_end, 1);
                             let pan = usize::from(
                                 0x98_u8.wrapping_sub(self.game.camera().back_x.to_le_bytes()[0])
                                     >> 5,
@@ -666,11 +748,14 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                             self.game.sounds_mut().effect_a = PAN[pan] | 0x0c;
                         }
                         if y < 168 {
-                            self.game.set_u8(at::SKULLWOODSFIRE_VAR0 + slot, 128);
+                            self.game
+                                .put(|fire: &mut WoodsFire| &mut fire.frames[slot], 128);
                         }
-                        let x = self.game.get_u16(at::SKULLWOODSFIRE_VAR11);
-                        self.game.set_u16(at::SKULLWOODSFIRE_X_ARR + slot * 2, x);
-                        self.game.set_u16(at::SKULLWOODSFIRE_Y_ARR + slot * 2, y);
+                        let x = self.game.shared::<WoodsFire>().x;
+                        self.game
+                            .put(|fire: &mut WoodsFire| &mut fire.flames_x[slot], x);
+                        self.game
+                            .put(|fire: &mut WoodsFire| &mut fire.flames_y[slot], y);
                         if self.game.sounds().effect_a == 0 {
                             let pan =
                                 usize::from(x.wrapping_sub(self.game.camera().back_x) as u8 >> 5);
@@ -679,16 +764,12 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     }
                 }
             }
-            let frame = self.game.get_u8(at::SKULLWOODSFIRE_VAR0 + slot);
+            let frame = self.game.shared::<WoodsFire>().frames[slot];
             if (frame as i8) >= 0 {
                 let frame = usize::from(frame);
-                let x = self
-                    .game
-                    .get_u16(at::SKULLWOODSFIRE_X_ARR + slot * 2)
+                let x = self.game.shared::<WoodsFire>().flames_x[slot]
                     .wrapping_sub(self.game.camera().back_x);
-                let y = self
-                    .game
-                    .get_u16(at::SKULLWOODSFIRE_Y_ARR + slot * 2)
+                let y = self.game.shared::<WoodsFire>().flames_y[slot]
                     .wrapping_sub(self.game.camera().back_y)
                     .wrapping_add(i16::from(Y[frame]) as u16);
                 self.set_cel(index, x, y, CHAR[frame], 0x32, EXT[frame]);
@@ -706,11 +787,11 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 }
             }
         }
-        if (0..4).all(|slot| (self.game.get_u8(at::SKULLWOODSFIRE_VAR0 + slot) as i8) < 0) {
+        if (0..4).all(|slot| (self.game.shared::<WoodsFire>().frames[slot] as i8) < 0) {
             self.clear(k);
             return;
         }
-        if self.game.get_u8(at::SKULLWOODSFIRE_VAR4) == 0 || self.item_to_link(k) == 4 {
+        if self.game.shared::<WoodsFire>().reached_end == 0 || self.item_to_link(k) == 4 {
             return;
         }
         let mut table = usize::from(self.item_to_link(k)) * 6;
@@ -743,16 +824,20 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             return;
         }
         self.set_cel(
-            self.current_cel_index() + usize::from(self.game.get_u8(at::WEATHERVANE_VAR14) >> 2),
+            self.current_cel_index()
+                + usize::from(self.game.shared::<Weathervane>().next_picture >> 2),
             x,
             y,
             CHAR[usize::from(frame)],
             0x3c,
             0,
         );
-        self.game.set_u8(
-            at::WEATHERVANE_VAR14,
-            self.game.get_u8(at::WEATHERVANE_VAR14).wrapping_add(4),
+        self.game.put(
+            |weathervane: &mut Weathervane| &mut weathervane.next_picture,
+            self.game
+                .shared::<Weathervane>()
+                .next_picture
+                .wrapping_add(4),
         );
     }
 
@@ -762,35 +847,33 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
 
     fn gt_cutscene_activate_sparkle(&mut self) {
         for slot in (0..24).rev() {
-            if self.game.get_u8(at::BREAKTOWERSEAL_SPARKLE_VAR1 + slot) == 0xff {
-                self.game.set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR1 + slot, 0);
-                self.game.set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR2 + slot, 4);
+            if self.game.shared::<TowerSeal>().sparkle_frames[slot] == 0xff {
+                self.game
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_frames[slot], 0);
+                self.game
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_delays[slot], 4);
                 let random = frame_support::get_random_number(self.game);
                 let base = slot & 7;
                 let x = u16::from_le_bytes([
-                    self.game
-                        .get_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_X_LO + base),
-                    self.game
-                        .get_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_X_HI + base),
+                    self.game.shared::<TowerSeal>().x_low[base],
+                    self.game.shared::<TowerSeal>().x_high[base],
                 ])
                 .wrapping_add(u16::from(random >> 4));
                 let y = u16::from_le_bytes([
-                    self.game
-                        .get_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_Y_LO + base),
-                    self.game
-                        .get_u8(at::BREAKTOWERSEAL_BASE_SPARKLE_Y_HI + base),
+                    self.game.shared::<TowerSeal>().y_low[base],
+                    self.game.shared::<TowerSeal>().y_high[base],
                 ])
                 .wrapping_add(u16::from(random & 0x0f));
                 let [x_lo, x_hi] = x.to_le_bytes();
                 let [y_lo, y_hi] = y.to_le_bytes();
                 self.game
-                    .set_u8(at::BREAKTOWERSEAL_SPARKLE_X_LO + slot, x_lo);
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_x_low[slot], x_lo);
                 self.game
-                    .set_u8(at::BREAKTOWERSEAL_SPARKLE_X_HI + slot, x_hi);
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_x_high[slot], x_hi);
                 self.game
-                    .set_u8(at::BREAKTOWERSEAL_SPARKLE_Y_LO + slot, y_lo);
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_y_low[slot], y_lo);
                 self.game
-                    .set_u8(at::BREAKTOWERSEAL_SPARKLE_Y_HI + slot, y_hi);
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_y_high[slot], y_hi);
                 return;
             }
         }
@@ -800,24 +883,22 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         const CHAR: [u8; 3] = [0xb7, 0x80, 0x83];
         const FLAGS: [u8; 3] = [4, 4, 0x84];
         for slot in (0..24).rev() {
-            let frame = self.game.get_u8(at::BREAKTOWERSEAL_SPARKLE_VAR1 + slot);
+            let frame = self.game.shared::<TowerSeal>().sparkle_frames[slot];
             if frame == 0xff {
                 continue;
             }
-            let timer = self
-                .game
-                .get_u8(at::BREAKTOWERSEAL_SPARKLE_VAR2 + slot)
-                .wrapping_sub(1);
+            let timer = self.game.shared::<TowerSeal>().sparkle_delays[slot].wrapping_sub(1);
             self.game
-                .set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR2 + slot, timer);
+                .put(|seal: &mut TowerSeal| &mut seal.sparkle_delays[slot], timer);
             let frame = if (timer as i8) < 0 {
-                self.game.set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR2 + slot, 4);
+                self.game
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_delays[slot], 4);
                 let frame = frame.wrapping_add(1);
                 self.game
-                    .set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR1 + slot, frame);
+                    .put(|seal: &mut TowerSeal| &mut seal.sparkle_frames[slot], frame);
                 if frame == 3 {
                     self.game
-                        .set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR1 + slot, 0xff);
+                        .put(|seal: &mut TowerSeal| &mut seal.sparkle_frames[slot], 0xff);
                     continue;
                 }
                 frame
@@ -825,12 +906,12 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 frame
             };
             let x = u16::from_le_bytes([
-                self.game.get_u8(at::BREAKTOWERSEAL_SPARKLE_X_LO + slot),
-                self.game.get_u8(at::BREAKTOWERSEAL_SPARKLE_X_HI + slot),
+                self.game.shared::<TowerSeal>().sparkle_x_low[slot],
+                self.game.shared::<TowerSeal>().sparkle_x_high[slot],
             ]);
             let y = u16::from_le_bytes([
-                self.game.get_u8(at::BREAKTOWERSEAL_SPARKLE_Y_LO + slot),
-                self.game.get_u8(at::BREAKTOWERSEAL_SPARKLE_Y_HI + slot),
+                self.game.shared::<TowerSeal>().sparkle_y_low[slot],
+                self.game.shared::<TowerSeal>().sparkle_y_high[slot],
             ]);
             self.set_cel(
                 index,
@@ -848,10 +929,11 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
     fn gt_cutscene_advance_radius(&mut self, k: usize, velocity: u8) -> u8 {
         let old_x = self.get_x(k);
         self.set_x_velocity(k, velocity);
-        self.set_x(k, u16::from(self.game.get_u8(at::BREAKTOWERSEAL_VAR4)));
+        self.set_x(k, u16::from(self.game.shared::<TowerSeal>().radius));
         self.move_x(k);
         let radius = self.get_x(k) as u8;
-        self.game.set_u8(at::BREAKTOWERSEAL_VAR4, radius);
+        self.game
+            .put(|seal: &mut TowerSeal| &mut seal.radius, radius);
         self.set_x(k, old_x);
         radius
     }
@@ -1052,15 +1134,19 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.hero_mut().boomerang_is_out = 0;
         self.set_sprite_count(0, PFLAGS[0x34]);
         for (i, value) in [253, 254, 255, 0].into_iter().enumerate() {
-            self.game.set_u8(at::SKULLWOODSFIRE_VAR0 + i, value);
-            self.game.set_u8(at::SKULLWOODSFIRE_VAR5 + i, 5);
+            self.game
+                .put(|fire: &mut WoodsFire| &mut fire.frames[i], value);
+            self.game.put(|fire: &mut WoodsFire| &mut fire.delays[i], 5);
         }
-        self.game.set_u8(at::SKULLWOODSFIRE_VAR4, 0);
+        self.game
+            .put(|fire: &mut WoodsFire| &mut fire.reached_end, 0);
         self.set_aux_timer(0, 5);
-        self.game.set_u16(at::SKULLWOODSFIRE_VAR9, 0x100);
-        self.game.set_u16(at::SKULLWOODSFIRE_VAR10, 0x100);
-        self.game.set_u16(at::SKULLWOODSFIRE_VAR11, 0x98);
-        self.game.set_u16(at::SKULLWOODSFIRE_VAR12, 0x98);
+        self.game.put(|fire: &mut WoodsFire| &mut fire.y, 0x100);
+        self.game
+            .put(|fire: &mut WoodsFire| &mut fire.flames_y[3], 0x100);
+        self.game.put(|fire: &mut WoodsFire| &mut fire.x, 0x98);
+        self.game
+            .put(|fire: &mut WoodsFire| &mut fire.flames_x[3], 0x98);
         self.game.area_mut().special_entrance = 2;
         self.game.scene_mut().substep = 0;
         at::put_low(0, &mut self.game.sequence_mut().counter);
@@ -1102,6 +1188,7 @@ impl<R: PlayerRuntime> BuriedItems for Player<'_, '_, R> {
 mod tests {
     use super::*;
     use crate::game::Game;
+    use crate::scene_data::PondRupees;
 
     #[derive(Default)]
     struct Runtime {
@@ -1214,9 +1301,12 @@ mod tests {
             ctx.game.hero_mut().x = 0x180;
             ctx.game.hero_mut().y = 0x190;
             crate::pond_scenes::PondScenes::add_happiness_pond_rupees(ctx, 3).unwrap();
-            assert_eq!(ctx.game.bytes_at(at::BOMBOS_Y_HI + 0x8, 10), &[1; 10]);
-            assert_eq!(ctx.game.get_u8(at::QUAKE_VAR1 + 0x1), 0);
-            assert_eq!(ctx.game.get_u8(at::QUAKE_VAR1 + 0x1 + 5), (-9_i8) as u8);
+            assert_eq!(ctx.game.shared::<PondRupees>().are_there, [1; 10]);
+            assert_eq!(ctx.game.shared::<PondRupees>().x_velocities[0], 0);
+            assert_eq!(
+                ctx.game.shared::<PondRupees>().x_velocities[5],
+                (-9_i8) as u8
+            );
             assert_eq!(ctx.runtime.decoded_graphics, vec![0x24]);
         });
     }
@@ -1231,10 +1321,10 @@ mod tests {
             ctx.game.hero_mut().y = 0x5678;
             let k = ctx.add_ganons_tower_cutscene().unwrap();
             assert_eq!(ctx.game.sprite(6).state(), 0);
-            assert_eq!(ctx.game.get_u8(at::BREAKTOWERSEAL_VAR5), 240);
+            assert_eq!(ctx.game.shared::<TowerSeal>().time, 240);
             assert_eq!(
-                ctx.game.bytes_at(at::BREAKTOWERSEAL_VAR3, 6),
-                &[0, 10, 22, 32, 42, 54]
+                ctx.game.shared::<TowerSeal>().angles,
+                [0, 10, 22, 32, 42, 54]
             );
             assert_eq!(ctx.get_x(k), 0x1234);
             assert_eq!(ctx.get_y(k), 0x5668);
