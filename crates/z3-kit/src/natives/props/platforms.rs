@@ -1,0 +1,417 @@
+//! Platforms that ride on tracks, and pipes that carry the hero along.
+//!
+//! A track is ground of the kinds in [`track`]. Whoever rides stays over its
+//! middle and turns where it does.
+
+use crate::natives::Mind;
+use z3_engine::characters::sprite::SpriteHooks;
+use z3_engine::characters::sprite_state::SpriteField;
+use z3_engine::fields as at;
+
+/// The kinds of ground that are a track. It needs pits on both sides, as whoever
+/// rides is not quite in the middle.
+pub mod track {
+    use z3_engine::characters::bodies::Facing;
+    use z3_engine::overworld::land::Ground;
+
+    /// Straight on.
+    pub const ACROSS: u8 = 0xb0;
+    pub const DOWN: u8 = 0xb1;
+    /// Corners, by where they are in a loop.
+    pub const CORNER_TOP_LEFT: u8 = 0xb2;
+    pub const CORNER_BOTTOM_LEFT: u8 = 0xb3;
+    pub const CORNER_TOP_RIGHT: u8 = 0xb4;
+    pub const CORNER_BOTTOM_RIGHT: u8 = 0xb5;
+    /// The hero waits here, and may turn back.
+    pub const STOP: u8 = 0xb6;
+    /// Crossings without a way up, down, left, right, and with all four.
+    pub const NO_WAY_UP: u8 = 0xb7;
+    pub const NO_WAY_DOWN: u8 = 0xb8;
+    pub const NO_WAY_LEFT: u8 = 0xb9;
+    pub const NO_WAY_RIGHT: u8 = 0xba;
+    pub const CROSSING: u8 = 0xbb;
+    /// The hero waits here, and may go on or turn back.
+    pub const HALT: u8 = 0xbc;
+    /// Back from here.
+    pub const END: u8 = 0xbe;
+    /// The tile at the end of a track, where the hero gets on and off on one side.
+    #[must_use]
+    pub const fn landing(shore: Facing) -> Ground {
+        Ground::Quarters(match shore {
+            Facing::Up => [STOP, STOP, DOWN, DOWN],
+            Facing::Down => [DOWN, DOWN, STOP, STOP],
+            Facing::Left => [STOP, ACROSS, STOP, ACROSS],
+            Facing::Right => [ACROSS, STOP, ACROSS, STOP],
+        })
+    }
+
+    /// What is beyond all of them.
+    pub(super) const BEYOND: u8 = 0xbf;
+}
+
+/// What a quest does with a hero in a pipe.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Tube {
+    /// Says whether they may go in.
+    Asks,
+    GoesIn,
+    /// They walk as their direction says.
+    Walks,
+    /// They were moved, and the view has to follow.
+    Slides,
+}
+
+/// The buttons for right, left, down and up, by direction: up, down, left, right.
+const BUTTONS: [u8; 4] = [8, 4, 2, 1];
+
+impl<H: SpriteHooks> Mind<'_, '_, H> {
+    fn ground_below(&mut self, k: usize) -> u8 {
+        let mut x = self.sprite_x(k);
+        let y = self.sprite_y(k);
+        self.body().get_tile_attribute(0, &mut x, y)
+    }
+
+    fn next_graphics(&mut self, k: usize) {
+        let next = self.game.sprite(k).graphics().wrapping_add(1);
+        self.game.set_sprite_graphics(k, next);
+    }
+
+    /// Turns away from the next piece of track, so that someone who waits at its
+    /// end leaves towards it.
+    pub fn faces_track(&mut self, k: usize) {
+        const TILE: i16 = 16;
+        const BESIDE: [(i16, i16, u8); 3] = [(0, -TILE, 1), (0, TILE, 0), (-TILE, 0, 3)];
+        let (x, y) = (self.sprite_x(k), self.sprite_y(k));
+        let mut way = 2;
+        for (across, down, away) in BESIDE {
+            let mut x = x.wrapping_add_signed(across);
+            let y = y.wrapping_add_signed(down);
+            let tile = self.body().get_tile_attribute(0, &mut x, y);
+            if (track::ACROSS..track::BEYOND).contains(&tile) {
+                way = away;
+                break;
+            }
+        }
+        self.game.set_sprite_scratch_d(k, way);
+    }
+
+    /// Looks for a track, down to the right, and gets on it. Someone who finds
+    /// none is gone.
+    pub fn finds_track(&mut self, k: usize) {
+        const FARTHEST: usize = 0x1_0000 / 8;
+        let mut steps = 0;
+        loop {
+            let tile = self.ground_below(k);
+            self.game.set_sprite_scratch_e(k, tile);
+            if (track::ACROSS..track::BEYOND).contains(&tile) {
+                break;
+            }
+            steps += 1;
+            if steps > FARTHEST {
+                self.game.set_sprite_state(k, 0);
+                return;
+            }
+            self.set_sprite_x(k, self.sprite_x(k).wrapping_add(8));
+            self.set_sprite_y(k, self.sprite_y(k).wrapping_add(8));
+        }
+        let sprite = self.game.sprite(k);
+        let (x, y) = (sprite.x_low(), sprite.y_low());
+        let (direction, ignores) = (sprite.scratch_d(), sprite.ignore_projectile());
+        self.game.set_sprite_x_low(k, (x & !7).wrapping_add(4));
+        self.game.set_sprite_y_low(k, (y & !7).wrapping_add(4));
+        self.game.set_sprite_head_direction(k, direction);
+        self.follows_track(k);
+        self.game
+            .set_sprite_ignore_projectile(k, ignores.wrapping_add(1));
+        self.game.hero_mut().on_platform = 0;
+        self.game.set_sprite_aux4_delay(k, 14);
+        self.next_graphics(k);
+    }
+
+    /// Carries the hero along a track, who may choose the way at a crossing. One
+    /// that `stays` only bears them.
+    pub fn platform(&mut self, k: usize, stays: bool) {
+        const ACROSS: [i16; 8] = [0, 0, -1, 1, -1, 1, 1, -1];
+        const DOWN: [i16; 8] = [-1, 1, 0, 0, -1, 1, -1, 1];
+        if self.return_if_inactive(k) {
+            return;
+        }
+        let hero = self.game.hero();
+        let is_dragged = hero.dragged_x != 0 || hero.dragged_y != 0;
+        let is_falling = hero.pit_state.wrapping_sub(2) as i8 >= 0;
+        if !is_dragged && !is_falling && self.check_damage_ignore_layer(k) {
+            self.game.set_sprite_scratch_c(k, 1);
+            self.link_cancel_dash();
+            if !matches!(self.game.hero().action, 3 | 19) {
+                if self.game.sprite(k).ai_state() != 0 {
+                    self.follows_track(k);
+                    return;
+                }
+                let turns = self.game.sprite(k).scratch_a().wrapping_add(1);
+                self.game.set_sprite_scratch_a(k, turns);
+                self.game.hero_mut().on_platform = 2;
+                if turns & 7 == 0 {
+                    let tile = self.ground_below(k);
+                    if tile != self.game.sprite(k).scratch_e() {
+                        self.game.set_sprite_scratch_e(k, tile);
+                        self.turns_with_track(k);
+                    }
+                }
+                if stays {
+                    self.game.hero_mut().on_platform = 1;
+                    return;
+                }
+                let way = usize::from(self.game.sprite(k).scratch_d());
+                let hero = self.game.hero_mut();
+                hero.dragged_x = hero.dragged_x.wrapping_add_signed(ACROSS[way]);
+                hero.dragged_y = hero.dragged_y.wrapping_add_signed(DOWN[way]);
+                self.move_xy(k);
+                self.keeps_hero_on_top();
+                return;
+            }
+        }
+        if self.game.sprite(k).scratch_c() != 0 {
+            self.game.hero_mut().on_platform = 0;
+            self.game.set_sprite_scratch_c(k, 0);
+        }
+    }
+
+    fn turns_with_track(&mut self, k: usize) {
+        let direction = self.game.sprite(k).scratch_d();
+        self.game.set_sprite_head_direction(k, direction);
+        self.follows_track(k);
+        self.straightens_across(k);
+        self.straightens_down(k);
+    }
+
+    /// Takes the speed for the track below.
+    pub fn follows_track(&mut self, k: usize) {
+        const ACROSS: [i8; 8] = [0, 0, -16, 16, -16, 16, 16, -16];
+        const DOWN: [i8; 8] = [-16, 16, 0, 0, -16, 16, -16, 16];
+        self.chooses_way(k);
+        let way = usize::from(self.game.sprite(k).scratch_d());
+        self.game
+            .set_sprite_signed_field(k, SpriteField::VelocityX, ACROSS[way]);
+        self.game
+            .set_sprite_signed_field(k, SpriteField::VelocityY, DOWN[way]);
+    }
+
+    fn chooses_way(&mut self, k: usize) {
+        // The first of the buttons for up, down, left and right.
+        let pressed = |buttons: u8| (0_u8..).zip(BUTTONS).find(|way| buttons & way.1 != 0);
+        let tile = self.game.sprite(k).scratch_e();
+        let mut way = self.game.sprite(k).scratch_d();
+        let held = self.game.buttons().held;
+        let mut waits = 0;
+        match tile {
+            track::CORNER_TOP_LEFT | track::CORNER_BOTTOM_RIGHT => way ^= 3,
+            track::CORNER_BOTTOM_LEFT | track::CORNER_TOP_RIGHT => way ^= 2,
+            track::STOP => {
+                const BACK: [u8; 4] = [4, 8, 1, 2];
+                waits = 1;
+                if held & BACK[usize::from(way)] != 0 {
+                    waits = 0;
+                    way ^= 1;
+                }
+                self.game.hero_mut().hidden = 0;
+                self.game.hero_mut().on_platform = 1;
+            }
+            track::NO_WAY_UP..=track::CROSSING => {
+                const OPEN: [[u8; 4]; 5] = [
+                    [3, 7, 6, 5],
+                    [11, 3, 10, 9],
+                    [9, 5, 12, 13],
+                    [10, 6, 14, 12],
+                    [11, 7, 14, 13],
+                ];
+                let open = OPEN[usize::from(tile - track::NO_WAY_UP)][usize::from(way)];
+                way = match (pressed(held & open), tile, way) {
+                    (Some((chosen, _)), ..) => chosen,
+                    (None, track::NO_WAY_UP, 0) | (None, track::NO_WAY_DOWN, 1) => 2,
+                    (None, track::NO_WAY_LEFT, 2) | (None, track::NO_WAY_RIGHT, 3) => 0,
+                    _ => way,
+                };
+            }
+            track::HALT => {
+                const OPEN: [u8; 4] = [12, 12, 3, 3];
+                waits = 1;
+                if let Some((chosen, _)) = pressed(held & OPEN[usize::from(way)]) {
+                    way = chosen;
+                    waits = 0;
+                }
+                self.game.hero_mut().on_platform = 1;
+            }
+            track::END => {
+                way ^= 1;
+                self.game.hero_mut().hidden = 0;
+                self.game.hero_mut().on_platform = 1;
+            }
+            _ => return,
+        }
+        self.game.set_sprite_scratch_d(k, way);
+        self.game.set_sprite_ai_state(k, waits);
+    }
+
+    fn has_turned(&self, k: usize) -> bool {
+        (self.game.sprite(k).scratch_d() ^ self.game.sprite(k).head_direction()) & 2 != 0
+    }
+
+    /// Gets back to the middle of the track after a turn, with the hero.
+    pub fn straightens_across(&mut self, k: usize) {
+        let old = self.game.sprite(k).x_low();
+        let new = (old & !7).wrapping_add(4);
+        if self.has_turned(k) && new != old {
+            let step = i16::from(new.wrapping_sub(old).cast_signed());
+            self.game.hero_mut().dragged_x = step.cast_unsigned();
+            self.game.set_sprite_x_low(k, new);
+        }
+    }
+
+    fn straightens_down(&mut self, k: usize) {
+        let old = self.game.sprite(k).y_low();
+        let new = (old & !7).wrapping_add(4);
+        if self.has_turned(k) && new != old {
+            let step = i16::from(new.wrapping_sub(old).cast_signed());
+            self.game.hero_mut().dragged_y = step.cast_unsigned();
+            self.game.set_sprite_y_low(k, new);
+        }
+    }
+
+    fn keeps_hero_on_top(&mut self) {
+        let step = |far: u16| i16::from(far != 0) * if far & 0x8000 == 0 { 1 } else { -1 };
+        let (x, y) = (self.game.cast().x, self.game.cast().y);
+        let hero = self.game.hero_mut();
+        let across = step(x.wrapping_sub(8).wrapping_sub(hero.x));
+        let down = step(y.wrapping_sub(16).wrapping_sub(hero.y));
+        hero.dragged_x = hero.dragged_x.wrapping_add_signed(across);
+        hero.dragged_y = hero.dragged_y.wrapping_add_signed(down);
+    }
+
+    /// Takes a hero who touches it along its track, to the other end. It begins
+    /// in direction `way`: 0 for up, 1 for down, 2 for left, 3 for right.
+    pub fn pipe(&mut self, k: usize, way: u8, hero: &mut impl FnMut(&mut Self, Tube) -> bool) {
+        const FREE: u8 = 0xff;
+        if self.return_if_inactive(k) {
+            return;
+        }
+        match self.game.sprite(k).graphics() {
+            0 => {
+                self.game.set_u8(at::ALT_SPRITE_SPAWNED_FLAG, FREE);
+                self.game.set_sprite_scratch_d(k, way);
+                self.finds_track(k);
+            }
+            1 => {
+                let mut tile = self.ground_below(k);
+                if tile == track::END {
+                    self.next_graphics(k);
+                    tile = self.game.sprite(k).scratch_d() ^ 1;
+                    self.game.set_sprite_scratch_d(k, tile);
+                }
+                self.game.set_sprite_scratch_e(k, tile);
+                let direction = self.game.sprite(k).scratch_d();
+                self.game.set_sprite_head_direction(k, direction);
+                self.follows_track(k);
+                self.move_xy(k);
+            }
+            2 => {
+                if self.game.get_u8(at::ALT_SPRITE_SPAWNED_FLAG) != FREE
+                    || !self.check_damage_ignore_layer(k)
+                {
+                    return;
+                }
+                if hero(self, Tube::Asks) {
+                    self.next_graphics(k);
+                    self.game.set_sprite_aux1_delay(k, 4);
+                    hero(self, Tube::GoesIn);
+                    self.game.hero_mut().is_held = 1;
+                    self.game.hero_mut().untouchable = 1;
+                    self.game.set_u8(at::ALT_SPRITE_SPAWNED_FLAG, k as u8);
+                } else {
+                    self.body().sprite_halt_all_movement();
+                }
+            }
+            3 => {
+                if self.game.sprite(k).aux1_delay() == 0 {
+                    self.next_graphics(k);
+                    self.game.hero_mut().hidden = 12;
+                } else {
+                    self.game.hero_mut().is_held = 1;
+                    self.game.hero_mut().untouchable = 1;
+                    let way = self.game.sprite(k).scratch_d();
+                    self.walks_in_pipe(way, hero);
+                }
+            }
+            4 => self.slides_in_pipe(k, hero),
+            5 => {
+                if self.game.sprite(k).aux1_delay() == 0 {
+                    let freed = self.game.hero_mut();
+                    freed.is_held = 0;
+                    freed.on_platform = 0;
+                    freed.untouchable = 0;
+                    freed.hidden = 0;
+                    freed.step_x = 0;
+                    freed.step_y = 0;
+                    self.game.set_u8(at::ALT_SPRITE_SPAWNED_FLAG, FREE);
+                    self.game.set_sprite_graphics(k, 2);
+                } else {
+                    let way = self.game.sprite(k).scratch_d() ^ 1;
+                    self.walks_in_pipe(way, hero);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn slides_in_pipe(&mut self, k: usize, hero: &mut impl FnMut(&mut Self, Tube) -> bool) {
+        const STEPS: u8 = 3;
+        let closer = |from: u16, to: u16| match from.cmp(&to) {
+            std::cmp::Ordering::Less => from.wrapping_add(1),
+            std::cmp::Ordering::Equal => from,
+            std::cmp::Ordering::Greater => from.wrapping_sub(1),
+        };
+        self.game.set_sprite_subtype2(k, STEPS);
+        let inside = self.game.hero_mut();
+        [inside.safe_x_low, inside.safe_x_high] = inside.x.to_le_bytes();
+        [inside.safe_y_low, inside.safe_y_high] = inside.y.to_le_bytes();
+        for left in (0..STEPS).rev() {
+            let turns = self.game.sprite(k).scratch_a().wrapping_add(1);
+            self.game.set_sprite_scratch_a(k, turns);
+            if turns & 7 == 0 {
+                let tile = self.ground_below(k);
+                if (track::CORNER_TOP_LEFT..=track::CORNER_BOTTOM_RIGHT).contains(&tile) {
+                    self.sfx2(k, 0x0b);
+                }
+                if tile != self.game.sprite(k).scratch_e() {
+                    self.game.set_sprite_scratch_e(k, tile);
+                    if tile == track::END {
+                        self.next_graphics(k);
+                        self.game.set_sprite_aux1_delay(k, 24);
+                    }
+                    self.turns_with_track(k);
+                }
+            }
+            self.move_xy(k);
+            let x = self.sprite_x(k).wrapping_sub(8);
+            let y = self.sprite_y(k).wrapping_sub(14);
+            let inside = self.game.hero_mut();
+            inside.x = closer(inside.x, x);
+            inside.y = closer(inside.y, y);
+            self.game.set_sprite_subtype2(k, left);
+        }
+        let way = usize::from(self.game.sprite(k).scratch_d());
+        let inside = self.game.hero_mut();
+        let step = |now: u16, before: u8| (now as u8).wrapping_sub(before).cast_signed();
+        inside.step_x = step(inside.x, inside.safe_x_low);
+        inside.step_y = step(inside.y, inside.safe_y_low);
+        inside.last_direction = BUTTONS[way];
+        hero(self, Tube::Slides);
+        self.link_cancel_dash();
+    }
+
+    fn walks_in_pipe(&mut self, way: u8, hero: &mut impl FnMut(&mut Self, Tube) -> bool) {
+        let button = BUTTONS[usize::from(way)];
+        self.game.hero_mut().last_direction = button;
+        self.game.hero_mut().direction = button;
+        hero(self, Tube::Walks);
+    }
+}

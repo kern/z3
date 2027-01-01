@@ -24,7 +24,7 @@ use crate::folk;
 use crate::gear::{self, Gear};
 use crate::habits::{self, Area, STAGE, chance, live, speed_of, throw_ahead, throw_in_line};
 use crate::natives::orbit::swing;
-use crate::natives::{Native, Thrower};
+use crate::natives::{Mind, Native, Thrower};
 use crate::partner::Partner;
 use crate::rulers::Ruler;
 use crate::sheet::{FLASHES, flashing, picture};
@@ -76,6 +76,11 @@ pub enum Act {
     Join(&'static Partner, u16),
     /// Lies there until the hero touches it.
     Find(Find),
+    /// Carries the hero along its [track](crate::natives::track).
+    Ride,
+    /// A switch in the wall above the hero, who pulls it out with the button held.
+    /// Then this happens.
+    Pull(fn(&mut GameState)),
 }
 
 /// What lies around to find.
@@ -255,7 +260,10 @@ pub const fn kind(
             },
             _ => Lift::Ground,
         },
-        shadow: !matches!(act, Act::Trap | Act::Loose | Act::Find(_)),
+        shadow: !matches!(
+            act,
+            Act::Trap | Act::Loose | Act::Find(_) | Act::Ride | Act::Pull(_)
+        ),
         guard: Guard::None,
         chill: 80,
         sends: None,
@@ -283,7 +291,10 @@ impl Kind {
     /// Whether they can hurt the hero.
     #[must_use]
     pub const fn is_foe(&self) -> bool {
-        !matches!(self.act, Act::Talk(_) | Act::Join(..) | Act::Find(_))
+        !matches!(
+            self.act,
+            Act::Talk(_) | Act::Join(..) | Act::Find(_) | Act::Ride | Act::Pull(_)
+        )
     }
     /// Whether the hero cannot walk through them.
     const fn is_solid(&self) -> bool {
@@ -519,7 +530,42 @@ impl Actor {
             stage::show(state, &picture("shadow"), (x, y + 11), Depth::SHADOW);
         }
         let image = &body[pose][flash];
+        if matches!(self.kind.act, Act::Ride) {
+            // The hero stands on it.
+            stage::show(state, image, (x, y + self.kind.bottom), Depth::SHADOW);
+            return;
+        }
         stage::hover(state, image, (x + 8, y + self.kind.bottom), up);
+    }
+
+    fn rides<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>) {
+        let slot = self.slot;
+        let mut mind = Mind::new(game, host);
+        if mind.game.sprite(slot).graphics() == 0 {
+            mind.faces_track(slot);
+            mind.finds_track(slot);
+        } else {
+            mind.platform(slot, false);
+        }
+    }
+
+    fn is_pulled<S: QuestScenes>(
+        &self,
+        host: &mut Host<'_, S>,
+        game: &mut Game<'_>,
+        opens: fn(&mut GameState),
+    ) {
+        let mut mind = Mind::new(game, host);
+        if mind.return_if_inactive(self.slot) {
+            return;
+        }
+        mind.switch_from_below(self.slot, &mut Mind::link_cancel_dash, &mut |mind, _| {
+            let state = mind.game.bytes_mut();
+            stage::play(state, sounds::OPENED);
+            opens(state);
+        });
+        let is_out = game.sprite(self.slot).graphics() > 1;
+        self.set_look(game.bytes_mut(), Look::pose(u8::from(is_out)));
     }
 
     /// Lets one of the natives live here.
@@ -605,7 +651,7 @@ impl Actor {
                 });
             }),
             Act::Rule(ruler) => return ruler.run(host, game, self),
-            Act::Own | Act::Talk(_) | Act::Join(..) | Act::Find(_) => {}
+            Act::Own | Act::Talk(_) | Act::Join(..) | Act::Find(_) | Act::Ride | Act::Pull(_) => {}
         }
         None
     }
@@ -878,6 +924,17 @@ impl Cast {
                 flags4: kind.size.hit_box(),
                 ..stage::enemy(kind.touch)
             },
+            // These two reach as far as the original's.
+            Some(Kind { act: Act::Ride, .. }) => SpriteInitialProperties {
+                flags4: 27,
+                ..stage::thing()
+            },
+            Some(Kind {
+                act: Act::Pull(_), ..
+            }) => SpriteInitialProperties {
+                flags4: 3,
+                ..stage::thing()
+            },
             _ => stage::thing(),
         }
     }
@@ -1000,6 +1057,8 @@ impl Cast {
         if let Some(Act::Like(native)) = self.get(game.sprite(slot).kind()).map(|kind| kind.act) {
             native.begins(game, slot);
         }
+        // Platforms and switches count their steps with it.
+        game.set_sprite_graphics(slot, 0);
         let state = game.memory();
         let tile = tile_of(middle(state.character_place(slot)));
         let room = self
@@ -1040,8 +1099,11 @@ impl Cast {
         }
         let place = game.memory().character_place(slot);
         actor.draw(game, place);
-        if let Act::Find(what) = kind.act {
-            return actor.is_found(host, game, what);
+        match kind.act {
+            Act::Find(what) => return actor.is_found(host, game, what),
+            Act::Ride => return actor.rides(host, game),
+            Act::Pull(opens) => return actor.is_pulled(host, game, opens),
+            _ => {}
         }
         if Sprite::new(game.bytes_mut(), host).sprite_return_if_inactive(slot) {
             return;
