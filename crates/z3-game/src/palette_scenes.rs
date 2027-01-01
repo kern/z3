@@ -1,10 +1,11 @@
 //! Palette effects used by scripted scenes of the original adventure.
 
-use crate::fields::{self as at, Field};
+use crate::fields as at;
 use crate::load_gfx::*;
+use crate::story_state::{Fade, StoryAccess};
 
 pub trait PaletteScenes {
-    fn agahnim_warp_shadow_filter(&mut self, index: usize, settings_addr: Field);
+    fn agahnim_warp_shadow_filter(&mut self, index: usize);
     fn palette_filter_blinding_white_triforce(&mut self);
     fn trinexx_flash_shell_palette_red(&mut self);
     fn trinexx_unflash_shell_palette_red(&mut self);
@@ -17,9 +18,9 @@ pub trait PaletteScenes {
 }
 
 impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
-    fn agahnim_warp_shadow_filter(&mut self, index: usize, settings_addr: Field) {
-        self.memory.look_mut().countdown = self.memory.get_u16(settings_addr + index * 2);
-        self.memory.look_mut().direction = self.memory.get_u16(settings_addr + (index + 3) * 2);
+    fn agahnim_warp_shadow_filter(&mut self, index: usize) {
+        self.memory.look_mut().countdown = self.memory.look().apparitions[index];
+        self.memory.look_mut().direction = self.memory.look().apparitions[index + 3];
         let start = usize::from(PALETTE_FILTER_APPARITION[index] >> 1);
         for _ in 0..2 {
             self.palette_filter_range(start, start + 8);
@@ -31,12 +32,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
                 break;
             }
         }
-        self.memory
-            .set_u16(settings_addr + index * 2, self.memory.look().countdown);
-        self.memory.set_u16(
-            settings_addr + (index + 3) * 2,
-            self.memory.look().direction,
-        );
+        let look = self.memory.look_mut();
+        look.apparitions[index] = look.countdown;
+        look.apparitions[index + 3] = look.direction;
         at::count(&mut self.memory.display_mut().colors_changed);
     }
 
@@ -54,7 +52,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
     }
 
     fn trinexx_red(&mut self, flash: bool) {
-        if self.memory.get_u8(at::WARP_FADE_DELAY_A) == 0 {
+        if self.memory.story().red_fade.delay == 0 {
             for i in 0x41..0x48 {
                 let target = self.memory.colors().goal[i] & 0x1f;
                 let value = self.memory.colors().shown[i];
@@ -67,19 +65,15 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
                 self.memory.colors_mut().shown[i] = value & 0xffe0 | next;
             }
             at::count(&mut self.memory.display_mut().colors_changed);
-            let count = self.memory.get_u8(at::WARP_FADE_STEP_A).wrapping_add(1);
-            self.memory.set_u8(at::WARP_FADE_STEP_A, count);
-            if count >= 12 {
-                self.memory.set_u8(at::WARP_FADE_STEP_A, 0);
-                self.memory.set_u8(at::WARP_FADE_DELAY_A, 0);
+            let fade = &mut self.memory.story_mut().red_fade;
+            at::count(&mut fade.step);
+            if fade.step >= 12 {
+                *fade = Fade::default();
                 return;
             }
-            self.memory.set_u8(at::WARP_FADE_DELAY_A, 3);
+            fade.delay = 3;
         }
-        self.memory.set_u8(
-            at::WARP_FADE_DELAY_A,
-            self.memory.get_u8(at::WARP_FADE_DELAY_A).wrapping_sub(1),
-        );
+        at::count_down(&mut self.memory.story_mut().red_fade.delay);
     }
 
     fn trinexx_flash_shell_palette_blue(&mut self) {
@@ -91,7 +85,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
     }
 
     fn trinexx_blue(&mut self, flash: bool) {
-        if self.memory.get_u8(at::WARP_FADE_DELAY_B) == 0 {
+        if self.memory.story().blue_fade.delay == 0 {
             for i in 0x41..0x48 {
                 let target = self.memory.colors().goal[i] & 0x7c00;
                 let value = self.memory.colors().shown[i];
@@ -104,19 +98,15 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
                 self.memory.colors_mut().shown[i] = value & !0x7c00 | next;
             }
             at::count(&mut self.memory.display_mut().colors_changed);
-            let count = self.memory.get_u8(at::WARP_FADE_STEP_B).wrapping_add(1);
-            self.memory.set_u8(at::WARP_FADE_STEP_B, count);
-            if count >= 12 {
-                self.memory.set_u8(at::WARP_FADE_STEP_B, 0);
-                self.memory.set_u8(at::WARP_FADE_DELAY_B, 0);
+            let fade = &mut self.memory.story_mut().blue_fade;
+            at::count(&mut fade.step);
+            if fade.step >= 12 {
+                *fade = Fade::default();
                 return;
             }
-            self.memory.set_u8(at::WARP_FADE_DELAY_B, 3);
+            fade.delay = 3;
         }
-        self.memory.set_u8(
-            at::WARP_FADE_DELAY_B,
-            self.memory.get_u8(at::WARP_FADE_DELAY_B).wrapping_sub(1),
-        );
+        at::count_down(&mut self.memory.story_mut().blue_fade.delay);
     }
 
     fn palette_filter_crystal(&mut self) {
@@ -196,9 +186,9 @@ mod tests {
         };
         gfx.cpu().trinexx_flash_shell_palette_red();
         assert_eq!(gfx.cpu().memory.colors().shown[0x41], 0x001f);
-        assert_eq!(gfx.cpu().memory.get_u8(at::WARP_FADE_DELAY_A), 2);
+        assert_eq!(gfx.cpu().memory.story().red_fade.delay, 2);
         gfx.cpu().trinexx_flash_shell_palette_red();
         assert_eq!(gfx.cpu().memory.colors().shown[0x41], 0x001f);
-        assert_eq!(gfx.cpu().memory.get_u8(at::WARP_FADE_DELAY_A), 1);
+        assert_eq!(gfx.cpu().memory.story().red_fade.delay, 1);
     }
 }

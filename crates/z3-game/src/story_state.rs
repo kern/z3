@@ -2,10 +2,9 @@
 
 use core::any::Any;
 
-use crate::fields::{Place, QUEST_PROGRESS};
 use crate::game::Game;
 use crate::game_state::GameState;
-use crate::quest::Stored;
+use z3_engine::stored;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StoryState {
@@ -17,40 +16,32 @@ pub struct StoryState {
     pub map_marker: u8,
     /// One bit per optional event.
     pub side_events: u8,
+    /// How the shell of the three-headed boss turns red, and blue.
+    pub red_fade: Fade,
+    pub blue_fade: Fade,
+    /// In the digging game: the tries, and the prize once it was found.
+    pub holes_dug: u8,
+    pub dug_up_prize: u8,
 }
 
-const PLACES: [Place; 2] = [
-    Place::new(QUEST_PROGRESS, 3),
-    Place::new(QUEST_PROGRESS.at(4), 1),
-];
-
-impl StoryState {
-    fn field(&mut self, place: usize, offset: usize) -> &mut u8 {
-        match (place, offset) {
-            (0, 0) => &mut self.progress,
-            (0, 1) => &mut self.events,
-            (0, _) => &mut self.map_marker,
-            _ => &mut self.side_events,
-        }
-    }
+/// A slow change of colors.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Fade {
+    pub delay: u8,
+    pub step: u8,
 }
 
-impl Stored for StoryState {
-    fn name(&self) -> &'static str {
-        "story"
-    }
-
-    fn places(&self) -> &'static [Place] {
-        &PLACES
-    }
-
-    fn byte(&self, place: usize, offset: usize) -> u8 {
-        *Self::field(&mut (*self).clone(), place, offset)
-    }
-
-    fn set_byte(&mut self, place: usize, offset: usize, value: u8) {
-        *self.field(place, offset) = value;
-    }
+stored! { StoryState, "story";
+    QUEST_PROGRESS: progress, u8;
+    QUEST_PROGRESS + 1: events, u8;
+    QUEST_PROGRESS + 2: map_marker, u8;
+    QUEST_PROGRESS + 4: side_events, u8;
+    WARP_FADE_DELAY_A: red_fade.delay, u8;
+    WARP_FADE_DELAY_B: blue_fade.delay, u8;
+    WARP_FADE_STEP_A: red_fade.step, u8;
+    WARP_FADE_STEP_B: blue_fade.step, u8;
+    SCENE_TABLE + 0xfe: dug_up_prize, u8;
+    SCENE_TABLE + 0xff: holes_dug, u8;
 }
 
 /// Reaches this quest's state inside the engine's memory.

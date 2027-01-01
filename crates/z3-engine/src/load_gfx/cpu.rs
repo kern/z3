@@ -1368,7 +1368,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                     .quest()
                     .apparition_palettes(self.memory.room().number);
                 if !palettes.is_empty() {
-                    self.memory.fill_field(at::SCENE_PALETTE_SETTING, 12, 0);
+                    self.memory.look_mut().apparitions = [0; 6];
                     for palette in palettes {
                         self.load_asset_arbitrary(
                             ASSET_PAL_SPR_AUX1,

@@ -47,6 +47,8 @@ pub struct Look {
     pub previous_other_colors: u8,
     pub unused_theme: u16,
     pub area_theme: u8,
+    /// How far each of three apparitions has faded, and then which way each goes.
+    pub apparitions: [u16; 6],
 }
 
 stored! { Look, "look";
@@ -83,4 +85,5 @@ stored! { Look, "look";
     OVERWORLD_PAL_UNK3: previous_other_colors, u8;
     UNUSED_CONFIG_GFX: unused_theme, u16;
     AUX_TILE_THEME: area_theme, u8;
+    SCENE_PALETTE_SETTING: apparitions, [u16; 6];
 }

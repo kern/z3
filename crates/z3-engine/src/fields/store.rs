@@ -106,6 +106,7 @@ impl<T: Bytes, const N: usize> Bytes for Row<T, N> {
 }
 
 /// Pairs each field of a struct with its place in saved states.
+#[macro_export]
 macro_rules! stored {
     ($owner:ident, $name:literal; $($place:ident $(+ $offset:literal)?: $($field:ident).+ $([$index:literal])?, $kind:ty;)*) => {
         impl $crate::fields::store::Stored for $owner {

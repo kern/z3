@@ -7,7 +7,6 @@
 
 use crate::ancilla_scenes::AncillaScenes;
 use crate::dungeon_scenes::DungeonScenes;
-use crate::fields as at;
 use crate::palette_scenes::PaletteScenes;
 use crate::pond_scenes::PondScenes;
 use crate::{
@@ -1555,9 +1554,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .pipe_validate_entry()
     }
     fn agahnim_warp_shadow_filter(&mut self, game: &mut Game<'_>, index: usize) {
-        with_gfx(self, game, |gfx| {
-            gfx.agahnim_warp_shadow_filter(index, at::SCENE_PALETTE_SETTING)
-        });
+        with_gfx(self, game, |gfx| gfx.agahnim_warp_shadow_filter(index));
     }
     fn agahnim_apply_motion_blur(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
         let slot = crate::sprite_main_bank2a::SpriteMainBank2a {
@@ -2537,6 +2534,7 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
 
 #[cfg(test)]
 mod tests {
+    use crate::fields as at;
     use z3_mapping::OriginalPlace;
 
     use std::collections::BTreeSet;
