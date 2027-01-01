@@ -1,6 +1,6 @@
 //! The original console's picture chip as the engine's [`Screen`].
 
-use crate::runtime::hdma_setup;
+use crate::console::runtime::hdma_setup;
 use z3_engine::reach::Spot;
 use z3_engine::screen::{
     COLORS, CelList, Layer, LayerMap, LineEffect, PICTURE_WORDS, Screen, View,

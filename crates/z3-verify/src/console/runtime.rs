@@ -7,8 +7,8 @@ use z3_engine::screen::{MAP_MODE_ZOOMS1, MAP_MODE_ZOOMS2, Margins};
 use z3_engine::turn::{Schedule, TurnSteps, possible_buttons, run_steps};
 use z3_mapping::{OriginalImage, OriginalPlace};
 mod recorder;
-pub use crate::snapshot::{LEGACY_SNAPSHOT_LEN, LegacySnapshotError};
-use crate::snapshot::{Snapshot, SnapshotMut, SnapshotRegion, SnapshotTemplate};
+pub use crate::console::snapshot::{LEGACY_SNAPSHOT_LEN, LegacySnapshotError};
+use crate::console::snapshot::{Snapshot, SnapshotMut, SnapshotRegion, SnapshotTemplate};
 pub use recorder::{ReplayError, StateFileError, StateRecorder};
 use z3_core::{CanonicalState, SAVE_FILE_SIZE};
 use z3_snes::saveload::SaveLoadError;
@@ -58,7 +58,7 @@ pub struct NativeRuntime {
     pub sram: Box<[u8; SAVE_FILE_SIZE]>,
     pub dma: Dma,
     pub ppu: Ppu,
-    pub audio: crate::audio::AudioRuntime,
+    pub audio: crate::console::audio::AudioRuntime,
     pub recorder: StateRecorder,
     pub wanted_features: u32,
     pub debug_frame_counter: u32,
@@ -72,7 +72,7 @@ impl Default for NativeRuntime {
             sram: Box::new([0; SAVE_FILE_SIZE]),
             dma: Dma::new(),
             ppu: Ppu::new(),
-            audio: crate::audio::AudioRuntime::default(),
+            audio: crate::console::audio::AudioRuntime::default(),
             recorder: StateRecorder::default(),
             wanted_features: 0,
             debug_frame_counter: 0,
@@ -311,7 +311,7 @@ pub fn reset_runtime(
     sram: &mut [u8; 0x2000],
     dma: &mut Dma,
     ppu: &mut Ppu,
-    audio: &mut crate::audio::AudioRuntime,
+    audio: &mut crate::console::audio::AudioRuntime,
     preserve_sram: bool,
 ) {
     dma.reset();
@@ -442,7 +442,7 @@ fn hdma_read(game: &Game<'_>, address: u32) -> u8 {
         return zoom_byte(address, 0x0110_0000, &MAP_MODE_ZOOMS2)
             .expect("mode-7 zoom table 2 byte");
     }
-    crate::console_screen::LINE_TABLES
+    crate::console::console_screen::LINE_TABLES
         .iter()
         .find_map(|&(start, table)| static_byte(start, address, table))
         .or_else(|| static_byte(0x00_f2fb, address, &SPOTLIGHT_INDIRECT_HDMA))
@@ -633,7 +633,7 @@ mod tests {
         let mut sram = [0x5a; 0x2000];
         let mut dma = Dma::new();
         let mut ppu = Ppu::new();
-        let mut audio = crate::audio::AudioRuntime::default();
+        let mut audio = crate::console::audio::AudioRuntime::default();
         let mut game = Game::new(&mut bytes);
         reset_runtime(&mut game, &mut sram, &mut dma, &mut ppu, &mut audio, true);
         assert!(game.memory().to_image().iter().all(|&byte| byte == 0));

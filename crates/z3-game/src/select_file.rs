@@ -27,7 +27,6 @@ pub trait FileSelectRuntime {
     fn load_file_select_palettes(&mut self, game: &mut Game<'_>, save_file: &[u8]);
     fn load_file_select_graphics(&mut self, game: &mut Game<'_>);
     fn copy_selected_save_to_memory(&mut self, game: &mut Game<'_>, save_file: &[u8], slot: usize);
-    fn persist_save_file(&mut self, save_file: &[u8]);
     /// Performs the graphics/palette setup calls made by `Module_SelectFile_0`.
     fn initialize_file_select_graphics(&mut self, game: &mut Game<'_>);
 }
@@ -552,7 +551,6 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 let target = usize::from(self.game.sequence().timer >> 1);
                 copy_save(self.save_file, source, target);
                 self.set_arr1(target, 1);
-                self.runtime.persist_save_file(self.save_file);
             }
             self.return_to_file_select();
         }
@@ -578,7 +576,6 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 let slot = usize::from(self.game.scene().substep);
                 self.set_arr1(slot, 0);
                 erase_save(self.save_file, slot);
-                self.runtime.persist_save_file(self.save_file);
             }
             self.return_to_file_select();
             self.game.scene_mut().substep = 0;
@@ -969,7 +966,6 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         ];
         self.save_file[save + 0x340..save + 0x340 + 60].copy_from_slice(&INIT);
         fix_checksum(&mut self.save_file[save..save + SAVE_SIZE]);
-        self.runtime.persist_save_file(self.save_file);
         self.return_to_file_select();
         self.game.display_mut().split_line_flag = 0xff;
         self.sound1(0x2c);
@@ -981,10 +977,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
 mod tests {
     use super::*;
 
-    #[derive(Default)]
-    struct TestRuntime {
-        persisted: usize,
-    }
+    struct TestRuntime;
     impl FileSelectRuntime for TestRuntime {
         fn force_blank(&mut self, _game: &mut Game<'_>) {}
         fn erase_triforce_tilemaps(&mut self, _game: &mut Game<'_>) {}
@@ -996,9 +989,6 @@ mod tests {
             _save_file: &[u8],
             _slot: usize,
         ) {
-        }
-        fn persist_save_file(&mut self, _save_file: &[u8]) {
-            self.persisted += 1;
         }
         fn initialize_file_select_graphics(&mut self, _game: &mut Game<'_>) {}
     }
@@ -1045,7 +1035,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         r.change(|data: &mut NameBoard| data.column = 31);
         r.buttons_mut().held = 1;
         let mut f = FileSelect {
@@ -1071,7 +1061,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         r.change(|data: &mut NameBoard| {
             data.column = 0;
             data.scroll_x = 0x1f0;
@@ -1096,7 +1086,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         r.change(|data: &mut NameBoard| {
             data.save_place = SAVE_SIZE as u16;
             data.column = 0;
@@ -1118,7 +1108,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         r.sequence_mut().source = 2;
         let mut f = FileSelect {
             game: &mut r,
@@ -1135,7 +1125,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         let mut f = FileSelect {
             game: &mut r,
             save_file: &mut s,
@@ -1156,7 +1146,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         let mut f = FileSelect {
             game: &mut r,
             save_file: &mut s,
@@ -1182,7 +1172,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         let mut f = FileSelect {
             game: &mut r,
             save_file: &mut s,
@@ -1204,7 +1194,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
-        let mut rt = TestRuntime::default();
+        let mut rt = TestRuntime;
         at::put_low(2, &mut r.sequence_mut().counter);
         write_u16(&mut s, 2 * SAVE_SIZE + SAVE_FILE_NAME, 6);
         let mut f = FileSelect {
@@ -1218,6 +1208,5 @@ mod tests {
         assert_eq!(read_u16(save, SAVE_FILE_DIED_COUNTER), 0xffff);
         assert_eq!(read_u16(f.save_file, SAVE_FILE_VAR1), 6);
         assert!(check_checksum(save));
-        assert_eq!(f.runtime.persisted, 1);
     }
 }

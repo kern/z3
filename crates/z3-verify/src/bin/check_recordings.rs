@@ -24,9 +24,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use z3_console::driver::run_integrated_core_frame;
-use z3_console::runtime::{NativeRuntime, StateRecorder, draw_ppu_frame};
-use z3_console::snapshot::LEGACY_SNAPSHOT_LEN;
 use z3_core::WRAM_SIZE;
 use z3_engine::canvas::Canvas;
 use z3_engine::fields::{self as at, Field};
@@ -37,7 +34,6 @@ use z3_engine::overworld::{OverworldAssets, area_tile};
 use z3_engine::screen::{LayerMap, LineEffect, Margins, View};
 use z3_engine::turn::Schedule;
 use z3_game::assets::RuntimeAssets;
-use z3_game::host::{SaveLoadKind, save_slot_path};
 use z3_game::integration::NativeGameServices;
 use z3_mapping::OriginalImage;
 use z3_play::picture::{Painter, Picture};
@@ -51,6 +47,10 @@ use z3_snes::ppu::{
 };
 use z3_synth::Synth;
 use z3_verify::c_oracle::REPLAY_AUDIO_FRAMES;
+use z3_verify::console::driver::run_integrated_core_frame;
+use z3_verify::console::host::{SaveLoadKind, save_slot_path};
+use z3_verify::console::runtime::{NativeRuntime, StateRecorder, draw_ppu_frame};
+use z3_verify::console::snapshot::LEGACY_SNAPSHOT_LEN;
 use z3_verify::fingerprint::{fingerprint, together};
 use z3_verify::legacy_snapshot;
 

@@ -1,8 +1,8 @@
 use std::{env, fs, path::Path};
 
-use z3_console::driver::step_integrated_raw;
 use z3_core::CanonicalState;
 use z3_game::{assets::RuntimeAssets, integration::NativeGameServices};
+use z3_verify::console::driver::step_integrated_raw;
 use z3_verify::{c_oracle::COracle, first_difference, legacy_snapshot};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let messages = assets.messaging(None);
     let messaging_assets = messages.as_assets();
     let mut oracle = COracle::spawn(Path::new(&oracle_path), Path::new(&assets_path))?;
-    let mut native = z3_console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
+    let mut native = z3_verify::console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
     if let Some(save_path) = save_path.as_deref() {
         let save_bytes = fs::read(save_path)?;
         let save = legacy_snapshot::parse(&save_bytes)?;

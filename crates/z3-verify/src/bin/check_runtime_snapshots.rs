@@ -1,8 +1,8 @@
 //! Cross-check production snapshot views against the independent verifier codec.
 use std::{error::Error, fs};
-use z3_console::snapshot::{Snapshot, SnapshotRegion};
-use z3_game::host::{SaveLoadKind, save_slot_path};
 use z3_mapping::OriginalImage;
+use z3_verify::console::host::{SaveLoadKind, save_slot_path};
+use z3_verify::console::snapshot::{Snapshot, SnapshotRegion};
 use z3_verify::legacy_snapshot;
 
 fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
@@ -26,7 +26,7 @@ fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
             return Err(format!("runtime snapshot schema differs for {region:?}").into());
         }
     }
-    let mut runtime = z3_console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
+    let mut runtime = z3_verify::console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
     let mut input = bytes.to_vec();
     runtime.internal_save_load(&mut input, true)?;
     if input != bytes {

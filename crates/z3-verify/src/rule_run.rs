@@ -3,8 +3,8 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use z3_console::driver::{run_integrated_core_frame, step_integrated_raw};
-use z3_console::runtime::NativeRuntime;
+use crate::console::driver::{run_integrated_core_frame, step_integrated_raw};
+use crate::console::runtime::NativeRuntime;
 use z3_engine::quest::ActiveQuest;
 use z3_game::assets::RuntimeAssets;
 use z3_game::integration::NativeGameServices;

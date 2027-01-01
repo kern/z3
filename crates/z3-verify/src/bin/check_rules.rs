@@ -11,11 +11,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::{env, fs, thread};
 
-use z3_console::runtime::{NativeRuntime, StateRecorder};
 use z3_engine::game_state::GameState;
 use z3_engine::turn::possible_buttons;
 use z3_game::assets::RuntimeAssets;
-use z3_game::host::{SaveLoadKind, save_slot_path};
+use z3_verify::console::host::{SaveLoadKind, save_slot_path};
+use z3_verify::console::runtime::{NativeRuntime, StateRecorder};
 use z3_verify::rule_domain::{Change, apply, requirements};
 use z3_verify::rule_hijack::{
     Moment, Outcome, Reference, Requirements, Tries, Wanted, missing, play, proven, rule_name,

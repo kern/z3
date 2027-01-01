@@ -11,6 +11,7 @@ use z3_engine::fields as at;
 
 use z3_engine::game_state::GameState;
 use z3_engine::sound::{Recording, SoundOutput, SoundPort, Soundtrack};
+use z3_game::soundtrack;
 use z3_synth::Requests;
 use z3_synth::spc_player::SpcPlayer;
 
@@ -34,51 +35,12 @@ pub const MSU_RESUME_INFO_SIZE: usize = 32;
 pub const VOLUME_TRANSITION_TARGET: [u8; 4] = [0, 64, 255, 255];
 pub const VOLUME_TRANSITION_STEP: [u8; 4] = [7, 3, 3, 24];
 
-pub const MSU_TRACKS_WITH_REPEAT: [u8; 48] = [
-    1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1,
-    1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-];
-
-const IS_MUSIC_OW_OR_DUNGEON: [u8; 32] = [
-    0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 2, 2, 2, 0, 0, 0, 2, 2, 0, 0, 0, 2, 0, 0, 0, 0,
-];
-
-const MSU_DELUXE_OW_SONGS: [u8; 160] = [
-    37, 37, 42, 38, 38, 38, 38, 39, 37, 37, 42, 38, 38, 38, 38, 41, 42, 42, 42, 42, 42, 42, 40, 40,
-    43, 43, 42, 47, 47, 42, 45, 45, 43, 43, 43, 47, 47, 42, 45, 45, 112, 112, 48, 42, 42, 42, 42,
-    45, 44, 44, 48, 48, 48, 46, 46, 46, 44, 44, 44, 48, 48, 46, 46, 46, 49, 49, 51, 50, 50, 50, 50,
-    50, 49, 49, 51, 50, 50, 50, 50, 51, 51, 51, 51, 51, 51, 51, 51, 51, 52, 52, 51, 56, 56, 51, 54,
-    54, 52, 52, 52, 56, 56, 51, 54, 54, 58, 52, 57, 51, 51, 51, 51, 54, 53, 53, 57, 57, 57, 55, 55,
-    110, 53, 53, 57, 57, 57, 55, 55, 110, 37, 41, 41, 42, 42, 42, 42, 42, 42, 41, 41, 42, 42, 42,
-    42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42,
-];
-
-const MSU_DELUXE_ENTRANCE_SONGS: [u8; 133] = [
-    59, 59, 60, 61, 61, 61, 62, 62, 63, 64, 64, 64, 105, 65, 65, 66, 66, 62, 67, 62, 62, 68, 62,
-    62, 68, 68, 62, 62, 62, 62, 62, 62, 62, 62, 62, 62, 69, 70, 71, 72, 73, 73, 73, 106, 102, 74,
-    62, 62, 75, 75, 76, 77, 78, 68, 79, 80, 81, 62, 62, 62, 82, 75, 242, 59, 59, 76, 242, 242, 242,
-    96, 83, 99, 59, 242, 242, 242, 84, 95, 104, 62, 85, 62, 62, 86, 242, 67, 103, 83, 83, 87, 76,
-    88, 81, 98, 81, 88, 83, 89, 75, 97, 90, 91, 91, 100, 92, 93, 92, 242, 93, 107, 62, 75, 62, 67,
-    62, 242, 242, 242, 73, 73, 73, 73, 102, 114, 81, 76, 62, 67, 62, 61, 94, 62, 103,
-];
-
 #[must_use]
 pub fn remap_msu_deluxe_track(enabled: u8, track: u8, area: u8, entrance: u16) -> u8 {
-    if enabled & MSU_ENABLED_DELUXE == 0 || usize::from(track) >= IS_MUSIC_OW_OR_DUNGEON.len() {
+    if enabled & MSU_ENABLED_DELUXE == 0 {
         return track;
     }
-    match IS_MUSIC_OW_OR_DUNGEON[usize::from(track)] {
-        1 => MSU_DELUXE_OW_SONGS
-            .get(usize::from(area))
-            .copied()
-            .unwrap_or(track),
-        2 => MSU_DELUXE_ENTRANCE_SONGS
-            .get(usize::from(entrance))
-            .copied()
-            .filter(|&mapped| mapped != 242)
-            .unwrap_or(track),
-        _ => track,
-    }
+    soundtrack::by_place(track, area, entrance)
 }
 
 /// `current` is the song the game last asked for.
@@ -101,12 +63,11 @@ pub fn is_playing_music_track(
 
 #[must_use]
 pub fn entrance_music_track(state: u8, enabled: u8, entrance: u16, original_track: u8) -> u8 {
+    const INDOORS: u8 = 16;
     if state != MSU_STATE_IDLE
         && enabled & MSU_ENABLED_DELUXE != 0
         && original_track == 242
-        && MSU_DELUXE_ENTRANCE_SONGS
-            .get(usize::from(entrance))
-            .is_some_and(|&track| track != 242)
+        && soundtrack::by_place(INDOORS, 0, entrance) != INDOORS
     {
         16
     } else {
@@ -1073,10 +1034,7 @@ impl AudioRuntime {
             && let Some(pcm) = &mut self.pcm
             && pcm.state != MSU_STATE_FINISHED_PLAYING
         {
-            let actual_track = usize::from(pcm.resume.actual_track);
-            let repeat = MSU_TRACKS_WITH_REPEAT
-                .get(actual_track)
-                .is_none_or(|&value| value != 0);
+            let repeat = soundtrack::repeats(pcm.resume.actual_track);
             pcm.mix(&mut output[..frames * 2], repeat);
         }
         if channels == 2

@@ -1,8 +1,7 @@
 use std::{env, fs, path::Path};
 use z3_mapping::OriginalImage;
 
-use z3_console::driver::step_integrated_raw;
-use z3_core::config::{
+use z3_core::features::{
     FEATURE_BREAK_POTS_WITH_SWORD, FEATURE_CANCEL_BIRD_TRAVEL, FEATURE_CARRY_MORE_RUPEES,
     FEATURE_COLLECT_ITEMS_WITH_SWORD, FEATURE_DIM_FLASHES, FEATURE_DISABLE_LOW_HEALTH_BEEP,
     FEATURE_EXTEND_SCREEN_64, FEATURE_GAME_CHANGING_BUG_FIXES, FEATURE_MIRROR_TO_DARKWORLD,
@@ -12,6 +11,7 @@ use z3_core::config::{
 };
 use z3_game::{assets::RuntimeAssets, integration::NativeGameServices};
 use z3_snes::ppu::{RENDER_HEIGHT_240, RENDER_MODE7_4X, RENDER_NEW, RENDER_NO_SPRITE_LIMITS};
+use z3_verify::console::driver::step_integrated_raw;
 use z3_verify::{c_oracle::COracle, first_difference, legacy_snapshot};
 
 #[derive(Clone, Copy)]
@@ -137,7 +137,7 @@ fn verify_enhanced_mode7_from_save(
     let save = legacy_snapshot::parse(&save_bytes)?;
     let snapshot = save.current_snapshot.as_bytes();
     let mut oracle = COracle::spawn(oracle_path, assets_path)?;
-    let mut native = z3_console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
+    let mut native = z3_verify::console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
     native.ppu.extra_left_right = 0;
     native.load_snes_state(snapshot)?;
     let imported = oracle.import_snapshot(snapshot)?;
@@ -220,7 +220,7 @@ fn verify_scenario(
     messaging_assets: &z3_game::messaging::MessagingAssets<'_>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut oracle = COracle::spawn(oracle_path, assets_path)?;
-    let mut native = z3_console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
+    let mut native = z3_verify::console::runtime::NativeRuntime::for_quest(z3_game::ORIGINAL);
     native.wanted_features = scenario.features;
     native.ppu.extra_left_right = scenario.extra.min(z3_snes::ppu::EXTRA_LEFT_RIGHT as u8);
     let acknowledged = oracle.configure_features(scenario.features, native.ppu.extra_left_right)?;

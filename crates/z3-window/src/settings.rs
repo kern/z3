@@ -7,7 +7,7 @@ use std::{fs, io};
 
 use serde::{Deserialize, Deserializer, de};
 use toml::{Table, Value};
-use z3_core::config as features;
+use z3_core::features;
 
 pub const DEFAULTS: &str = include_str!("settings.toml");
 pub const FILE: &str = "settings.toml";

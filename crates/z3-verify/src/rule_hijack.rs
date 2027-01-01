@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-use z3_console::runtime::NativeRuntime;
+use crate::console::runtime::NativeRuntime;
 use z3_core::CanonicalState;
 use z3_game::messaging::MessagingAssets;
 

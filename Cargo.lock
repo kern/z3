@@ -1330,18 +1330,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
-name = "z3-console"
-version = "0.1.0"
-dependencies = [
- "z3-core",
- "z3-engine",
- "z3-mapping",
- "z3-opus",
- "z3-snes",
- "z3-synth",
-]
-
-[[package]]
 name = "z3-core"
 version = "0.1.0"
 
@@ -1366,12 +1354,12 @@ dependencies = [
 name = "z3-game"
 version = "0.1.0"
 dependencies = [
- "z3-console",
  "z3-core",
  "z3-engine",
  "z3-kit",
  "z3-mapping",
  "z3-snes",
+ "z3-verify",
 ]
 
 [[package]]
@@ -1441,12 +1429,12 @@ version = "0.1.0"
 name = "z3-verify"
 version = "0.1.0"
 dependencies = [
- "z3-console",
  "z3-core",
  "z3-engine",
  "z3-game",
  "z3-kit",
  "z3-mapping",
+ "z3-opus",
  "z3-play",
  "z3-snes",
  "z3-synth",
