@@ -5,6 +5,7 @@
 //! implement [`Stored`], add a field to [`GameState`], and list it in `owners`
 //! and `split`.
 
+use crate::ancilla_state::Effects;
 use crate::artwork::Placed;
 use crate::cues::Cue;
 use crate::delays::LargeDelays;
@@ -16,6 +17,7 @@ use crate::groups::CharacterGroup;
 use crate::hero::Hero;
 use crate::land::Lands;
 use crate::numbers::LargeAmounts;
+use crate::overlord_state::Controllers;
 use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
@@ -31,6 +33,8 @@ pub struct GameState {
     pub(crate) hero: Hero,
     pub(crate) pack: Pack,
     pub(crate) characters: Characters,
+    pub(crate) effects: Effects,
+    pub(crate) controllers: Controllers,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -57,6 +61,8 @@ impl PartialEq for GameState {
             && self.hero == other.hero
             && self.pack == other.pack
             && self.characters == other.characters
+            && self.effects == other.effects
+            && self.controllers == other.controllers
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -102,6 +108,8 @@ impl GameState {
             hero: Hero::default(),
             pack: Pack::default(),
             characters: Characters::default(),
+            effects: Effects::default(),
+            controllers: Controllers::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -164,10 +172,12 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 6] = [
+        let owners: [&dyn Stored; 8] = [
             &self.hero,
             &self.pack,
             &self.characters,
+            &self.effects,
+            &self.controllers,
             &self.garnish,
             &*self.quest_state,
             &self.world,
@@ -176,10 +186,12 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 6] = [
+        let owners: [&mut dyn Stored; 8] = [
             &mut self.hero,
             &mut self.pack,
             &mut self.characters,
+            &mut self.effects,
+            &mut self.controllers,
             &mut self.garnish,
             &mut *self.quest_state,
             &mut self.world,

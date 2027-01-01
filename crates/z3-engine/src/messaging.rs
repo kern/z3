@@ -1833,14 +1833,14 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn death_initialize_game_over_letters(&mut self) {
         self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 0);
         for i in 0..8 {
-            self.game.set_u8(at::ANCILLA_X_LO + i, 0xb0);
-            self.game.set_u8(at::ANCILLA_X_HI + i, 0);
+            self.game.set_ancilla_x_low(i, 0xb0);
+            self.game.set_ancilla_x_high(i, 0);
         }
-        self.game.set_u8(at::ANCILLA_TYPE, 1);
+        self.game.set_ancilla_kind(0, 1);
         self.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, 6);
     }
     pub fn animate_game_over_letters(&mut self) {
-        match self.game.get_u8(at::ANCILLA_TYPE) {
+        match self.game.ancilla(0).kind() {
             0 => self.game.set_u8(
                 at::SUBMODULE_INDEX,
                 self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
@@ -1851,30 +1851,27 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     fn ancilla_move_x(&mut self, k: usize) {
-        let velocity = self.game.get_i8(at::ANCILLA_X_VEL + k) as i16;
-        let frac = self.game.get_u8(at::ANCILLA_X_SUBPIXEL + k);
+        let velocity = self.game.ancilla(k).x_velocity().cast_signed() as i16;
+        let frac = self.game.ancilla(k).x_fraction();
         let sum = u16::from(frac).wrapping_add((velocity as u16) << 4);
-        self.game.set_u8(at::ANCILLA_X_SUBPIXEL + k, sum as u8);
-        let x = u16::from_le_bytes([
-            self.game.get_u8(at::ANCILLA_X_LO + k),
-            self.game.get_u8(at::ANCILLA_X_HI + k),
-        ]);
+        self.game.set_ancilla_x_fraction(k, sum as u8);
+        let x = u16::from_le_bytes([self.game.ancilla(k).x_low(), self.game.ancilla(k).x_high()]);
         let x = x.wrapping_add(((sum as i16) >> 8) as u16);
-        self.game.set_u8(at::ANCILLA_X_LO + k, x as u8);
-        self.game.set_u8(at::ANCILLA_X_HI + k, (x >> 8) as u8);
+        self.game.set_ancilla_x_low(k, x as u8);
+        self.game.set_ancilla_x_high(k, (x >> 8) as u8);
     }
     pub fn game_over_sweep_left(&mut self) {
         const TARGET: [u8; 8] = [0x40, 0x50, 0x60, 0x70, 0x88, 0x98, 0xa8, 0x40];
         let mut k = usize::from(self.game.get_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE));
-        self.game.set_u8(at::ANCILLA_X_VEL + k, 0x80);
+        self.game.set_ancilla_x_velocity(k, 0x80);
         self.ancilla_move_x(k);
-        if self.game.get_u8(at::ANCILLA_X_LO + k) < TARGET[k] {
-            self.game.set_u8(at::ANCILLA_X_LO + k, TARGET[k]);
+        if self.game.ancilla(k).x_low() < TARGET[k] {
+            self.game.set_ancilla_x_low(k, TARGET[k]);
             k += 1;
             self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, k as u8);
             if k == 8 {
                 self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 7);
-                self.game.set_u8(at::ANCILLA_TYPE, 2);
+                self.game.set_ancilla_kind(0, 2);
                 self.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, 0);
                 self.game.set_u8(at::SOUND_EFFECT_2, 38);
                 return;
@@ -1883,10 +1880,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         if k == 7 {
             let end = usize::from(self.game.get_u8(at::HOOKSHOT_EFFECT_INDEX));
             for j in (end + 1..7).rev() {
-                self.game
-                    .set_u8(at::ANCILLA_X_LO + j, self.game.get_u8(at::ANCILLA_X_LO + 7));
+                self.game.set_ancilla_x_low(j, self.game.ancilla(7).x_low());
             }
-            if self.game.get_u8(at::ANCILLA_X_LO + 7) < TARGET[end] {
+            if self.game.ancilla(7).x_low() < TARGET[end] {
                 self.game
                     .set_u8(at::HOOKSHOT_EFFECT_INDEX, end.wrapping_sub(1) as u8)
             }
@@ -1896,11 +1892,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn game_over_unfurl_right(&mut self) {
         const TARGET: [u8; 8] = [0x58, 0x60, 0x68, 0x70, 0x88, 0x90, 0x98, 0xa0];
         let k = usize::from(self.game.get_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE));
-        self.game.set_u8(at::ANCILLA_X_VEL + k, 0x60);
+        self.game.set_ancilla_x_velocity(k, 0x60);
         self.ancilla_move_x(k);
         let mut end = usize::from(self.game.get_u8(at::HOOKSHOT_EFFECT_INDEX));
-        if self.game.get_u8(at::ANCILLA_X_LO + k) >= TARGET[end] {
-            self.game.set_u8(at::ANCILLA_X_LO + end, TARGET[end]);
+        if self.game.ancilla(k).x_low() >= TARGET[end] {
+            self.game.set_ancilla_x_low(end, TARGET[end]);
             end += 1;
             self.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, end as u8);
             if end == 8 {
@@ -1908,13 +1904,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     at::SUBMODULE_INDEX,
                     self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
                 );
-                self.game.set_u8(at::ANCILLA_TYPE, 3);
+                self.game.set_ancilla_kind(0, 3);
                 return;
             }
         }
         for j in end..=k {
-            self.game
-                .set_u8(at::ANCILLA_X_LO + j, self.game.get_u8(at::ANCILLA_X_LO + k));
+            self.game.set_ancilla_x_low(j, self.game.ancilla(k).x_low());
         }
         self.runtime.death_step(self.game, 0x30);
     }

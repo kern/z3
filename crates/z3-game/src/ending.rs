@@ -3082,7 +3082,7 @@ mod tests {
         }
         .credits_draw_scene_sprites();
         assert_eq!(game.get_u8(at::FLAG_TRAVEL_BIRD), 0x20);
-        assert_eq!(game.get_u8(at::ANCILLA_FLOOR2), 0);
+        assert_eq!(game.ancilla(0).floor2(), 0);
     }
     #[test]
     fn credits_blacksmith_scene_sets_link_transfer_controls() {

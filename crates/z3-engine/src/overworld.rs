@@ -2629,8 +2629,8 @@ pub fn terminate_waterfall_splashes(game: &mut Game<'_>) {
         .has_waterfall_entrance(game.get_u8(at::OVERWORLD_SCREEN_INDEX))
     {
         for slot in (0..5).rev() {
-            if game.get_u8(at::ANCILLA_TYPE + slot) == 0x41 {
-                game.set_u8(at::ANCILLA_TYPE + slot, 0);
+            if game.ancilla(slot).kind() == 0x41 {
+                game.set_ancilla_kind(slot, 0);
             }
         }
     }

@@ -577,15 +577,12 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
         hooks.call(r, MiscCall::DecompressSword);
         hooks.call(r, MiscCall::PaletteLoadSword);
     }
-    r.set_u8(at::ANCILLA_ITEM_TO_LINK + ancilla, j as u8);
-    r.set_u8(at::ANCILLA_ARR1 + ancilla, 0);
+    r.set_ancilla_item_to_link(ancilla, j as u8);
+    r.set_ancilla_arr1(ancilla, 0);
     let scene = hooks.begin_receipt_scene(r, ancilla, j as u8);
-    r.set_u8(at::ANCILLA_ARR3 + ancilla, if scene { 2 } else { 9 });
-    r.set_u8(at::ANCILLA_ARR4 + ancilla, 5);
-    r.set_u8(
-        at::ANCILLA_STEP + ancilla,
-        r.get_u8(at::ITEM_RECEIPT_METHOD),
-    );
+    r.set_ancilla_arr3(ancilla, if scene { 2 } else { 9 });
+    r.set_ancilla_arr4(ancilla, 5);
+    r.set_ancilla_step(ancilla, r.get_u8(at::ITEM_RECEIPT_METHOD));
     let aux = if is_prize {
         0x68
     } else if j == 0x26 {
@@ -595,7 +592,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
     } else {
         0x60
     };
-    r.set_u8(at::ANCILLA_AUX_TIMER + ancilla, aux);
+    r.set_ancilla_aux_timer(ancilla, aux);
 
     let method = r.get_u8(at::ITEM_RECEIPT_METHOD);
     let (x, y) = if method == 1 {
@@ -607,7 +604,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
             + i32::from(RECEIVE_ITEM_TAB3[j]);
         (x, y)
     } else {
-        if r.get_u8(at::ANCILLA_STEP + ancilla) == 0 && quest.receipt_is_scene(j as u8) {
+        if r.ancilla(ancilla).step() == 0 && quest.receipt_is_scene(j as u8) {
             r.set_u8(at::SOUND_EFFECT_1, link_calculate_sfx_pan(r) | 0x2c);
         } else if is_prize {
             let song = quest.song_for(crate::quest::Moment::PrizeWon);
@@ -640,8 +637,8 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
 /// Frees the hero's hands and lifts the cape for a scene.
 fn drop_everything<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     for i in (0..5).rev() {
-        if matches!(r.get_u8(at::ANCILLA_TYPE + i), 7 | 0x2c) {
-            r.set_u8(at::ANCILLA_TYPE + i, 0);
+        if matches!(r.ancilla(i).kind(), 7 | 0x2c) {
+            r.set_ancilla_kind(i, 0);
             r.hero_mut().carries = 0;
             r.hero_mut().lift_state = 0;
         }
@@ -667,17 +664,14 @@ fn receive_new_item<H: MiscHooks>(
     let quest = r.quest();
     quest.on_new_item(r.bytes_mut(), number);
     hooks.call(r, MiscCall::DecodeAnimatedTile(item.picture));
-    r.set_u8(at::ANCILLA_ITEM_TO_LINK + ancilla, number);
-    r.set_u8(at::ANCILLA_ARR1 + ancilla, 0);
+    r.set_ancilla_item_to_link(ancilla, number);
+    r.set_ancilla_arr1(ancilla, 0);
     let scene = hooks.begin_receipt_scene(r, ancilla, number);
-    r.set_u8(at::ANCILLA_ARR3 + ancilla, if scene { 2 } else { 9 });
-    r.set_u8(at::ANCILLA_ARR4 + ancilla, 5);
+    r.set_ancilla_arr3(ancilla, if scene { 2 } else { 9 });
+    r.set_ancilla_arr4(ancilla, 5);
     let method = r.get_u8(at::ITEM_RECEIPT_METHOD);
-    r.set_u8(at::ANCILLA_STEP + ancilla, method);
-    r.set_u8(
-        at::ANCILLA_AUX_TIMER + ancilla,
-        if method != 0 { 0x38 } else { 0x60 },
-    );
+    r.set_ancilla_step(ancilla, method);
+    r.set_ancilla_aux_timer(ancilla, if method != 0 { 0x38 } else { 0x60 });
     let inset = if item.wide { 0 } else { 4 };
     let (x, y) = if method == 1 {
         (

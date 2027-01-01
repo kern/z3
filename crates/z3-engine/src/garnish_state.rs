@@ -79,6 +79,16 @@ pub struct GarnishPool {
     slots: [Garnish; SLOT_COUNT],
 }
 
+impl GarnishPool {
+    /// Moves everything back by a distance across and down.
+    pub(crate) fn move_places(&mut self, across: u16, down: u16) {
+        for garnish in &mut self.slots {
+            garnish.x = garnish.x.wrapping_sub(across);
+            garnish.y = garnish.y.wrapping_sub(down);
+        }
+    }
+}
+
 struct FieldMapping {
     get: fn(&Garnish) -> u8,
     set: fn(&mut Garnish, u8),

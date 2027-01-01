@@ -20,8 +20,8 @@ const fn piece(x: i8, y: i8, char_flags: u16, ext: u8) -> DrawMultipleData {
 pub fn cancel_dash(game: &mut Game<'_>) {
     if game.hero().is_running != 0 {
         for slot in 0..5 {
-            if game.get_u8(at::ANCILLA_TYPE + slot) == 0x1e {
-                game.set_u8(at::ANCILLA_TYPE + slot, 0);
+            if game.ancilla(slot).kind() == 0x1e {
+                game.set_ancilla_kind(slot, 0);
             }
         }
         let hero = game.hero_mut();

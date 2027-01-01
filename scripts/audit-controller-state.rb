@@ -47,10 +47,13 @@ def schema(source, macro_name, expected, prefix)
   body = source[/^#{macro_name}!\s*\{(.*?)\n\}/m, 1]
   raise "missing schema #{macro_name}" unless body
   rows = body.lines.reject { |line| line.strip.empty? }.map do |line|
-    row = /^\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+)\s*=>\s*(0x[\da-fA-F]+);\s*$/.match(line)
+    row = /^\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+)\s*=>\s*(?:(\(\w+ \w+\)) =\s*)?(0x[\da-fA-F]+);\s*$/.match(line)
     raise "unparsed schema row #{line.inspect}" unless row
-    name, setter, forward, forward_setter, address = row.captures
+    name, setter, forward, forward_setter, part, address = row.captures
     raise "schema forwarding changed #{name}" unless [setter, forward, forward_setter] == ["set_#{name}", "#{prefix}_#{name}", "set_#{prefix}_#{name}"]
+    half = /\A([xy])_(low|high)\z/.match(name)
+    wanted = half ? "(#{half[2]} #{half[1]})" : "(whole #{name})"
+    raise "schema part changed #{name}" unless part == (macro_name == 'controller_fields' ? wanted : nil)
     [name, Integer(address)]
   end
   raise "schema field set/order changed #{macro_name}" unless rows.map(&:first) == expected.keys
@@ -90,7 +93,8 @@ begin
   compare(*sources)
   probes = [
     [0, 'overlord_type ((uint8*', 'overlord_type ((uint16*'],
-    [4, '=> 0xb00;', '=> 0xb01;'],
+    [4, '(whole kind) = 0xb00;', '(whole kind) = 0xb01;'],
+    [4, '(low x) =', '(low y) ='],
     [4, 'SLOT_COUNT: usize = 8', 'SLOT_COUNT: usize = 16'],
     [4, '0xb48.unbounded() + self.index * 2', '0xb48.unbounded() + self.index * 1'],
     [4, 'set_boss_helmasaur_phase => 0xb2d', 'set_boss_helmasaur_phase => 0xb2e'],

@@ -92,6 +92,35 @@ macro_rules! stored {
 }
 pub(crate) use stored;
 
+/// A part of a struct as the byte that the rules use.
+macro_rules! part {
+    (get $of:ident (whole $field:ident)) => {
+        $of.$field
+    };
+    (get $of:ident (signed $field:ident)) => {
+        $of.$field.cast_unsigned()
+    };
+    (get $of:ident (low $field:ident)) => {
+        $of.$field.to_le_bytes()[0]
+    };
+    (get $of:ident (high $field:ident)) => {
+        $of.$field.to_le_bytes()[1]
+    };
+    (set $of:ident (whole $field:ident) $value:ident) => {
+        $of.$field = $value
+    };
+    (set $of:ident (signed $field:ident) $value:ident) => {
+        $of.$field = $value.cast_signed()
+    };
+    (set $of:ident (low $field:ident) $value:ident) => {
+        $of.$field = $of.$field & 0xff00 | u16::from($value)
+    };
+    (set $of:ident (high $field:ident) $value:ident) => {
+        $of.$field = $of.$field & 0xff | u16::from($value) << 8
+    };
+}
+pub(crate) use part;
+
 fn locate(owner: &dyn Stored, position: Field) -> Option<(usize, usize)> {
     let mut places = owner.places().iter().enumerate();
     places.find_map(|(index, place)| Some((index, place.offset_of(position)?)))

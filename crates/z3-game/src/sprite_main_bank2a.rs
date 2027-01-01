@@ -3587,25 +3587,22 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn king_helmasaur_check_bomb_damage(&mut self, k: usize, j: usize) {
         if self.runtime.helmasaur_bomb_overlap(self.game, k, j) {
-            self.game.set_u8(
-                at::ANCILLA_X_VEL + j,
-                0u8.wrapping_sub(self.game.get_u8(at::ANCILLA_X_VEL + j)),
-            );
-            self.game.set_u8(
-                at::ANCILLA_Y_VEL + j,
-                ((0i8.wrapping_sub(self.game.get_u8(at::ANCILLA_Y_VEL + j) as i8)) >> 1) as u8,
+            self.game
+                .set_ancilla_x_velocity(j, 0u8.wrapping_sub(self.game.ancilla(j).x_velocity()));
+            self.game.set_ancilla_y_velocity(
+                j,
+                ((0i8.wrapping_sub(self.game.ancilla(j).y_velocity() as i8)) >> 1) as u8,
             );
             self.game.set_sprite_aux4_delay(k, 32);
             self.game.set_u8(at::REPULSESPARK_TIMER, 5);
-            self.game.set_u8(
-                at::REPULSESPARK_X_LO,
-                self.game.get_u8(at::ANCILLA_X_LO + j),
-            );
+            self.game
+                .set_u8(at::REPULSESPARK_X_LO, self.game.ancilla(j).x_low());
             self.game.set_u8(
                 at::REPULSESPARK_Y_LO,
                 self.game
-                    .get_u8(at::ANCILLA_Y_LO + j)
-                    .wrapping_sub(self.game.get_u8(at::ANCILLA_Z + j)),
+                    .ancilla(j)
+                    .y_low()
+                    .wrapping_sub(self.game.ancilla(j).height()),
             );
             self.game.set_u8(at::SOUND_EFFECT_1, 5);
         }

@@ -167,7 +167,7 @@ fn detect_box(
 pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, index: usize) {
     let room = game.get_u8(at::DUNGEON_ROOM_INDEX);
     let lower = game.hero().layer;
-    if game.get_u8(at::ANCILLA_ARR1 + index) != 0 {
+    if game.ancilla(index).arr1() != 0 {
         if game.get_u8(at::KIND_OF_IN_ROOM_STAIRCASE) == 0 {
             game.set_u8(at::DUNGEON_ROOM_INDEX, room.wrapping_add(0x10));
         }
@@ -175,7 +175,7 @@ pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, ind
     }
     let x = hooks.ancilla_x(game, index);
     let y = hooks.ancilla_y(game, index);
-    let direction = usize::from(game.get_u8(at::ANCILLA_DIR + index));
+    let direction = usize::from(game.ancilla(index).direction());
     reset_state(game);
     if game.get_u8(at::DUNG_HDR_COLLISION) == 2 {
         game.hero_mut().layer = 1;

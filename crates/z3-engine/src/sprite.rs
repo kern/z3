@@ -474,7 +474,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         (0..5)
             .rev()
-            .any(|slot| self.arr(at::ANCILLA_TYPE, slot) == 0x27)
+            .any(|slot| self.game.ancilla(slot).kind() == 0x27)
     }
     pub fn sprite_track_body_to_head(&mut self, slot: usize) -> bool {
         let head = self.game.sprite(slot).head_direction();
@@ -744,7 +744,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_main(&mut self) {
         if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
-            self.game.bytes_at_mut(at::ANCILLA_FLOOR, 5).fill(0);
+            for slot in 0..5 {
+                self.game.set_ancilla_floor(slot, 0);
+            }
             self.sprite_proximity_activation();
         }
         self.game.set_u8(
@@ -1098,7 +1100,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             }
         });
         for slot in (0..10).rev() {
-            self.set_arr(at::ANCILLA_TYPE, slot, 0);
+            self.game.set_ancilla_kind(slot, 0);
         }
         for address in [
             at::FLAG_IS_ANCILLA_TO_PICK_UP,
@@ -1894,17 +1896,17 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return false;
         }
         let ancilla = usize::from(encoded - 1);
-        if self.arr(at::ANCILLA_TYPE, ancilla) == 0 {
+        if self.game.ancilla(ancilla).kind() == 0 {
             self.sprite_handle_absorption_by_player(slot);
         } else {
             self.game
-                .set_sprite_x_low(slot, self.arr(at::ANCILLA_X_LO, ancilla));
+                .set_sprite_x_low(slot, self.game.ancilla(ancilla).x_low());
             self.game
-                .set_sprite_x_high(slot, self.arr(at::ANCILLA_X_HI, ancilla));
+                .set_sprite_x_high(slot, self.game.ancilla(ancilla).x_high());
             self.game
-                .set_sprite_y_low(slot, self.arr(at::ANCILLA_Y_LO, ancilla));
+                .set_sprite_y_low(slot, self.game.ancilla(ancilla).y_low());
             self.game
-                .set_sprite_y_high(slot, self.arr(at::ANCILLA_Y_HI, ancilla));
+                .set_sprite_y_high(slot, self.game.ancilla(ancilla).y_high());
             self.game.set_sprite_z(slot, 0);
         }
         true
@@ -3951,7 +3953,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_nullify_hookshot_drag(&mut self) {
         for slot in (0..5).rev() {
-            if self.arr(at::ANCILLA_TYPE, slot) & 0x1f == 0
+            if self.game.ancilla(slot).kind() & 0x1f == 0
                 && self.game.get_u8(at::RELATED_TO_HOOKSHOT) != 0
             {
                 self.game.set_u8(at::RELATED_TO_HOOKSHOT, 0);
@@ -4743,12 +4745,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let ancilla = usize::from(self.game.get_u8(at::CHARACTER_TEMP));
         self.game.set_u8(
             at::REPULSESPARK_X_LO,
-            self.game.get_u8(at::ANCILLA_X_LO + ancilla).wrapping_add(4),
+            self.game.ancilla(ancilla).x_low().wrapping_add(4),
         );
-        self.game.set_u8(
-            at::REPULSESPARK_Y_LO,
-            self.game.get_u8(at::ANCILLA_Y_LO + ancilla),
-        );
+        self.game
+            .set_u8(at::REPULSESPARK_Y_LO, self.game.ancilla(ancilla).y_low());
         self.game
             .set_u8(at::REPULSESPARK_FLOOR_STATUS, self.game.hero().layer);
         self.game.set_u8(at::SOUND_EFFECT_1, 0);
