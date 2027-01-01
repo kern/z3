@@ -9,15 +9,15 @@ use core::fmt;
 
 use core::any::Any;
 
-use crate::bodies::Gait;
+use crate::characters::bodies::Gait;
 use crate::characters::{CharacterRules, HiddenFind, OverlordStart, PowderEffect};
 pub use crate::fields::store::Stored;
 use crate::game_state::GameState;
-use crate::land::{Arrival, Land, Tile};
-use crate::numbers::Limits;
+use crate::overworld::land::{Arrival, Land, Tile};
+use crate::state::numbers::Limits;
 
+use crate::characters::sprite_state::SpriteInitialProperties;
 use crate::fields::Place;
-use crate::sprite_state::SpriteInitialProperties;
 
 /// One auxiliary sprite palette and where it goes in color memory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -598,7 +598,7 @@ pub trait Quest: Sync {
     // Items
 
     /// Describes an item the quest adds. Numbers up to
-    /// [`LAST_ENGINE_ITEM`](crate::inventory_receipt::LAST_ENGINE_ITEM) belong
+    /// [`LAST_ENGINE_ITEM`](crate::hero::inventory_receipt::LAST_ENGINE_ITEM) belong
     /// to the engine and are never asked about.
     fn new_item(&self, _item: u8) -> Option<NewItem> {
         None
@@ -636,7 +636,7 @@ pub trait Quest: Sync {
     fn on_new_item(&self, _memory: &mut GameState, _item: u8) {}
 
     /// How many groups of sixteen characters can be about at once, up to
-    /// [`MAX_CHARACTER_GROUPS`](crate::groups::MAX_CHARACTER_GROUPS). Each can
+    /// [`MAX_CHARACTER_GROUPS`](crate::characters::groups::MAX_CHARACTER_GROUPS). Each can
     /// draw 128 pictures.
     fn character_groups(&self) -> u8 {
         1

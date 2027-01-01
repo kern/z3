@@ -3,7 +3,7 @@
 
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::numbers::Amount;
+use z3_engine::state::numbers::Amount;
 
 use crate::art::{self, Color};
 use crate::sheet::picture;

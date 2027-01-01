@@ -4,7 +4,7 @@
 //! goes somewhere also keeps to the room.
 
 use z3_engine::game::Game;
-use z3_engine::land::WidePlace;
+use z3_engine::overworld::land::WidePlace;
 use z3_engine::scenes::QuestScenes;
 
 use crate::foes::{Foe, Look};

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use z3_engine::land::TilePlace;
+use z3_engine::overworld::land::TilePlace;
 
 use crate::dungeon::{Dungeon, Link, Room, Treasure, Way};
 use crate::things::What;

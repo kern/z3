@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use z3_engine::artwork::Image;
+use z3_engine::drawing::artwork::Image;
 
 use crate::art;
 use crate::sheet::{picture, pictures};

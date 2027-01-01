@@ -3,13 +3,13 @@
 
 use std::ops::Range;
 
-use z3_engine::bodies::Facing;
+use z3_engine::characters::bodies::Facing;
+use z3_engine::characters::sprite::Sprite;
+use z3_engine::characters::sprite_state::SpriteField;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::{TILE_SIZE, TilePlace, WidePlace};
+use z3_engine::overworld::land::{TILE_SIZE, TilePlace, WidePlace};
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite::Sprite;
-use z3_engine::sprite_state::SpriteField;
 
 use crate::art::scatter;
 use crate::natives::Mind;

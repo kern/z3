@@ -15,7 +15,7 @@ use crate::{
     sprite::{DrawMultipleData, PrepCelCoordsRet, Sprite, SpriteHitBox, SpriteSpawnInfo},
     sprite_main_bank0::SpriteMainBank0Runtime,
 };
-use z3_engine::native_gameplay_services::{with_dungeon, with_gfx};
+use z3_engine::turn::native_gameplay_services::{with_dungeon, with_gfx};
 
 impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_> {
     fn draw_single_large(&mut self, game: &mut Game<'_>, k: usize) {
@@ -2587,12 +2587,12 @@ mod tests {
     #[test]
     fn production_sprite_bank_runtimes_override_every_trait_method() {
         let production = concat!(
-            include_str!("../../z3-engine/src/native_gameplay_services.rs"),
+            include_str!("../../z3-engine/src/turn/native_gameplay_services.rs"),
             include_str!("native_gameplay_services.rs")
         );
         for (trait_source, trait_marker, impl_marker) in [
             (
-                include_str!("../../z3-engine/src/sprite.rs"),
+                include_str!("../../z3-engine/src/characters/sprite.rs"),
                 "pub trait SpriteHooks",
                 "SpriteHooks for NativeGameServices",
             ),
@@ -2604,42 +2604,42 @@ mod tests {
             (
                 include_str!("sprite_main_bank1.rs"),
                 "pub trait SpriteMainBank1Runtime",
-                "crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices",
+                "SpriteMainBank1Runtime for NativeGameServices",
             ),
             (
                 include_str!("sprite_main_bank2a.rs"),
                 "pub trait SpriteMainBank2aRuntime",
-                "crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices",
+                "SpriteMainBank2aRuntime for NativeGameServices",
             ),
             (
                 include_str!("sprite_main_bank2b.rs"),
                 "pub trait SpriteMainBank2bRuntime",
-                "crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices",
+                "SpriteMainBank2bRuntime for NativeGameServices",
             ),
             (
-                include_str!("../../z3-engine/src/ancilla.rs"),
+                include_str!("../../z3-engine/src/effects/ancilla.rs"),
                 "pub trait AncillaRuntime",
                 "AncillaRuntime for NativeGameServices",
             ),
             (
-                include_str!("../../z3-engine/src/player.rs"),
+                include_str!("../../z3-engine/src/hero/player.rs"),
                 "pub trait PlayerRuntime",
                 "PlayerRuntime for NativeGameServices",
             ),
             (
-                include_str!("../../z3-engine/src/tile_detect.rs"),
+                include_str!("../../z3-engine/src/hero/tile_detect.rs"),
                 "pub trait TileDetectHooks",
-                "crate::tile_detect::TileDetectHooks for NativeGameServices",
+                "TileDetectHooks for NativeGameServices",
             ),
             (
                 include_str!("tagalong.rs"),
                 "pub trait TagalongHooks",
-                "crate::tagalong::TagalongHooks for NativeGameServices",
+                "TagalongHooks for NativeGameServices",
             ),
             (
                 include_str!("overlord.rs"),
                 "pub trait OverlordHooks",
-                "crate::overlord::OverlordHooks for NativeGameServices",
+                "OverlordHooks for NativeGameServices",
             ),
         ] {
             let required = method_names(trait_source, trait_marker);
@@ -2654,9 +2654,9 @@ mod tests {
 
     #[test]
     fn production_graphics_hooks_are_concrete_in_their_resource_owners() {
-        let trait_source = include_str!("../../z3-engine/src/load_gfx.rs");
+        let trait_source = include_str!("../../z3-engine/src/drawing/load_gfx.rs");
         let production = concat!(
-            include_str!("../../z3-engine/src/native_services.rs"),
+            include_str!("../../z3-engine/src/turn/native_services.rs"),
             include_str!("native_services.rs")
         );
         let mut gameplay_required = method_names(trait_source, "pub trait LoadGfxHooks");

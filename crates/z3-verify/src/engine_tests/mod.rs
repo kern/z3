@@ -2,7 +2,7 @@
 //! translations of C which know them.
 
 mod ancilla;
-mod ancilla_handlers_0;
+mod ancilla_handlers;
 mod ancilla_state;
 mod cel;
 mod garnish_state;

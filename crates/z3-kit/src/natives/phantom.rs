@@ -1,7 +1,7 @@
 //! Someone's shape that rises from where they fell and flies away as a bat.
 
 use super::Mind;
-use z3_engine::sprite::SpriteHooks;
+use z3_engine::characters::sprite::SpriteHooks;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Rises, and `changes` into a bat in a cloud.

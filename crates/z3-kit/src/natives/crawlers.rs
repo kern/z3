@@ -1,6 +1,6 @@
 use super::Mind;
-use z3_engine::sprite::SpriteHooks;
-use z3_engine::sprite_state::SpriteField;
+use z3_engine::characters::sprite::SpriteHooks;
+use z3_engine::characters::sprite_state::SpriteField;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Walks slowly up and down, and fast to the sides.
@@ -89,10 +89,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         if self.game.sprite(slot).scratch_e() != 0 {
-            let cel = z3_engine::cel::current_index(self.game);
-            let mut entry = z3_engine::cel::read(self.game, cel);
+            let cel = z3_engine::drawing::cel::current_index(self.game);
+            let mut entry = z3_engine::drawing::cel::read(self.game, cel);
             entry.flags |= 0x30;
-            z3_engine::cel::write(self.game, cel, entry);
+            z3_engine::drawing::cel::write(self.game, cel, entry);
             let old_z = self.game.sprite(slot).z();
             self.move_z(slot);
             let z_velocity = self.game.sprite(slot).velocity_z();

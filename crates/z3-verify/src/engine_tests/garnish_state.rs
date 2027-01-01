@@ -1,8 +1,8 @@
 use crate::mapping::WRAM_SIZE;
 use crate::mapping::{OriginalAccess, OriginalImage};
+use z3_engine::characters::garnish_state::*;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::garnish_state::*;
 
 fn seeded() -> Box<[u8; WRAM_SIZE]> {
     let mut image = Box::new(std::array::from_fn(|i| {

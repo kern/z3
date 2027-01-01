@@ -6,7 +6,7 @@
 //! letters, and whatever stands at a fixed place gets dry ground and room.
 
 use z3_engine::game::Game;
-use z3_engine::land::{Ground, Land as _, TILE_SIZE, Tile, TilePlace};
+use z3_engine::overworld::land::{Ground, Land as _, TILE_SIZE, Tile, TilePlace};
 use z3_engine::scenes::QuestScenes;
 
 use crate::art::{self, scatter};

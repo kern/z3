@@ -5,16 +5,16 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use z3_engine::artwork::{Depth, Image};
-use z3_engine::bodies::{Facing, Gait};
 use z3_engine::characters::CharacterRules;
+use z3_engine::characters::bodies::{Facing, Gait};
+use z3_engine::characters::sprite::Sprite;
+use z3_engine::characters::sprite_state::{SpriteField, SpriteInitialProperties};
+use z3_engine::drawing::artwork::{Depth, Image};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::{Ground, TILE_SIZE, TilePlace, WidePlace};
-use z3_engine::numbers::Amount;
+use z3_engine::overworld::land::{Ground, TILE_SIZE, TilePlace, WidePlace};
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite::Sprite;
-use z3_engine::sprite_state::{SpriteField, SpriteInitialProperties};
+use z3_engine::state::numbers::Amount;
 
 use crate::art;
 use crate::dungeon::{Dungeons, Room};

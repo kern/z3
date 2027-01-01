@@ -3,8 +3,8 @@
 //! dungeon to its end.
 
 use z3_engine::game_state::GameState;
-use z3_engine::land::{Ground, TilePlace, WidePlace};
-use z3_engine::numbers::Amount;
+use z3_engine::overworld::land::{Ground, TilePlace, WidePlace};
+use z3_engine::state::numbers::Amount;
 
 use crate::adventure::Adventure;
 use crate::dungeon::{self, ROOM, Role, Room, Works, corner, fact};

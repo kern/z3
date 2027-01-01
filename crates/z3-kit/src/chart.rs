@@ -4,9 +4,9 @@
 
 use std::sync::Arc;
 
-use z3_engine::artwork::Image;
+use z3_engine::drawing::artwork::Image;
 use z3_engine::game_state::GameState;
-use z3_engine::land::TilePlace;
+use z3_engine::overworld::land::TilePlace;
 
 use crate::art;
 use crate::dungeon::{self, Role, Spot, Way, Works, fact};

@@ -5,11 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use z3_engine::asset_file::AssetFile;
+use z3_engine::content::asset_file::AssetFile;
+use z3_engine::drawing::load_gfx::GLOVES_COLOR;
+use z3_engine::drawing::screen::Margins;
 use z3_engine::features::{FEATURE_EXTEND_SCREEN_64, FEATURE_WIDESCREEN_VISUAL_FIXES};
-use z3_engine::hero_file::parse_link_graphics;
-use z3_engine::load_gfx::GLOVES_COLOR;
-use z3_engine::screen::Margins;
+use z3_engine::hero::hero_file::parse_link_graphics;
 use z3_game::scenes::OriginalScenes;
 use z3_game::{ORIGINAL, soundtrack};
 use z3_kit::files::{Wish, find_assets};

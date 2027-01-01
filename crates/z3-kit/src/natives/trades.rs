@@ -2,8 +2,8 @@
 //! one forges, and one comes out of the water for it.
 
 use super::Mind;
-use z3_engine::numbers::Amount;
-use z3_engine::sprite::SpriteHooks;
+use z3_engine::characters::sprite::SpriteHooks;
+use z3_engine::state::numbers::Amount;
 
 /// What someone who sells says, and the price.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -1267,7 +1267,7 @@ pub struct SoundAdapter<'a, F> {
     pub load_pcm_track: F,
 }
 
-impl<F> z3_engine::publish::SoundPlayer for SoundAdapter<'_, F>
+impl<F> z3_engine::drawing::publish::SoundPlayer for SoundAdapter<'_, F>
 where
     F: FnMut(u8) -> Option<PcmTrack>,
 {
@@ -1781,7 +1781,7 @@ mod tests {
 
     #[test]
     fn nmi_adapter_uses_configured_production_msu_files() {
-        use z3_engine::publish::SoundPlayer;
+        use z3_engine::drawing::publish::SoundPlayer;
 
         let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let prefix = std::env::temp_dir().join(format!(
@@ -2006,7 +2006,7 @@ mod tests {
 
     #[test]
     fn sound_adapter_routes_ports_and_track_queries_through_runtime_state() {
-        use z3_engine::publish::SoundPlayer;
+        use z3_engine::drawing::publish::SoundPlayer;
 
         let mut runtime = AudioRuntime::default();
         runtime.player.port_to_snes[1] = 0x77;

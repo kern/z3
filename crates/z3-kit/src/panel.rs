@@ -3,10 +3,10 @@
 
 use std::sync::{Arc, LazyLock};
 
-use z3_engine::artwork::{Depth, Image, Origin, Placed};
+use z3_engine::drawing::artwork::{Depth, Image, Origin, Placed};
 use z3_engine::game_state::GameState;
-use z3_engine::land::WidePlace;
-use z3_engine::numbers::Amount;
+use z3_engine::overworld::land::WidePlace;
+use z3_engine::state::numbers::Amount;
 
 use crate::art::{self, Color, shade};
 use crate::chart;

@@ -2,8 +2,8 @@
 //! and one lets the hero carry more for money.
 
 use super::Mind;
-use z3_engine::numbers::Amount;
-use z3_engine::sprite::SpriteHooks;
+use z3_engine::characters::sprite::SpriteHooks;
+use z3_engine::state::numbers::Amount;
 
 /// What a quest shows while someone comes out of the water.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

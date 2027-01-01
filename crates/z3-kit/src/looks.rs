@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
-use z3_engine::artwork::{Depth, Image};
+use z3_engine::drawing::artwork::{Depth, Image};
 use z3_engine::game_state::GameState;
 
 use crate::art::{self, Color, paint, scatter};

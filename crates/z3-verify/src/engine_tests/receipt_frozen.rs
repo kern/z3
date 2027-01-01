@@ -3,7 +3,7 @@ use super::receipt_addresses::inc8;
 use super::receipt_addresses::*;
 use crate::mapping::OriginalAccess;
 use z3_engine::game::Game as Ram;
-use z3_engine::misc::*;
+use z3_engine::turn::misc::*;
 
 pub const ITEM_TARGETS: [usize; 76] = [
     0xf359, 0xf359, 0xf359, 0xf359, 0xf35a, 0xf35a, 0xf35a, 0xf345, 0xf346, 0xf34b, 0xf342, 0xf340,

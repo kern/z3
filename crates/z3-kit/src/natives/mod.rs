@@ -39,12 +39,12 @@ pub use shelled::Head;
 pub use trident::{King, KingsCast};
 pub use warlock::Warlock;
 
+use z3_engine::characters::sprite::{
+    PairU8, ProjectSpeedRet, Sprite, SpriteHitBox, SpriteHooks, SpriteSpawnInfo,
+};
 use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::sound::{SoundPort, SoundRequest};
-use z3_engine::sprite::{
-    PairU8, ProjectSpeedRet, Sprite, SpriteHitBox, SpriteHooks, SpriteSpawnInfo,
-};
 
 /// Speeds in 16 ways, clockwise from up. One of them is a dot off, as in the
 /// original.
@@ -81,7 +81,7 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
 
     /// A number by chance.
     pub fn random(&mut self) -> u8 {
-        z3_engine::misc::get_random_number(self.game)
+        z3_engine::turn::misc::get_random_number(self.game)
     }
 
     /// Whether someone does nothing now.
@@ -429,7 +429,7 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
 
     /// The side a sound comes from.
     pub fn sound_pan(&mut self, slot: usize) -> u8 {
-        z3_engine::misc::calculate_sfx_pan(self.game, self.sprite_x(slot))
+        z3_engine::turn::misc::calculate_sfx_pan(self.game, self.sprite_x(slot))
     }
 
     fn misc_bug_fixes_enabled(&self) -> bool {

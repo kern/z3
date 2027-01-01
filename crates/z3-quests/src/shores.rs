@@ -7,14 +7,16 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use z3_engine::artwork::{Depth, Image};
+use z3_engine::characters::sprite_state::SpriteInitialProperties;
+use z3_engine::drawing::artwork::{Depth, Image};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::integration::IntegratedGame;
-use z3_engine::land::{Arrival, Ground, Inhabitant, Land, TILE_SIZE, Tile, TileLook, TilePlace};
+use z3_engine::overworld::land::{
+    Arrival, Ground, Inhabitant, Land, TILE_SIZE, Tile, TileLook, TilePlace,
+};
 use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite_state::SpriteInitialProperties;
+use z3_engine::turn::integration::IntegratedGame;
 
 use z3_kit::art::{self, scatter};
 use z3_kit::habits::live;

@@ -13,10 +13,10 @@ use crate::{
     game::Game,
     sprite::{DrawMultipleData, PrepCelCoordsRet, SpriteSpawnInfo},
 };
+use z3_engine::characters::sprite::Sprite;
 use z3_engine::hero::Hero;
-use z3_engine::maps::Maps;
-use z3_engine::numbers::Amount;
-use z3_engine::sprite::Sprite;
+use z3_engine::menus::maps::Maps;
+use z3_engine::state::numbers::Amount;
 use z3_kit::natives::minigames;
 use z3_kit::natives::ponds::{Pond, WishSays};
 use z3_kit::natives::trades::{Catches, Fortune, Offer};
@@ -471,7 +471,7 @@ const ARCHERY: minigames::Game = minigames::Game {
     over: 0x88,
 };
 
-pub trait SpriteMainBank0Runtime: z3_engine::sprite::SpriteHooks {
+pub trait SpriteMainBank0Runtime: z3_engine::characters::sprite::SpriteHooks {
     fn sprite_active_cross_bank(&mut self, _game: &mut Game<'_>, _slot: usize, _kind: u8) {}
 
     fn draw_moldorm_segment(
@@ -2099,7 +2099,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first_cel + entry,
-                z3_engine::cel::CelEnt {
+                z3_engine::drawing::cel::CelEnt {
                     x: info.x.wrapping_add(X[piece] as i16 as u16) as u8,
                     y: info.y.wrapping_add(Y[piece] as i16 as u16) as u8,
                     charnum: CHARACTER[piece],
@@ -2279,7 +2279,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         crate::cel::write(
             self.game,
             cel_index,
-            z3_engine::cel::CelEnt {
+            z3_engine::drawing::cel::CelEnt {
                 x: x_offset.wrapping_add(info.x as u8),
                 y: y_offset.wrapping_add(info.y as u8),
                 charnum: CHARACTER[angle],
@@ -2724,7 +2724,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 crate::cel::write(
                     self.game,
                     first_cel + entry,
-                    z3_engine::cel::CelEnt {
+                    z3_engine::drawing::cel::CelEnt {
                         x: info.x.wrapping_add(X[index] as i16 as u16) as u8,
                         y: info.y.wrapping_add(Y[index] as i16 as u16) as u8,
                         charnum: CHARACTER[index],
@@ -4136,7 +4136,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first_cel + entry,
-                z3_engine::cel::CelEnt {
+                z3_engine::drawing::cel::CelEnt {
                     x: info.x.wrapping_add(X[table] as i16 as u16) as u8,
                     y: info.y.wrapping_add(Y[table] as i16 as u16) as u8,
                     charnum: CHARACTER[table],
@@ -5150,7 +5150,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         crate::cel::write(
             self.game,
             first_cel,
-            z3_engine::cel::CelEnt {
+            z3_engine::drawing::cel::CelEnt {
                 x: info.x as u8,
                 y: info.y.wrapping_sub(1) as u8,
                 charnum: 0xee,
@@ -5160,7 +5160,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         crate::cel::write(
             self.game,
             first_cel + 1,
-            z3_engine::cel::CelEnt {
+            z3_engine::drawing::cel::CelEnt {
                 x: info.x as u8,
                 y: info.y.wrapping_sub(1).wrapping_add(u16::from(offset)) as u8,
                 charnum: 0xce,
@@ -7466,7 +7466,7 @@ mod tests {
         prep_cross: Vec<(usize, u8)>,
     }
 
-    impl z3_engine::sprite::SpriteHooks for Hooks {}
+    impl z3_engine::characters::sprite::SpriteHooks for Hooks {}
     impl SpriteMainBank0Runtime for Hooks {
         fn sprite_active_cross_bank(&mut self, _game: &mut Game<'_>, slot: usize, kind: u8) {
             self.active_cross.push((slot, kind));

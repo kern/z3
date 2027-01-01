@@ -1,7 +1,7 @@
 //! Changes of the picture from line to line, as [`LineEffect`]s ask for them.
 
+use z3_engine::drawing::screen::{LineEffect, MAP_MODE_ZOOMS1, MAP_MODE_ZOOMS2};
 use z3_engine::game::Game;
-use z3_engine::screen::{LineEffect, MAP_MODE_ZOOMS1, MAP_MODE_ZOOMS2};
 
 /// Lines a map's scales are given for. The last one goes on below.
 const MAP_LINES: usize = 224;

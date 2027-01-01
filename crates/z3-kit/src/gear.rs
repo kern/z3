@@ -3,8 +3,8 @@
 //! what each kind of shot does to people, water, thorns and walls is here.
 
 use z3_engine::game_state::GameState;
-use z3_engine::land::{TILE_SIZE, Tile, TilePlace, WidePlace};
-use z3_engine::numbers::Amount;
+use z3_engine::overworld::land::{TILE_SIZE, Tile, TilePlace, WidePlace};
+use z3_engine::state::numbers::Amount;
 
 use crate::dungeon::{self, Works};
 use crate::grid::Grid;

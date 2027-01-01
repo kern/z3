@@ -3,12 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use z3_engine::artwork::Depth;
-use z3_engine::bodies::Facing;
+use z3_engine::characters::bodies::Facing;
+use z3_engine::drawing::artwork::Depth;
+use z3_engine::drawing::screen::Margins;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::{Arrival, Ground, Land as _, TilePlace};
-use z3_engine::screen::Margins;
+use z3_engine::overworld::land::{Arrival, Ground, Land as _, TilePlace};
 
 use super::dungeon::DUNGEONS;
 use super::foes::FOES;
@@ -17,7 +17,7 @@ use super::world::{self, ISLAND};
 use super::{GUIDE, fact, hero, words};
 use crate::shelf::{SHELF, Session};
 use z3_engine::fields as at;
-use z3_engine::numbers::Amount;
+use z3_engine::state::numbers::Amount;
 use z3_kit::dungeon as works;
 use z3_kit::dungeon::{Role, Room, fact as kept};
 use z3_kit::foes::Act;

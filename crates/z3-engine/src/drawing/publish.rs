@@ -1,0 +1,586 @@
+//! Shows what the game prepared: at the end of each turn its pictures, maps,
+//! colors and view go to the [`Screen`], and its songs and effects are played.
+
+use crate::content::assets::RuntimeAssets;
+use crate::drawing::screen::{Screen, View};
+use crate::drawing::transfers::{
+    PacketStream, PictureAddress, ScrollStream, StripeStream, Transfer, TransferBounds,
+    TransferLayout,
+};
+use crate::game::Game;
+use crate::rooms::tile_map::Tiles;
+use crate::sound::SoundPort;
+use core::fmt;
+
+const MAP_TARGETS: [u8; 35] = [
+    0, 0, 4, 8, 12, 8, 12, 0, 4, 0, 8, 4, 12, 4, 12, 0, 8, 16, 20, 24, 28, 24, 28, 16, 20, 16, 24,
+    20, 28, 20, 28, 16, 24, 96, 104,
+];
+
+pub struct ScreenAssets<'a> {
+    pub link_graphics: &'a [u8],
+    pub bg_tilemaps: [&'a [u8]; 6],
+    pub light_overworld_tilemap: &'a [u8],
+}
+
+/// The uploads that come straight from the asset file.
+#[must_use]
+pub fn screen_assets<'a>(assets: &'a RuntimeAssets<'_>) -> ScreenAssets<'a> {
+    ScreenAssets {
+        link_graphics: assets.bytes(57),
+        bg_tilemaps: [99, 100, 101, 102, 103, 104].map(|index| assets.bytes(index)),
+        light_overworld_tilemap: assets.bytes(67),
+    }
+}
+
+/// What plays the songs and sound effects the game asks for.
+pub trait SoundPlayer {
+    /// Whether a requested song is the current one, which then goes on.
+    fn keeps_song(&self, _game: &Game<'_>, song: u8, current: u8) -> bool {
+        song == current
+    }
+    fn play_song(&mut self, game: &mut Game<'_>, song: u8);
+    /// The last ambient sound that the player has started.
+    fn ambient_heard(&self) -> u8;
+    /// Plays an effect. Zero is none, and ends an ambient sound.
+    fn play(&mut self, port: SoundPort, effect: u8);
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PublishError {
+    InvalidJob(u8),
+    InvalidBackgroundSource(u8),
+    InvalidTarget(usize),
+    TruncatedData,
+    UnsupportedLayout(u8),
+    AssetRange {
+        asset: &'static str,
+        start: usize,
+        len: usize,
+    },
+}
+impl fmt::Display for PublishError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for PublishError {}
+
+fn checked<'a>(
+    data: &'a [u8],
+    start: usize,
+    len: usize,
+    asset: &'static str,
+) -> Result<&'a [u8], PublishError> {
+    data.get(start..start.saturating_add(len))
+        .ok_or(PublishError::AssetRange { asset, start, len })
+}
+
+#[track_caller]
+fn write_bytes(screen: &mut dyn Screen, word_addr: usize, src: &[u8]) -> Result<(), PublishError> {
+    Transfer {
+        destination: PictureAddress::new(word_addr),
+        layout: TransferLayout::PackedBytes,
+        bounds: TransferBounds::Strict,
+        bytes: src,
+    }
+    .apply(screen.pictures_mut())
+}
+
+fn write_vertical(
+    screen: &mut dyn Screen,
+    word_addr: usize,
+    src: &[u8],
+) -> Result<(), PublishError> {
+    Transfer {
+        destination: PictureAddress::new(word_addr),
+        layout: TransferLayout::ColumnWords,
+        bounds: TransferBounds::Strict,
+        bytes: src,
+    }
+    .apply(screen.pictures_mut())
+}
+
+fn write_low(screen: &mut dyn Screen, word_addr: usize, src: &[u8]) -> Result<(), PublishError> {
+    Transfer {
+        destination: PictureAddress::new(word_addr),
+        layout: TransferLayout::LowBytes,
+        bounds: TransferBounds::Strict,
+        bytes: src,
+    }
+    .apply(screen.pictures_mut())
+}
+
+const MISC_BUG_FIXES: u32 = 4096;
+
+/// Starts, changes and stops what is heard, as the game asked this turn.
+pub fn publish_sound(game: &mut Game<'_>, sound: &mut dyn SoundPlayer) {
+    let song = game.sounds().song;
+    let current = if game.settings().features & MISC_BUG_FIXES != 0 {
+        game.sounds().playing
+    } else {
+        game.sounds().last_sent
+    };
+    if song != 0 && !sound.keeps_song(game, song, current) {
+        game.sounds_mut().last_sent = song;
+        sound.play_song(game, song);
+        if song < 0xf2 {
+            game.sounds_mut().playing = song;
+        }
+        game.sounds_mut().song = 0;
+    }
+    let ambient = SoundPort::Ambient.pending(game);
+    if ambient == 0 {
+        if sound.ambient_heard() == game.sounds().last_ambient {
+            sound.play(SoundPort::Ambient, 0);
+        }
+    } else {
+        game.sounds_mut().last_ambient = ambient;
+        sound.play(SoundPort::Ambient, ambient);
+        SoundPort::Ambient.clear(game);
+    }
+    sound.play(SoundPort::EffectsA, SoundPort::EffectsA.pending(game));
+    sound.play(SoundPort::EffectsB, SoundPort::EffectsB.pending(game));
+    SoundPort::EffectsA.clear(game);
+    SoundPort::EffectsB.clear(game);
+}
+
+pub fn finish_turn(
+    game: &mut Game<'_>,
+    screen: &mut dyn Screen,
+    assets: &ScreenAssets<'_>,
+    sound: &mut dyn SoundPlayer,
+    buttons: u16,
+) -> Result<(), PublishError> {
+    publish_sound(game, sound);
+    if game.scene().turn_finished == 0 {
+        game.scene_mut().turn_finished = 1;
+        do_updates(game, screen, assets)?;
+        read_buttons(game, buttons);
+    }
+    if game.solid().is_shown != 0 {
+        publish_solids(game, screen)?;
+        let stack = if game.solid().resume_point != 0x1f31 {
+            0x1f31
+        } else {
+            0x1f2
+        };
+        game.solid_mut().resume_point = stack;
+    }
+    screen.show(&View::of(game));
+    Ok(())
+}
+
+pub fn read_buttons(game: &mut Game<'_>, input: u16) {
+    let reversed = input.reverse_bits();
+    let low = reversed as u8;
+    let high = (reversed >> 8) as u8;
+    let old_low = game.buttons().before_more;
+    let old_high = game.buttons().before;
+    game.buttons_mut().held_more = low;
+    game.buttons_mut().pressed_more = (low ^ old_low) & low;
+    game.buttons_mut().before_more = low;
+    game.buttons_mut().held = high;
+    game.buttons_mut().pressed = (high ^ old_high) & high;
+    game.buttons_mut().before = high;
+}
+
+pub fn do_updates(
+    game: &mut Game<'_>,
+    screen: &mut dyn Screen,
+    assets: &ScreenAssets<'_>,
+) -> Result<(), PublishError> {
+    if game.display().hold_updates == 0 {
+        let motion = game.motion().clone();
+        for (dst, source, len) in [
+            (0x4100, motion.head[1], 0x40),
+            (0x4120, motion.body[1], 0x40),
+            (0x4140, motion.hands[1], 0x20),
+            (0x4000, motion.head[0], 0x40),
+            (0x4020, motion.body[0], 0x40),
+            (0x4040, motion.hands[0], 0x20),
+        ] {
+            let source = usize::from(source).wrapping_sub(0x8000);
+            write_bytes(
+                screen,
+                dst,
+                checked(assets.link_graphics, source, len, "link_graphics")?,
+            )?;
+        }
+        for (dst, source, len) in [
+            (0x4050, motion.sword[0], 0x40),
+            (0x4070, motion.shield[0], 0x40),
+            (0x4090, motion.item[0], 0x40),
+            (0x40b0, motion.trinket[0], 0x20),
+            (0x40c0, motion.pushed_block[0], 0x40),
+            (0x4150, motion.sword[1], 0x40),
+            (0x4170, motion.shield[1], 0x40),
+            (0x4190, motion.item[1], 0x40),
+            (0x41b0, motion.trinket[1], 0x20),
+            (0x41c0, motion.pushed_block[1], 0x40),
+            (0x4200, motion.companion[0], 0x40),
+            (0x4220, motion.companion_below[0], 0x40),
+            (0x4300, motion.companion[1], 0x40),
+            (0x4320, motion.companion_below[1], 0x40),
+        ] {
+            write_bytes(screen, dst, &game.moving_picture(source, len))?;
+        }
+        for (dst, source) in [(0x4240, 0xbd40), (0x4340, 0xbd80)] {
+            write_bytes(screen, dst, &game.moving_picture(source, 0x40))?;
+        }
+        if game.motion().bird_picture.to_le_bytes()[0] != 0 {
+            for (dst, source) in [(0x40e0, motion.bird[0]), (0x41e0, motion.bird[1])] {
+                write_bytes(screen, dst, &game.moving_picture(source, 0x40))?;
+            }
+        }
+        let source = game.motion().tiles;
+        let dst = usize::from(game.motion().tiles_target);
+        write_bytes(screen, dst, &game.moving_picture(source, 0x400))?;
+    }
+    if game.display().hud_changed != 0 {
+        let dst = usize::from(game.status().target);
+        write_bytes(screen, dst, &game.status().line_bytes())?;
+    }
+    if game.display().colors_changed != 0 {
+        screen.set_colors(&game.colors().shown);
+    }
+    game.display_mut().hud_changed = 0;
+    game.display_mut().colors_changed = 0;
+    let groups = game.memory().other_groups().iter();
+    let others = groups.map(|group| group.picture_words()).collect();
+    let first = game.cels().shown_words();
+    screen.set_cels(&first, others);
+    if game.memory().reach().is_some() {
+        screen.place_cels(game.memory().cel_spots(&first));
+    }
+    let bg = game.display().pending_map_stripes;
+    if bg != 0 {
+        let source = match bg {
+            1 => game.edits().queue(),
+            2 => game.edits().screen(),
+            3 => assets.bg_tilemaps[0],
+            4 => &game.status().empty_menu,
+            5..=9 => assets.bg_tilemaps[usize::from(bg - 4)],
+            other => return Err(PublishError::InvalidBackgroundSource(other)),
+        };
+        if let Err(error) = apply_stripes(screen, source) {
+            eprintln!(
+                "map stream {bg}: length={:04x} first={:02x?} room={:04x} mapstate={:02x}",
+                game.edits().length(),
+                &source[..source.len().min(8)],
+                game.room().number,
+                game.area().load_step
+            );
+            return Err(error);
+        }
+        if bg == 1 {
+            game.edits_mut().set_length(0);
+        }
+        game.display_mut().pending_map_stripes = 0;
+    }
+    let tile_dst = game.display().pending_map_target;
+    if tile_dst != 0 {
+        let source = usize::from(game.display().map_source);
+        write_bytes(
+            screen,
+            usize::from(tile_dst) * 256,
+            &game.picture_store().prepared.0[source..source + 0x200],
+        )?;
+        game.display_mut().pending_map_target = 0;
+    }
+    if game.display().pending_tile_edits != 0 {
+        copy_packets(game, screen)?;
+        game.display_mut().pending_tile_edits = 0;
+        game.display_mut().hold_updates = 0;
+    }
+    let index = game.display().pending_picture_job;
+    game.display_mut().pending_picture_job = 0;
+    dispatch_update(index, game, screen, assets)
+}
+
+fn copy_packets(game: &Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
+    // `map.data` follows the 0x100-byte pad in UploadVram_3.
+    let mut stream = PacketStream::new(game.edits().strips());
+    while let Some(upload) = stream.next_transfer()? {
+        upload.apply(screen.pictures_mut())?;
+    }
+    Ok(())
+}
+
+pub fn dispatch_update(
+    index: u8,
+    game: &mut Game<'_>,
+    screen: &mut dyn Screen,
+    assets: &ScreenAssets<'_>,
+) -> Result<(), PublishError> {
+    match index {
+        0 | 6 => Ok(()),
+        1 => upload_tilemap(game, screen),
+        2 => {
+            copy_buffer(game, screen, 0x7c00, 0..0x7e0)?;
+            game.display_mut().hold_updates = 0;
+            Ok(())
+        }
+        3 => update_ow_scroll(game, screen),
+        4 => arbitrary(game, screen, 0, 0, 0x80),
+        5 => {
+            let dst = usize::from(game.display().picture_target);
+            let (near, far) = game.room().behind_wall.0.split_at(32);
+            let bytes = |tiles: &[u16]| -> Vec<u8> {
+                tiles.iter().flat_map(|tile| tile.to_le_bytes()).collect()
+            };
+            write_vertical(screen, dst, &bytes(near))?;
+            write_vertical(screen, dst + 0x800, &bytes(far))
+        }
+        7 => light_map(screen, assets.light_overworld_tilemap),
+        8 => {
+            copy_buffer(game, screen, 0, 0..0x800)?;
+            copy_buffer(game, screen, 0x800, 0x800..0x1000)
+        }
+        9 => copy_and_enable(game, screen, 0x2c00, 0..0x1000),
+        10 => copy_and_enable(game, screen, 0x3400, 0x1000..0x2000),
+        11 => copy_buffer(
+            game,
+            screen,
+            usize::from(game.display().picture_target.to_le_bytes()[0]) * 256,
+            0x1000..0x1400,
+        ),
+        12 => arbitrary(game, screen, Tiles::FRONT, 0x40, 0x80),
+        13 => arbitrary(game, screen, 0, 0, 0x40),
+        14..=17 => copy_and_enable(
+            game,
+            screen,
+            0x2000 + usize::from(index - 14) * 0x800,
+            0..0x1000,
+        ),
+        18 => copy_and_enable(game, screen, 0x4400, 0..0x800),
+        19 => copy_and_enable(game, screen, 0x5000, 0..0x1000),
+        20 => copy_and_enable(game, screen, 0x5800, 0..0x1000),
+        21 => dark_map(game, screen),
+        22 => {
+            copy_tiles(game, screen, 0x7800, 0..0x400)?;
+            copy_tiles(game, screen, 0x7d00, 0xa00..0xd00)
+        }
+        23 => copy_buffer(game, screen, 0x3d00, 0..0x100),
+        24 => copy_buffer(game, screen, 0x3ed0, 0..0x40),
+        other => Err(PublishError::InvalidJob(other)),
+    }
+}
+
+fn copy_buffer(
+    game: &Game<'_>,
+    screen: &mut dyn Screen,
+    dst: usize,
+    prepared: core::ops::Range<usize>,
+) -> Result<(), PublishError> {
+    write_bytes(screen, dst, &game.picture_store().prepared.0[prepared])
+}
+fn copy_tiles(
+    game: &Game<'_>,
+    screen: &mut dyn Screen,
+    dst: usize,
+    tiles: core::ops::Range<usize>,
+) -> Result<(), PublishError> {
+    let tiles = game.tiles().words[tiles].iter();
+    let bytes: Vec<u8> = tiles.flat_map(|tile| tile.to_le_bytes()).collect();
+    write_bytes(screen, dst, &bytes)
+}
+fn copy_and_enable(
+    game: &mut Game<'_>,
+    screen: &mut dyn Screen,
+    dst: usize,
+    prepared: core::ops::Range<usize>,
+) -> Result<(), PublishError> {
+    copy_buffer(game, screen, dst, prepared)?;
+    game.display_mut().hold_updates = 0;
+    Ok(())
+}
+
+fn upload_tilemap(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
+    let index = usize::from(game.display().picture_target.to_le_bytes()[0]);
+    let dst = *MAP_TARGETS
+        .get(index)
+        .ok_or(PublishError::InvalidTarget(index))?;
+    write_bytes(
+        screen,
+        usize::from(dst) << 8,
+        &game.edits().screen()[..0x800],
+    )?;
+    game.edits_mut().set_length(0);
+    game.display_mut().hold_updates = 0;
+    Ok(())
+}
+
+fn update_ow_scroll(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
+    // C starts at `map.data`, not at the containing struct's base.
+    let mut stream = ScrollStream::new(game.edits().strips());
+    while let Some(upload) = stream.next_transfer() {
+        upload.apply(screen.pictures_mut())?;
+    }
+    game.display_mut().hold_updates = 0;
+    Ok(())
+}
+
+fn arbitrary(
+    game: &mut Game<'_>,
+    screen: &mut dyn Screen,
+    mut src: usize,
+    mut i: usize,
+    end: usize,
+) -> Result<(), PublishError> {
+    loop {
+        let dst = usize::from(game.picture_store().unpacked_word(i));
+        // Some transitions leave a place beyond the end of the picture store.
+        // What lies there is never shown.
+        let data = &game.tiles().kinds[src..src + 0x80];
+        Transfer {
+            destination: PictureAddress::new(dst),
+            layout: TransferLayout::PackedBytes,
+            bounds: TransferBounds::Clip,
+            bytes: data,
+        }
+        .apply(screen.pictures_mut())?;
+        src += 0x80;
+        i += 2;
+        if i == end {
+            break;
+        }
+    }
+    game.display_mut().hold_updates = 0;
+    Ok(())
+}
+
+fn light_map(screen: &mut dyn Screen, source: &[u8]) -> Result<(), PublishError> {
+    let mut cursor = 0;
+    for base in [0, 0x20, 0x1000, 0x1020] {
+        let mut dst = base;
+        for _ in 0..0x20 {
+            write_low(
+                screen,
+                dst,
+                checked(source, cursor, 0x20, "light_overworld_tilemap")?,
+            )?;
+            cursor += 0x20;
+            dst += 0x80;
+        }
+    }
+    Ok(())
+}
+fn dark_map(game: &Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
+    let mut dst = 0x810;
+    for row in game.edits().screen()[..0x400].chunks(0x20) {
+        write_low(screen, dst, row)?;
+        dst += 0x80;
+    }
+    Ok(())
+}
+
+pub fn apply_stripes(screen: &mut dyn Screen, data: &[u8]) -> Result<(), PublishError> {
+    let mut stream = StripeStream::new(data);
+    while let Some(stripe) = stream.next_stripe()? {
+        stripe.apply(screen.pictures_mut())?;
+    }
+    Ok(())
+}
+
+pub fn publish_solids(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
+    if game.solid().has_changed != 0 {
+        let words = game.solid().picture.iter();
+        let bytes: Vec<u8> = words.flat_map(|word| word.to_le_bytes()).collect();
+        write_bytes(screen, 0x5800, &bytes)?;
+        game.solid_mut().has_changed = 0;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drawing::canvas::Canvas;
+    use crate::game_state::GameState;
+
+    fn assets() -> ScreenAssets<'static> {
+        static EMPTY: [u8; 0] = [];
+        ScreenAssets {
+            link_graphics: &EMPTY,
+            bg_tilemaps: [&EMPTY; 6],
+            light_overworld_tilemap: &EMPTY,
+        }
+    }
+
+    #[test]
+    fn buttons_reversal_and_edges() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        read_buttons(&mut game, 0x8001);
+        assert_eq!((game.buttons().held, game.buttons().held_more), (0x80, 1));
+        assert_eq!(
+            (game.buttons().pressed, game.buttons().pressed_more),
+            (0x80, 1)
+        );
+        read_buttons(&mut game, 0x8001);
+        assert_eq!(
+            (game.buttons().pressed, game.buttons().pressed_more),
+            (0, 0)
+        );
+    }
+
+    #[test]
+    fn packet_plain_and_vertical_copies() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        let packet = [
+            0, 1, 0x80, 4, 1, 2, 3, 4, 0x10, 1, 0x81, 4, 5, 6, 7, 8, 0xff, 0xff,
+        ];
+        game.edits_mut().strips_mut()[..packet.len()].copy_from_slice(&packet);
+        let mut screen = Canvas::default();
+        copy_packets(&game, &mut screen).unwrap();
+        assert_eq!(screen.pictures[0x100..0x102], [0x0201, 0x0403]);
+        assert_eq!(screen.pictures[0x110], 0x0605);
+        assert_eq!(screen.pictures[0x130], 0x0807);
+    }
+
+    #[test]
+    fn overworld_scroll_reads_map_data_after_struct_padding() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        // Horizontal, two-byte rows; one row ending with the high-bit sentinel.
+        game.edits_mut().strips_mut()[..8]
+            .copy_from_slice(&[2, 0, 0x20, 0x04, 0x34, 0x12, 0xff, 0xff]);
+        let mut screen = Canvas::default();
+        update_ow_scroll(&mut game, &mut screen).unwrap();
+        assert_eq!(screen.pictures[0x420], 0x1234);
+    }
+
+    #[test]
+    fn overworld_scroll_truncates_odd_lengths_to_whole_words() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        game.edits_mut().strips_mut()[..8]
+            .copy_from_slice(&[3, 0, 0x20, 0x04, 0x34, 0x12, 0xff, 0xff]);
+        let mut screen = Canvas::default();
+        update_ow_scroll(&mut game, &mut screen).unwrap();
+        assert_eq!(screen.pictures[0x420], 0x1234);
+        assert_eq!(screen.pictures[0x421], 0);
+    }
+
+    #[test]
+    fn stripe_fill_header_is_big_endian() {
+        let mut screen = Canvas::default();
+        apply_stripes(&mut screen, &[1, 0x20, 0x40, 3, 0x34, 0x12, 0x80, 0, 0, 0]).unwrap();
+        assert_eq!(screen.pictures[0x120..0x122], [0x1234; 2]);
+    }
+
+    #[test]
+    fn background_source_four_is_the_strip_that_clears_the_menu() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        game.display_mut().hold_updates = 1;
+        game.display_mut().pending_map_stripes = 4;
+        game.status_mut().empty_menu = [0x01, 0x20, 0x00, 0x01, 0x34, 0x12, 0x80, 0];
+        let mut screen = Canvas::default();
+        do_updates(&mut game, &mut screen, &assets()).unwrap();
+        assert_eq!(screen.pictures[0x120], 0x1234);
+        assert_eq!(game.display().pending_map_stripes, 0);
+    }
+}

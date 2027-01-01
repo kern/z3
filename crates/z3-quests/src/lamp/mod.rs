@@ -9,22 +9,22 @@ pub mod art;
 
 use core::any::Any;
 
-use z3_engine::assets::RuntimeAssets;
+use z3_engine::characters::sprite::{DrawMultipleData, Sprite, SpriteHooks};
+use z3_engine::characters::sprite_state::SpriteInitialProperties;
 use z3_engine::content::Placement;
+use z3_engine::content::assets::RuntimeAssets;
+use z3_engine::drawing::screen::Margins;
 use z3_engine::fields::Place;
 use z3_engine::fields::{self, Field};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::integration::{IntegratedGame, NativeGameServices};
-use z3_engine::inventory_receipt::LAST_ENGINE_ITEM;
+use z3_engine::hero::inventory_receipt::LAST_ENGINE_ITEM;
 use z3_engine::quest::Stored;
 use z3_engine::quest::{
     ActiveQuest, ItemMessage, MenuTool, Moment, NewItem, Quest, QuestState, menu_cell,
 };
 use z3_engine::scenes::QuestScenes;
-use z3_engine::screen::Margins;
-use z3_engine::sprite::{DrawMultipleData, Sprite, SpriteHooks};
-use z3_engine::sprite_state::SpriteInitialProperties;
+use z3_engine::turn::integration::{IntegratedGame, NativeGameServices};
 use z3_kit::blank::{BARE_ROOM, plain_content};
 use z3_player::player::Player;
 use z3_player::sound::SoundBook;

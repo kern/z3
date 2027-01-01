@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use z3_engine::land::TilePlace;
+use z3_engine::overworld::land::TilePlace;
 
 use super::{Cell, Draft, inner};
 use crate::dungeon::{ROOM, Role, Room, corner};

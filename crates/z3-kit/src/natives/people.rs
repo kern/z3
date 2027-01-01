@@ -1,5 +1,5 @@
 use super::Mind;
-use z3_engine::sprite::SpriteHooks;
+use z3_engine::characters::sprite::SpriteHooks;
 
 /// Someone who asks waits in stage 0, hears the answer in stage 1, and does
 /// what was agreed in stage 2.

@@ -84,7 +84,7 @@ end
 
 sources = ['c/src/variables.h', 'c/src/overlord.c', 'c/src/sprite.c', 'c/src/sprite_main.c'].map { |path| File.read(File.join(ROOT, path)) }
 # The engine owns the controller lanes; the original quest names the boss fields.
-engine = FieldTable.resolve(File.read(File.join(ROOT, 'crates/z3-engine/src/overlord_state.rs')))
+engine = FieldTable.resolve(File.read(File.join(ROOT, 'crates/z3-engine/src/characters/overlord_state.rs')))
 # The quest numbers its fields from the start of the area it may lay out.
 area = FieldTable.addresses.fetch('CONTROLLER_SCRATCH')
 boss = File.read(File.join(ROOT, 'crates/z3-game/src/boss_state.rs')).gsub(/=> (0x\h+);/) { format('=> 0x%x;', area + $1.hex) }

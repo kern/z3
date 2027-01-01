@@ -1,5 +1,5 @@
 use crate::mapping::{OriginalImage, OriginalPlace};
-use z3_engine::cel::*;
+use z3_engine::drawing::cel::*;
 use z3_engine::fields::{self as at};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;

@@ -12,16 +12,16 @@ mod tests;
 mod words;
 mod world;
 
-use z3_engine::bodies::Gait;
 use z3_engine::characters::CharacterRules;
+use z3_engine::characters::bodies::Gait;
+use z3_engine::characters::sprite_state::SpriteInitialProperties;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::integration::IntegratedGame;
-use z3_engine::land::{Arrival, Land, Tile};
-use z3_engine::numbers::{Amount, Limits};
+use z3_engine::overworld::land::{Arrival, Land, Tile};
 use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite_state::SpriteInitialProperties;
+use z3_engine::state::numbers::{Amount, Limits};
+use z3_engine::turn::integration::IntegratedGame;
 
 use dungeon::DUNGEONS;
 use foes::{FOES, FOLK};

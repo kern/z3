@@ -1,7 +1,7 @@
 use super::orbit::{ring, swing};
 use super::{Mind, SERPENT_AIMS};
-use z3_engine::sprite::SpriteHooks;
-use z3_engine::sprite_state::SpriteField;
+use z3_engine::characters::sprite::SpriteHooks;
+use z3_engine::characters::sprite_state::SpriteField;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Bones that leap onto the hero, and lie in a heap when they are hit.

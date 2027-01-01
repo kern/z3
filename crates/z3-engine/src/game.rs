@@ -1,47 +1,47 @@
 //! The engine's view of the state it is working on.
 
-use crate::ancilla_state::{AncillaMut, AncillaRef};
-use crate::area::Area;
-use crate::buttons::Buttons;
-use crate::camera::Camera;
-use crate::cast::Cast;
-use crate::cels::Cels;
-use crate::colors::Colors;
-use crate::companion::Companion;
-use crate::dialogue::Dialogue;
-use crate::display::Display;
-use crate::doors::Doors;
+use crate::characters::cast::Cast;
+use crate::characters::residents::Residents;
 use crate::drawing::Drawing;
-use crate::edits::Edits;
+use crate::drawing::camera::Camera;
+use crate::drawing::cels::Cels;
+use crate::drawing::colors::Colors;
+use crate::drawing::display::Display;
+use crate::drawing::edits::Edits;
+use crate::drawing::look::Look;
+use crate::drawing::motion::Motion;
+use crate::drawing::picture_store::PictureStore;
+use crate::drawing::solid::Solid;
+use crate::drawing::window::Window;
+use crate::effects::ancilla_state::{AncillaMut, AncillaRef};
+use crate::effects::spark::Spark;
 use crate::fields as at;
 use crate::game_state::GameState;
-use crate::ground::Ground;
 use crate::hero::Hero;
-use crate::history::History;
-use crate::lists::Lists;
-use crate::look::Look;
-use crate::maps::Maps;
-use crate::menu::Menu;
-use crate::motion::Motion;
-use crate::movables::Movables;
-use crate::outdoors::Outdoors;
-use crate::pack::Pack;
-use crate::picture_store::PictureStore;
-use crate::residents::Residents;
-use crate::returns::Returns;
-use crate::room::Room;
-use crate::scene::Scene;
-use crate::sequence::Sequence;
-use crate::settings::Settings;
-use crate::solid::Solid;
-use crate::sounds::Sounds;
-use crate::spark::Spark;
-use crate::stairs::Stairs;
-use crate::status::Status;
-use crate::strip::Strip;
-use crate::tile_map::Tiles;
-use crate::window::Window;
-use crate::work::Work;
+use crate::hero::companion::Companion;
+use crate::hero::ground::Ground;
+use crate::hero::pack::Pack;
+use crate::menus::dialogue::Dialogue;
+use crate::menus::maps::Maps;
+use crate::menus::menu::Menu;
+use crate::menus::status::Status;
+use crate::overworld::area::Area;
+use crate::overworld::outdoors::Outdoors;
+use crate::overworld::returns::Returns;
+use crate::overworld::strip::Strip;
+use crate::rooms::doors::Doors;
+use crate::rooms::movables::Movables;
+use crate::rooms::room::Room;
+use crate::rooms::stairs::Stairs;
+use crate::rooms::tile_map::Tiles;
+use crate::sound::sounds::Sounds;
+use crate::state::history::History;
+use crate::state::lists::Lists;
+use crate::state::scene::Scene;
+use crate::state::sequence::Sequence;
+use crate::state::settings::Settings;
+use crate::state::work::Work;
+use crate::turn::buttons::Buttons;
 
 pub struct Game<'a> {
     bytes: &'a mut GameState,
@@ -60,11 +60,11 @@ impl<'a> Game<'a> {
     }
 
     #[must_use]
-    pub fn world_state(&self) -> &crate::world_state::WorldState {
+    pub fn world_state(&self) -> &crate::overworld::world_state::WorldState {
         self.bytes.world_state()
     }
 
-    pub fn world_state_mut(&mut self) -> &mut crate::world_state::WorldState {
+    pub fn world_state_mut(&mut self) -> &mut crate::overworld::world_state::WorldState {
         self.bytes.world_state_mut()
     }
 

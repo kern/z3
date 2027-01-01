@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use z3_engine::artwork::Image;
-use z3_engine::screen::Margins;
+use z3_engine::drawing::artwork::Image;
+use z3_engine::drawing::screen::Margins;
 use z3_host::{
     AudioDevice, Event, GameController, INIT_AUDIO, INIT_GAME_CONTROLLER, INIT_VIDEO, Sdl,
     WINDOW_METAL, WINDOW_RESIZABLE, WINDOWPOS_CENTERED, Window,

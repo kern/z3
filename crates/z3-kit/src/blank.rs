@@ -1,7 +1,7 @@
 //! The least content that the engine runs with: letters and a bare room.
 
 use z3_engine::content::{ContentPack, Room};
-use z3_engine::dungeon::DungeonEntrance;
+use z3_engine::rooms::dungeon::DungeonEntrance;
 
 use crate::letters;
 

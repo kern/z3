@@ -21,7 +21,7 @@ impl Hooks {
         }
     }
 }
-impl z3_engine::sprite::SpriteHooks for Hooks {
+impl z3_engine::characters::sprite::SpriteHooks for Hooks {
     fn sprite_sfx3_with_pan(&mut self, game: &mut Game<'_>, _: usize, _: u8) {
         self.event(game, 0);
     }

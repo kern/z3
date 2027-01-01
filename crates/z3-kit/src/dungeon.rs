@@ -15,10 +15,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
-use z3_engine::artwork::Image;
+use z3_engine::drawing::artwork::Image;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::{Ground, Land as _, TILE_SIZE, Tile, TileLook, TilePlace, WidePlace};
+use z3_engine::overworld::land::{
+    Ground, Land as _, TILE_SIZE, Tile, TileLook, TilePlace, WidePlace,
+};
 
 use crate::art;
 use crate::grid::Grid;

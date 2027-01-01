@@ -4,8 +4,8 @@
 //! calls [`notes_step`] and then [`follows`] each turn, and shows them at the
 //! [`step`]. One who [`waits`] is left behind until the hero comes back.
 
-use z3_engine::ancilla::Ancilla;
-use z3_engine::bodies::Facing;
+use z3_engine::characters::bodies::Facing;
+use z3_engine::effects::ancilla::Ancilla;
 use z3_engine::game::Game;
 use z3_engine::scenes::QuestScenes;
 

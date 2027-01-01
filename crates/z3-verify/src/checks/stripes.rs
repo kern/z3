@@ -1,8 +1,8 @@
 //! Asset-free complete-VRAM differential checks for the legacy stripe codec.
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
-use z3_engine::canvas::Canvas;
-use z3_engine::publish::apply_stripes;
+use z3_engine::drawing::canvas::Canvas;
+use z3_engine::drawing::publish::apply_stripes;
 
 fn append(stream: &mut Vec<u8>, destination: u16, vertical: bool, fill: bool, len: u16, seed: u8) {
     stream.extend_from_slice(&destination.to_be_bytes());

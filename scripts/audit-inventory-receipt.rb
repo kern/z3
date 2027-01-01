@@ -45,8 +45,8 @@ puts 'Frozen receipt: all eight tables and two functions match independently aud
 # Resolve the production target identities independently through the unchanged
 # C tables, not through the frozen Rust reference or a Rust round-trip codec.
 c_source = File.read(File.join(root, 'c/src/misc.c'))
-schema = FieldTable.resolve(File.read(File.join(root, 'crates/z3-engine/src/inventory_receipt/target_schema.rs')))
-domain = File.read(File.join(root, 'crates/z3-engine/src/inventory_receipt.rs'))
+schema = FieldTable.resolve(File.read(File.join(root, 'crates/z3-engine/src/hero/inventory_receipt/target_schema.rs')))
+domain = File.read(File.join(root, 'crates/z3-engine/src/hero/inventory_receipt.rs'))
 
 def numeric_array(source, type, name, count)
   body = source[/(?:static\s+)?const\s+#{type}\s+#{name}\[#{count}\]\s*=\s*\{(.*?)\};/m, 1]

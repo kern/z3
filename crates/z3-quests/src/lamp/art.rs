@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, LazyLock, OnceLock};
 
-use z3_engine::artwork::{Depth, Image, Origin, Placed};
+use z3_engine::drawing::artwork::{Depth, Image, Origin, Placed};
 use z3_engine::game_state::GameState;
 use z3_kit::art;
 

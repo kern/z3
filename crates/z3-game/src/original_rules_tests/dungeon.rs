@@ -1,6 +1,6 @@
 use crate::fields::Field;
 use crate::story_state::StoryAccess;
-use z3_engine::dungeon::*;
+use z3_engine::rooms::dungeon::*;
 use z3_verify::mapping::OriginalPlace;
 
 struct EntranceHooks;

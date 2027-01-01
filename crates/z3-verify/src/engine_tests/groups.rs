@@ -1,9 +1,9 @@
 use crate::mapping::{OriginalAccess, OriginalImage, OriginalPlace};
+use z3_engine::characters::sprite::{Sprite, SpriteHooks};
+use z3_engine::characters::sprite_state::layout::*;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::quest::{ActiveQuest, Quest};
-use z3_engine::sprite::{Sprite, SpriteHooks};
-use z3_engine::sprite_state::layout::*;
 
 const DEFEATED: core::ops::Range<usize> = 0x1df80..0x1e200;
 
@@ -205,12 +205,12 @@ fn outdoor_characters_spill_into_other_groups_and_share_one_list() {
 /// An arrow touches only the character of one kind.
 struct Target(u8);
 
-impl z3_engine::ancilla::AncillaRuntime for Target {
+impl z3_engine::effects::ancilla::AncillaRuntime for Target {
     fn sprite_hitbox_overlaps(
         &mut self,
         game: &mut Game<'_>,
         sprite: usize,
-        _hitbox: z3_engine::ancilla::AncillaHitBox,
+        _hitbox: z3_engine::effects::ancilla::AncillaHitBox,
     ) -> bool {
         game.read_u8(KIND + sprite) == self.0
     }
@@ -232,7 +232,7 @@ fn an_arrow_sticks_to_a_character_of_another_group_and_follows_it() {
     game.drawing_mut().cursor = CEL_START as u16;
     game.drawing_mut().size_cursor = EXTENDED_START as u16;
     let mut runtime = Target(0x31);
-    let mut effects = z3_engine::ancilla::Ancilla {
+    let mut effects = z3_engine::effects::ancilla::Ancilla {
         game: &mut game,
         runtime: &mut runtime,
     };

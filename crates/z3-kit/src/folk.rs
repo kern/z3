@@ -1,9 +1,9 @@
 //! People who stand around and talk, and signs.
 
+use z3_engine::characters::sprite::Sprite;
 use z3_engine::game::Game;
-use z3_engine::land::TilePlace;
+use z3_engine::overworld::land::TilePlace;
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite::Sprite;
 
 use crate::natives::Mind;
 use crate::sheet::pictures;

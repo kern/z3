@@ -12,10 +12,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub use answer::Answer;
 pub use rules::{ARGUMENTS, KINDS, Probe, RULES, ask};
+use z3_engine::characters::sprite_state::SpriteInitialProperties;
 use z3_engine::characters::*;
 use z3_engine::game_state::GameState;
 use z3_engine::quest::*;
-use z3_engine::sprite_state::SpriteInitialProperties;
 use z3_game::original_quest::OriginalQuest;
 
 /// One answer: which rule was asked about what, and, if the rule looks at the

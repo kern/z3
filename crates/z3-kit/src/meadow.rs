@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
-use z3_engine::artwork::Image;
-use z3_engine::land::{Ground, Tile, TileLook, TilePlace};
+use z3_engine::drawing::artwork::Image;
+use z3_engine::overworld::land::{Ground, Tile, TileLook, TilePlace};
 
 use crate::art::{self, scatter};
 use crate::sheet::{picture, pictures};

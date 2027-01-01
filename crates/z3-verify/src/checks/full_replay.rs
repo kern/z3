@@ -174,7 +174,7 @@ pub fn main(args: &[String]) -> Result<(), Box<dyn Error>> {
         let replaying = run_integrated_core_frame(
             &mut native,
             0,
-            z3_engine::publish::screen_assets(&assets),
+            z3_engine::drawing::publish::screen_assets(&assets),
             assets.bytes(0),
             &assets,
             &messaging_assets,

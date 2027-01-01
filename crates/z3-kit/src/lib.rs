@@ -1,7 +1,7 @@
 //! Parts that quests are put together from.
 //!
 //! The engine knows the rules of play. This crate adds what most adventures on
-//! a [land](z3_engine::land) want besides: pictures, ground whose tiles join,
+//! a [land](z3_engine::overworld::land) want besides: pictures, ground whose tiles join,
 //! a hero and a panel to show, enemies' habits and an autopilot. A quest
 //! then says only what is its own: maps, who lives there, words and numbers.
 //!

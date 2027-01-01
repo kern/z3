@@ -1,8 +1,8 @@
 use super::trails::{chain_link, set_chain_link};
 use super::{Mind, RING_X, RING_Y};
+use z3_engine::characters::sprite::SpriteHooks;
+use z3_engine::characters::sprite_state::SpriteField;
 use z3_engine::hero::Hero;
-use z3_engine::sprite::SpriteHooks;
-use z3_engine::sprite_state::SpriteField;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Walks about and spits. One who `spins` spits all around.

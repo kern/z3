@@ -4,14 +4,14 @@
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
-use z3_engine::artwork::Image;
+use z3_engine::characters::sprite_state::SpriteInitialProperties;
+use z3_engine::drawing::artwork::Image;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::integration::IntegratedGame;
-use z3_engine::land::{Arrival, Ground, Land, TILE_SIZE, Tile, TilePlace};
+use z3_engine::overworld::land::{Arrival, Ground, Land, TILE_SIZE, Tile, TilePlace};
 use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite_state::SpriteInitialProperties;
+use z3_engine::turn::integration::IntegratedGame;
 
 use z3_kit::grid::Grid;
 use z3_kit::masonry::{Lip, Masonry};

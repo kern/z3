@@ -9,8 +9,8 @@ use crate::game::Game;
 use crate::scene_data::Rescue;
 use crate::sprite_main_bank0::SPRITE_SIMPLIFIED_TILE_ATTRIBUTE;
 use crate::story_state::StoryAccess;
-use z3_engine::cel::CelEnt;
-use z3_engine::sprite::Sprite;
+use z3_engine::characters::sprite::Sprite;
+use z3_engine::drawing::cel::CelEnt;
 use z3_kit::natives::Mind;
 use z3_kit::natives::gifts::{Player, Secret, Tune};
 use z3_kit::natives::ponds::{Pond, WellSays};
@@ -212,7 +212,7 @@ const SMITH_SAYS: SmithSays = SmithSays {
     complains: 0xe4,
 };
 
-pub trait SpriteMainBank1Runtime: z3_engine::sprite::SpriteHooks {
+pub trait SpriteMainBank1Runtime: z3_engine::characters::sprite::SpriteHooks {
     fn draw_single_large(&mut self, _game: &mut Game<'_>, _k: usize) {}
     fn sfx2_with_pan(&mut self, _game: &mut Game<'_>, _k: usize, _sound: u8) {}
     fn random_number(&mut self, _game: &mut Game<'_>) -> u8 {
@@ -696,7 +696,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first + offset,
-                z3_engine::cel::CelEnt {
+                z3_engine::drawing::cel::CelEnt {
                     x: x.wrapping_add(ox),
                     y: y.wrapping_add(oy),
                     charnum: ch,
@@ -5037,7 +5037,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             crate::cel::write(
                 self.game,
                 first + offset,
-                z3_engine::cel::CelEnt {
+                z3_engine::drawing::cel::CelEnt {
                     x: x.wrapping_add(X[i]),
                     y: y.wrapping_add(Y[i]),
                     charnum: CH[i],
@@ -6742,7 +6742,7 @@ mod tests {
 
     struct FaerieCel;
     impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for FaerieCel {}
-    impl z3_engine::sprite::SpriteHooks for FaerieCel {}
+    impl z3_engine::characters::sprite::SpriteHooks for FaerieCel {}
     impl SpriteMainBank1Runtime for FaerieCel {
         fn prep_cel_with_flags(&mut self, _: &mut Game<'_>, _: usize) -> Option<(u8, u8, u8)> {
             Some((0x80, 0x40, 0x30))
@@ -6766,12 +6766,12 @@ mod tests {
     }
     struct Rt;
     impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for Rt {}
-    impl z3_engine::sprite::SpriteHooks for Rt {}
+    impl z3_engine::characters::sprite::SpriteHooks for Rt {}
     impl SpriteMainBank1Runtime for Rt {}
 
     struct StatefulCel;
     impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for StatefulCel {}
-    impl z3_engine::sprite::SpriteHooks for StatefulCel {}
+    impl z3_engine::characters::sprite::SpriteHooks for StatefulCel {}
     impl SpriteMainBank1Runtime for StatefulCel {
         fn prep_cel_with_flags_wide(
             &mut self,
@@ -6954,7 +6954,7 @@ mod tests {
     fn cucco_calm_uses_exact_keese_velocity_ring() {
         struct ZeroRandom;
         impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for ZeroRandom {}
-        impl z3_engine::sprite::SpriteHooks for ZeroRandom {}
+        impl z3_engine::characters::sprite::SpriteHooks for ZeroRandom {}
         impl SpriteMainBank1Runtime for ZeroRandom {}
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);

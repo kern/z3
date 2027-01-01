@@ -13,7 +13,7 @@ use crate::palette_scenes::{BackdropScenes, PaletteScenes};
 use crate::scene_data::Opening;
 use crate::screen::{LineEffect, Screen};
 use crate::select_file::FileSelectRuntime;
-use z3_engine::native_services::NoGfxHooks;
+use z3_engine::turn::native_services::NoGfxHooks;
 
 struct FileSelectGfxHooks<'a> {
     save_file: &'a [u8],
@@ -707,18 +707,18 @@ mod structural_tests {
     #[test]
     fn every_native_service_trait_has_an_explicit_production_surface() {
         let production = concat!(
-            include_str!("../../z3-engine/src/native_services.rs"),
+            include_str!("../../z3-engine/src/turn/native_services.rs"),
             include_str!("native_services.rs")
         );
         let traits: [(&str, &str, &str, &[&str]); 15] = [
             (
-                include_str!("../../z3-engine/src/load_gfx.rs"),
+                include_str!("../../z3-engine/src/drawing/load_gfx.rs"),
                 "pub trait LoadGfxHooks",
                 "LoadGfxHooks for NativeGameServices",
                 &["file_select_gear"],
             ),
             (
-                include_str!("../../z3-engine/src/messaging.rs"),
+                include_str!("../../z3-engine/src/menus/messaging.rs"),
                 "pub trait MessagingRuntime",
                 "MessagingRuntime for NativeGameServices",
                 &[][..],
@@ -744,13 +744,13 @@ mod structural_tests {
                 ],
             ),
             (
-                include_str!("../../z3-engine/src/dungeon.rs"),
+                include_str!("../../z3-engine/src/rooms/dungeon.rs"),
                 "pub trait DungeonHooks",
                 "DungeonHooks for NativeGameServices",
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/player_cel.rs"),
+                include_str!("../../z3-engine/src/hero/player_cel.rs"),
                 "pub trait PlayerCelHooks",
                 "PlayerCelHooks for NativeGameServices",
                 &[][..],
@@ -762,7 +762,7 @@ mod structural_tests {
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/misc.rs"),
+                include_str!("../../z3-engine/src/turn/misc.rs"),
                 "pub trait MiscHooks",
                 "MiscHooks for NativeGameServices",
                 &[][..],
@@ -774,37 +774,37 @@ mod structural_tests {
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/hud.rs"),
+                include_str!("../../z3-engine/src/menus/hud.rs"),
                 "pub trait HudRuntime",
                 "HudRuntime for NativeGameServices",
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/integration.rs"),
+                include_str!("../../z3-engine/src/turn/integration.rs"),
                 "pub trait SpotlightServices",
                 "SpotlightServices for NativeGameServices",
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/integration.rs"),
+                include_str!("../../z3-engine/src/turn/integration.rs"),
                 "pub trait OverworldServices",
                 "OverworldServices for NativeGameServices",
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/overworld.rs"),
+                include_str!("../../z3-engine/src/overworld/mod.rs"),
                 "pub trait PreOverworldHooks",
                 "PreOverworldHooks for NativeGameServices",
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/overworld.rs"),
+                include_str!("../../z3-engine/src/overworld/mod.rs"),
                 "pub trait PlayerControlHooks",
                 "PlayerControlHooks for NativeGameServices",
                 &[][..],
             ),
             (
-                include_str!("../../z3-engine/src/overworld.rs"),
+                include_str!("../../z3-engine/src/overworld/mod.rs"),
                 "pub trait TransitionHooks",
                 "TransitionHooks for NativeGameServices",
                 &[][..],
@@ -872,11 +872,11 @@ mod structural_tests {
     #[test]
     fn native_dungeon_hooks_implement_the_complete_trait_surface() {
         let declared = method_names(
-            include_str!("../../z3-engine/src/dungeon.rs"),
+            include_str!("../../z3-engine/src/rooms/dungeon.rs"),
             "pub trait DungeonHooks",
         );
         let implemented = method_names(
-            include_str!("../../z3-engine/src/native_services.rs"),
+            include_str!("../../z3-engine/src/turn/native_services.rs"),
             "DungeonHooks for NativeGameServices",
         );
         assert_eq!(declared.len(), 112, "DungeonHooks inventory changed");

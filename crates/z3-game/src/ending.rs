@@ -7,7 +7,7 @@ use crate::fields::{self as at, Field};
 use crate::scene_data::{DeathList, Title, TitleSword};
 use crate::screen::{Layer, LayerMap};
 use crate::{cel, game::Game, sprite_state::SpriteField};
-use z3_engine::numbers::Amount;
+use z3_engine::state::numbers::Amount;
 
 pub const POLYHEDRAL_PALETTE: [u16; 8] = [0, 0x14d, 0x1b0, 0x1f3, 0x256, 0x279, 0x2fd, 0x35f];
 pub const ENDING_TAB1: [u16; 16] = [
@@ -2916,7 +2916,7 @@ mod frozen_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_engine::solid::Solid;
+    use z3_engine::drawing::solid::Solid;
 
     struct Rt;
     impl EndingRuntime for Rt {}
