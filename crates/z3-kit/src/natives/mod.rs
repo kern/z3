@@ -28,6 +28,7 @@ pub mod ponds;
 pub mod rooms;
 mod shelled;
 pub mod trades;
+pub mod trails;
 mod traps;
 mod trident;
 mod walkers;
@@ -53,11 +54,6 @@ pub const RING_X: [i8; 16] = [
 pub const RING_Y: [i8; 16] = [
     -16, -14, -11, -8, 0, 8, 11, 14, 16, 14, 11, 8, 0, -9, -11, -14,
 ];
-
-/// Where the links of every chain are: eight places for each character, the
-/// first of them its own.
-pub const CHAIN_X: at::Field = at::TRAIL_SCRATCH.at(0x1a4);
-pub const CHAIN_Y: at::Field = at::TRAIL_SCRATCH.at(0x2a4);
 
 /// Where the serpents are going, six of each: across and down, low and high.
 pub const SERPENT_AIMS: [at::Field; 4] = [

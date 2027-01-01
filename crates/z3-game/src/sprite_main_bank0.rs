@@ -5,6 +5,7 @@
 //! translation units cross the explicit [`SpriteMainBank0Runtime`] boundary.
 
 use crate::fields as at;
+use crate::scene_data::Rescue;
 use crate::sprite_main_bank1::BOTTLE_VENDOR_FISH_REWARD_TYPE;
 use crate::sprite_state::SpriteField;
 use crate::story_state::StoryAccess;
@@ -19,6 +20,7 @@ use z3_engine::sprite::Sprite;
 use z3_kit::natives::minigames;
 use z3_kit::natives::ponds::{Pond, WishSays};
 use z3_kit::natives::trades::{Catches, Fortune, Offer};
+use z3_kit::natives::trails;
 use z3_kit::natives::{Mind, orbit};
 
 const GIANT_MOLDORM_SEGMENT: [DrawMultipleData; 8] = [
@@ -935,10 +937,9 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn giant_moldorm_draw_segment_ab(&mut self, slot: usize, lookback: u8) {
         let subtype = self.game.sprite(slot).subtype2();
         let history = usize::from(subtype.wrapping_sub(lookback) & 0x7f);
-        self.game.cast_mut().x = u16::from(self.game.get_u8(at::MOLDORM_X_LO + history))
-            | (u16::from(self.game.get_u8(at::MOLDORM_X_HI + history)) << 8);
-        self.game.cast_mut().y = u16::from(self.game.get_u8(at::MOLDORM_Y_LO + history))
-            | (u16::from(self.game.get_u8(at::MOLDORM_Y_HI + history)) << 8);
+        let (x, y) = trails::WORMS.spot(self.game, history);
+        self.game.cast_mut().x = x;
+        self.game.cast_mut().y = y;
         self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(0x10);
         self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_add(4);
         let offset = usize::from((subtype >> 1 & 1) * 4);
@@ -952,10 +953,9 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         const CEL_FLAGS: [u8; 4] = [0, 0x40, 0xc0, 0x80];
         let subtype = self.game.sprite(slot).subtype2();
         let history = usize::from(subtype.wrapping_sub(lookback) & 0x7f);
-        self.game.cast_mut().x = u16::from(self.game.get_u8(at::MOLDORM_X_LO + history))
-            | (u16::from(self.game.get_u8(at::MOLDORM_X_HI + history)) << 8);
-        self.game.cast_mut().y = u16::from(self.game.get_u8(at::MOLDORM_Y_LO + history))
-            | (u16::from(self.game.get_u8(at::MOLDORM_Y_HI + history)) << 8);
+        let (x, y) = trails::WORMS.spot(self.game, history);
+        self.game.cast_mut().x = x;
+        self.game.cast_mut().y = y;
         let saved = self.game.sprite(slot).cel_flags();
         self.game.set_sprite_cel_flags(
             slot,
@@ -2215,18 +2215,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.game.cast_mut().limited = instance.wrapping_add(1);
         let history_base = usize::from(instance) * 32;
         for history in history_base..history_base + 32 {
-            self.game
-                .set_u8(at::BEAMOS_X_LO + history, self.game.sprite(spawned).x_low());
-            self.game.set_u8(
-                at::BEAMOS_X_HI + history,
-                self.game.sprite(spawned).x_high(),
-            );
-            self.game
-                .set_u8(at::BEAMOS_Y_LO + history, self.game.sprite(spawned).y_low());
-            self.game.set_u8(
-                at::BEAMOS_Y_HI + history,
-                self.game.sprite(spawned).y_high(),
-            );
+            trails::BEAMS.keep_sprite(self.game, history, spawned);
         }
     }
 
@@ -2327,14 +2316,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             self.game.set_sprite_subtype2(slot, subtype.wrapping_add(1));
             let history =
                 usize::from(subtype & 31) + usize::from(self.game.sprite(slot).graphics()) * 32;
-            self.game
-                .set_u8(at::BEAMOS_Y_HI + history, self.game.sprite(slot).y_high());
-            self.game
-                .set_u8(at::BEAMOS_Y_LO + history, self.game.sprite(slot).y_low());
-            self.game
-                .set_u8(at::BEAMOS_X_HI + history, self.game.sprite(slot).x_high());
-            self.game
-                .set_u8(at::BEAMOS_X_LO + history, self.game.sprite(slot).x_low());
+            trails::BEAMS.keep_sprite(self.game, history, slot);
             self.body().sprite_move_xy(slot);
         }
         let delay = self.game.sprite(slot).main_delay();
@@ -2371,12 +2353,9 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let first_cel = crate::cel::current_index(self.game);
         for (entry, piece) in (0..32).rev().enumerate() {
             let history = graphics * 32 + piece;
-            let x = (u16::from(self.game.get_u8(at::BEAMOS_X_LO + history))
-                | (u16::from(self.game.get_u8(at::BEAMOS_X_HI + history)) << 8))
-                .wrapping_sub(self.game.camera().back_x);
-            let y = (u16::from(self.game.get_u8(at::BEAMOS_Y_LO + history))
-                | (u16::from(self.game.get_u8(at::BEAMOS_Y_HI + history)) << 8))
-                .wrapping_sub(self.game.camera().back_y);
+            let (x, y) = trails::BEAMS.spot(self.game, history);
+            let x = x.wrapping_sub(self.game.camera().back_x);
+            let y = y.wrapping_sub(self.game.camera().back_y);
             crate::cel::set_helper0(self.game, first_cel + entry, x, y, 0x5c, info.flags, 0);
         }
     }
@@ -3209,14 +3188,10 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                     .wrapping_sub(self.game.garnish_y_low(slot).wrapping_mul(8))
                     & 0x3f,
             ) + slot * 0x40;
-            let x_low = self
-                .game
-                .get_u8(at::MOLDORM_X_LO + history)
-                .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
-            let y_low = self
-                .game
-                .get_u8(at::MOLDORM_Y_LO + history)
-                .wrapping_sub(self.game.get_u8(at::BEAMOS_X_HI + history))
+            let [x, y, height, _] = trails::SAND_WORMS.get(self.game, history);
+            let x_low = x.wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
+            let y_low = y
+                .wrapping_sub(height)
                 .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
             if let Some((spawned, _)) = self.runtime.sprite_spawn_dynamically(self.game, slot, 0) {
                 self.game.look_mut().half_slot = 11;
@@ -3279,13 +3254,9 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let mut history_head = self.game.sprite(slot).subtype2();
         let mut shadow_head = history_head;
         let history = slot * 64 + usize::from(history_head);
-        self.game
-            .set_u8(at::MOLDORM_X_LO + history, self.game.sprite(slot).x_low());
-        self.game
-            .set_u8(at::MOLDORM_Y_LO + history, self.game.sprite(slot).y_low());
-        self.game
-            .set_u8(at::BEAMOS_X_HI + history, self.game.sprite(slot).z());
-        self.game.set_u8(at::BEAMOS_Y_HI + history, angle);
+        let sprite = self.game.sprite(slot);
+        let now = [sprite.x_low(), sprite.y_low(), sprite.z(), angle];
+        trails::SAND_WORMS.keep(self.game, history, now);
         if self.game.sprite(slot).state() == 9
             && self.game.scene().step | self.game.cast().are_paused == 0
         {
@@ -3305,18 +3276,14 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             history_head = history_head.wrapping_sub(8) & 63;
             let index = cel_index as usize;
             let mut cel = crate::cel::read(self.game, index);
-            cel.x = self
-                .game
-                .get_u8(at::MOLDORM_X_LO + history)
-                .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
-            if self.game.get_i8(at::BEAMOS_X_HI + history) >= 0 {
-                cel.y = self
-                    .game
-                    .get_u8(at::MOLDORM_Y_LO + history)
-                    .wrapping_sub(self.game.get_u8(at::BEAMOS_X_HI + history))
+            let [x, y, height, angle] = trails::SAND_WORMS.get(self.game, history);
+            cel.x = x.wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
+            if height < 128 {
+                cel.y = y
+                    .wrapping_sub(height)
                     .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
             }
-            let angle = usize::from(self.game.get_u8(at::BEAMOS_Y_HI + history));
+            let angle = usize::from(angle);
             cel.charnum = if segment_count != 7 || segment != 0 {
                 if usize::from(segment_count) == segment {
                     CHARACTER_1[angle]
@@ -3336,14 +3303,10 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             shadow_head = shadow_head.wrapping_sub(8) & 63;
             let index = sprite_offset + 8 + entry;
             let mut cel = crate::cel::read(self.game, index);
-            cel.x = self
-                .game
-                .get_u8(at::MOLDORM_X_LO + history)
-                .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
-            if self.game.get_i8(at::BEAMOS_X_HI + history) >= 0 {
-                cel.y = self
-                    .game
-                    .get_u8(at::MOLDORM_Y_LO + history)
+            let [x, y, height, _] = trails::SAND_WORMS.get(self.game, history);
+            cel.x = x.wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
+            if height < 128 {
+                cel.y = y
                     .wrapping_add(10)
                     .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
             }
@@ -5443,14 +5406,14 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                         slot,
                         self.game.sprite(slot).ai_state().wrapping_add(1),
                     );
-                    self.game.set_u8(at::BEAMOS_X_HI + 0x1, 1);
+                    self.game.change(|data: &mut Rescue| data.stage = 1);
                     self.priest_spawn_rescued_princess();
                     self.game.hero_mut().is_held = 1;
                     self.game.story_mut().map_marker = 1;
                 }
             }
             1 => {
-                if self.game.get_u8(at::BEAMOS_X_HI + 0x1) == 2 {
+                if self.game.shared::<Rescue>().stage == 2 {
                     self.body().sprite_show_message_unconditional(0x18);
                     self.game.set_sprite_ai_state(
                         slot,
@@ -6440,7 +6403,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 self.body().sprite_show_message_unconditional(0x1d);
                 self.game
                     .set_sprite_ai_state(slot, self.game.sprite(slot).ai_state().wrapping_add(1));
-                self.game.set_u8(at::BEAMOS_X_HI + 0x1, 2);
+                self.game.change(|data: &mut Rescue| data.stage = 2);
                 self.game.world_state_mut().starting_point = 1;
                 self.runtime.save_palace_deaths(self.game);
                 self.game.story_mut().progress = 2;
@@ -7551,10 +7514,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.set_sprite_kind(2, 7);
         game.set_sprite_subtype2(2, 3);
-        game.set_u8(at::MOLDORM_X_LO + 0x7f, 0x34);
-        game.set_u8(at::MOLDORM_X_HI + 0x7f, 0x12);
-        game.set_u8(at::MOLDORM_Y_LO + 0x7f, 0x78);
-        game.set_u8(at::MOLDORM_Y_HI + 0x7f, 0x56);
+        trails::WORMS.keep(&mut game, 0x7f, [0x34, 0x12, 0x78, 0x56]);
         game.drawing_mut().cursor = 0x800;
         game.drawing_mut().size_cursor = 0xa20;
 
@@ -7695,10 +7655,9 @@ mod tests {
             expected_ram.drawing_mut().size_cursor = 0xa5c;
             expected_ram.set_sprite_graphics(slot, 0);
             expected_ram.set_sprite_subtype2(slot, 4);
-            expected_ram.set_u8(at::MOLDORM_X_LO + history, game.sprite(slot).x_low());
-            expected_ram.set_u8(at::MOLDORM_Y_LO + history, game.sprite(slot).y_low());
-            expected_ram.set_u8(at::BEAMOS_X_HI + history, game.sprite(slot).z());
-            expected_ram.set_u8(at::BEAMOS_Y_HI + history, 0);
+            let sprite = game.sprite(slot);
+            let now = [sprite.x_low(), sprite.y_low(), sprite.z(), 0];
+            trails::SAND_WORMS.keep(&mut expected_ram, history, now);
         }
         let mut hooks = Hooks::default();
         SpriteMainBank0 {

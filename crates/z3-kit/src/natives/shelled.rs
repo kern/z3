@@ -4,7 +4,7 @@
 //! The one in the shell has slot 0, the heads have slots 1 and 2.
 
 use super::places::Places;
-use super::{CHAIN_X, CHAIN_Y, Mind};
+use super::{Mind, trails};
 use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 
@@ -29,12 +29,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Lets all 128 places of a trail be where someone is.
     pub fn trail_begins(&mut self, k: usize) {
         for i in 0..128 {
-            self.game.set_u8(CHAIN_X + i, self.game.sprite(k).x_low());
-            self.game
-                .set_u8(CHAIN_X + 128 + i, self.game.sprite(k).x_high());
-            self.game.set_u8(CHAIN_Y + i, self.game.sprite(k).y_low());
-            self.game
-                .set_u8(CHAIN_Y + 128 + i, self.game.sprite(k).y_high());
+            trails::WORMS.keep_sprite(self.game, i, k);
         }
     }
 
@@ -596,12 +591,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let s = self.game.sprite(k).subtype2().wrapping_add(1);
         self.game.set_sprite_subtype2(k, s);
         let q = (s & 0x7f) as usize;
-        self.game.set_u8(CHAIN_X + q, self.game.sprite(k).x_low());
-        self.game.set_u8(CHAIN_Y + q, self.game.sprite(k).y_low());
-        self.game
-            .set_u8(CHAIN_X + 128 + q, self.game.sprite(k).x_high());
-        self.game
-            .set_u8(CHAIN_Y + 128 + q, self.game.sprite(k).y_high());
+        trails::WORMS.keep_sprite(self.game, q, k);
         if self.game.sprite(k).scratch_f() == 14 {
             self.game.set_sprite_scratch_f(k, 8);
             if self.game.sprite(k).ai_state() == 0 {

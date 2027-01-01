@@ -10,6 +10,7 @@ use crate::load_gfx::{LoadGfx, LoadGfxHooks};
 use crate::messaging::{Messaging, MessagingAssets};
 use crate::overworld::{self};
 use crate::palette_scenes::{BackdropScenes, PaletteScenes};
+use crate::scene_data::Opening;
 use crate::screen::{LineEffect, Screen};
 use crate::select_file::FileSelectRuntime;
 use z3_engine::native_services::NoGfxHooks;
@@ -122,9 +123,9 @@ impl AttractRuntime for NativeGameServices<'_> {
         game.camera_mut().front_y = 0xc8;
         game.maps_mut().center_y = 0x1c9;
         game.maps_mut().center_x = 0x100;
-        game.set_u8(at::ATTRACT_SEQUENCE, 0);
+        game.change(|data: &mut Opening| data.scene = 0);
         game.hero_mut().set_z_low(0);
-        game.set_u8(at::ATTRACT_VAR10, 0);
+        game.change(|data: &mut Opening| data.time = 0);
         crate::integration::setup_world_map_tilt(game, screen);
         game.display_mut().raster_effects = 0xc0;
         LoadGfx {

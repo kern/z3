@@ -21,10 +21,10 @@ impl GameState {
         data
     }
 
-    /// Changes one thing that a scene has there.
-    pub fn put<T: Stored + Default, V>(&mut self, part: impl FnOnce(&mut T) -> &mut V, value: V) {
+    /// Changes what a scene has there.
+    pub fn change<T: Stored + Default, V>(&mut self, change: impl FnOnce(&mut T) -> V) -> V {
         let mut data: T = self.shared();
-        *part(&mut data) = value;
+        let result = change(&mut data);
         for (index, place) in data.places().iter().enumerate() {
             for offset in 0..place.length {
                 let byte = data.byte(index, offset);
@@ -33,6 +33,12 @@ impl GameState {
                 }
             }
         }
+        result
+    }
+
+    /// Changes one thing that a scene has there.
+    pub fn put<T: Stored + Default, V>(&mut self, part: impl FnOnce(&mut T) -> &mut V, value: V) {
+        self.change(|data| *part(data) = value);
     }
 }
 
@@ -41,6 +47,11 @@ impl Game<'_> {
     #[must_use]
     pub fn shared<T: Stored + Default>(&self) -> T {
         self.memory().shared()
+    }
+
+    /// Changes what a scene has there.
+    pub fn change<T: Stored + Default, V>(&mut self, change: impl FnOnce(&mut T) -> V) -> V {
+        self.bytes_mut().change(change)
     }
 
     /// Changes one thing that a scene has there.
