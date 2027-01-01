@@ -3,8 +3,8 @@
 //!
 //! The one in the shell has slot 0, the heads have slots 1 and 2.
 
-use super::places::Places;
-use super::{Mind, trails};
+use crate::natives::places::Places;
+use crate::natives::{Mind, trails};
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::fields as at;
 

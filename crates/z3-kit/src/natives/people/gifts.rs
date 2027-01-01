@@ -1,7 +1,7 @@
 //! People who give something away, once they are asked, woken or well paid
 //! with a secret.
 
-use super::Mind;
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 
 /// What a quest does for someone who plays music.

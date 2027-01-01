@@ -1,4 +1,6 @@
-use super::Mind;
+//! People who walk about and look at the hero.
+
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 
 /// Someone who asks waits in stage 0, hears the answer in stage 1, and does

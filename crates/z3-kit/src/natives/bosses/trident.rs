@@ -4,8 +4,8 @@
 //! He has slot 0 and the bats have the next eight. Where he goes is where the
 //! first serpent would go: see [`SERPENT_AIMS`].
 
-use super::orbit::{ring, swing};
-use super::{Mind, SERPENT_AIMS};
+use crate::natives::orbit::{ring, swing};
+use crate::natives::{Mind, SERPENT_AIMS};
 use z3_engine::characters::sprite::SpriteHooks;
 
 /// What a quest shows and tells while the king fights.

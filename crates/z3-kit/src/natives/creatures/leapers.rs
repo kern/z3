@@ -1,4 +1,6 @@
-use super::Mind;
+//! Those who leap and swim.
+
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite_state::SpriteField;
 use z3_engine::fields as at;

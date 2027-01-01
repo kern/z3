@@ -1,4 +1,6 @@
-use super::Mind;
+//! Traps, turrets, and what follows the walls.
+
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite::SpriteSpawnInfo;
 use z3_engine::characters::sprite_state::SpriteField;

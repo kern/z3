@@ -13,8 +13,8 @@ use z3_engine::hero::hero_file::parse_link_graphics;
 use z3_game::scenes::OriginalScenes;
 use z3_game::{ORIGINAL, soundtrack};
 use z3_kit::files::{Wish, find_assets};
+use z3_kit::session::{Entry, Keeps, Session, Taste, run};
 use z3_player::sound::{Notes, Recording, Replacements, Samples};
-use z3_quests::shelf::{Entry, Keeps, Session, Taste, run};
 use z3_synth::Synth;
 
 use crate::settings;

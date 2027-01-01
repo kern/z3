@@ -1,7 +1,7 @@
 //! Games for a prize: shooting at what goes by, digging against the clock,
 //! opening chests, and a race.
 
-use super::Mind;
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::fields as at;
 use z3_engine::state::numbers::Amount;

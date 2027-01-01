@@ -1,4 +1,6 @@
-use super::Mind;
+//! Those who crawl, dig, hide and roll.
+
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite_state::SpriteField;
 
@@ -509,12 +511,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_signed_field(
                         slot,
                         SpriteField::VelocityX,
-                        super::RING_X[angle].wrapping_shl(2),
+                        crate::natives::RING_X[angle].wrapping_shl(2),
                     );
                     self.game.set_sprite_signed_field(
                         slot,
                         SpriteField::VelocityY,
-                        super::RING_Y[angle].wrapping_shl(2),
+                        crate::natives::RING_Y[angle].wrapping_shl(2),
                     );
                 }
             }

@@ -1,7 +1,7 @@
 //! Waters that someone lives in: one gives back what is thrown in, or better,
 //! and one lets the hero carry more for money.
 
-use super::Mind;
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::state::numbers::Amount;
 

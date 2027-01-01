@@ -1,5 +1,7 @@
-use super::orbit::{ring, swing};
-use super::{Mind, SERPENT_AIMS};
+//! Most rulers of dungeons.
+
+use crate::natives::orbit::{ring, swing};
+use crate::natives::{Mind, SERPENT_AIMS};
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite_state::SpriteField;
 

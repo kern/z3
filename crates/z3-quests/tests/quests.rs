@@ -7,8 +7,9 @@ use z3_engine::state::delays::{CharacterDelay, Delay};
 use z3_engine::state::numbers::Amount;
 use z3_kit::art::scatter;
 use z3_kit::pilot::{self, DOWN, RIGHT, UP, Ways};
+use z3_kit::session::Session;
 use z3_kit::stage::{facts, hero_tile, is_playing, standing_on};
-use z3_quests::shelf::{SHELF, Session};
+use z3_quests::shelf::SHELF;
 use z3_quests::{crown, garden, shores};
 
 const WIDE: Margins = Margins {
@@ -492,7 +493,10 @@ fn long_countdowns_and_changed_tiles_last() {
     state.set_land_tile(0, far, 1);
     assert_ne!(state.land_tile(far), before);
     let copy = state.export_beyond();
-    let mut restored = z3_engine::game_state::GameState::filled_for(garden::Scenes::QUEST, 0);
+    let mut restored = z3_engine::game_state::GameState::filled_for(
+        z3_kit::tale::Told::<garden::SlimeGarden>::QUEST,
+        0,
+    );
     restored.import_beyond(&copy);
     assert_eq!(restored.land_tile(far), Some(1));
 }

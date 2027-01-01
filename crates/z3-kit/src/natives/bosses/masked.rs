@@ -1,8 +1,8 @@
 //! A horned beast behind a mask that has to be broken first, with a long tail.
 
-use super::Mind;
-use super::orbit::swing;
-use super::places::Places;
+use crate::natives::Mind;
+use crate::natives::orbit::swing;
+use crate::natives::places::Places;
 use z3_engine::characters::sprite::{Sprite, SpriteHitBox, SpriteHooks};
 use z3_engine::hero::Hero;
 

@@ -14,7 +14,7 @@ use z3_kit::sheet::picture;
 use z3_kit::sketch::Sketch;
 use z3_kit::sounds;
 use z3_kit::stage::{Beginning, standing_on};
-use z3_kit::tale::{Tale, Told};
+use z3_kit::tale::Tale;
 use z3_kit::terrain::Looks;
 
 mod words {
@@ -177,8 +177,6 @@ fn lay(looks: &mut Looks, tiles: &Tiles) -> Vec<Tile> {
     };
     MAP.places().map(tile).collect()
 }
-
-pub type Scenes = Told<ClockworkPaths>;
 
 #[derive(Debug)]
 pub struct ClockworkPaths;
