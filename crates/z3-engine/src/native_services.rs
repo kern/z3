@@ -327,17 +327,10 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         let palette = game.bytes_at(at::AUX_PALETTE_BUFFER, 512).to_vec();
         game.bytes_at_mut(at::MAIN_PALETTE_BUFFER, 512)
             .copy_from_slice(&palette);
-        game.set_u16(at::BLEND_CONTROL, game.get_u16(at::MAPBAK_BLEND_CONTROL));
+        game.set_u16(at::BLEND_CONTROL, game.returns().covered.blend);
         game.camera_mut().text_x = 0;
         game.camera_mut().text_y = 0;
-        for (dst, src) in [
-            (at::FRONT_SCROLL_X, at::MAPBAK_FRONT_SCROLL_X),
-            (at::BACK_SCROLL_X, at::MAPBAK_BACK_SCROLL_X),
-            (at::FRONT_SCROLL_Y, at::MAPBAK_FRONT_SCROLL_Y),
-            (at::BACK_SCROLL_Y, at::MAPBAK_BACK_SCROLL_Y),
-        ] {
-            game.set_u16(dst, game.get_u16(src));
-        }
+        game.uncover_view();
         game.set_u16(at::VISIBLE_LAYERS, game.get_u16(at::MAPBAK_TM));
         self.pending_host_actions
             .push(NativeHostAction::LineEffect(LineEffect::MapTilting));
@@ -357,7 +350,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.scene_mut().module = game.scene().interrupted;
         game.scene_mut().step = 32;
         game.set_u16(at::TILE_EDITS_LENGTH, 0);
-        game.display_mut().raster_effects = game.get_u8(at::MAPBAK_RASTER_EFFECTS);
+        game.display_mut().raster_effects = game.returns().covered.raster_effects;
         let music =
             game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]));
         game.sounds_mut().ambient = music >> 4;
@@ -518,11 +511,11 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     fn dungeon_map_prepare_graphics(&mut self, game: &mut Game<'_>) {
         let raster = game.display().raster_effects;
         game.display_mut().raster_effects = 0;
-        game.set_u8(at::MAPBAK_MAIN_TILE_THEME_INDEX, game.look().main_tiles);
-        game.set_u8(at::MAPBAK_SPRITE_GRAPHICS_INDEX, game.look().characters);
-        game.set_u8(at::MAPBAK_AUX_TILE_THEME_INDEX, game.look().more_tiles);
-        game.set_u8(at::MAPBAK_TM, game.display().visible_layers);
-        game.set_u8(at::MAPBAK_TS, game.display().blend_layers);
+        game.returns_mut().covered.main_tiles = game.look().main_tiles;
+        game.returns_mut().covered.characters = game.look().characters;
+        game.returns_mut().covered.more_tiles = game.look().more_tiles;
+        game.returns_mut().covered.visible_layers = game.display().visible_layers;
+        game.returns_mut().covered.blend_layers = game.display().blend_layers;
         game.look_mut().main_tiles = 32;
         game.look_mut().characters = 0x80 | (game.room().dungeon >> 1) as u8;
         game.look_mut().more_tiles = 64;

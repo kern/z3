@@ -1650,7 +1650,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if cel::read(self.game, index).y == 0xf0 {
                 self.set_step(k, 3);
                 self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
-                self.game.display_mut().visible_layers = self.game.get_u8(at::MAPBAK_TM);
+                self.game.display_mut().visible_layers = self.game.returns().covered.visible_layers;
             }
         }
         self.revival_fairy_dust();

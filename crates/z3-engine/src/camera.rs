@@ -65,6 +65,14 @@ stored! { Camera, "camera";
 }
 
 impl Camera {
+    /// Scrolls both layers to the same place at once.
+    pub fn show_all_at(&mut self, x: u16, y: u16) {
+        (self.back_x, self.shown_back_x) = (x, x);
+        (self.front_x, self.shown_front_x) = (x, x);
+        (self.back_y, self.shown_back_y) = (y, y);
+        (self.front_y, self.shown_front_y) = (y, y);
+    }
+
     /// Moves the two sides of the quadrant (from 0) or of the room (from 1).
     pub(crate) fn move_sides(bounds: &mut [u16; 4], from: usize, distance: u16) {
         for side in [from, from + 2] {

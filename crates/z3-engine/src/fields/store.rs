@@ -63,7 +63,7 @@ impl<T: Bytes, const N: usize> Bytes for [T; N] {
 
 /// Pairs each field of a struct with its place in saved states.
 macro_rules! stored {
-    ($owner:ident, $name:literal; $($place:ident: $($field:ident).+ $([$index:literal])?, $kind:ty;)*) => {
+    ($owner:ident, $name:literal; $($place:ident $(+ $offset:literal)?: $($field:ident).+ $([$index:literal])?, $kind:ty;)*) => {
         impl $crate::fields::store::Stored for $owner {
             fn name(&self) -> &'static str {
                 $name
@@ -71,7 +71,7 @@ macro_rules! stored {
 
             fn places(&self) -> &'static [$crate::fields::Place] {
                 const PLACES: &[$crate::fields::Place] = &[
-                    $($crate::fields::Place::new($crate::fields::$place, size_of::<$kind>()),)*
+                    $($crate::fields::Place::new($crate::fields::$place$(.at($offset))?, size_of::<$kind>()),)*
                 ];
                 PLACES
             }

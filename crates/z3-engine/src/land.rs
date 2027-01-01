@@ -998,10 +998,9 @@ fn remember_firm_ground(game: &mut Game<'_>) {
     });
     if firm {
         let Hero { x, y, facing, .. } = *game.hero();
-        game.set_u16(at::LINK_X_COORD_CACHED, x);
-        game.set_u16(at::LINK_Y_COORD_CACHED, y);
-        game.set_u8(at::LINK_DIRECTION_FACING_CACHED, facing);
-        game.bytes_mut()
-            .fill_field(at::LINK_DIRECTION_FACING_CACHED + 1, 4, 0);
+        let point = &mut game.returns_mut().checkpoint;
+        (point.x, point.y, point.facing) = (x, y, facing);
+        (point.layer, point.collision_layer) = (0, 0);
+        (point.in_doorway, point.floor) = (0, 0);
     }
 }

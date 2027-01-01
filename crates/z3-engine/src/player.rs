@@ -4,9 +4,9 @@
 
 use crate::fields::{self as at, Field};
 use crate::game::Game;
-use crate::hero::Hero;
 use crate::numbers::Amount;
 use crate::quest::{Celebration, MirroredFollower, SystemMessage};
+use crate::returns::Checkpoint;
 use crate::swim_state::SwimAxis;
 
 pub const SWIMMING_TAB1: [u8; 4] = [2, 0, 1, 0];
@@ -351,68 +351,27 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.runtime.set_and_save_visited_quadrant_flags(self.game)
     }
     pub fn cache_camera_properties(&mut self) {
-        const WORDS: [(Field, Field); 11] = [
-            (at::BACK_SCROLL_X_CACHED, at::BACK_SCROLL_X),
-            (at::BACK_SCROLL_Y_CACHED, at::BACK_SCROLL_Y),
-            (at::ROOM_SCROLL_VARS_Y_FRONT_CACHED, at::ROOM_BOUNDS_Y),
-            (
-                at::ROOM_SCROLL_VARS_Y_BACK_CACHED,
-                at::ROOM_BOUNDS_Y.at(0x4),
-            ),
-            (at::ROOM_SCROLL_VARS_X_FRONT_CACHED, at::ROOM_BOUNDS_X),
-            (
-                at::ROOM_SCROLL_VARS_X_BACK_CACHED,
-                at::ROOM_BOUNDS_X.at(0x4),
-            ),
-            (at::UP_DOWN_SCROLL_TARGET_CACHED, at::UP_DOWN_SCROLL_TARGET),
-            (
-                at::UP_DOWN_SCROLL_TARGET_END_CACHED,
-                at::UP_DOWN_SCROLL_TARGET_END,
-            ),
-            (
-                at::LEFT_RIGHT_SCROLL_TARGET_CACHED,
-                at::LEFT_RIGHT_SCROLL_TARGET,
-            ),
-            (
-                at::LEFT_RIGHT_SCROLL_TARGET_END_CACHED,
-                at::LEFT_RIGHT_SCROLL_TARGET_END,
-            ),
-            (
-                at::CAMERA_Y_COORD_SCROLL_LOW_CACHED,
-                at::CAMERA_Y_COORD_SCROLL_LOW,
-            ),
-        ];
-        for (dst, src) in WORDS {
-            self.game.set_u16(dst, self.game.get_u16(src))
-        }
-        let Hero {
-            x,
-            y,
-            facing,
-            layer,
-            collision_layer,
-            ..
-        } = *self.game.hero();
-        self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL_CACHED, layer);
-        self.game
-            .set_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR_CACHED, collision_layer);
-        self.game.set_u16(at::LINK_X_COORD_CACHED, x);
-        self.game.set_u16(at::LINK_Y_COORD_CACHED, y);
-        self.game.set_u8(at::LINK_DIRECTION_FACING_CACHED, facing);
-        self.game.set_u16(
-            at::CAMERA_X_COORD_SCROLL_LOW_CACHED,
-            self.game.camera().follow_x_low,
-        );
-        for (dst, src) in [
-            (at::QUADRANT_FULLSIZE_X_CACHED, at::QUADRANT_FULLSIZE_X),
-            (at::QUADRANT_FULLSIZE_Y_CACHED, at::QUADRANT_FULLSIZE_Y),
-            (at::LINK_QUADRANT_X_CACHED, at::LINK_QUADRANT_X),
-            (at::LINK_QUADRANT_Y_CACHED, at::LINK_QUADRANT_Y),
-            (at::IS_STANDING_IN_DOORWAY_CAHED, at::IS_STANDING_IN_DOORWAY),
-            (at::DUNG_CUR_FLOOR_CACHED, at::DUNG_CUR_FLOOR),
-        ] {
-            self.game.set_u8(dst, self.game.get_u8(src))
-        }
+        let (camera, room, hero) = (self.game.camera(), self.game.room(), self.game.hero());
+        let (down, across) = (&camera.bounds_y, &camera.bounds_x);
+        self.game.returns_mut().checkpoint = Checkpoint {
+            view_x: camera.back_x,
+            view_y: camera.back_y,
+            y: hero.y,
+            x: hero.x,
+            bounds: [down[0], down[2], across[0], across[2]],
+            targets: camera.targets,
+            follow_y: camera.follow_y_low,
+            follow_x: camera.follow_x_low,
+            is_wide: room.is_wide,
+            is_tall: room.is_tall,
+            quadrant_x: room.quadrant_x,
+            quadrant_y: room.quadrant_y,
+            facing: hero.facing,
+            layer: hero.layer,
+            collision_layer: hero.collision_layer,
+            in_doorway: hero.in_doorway,
+            floor: room.floor,
+        };
     }
     pub fn check_ability_to_swim(&mut self) {
         if self.game.hero().looks_like_bunny == 0 && self.game.pack().flippers != 0 {
@@ -8139,10 +8098,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                         .wrapping_add(1),
                 );
                 if self.game.lose_health(damage) == 0 {
-                    self.game
-                        .set_u8(at::MAPBAK_TM, self.game.display().visible_layers);
-                    self.game
-                        .set_u8(at::MAPBAK_TS, self.game.display().blend_layers);
+                    self.game.returns_mut().covered.visible_layers =
+                        self.game.display().visible_layers;
+                    self.game.returns_mut().covered.blend_layers = self.game.display().blend_layers;
                     self.game.scene_mut().interrupted = self.game.scene().module;
                     self.game.scene_mut().module = 18;
                     self.game.scene_mut().step = 1;

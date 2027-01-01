@@ -5875,10 +5875,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.room_mut().blown_wall_y = 1;
                 self.game.room_mut().is_tall = 2;
             }
-            self.game.set_u16(
-                at::QUADRANT_FULLSIZE_X_CACHED,
-                self.game.get_u16(at::QUADRANT_FULLSIZE_X),
-            );
+            let (is_wide, is_tall) = (self.game.room().is_wide, self.game.room().is_tall);
+            let checkpoint = &mut self.game.returns_mut().checkpoint;
+            (checkpoint.is_wide, checkpoint.is_tall) = (is_wide, is_tall);
             self.door_load_blast_wall_attr(door);
             self.game.room_mut().blown_wall_step = 0;
             self.game.room_mut().blown_wall_width = 0;
@@ -8871,17 +8870,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_14_00_scroll_camera(&mut self) {
         for _ in 0..2 {
-            self.approach_word(
-                at::BACK_SCROLL_X,
-                self.game.get_u16(at::BACK_SCROLL_X_CACHED),
-            );
-            self.approach_word(
-                at::BACK_SCROLL_Y,
-                self.game.get_u16(at::BACK_SCROLL_Y_CACHED),
-            );
+            self.approach_word(at::BACK_SCROLL_X, self.game.returns().checkpoint.view_x);
+            self.approach_word(at::BACK_SCROLL_Y, self.game.returns().checkpoint.view_y);
         }
-        if self.game.camera().back_x == self.game.get_u16(at::BACK_SCROLL_X_CACHED)
-            && self.game.camera().back_y == self.game.get_u16(at::BACK_SCROLL_Y_CACHED)
+        if self.game.camera().back_x == self.game.returns().checkpoint.view_x
+            && self.game.camera().back_y == self.game.returns().checkpoint.view_y
         {
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
@@ -9826,58 +9819,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::DEATH_VAR5) != 0 {
             self.game.set_u8(at::DEATH_VAR5, 0);
         } else {
-            for (source, destination) in [
-                (at::OVERWORLD_AREA_INDEX, at::OVERWORLD_AREA_INDEX_EXIT),
-                (at::VISIBLE_LAYERS, at::VISIBLE_LAYERS_EXIT),
-                (at::BACK_SCROLL_Y, at::BACK_SCROLL_Y_EXIT),
-                (at::BACK_SCROLL_X, at::BACK_SCROLL_X_EXIT),
-                (
-                    at::CAMERA_Y_COORD_SCROLL_LOW,
-                    at::CAMERA_Y_COORD_SCROLL_LOW_EXIT,
-                ),
-                (
-                    at::CAMERA_X_COORD_SCROLL_LOW,
-                    at::CAMERA_X_COORD_SCROLL_LOW_EXIT,
-                ),
-                (at::OVERWORLD_SCREEN_INDEX, at::OVERWORLD_SCREEN_INDEX_EXIT),
-                (at::MAP16_LOAD_SRC_OFF, at::MAP16_LOAD_SRC_OFF_EXIT),
-                (at::UP_DOWN_SCROLL_TARGET, at::UP_DOWN_SCROLL_TARGET_EXIT),
-                (
-                    at::UP_DOWN_SCROLL_TARGET_END,
-                    at::UP_DOWN_SCROLL_TARGET_END_EXIT,
-                ),
-                (
-                    at::LEFT_RIGHT_SCROLL_TARGET,
-                    at::LEFT_RIGHT_SCROLL_TARGET_EXIT,
-                ),
-                (
-                    at::LEFT_RIGHT_SCROLL_TARGET_END,
-                    at::LEFT_RIGHT_SCROLL_TARGET_END_EXIT,
-                ),
-                (at::OVERWORLD_UNK1, at::OVERWORLD_UNK1_EXIT),
-                (at::OVERWORLD_UNK1_NEG, at::OVERWORLD_UNK1_NEG_EXIT),
-                (at::OVERWORLD_UNK3, at::OVERWORLD_UNK3_EXIT),
-                (at::OVERWORLD_UNK3_NEG, at::OVERWORLD_UNK3_NEG_EXIT),
-            ] {
-                self.w16(destination, self.r16(source));
-            }
-            self.w16(at::LINK_X_COORD_EXIT, self.game.hero().x);
-            self.w16(at::LINK_Y_COORD_EXIT, self.game.hero().y);
-            for edge in 0..4 {
-                let bound = self.game.camera().bounds_y[edge];
-                self.game
-                    .set_u16(at::OW_SCROLL_VARS0_EXIT + edge * 2, bound);
-            }
-            self.game.set_u8(
-                at::AUX_TILE_THEME_EXIT,
-                self.game.get_u8(at::AUX_TILE_THEME),
-            );
-            for i in 0..3 {
-                self.game.set_u8(
-                    at::MAIN_TILE_THEME_INDEX_EXIT + i,
-                    self.game.get_u8(at::MAIN_TILE_THEME_INDEX + i),
-                );
-            }
+            self.game.returns_mut().from_room = self.game.way_back();
             self.game.area_mut().number = 0;
             self.game.area_mut().overlay = 0;
         }
