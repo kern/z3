@@ -11,6 +11,9 @@
 //!   asset file or [`art`]. [`files`] finds and reads those.
 //! - [`terrain`], [`masonry`] and [`grid`]: tiles that join, and lands of them.
 //! - [`dungeon`]: rooms, keys, doors, chests and traps from a simple plan.
+//! - [`architect`], [`proof`] and [`dice`]: draws such plans from a few words
+//!   about them, and proves that each can be won.
+//! - [`chart`]: the map of a dungeon.
 //! - [`gear`], [`shop`] and [`folk`]: weapons and potions, goods for coins, and
 //!   people to talk to, signs, and questions with two answers.
 //! - [`habits`] and [`things`]: how enemies move, and what flies or lies about.
@@ -27,8 +30,11 @@
 //! - [`sounds`] and [`blank`]: songs and sounds, letters and an empty room.
 
 pub mod adventure;
+pub mod architect;
 pub mod art;
 pub mod blank;
+pub mod chart;
+pub mod dice;
 pub mod dungeon;
 pub mod files;
 pub mod foes;
@@ -49,6 +55,7 @@ pub mod panel;
 pub mod partner;
 pub mod pilot;
 mod poses;
+pub mod proof;
 pub mod rulers;
 pub mod sheet;
 pub mod shop;

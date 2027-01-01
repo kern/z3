@@ -107,20 +107,24 @@ pub fn fall(game: &mut Game<'_>, slot: usize, number: u8) {
         return;
     };
     let state = game.bytes_mut();
+    // Not into a wall, and apart from each other.
+    let beside = |state: &_, away: i64| FOES.floor_near(state, (place.0 + away, place.1));
     match KINDS[usize::from(number)].pictures {
         "king" => state.set_flag(fact::KING_FELL, true),
         "beast" => {
             state.set_flag(kept::fell(dungeon), true);
             ADVENTURE.say_next(state, words::BEAST_FELL);
-            things::add(state, What::BigHeart, place, (0, 0));
+            let heart = beside(state, 0);
+            things::add(state, What::BigHeart, heart, (0, 0));
         }
         _ => {
             state.set_flag(kept::fell(dungeon), true);
-            things::add(state, What::BigHeart, (place.0 - 14, place.1), (0, 0));
-            things::add(state, What::Shard, (place.0 + 14, place.1), (0, 0));
+            let (heart, shard) = (beside(state, -14), beside(state, 14));
+            things::add(state, What::BigHeart, heart, (0, 0));
+            things::add(state, What::Shard, shard, (0, 0));
             let works = &DUNGEONS.0[dungeon];
             if let Some(room) = works.plan.room_at(tile_of(place)) {
-                show_way_out(state, dungeon, works, room.at);
+                show_way_out(state, dungeon, works, room);
             }
         }
     }

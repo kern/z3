@@ -12,169 +12,123 @@ use z3_engine::screen::Margins;
 
 use super::dungeon::DUNGEONS;
 use super::foes::FOES;
+use super::maps::DUNGEONS as DUNGEON_RECIPES;
 use super::world::{self, ISLAND};
 use super::{GUIDE, fact, hero, words};
 use crate::shelf::{SHELF, Session};
 use z3_engine::fields as at;
 use z3_engine::numbers::Amount;
 use z3_kit::dungeon as works;
-use z3_kit::dungeon::{Dungeon, Link, Treasure, Way, chest_of};
+use z3_kit::dungeon::{Role, Room, fact as kept};
 use z3_kit::foes::Act;
 use z3_kit::natives::companion;
 use z3_kit::pilot;
+use z3_kit::proof::{Pack, prove};
 use z3_kit::sheet::pictures;
 use z3_kit::stage;
 use z3_kit::stage::{hero_tile, standing_on};
 use z3_kit::things::{self, What};
 
-/// How many tiles across and down, and the letter of each.
-type Letters = ((i64, i64), Vec<u8>);
-
-/// What the hero has while looking for a way through a dungeon.
-#[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
-struct Pack {
-    weapons: BTreeSet<u8>,
-    keys: usize,
-    great_key: bool,
-    /// The rooms whose chests were opened, and the locked doors.
-    chests: BTreeSet<(i64, i64)>,
-    doors: BTreeSet<usize>,
-}
-
-/// Every place the hero can come to without opening another locked door. Takes
-/// what is in the chests on the way.
-fn explore(plan: &'static Dungeon, pack: &mut Pack) -> BTreeSet<TilePlace> {
-    let letters = works::letters(plan);
-    loop {
-        let before = pack.clone();
-        let mut found = BTreeSet::new();
-        let mut waiting = vec![plan.doorway()];
-        while let Some(place) = waiting.pop() {
-            let inside = (0..letters.0.0).contains(&place.0) && (0..letters.0.1).contains(&place.1);
-            if !inside || found.contains(&place) || !is_free(plan, pack, &letters, place) {
-                continue;
-            }
-            found.insert(place);
-            for (across, down) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                waiting.push((place.0 + across, place.1 + down));
-            }
-        }
-        for room in plan.rooms {
-            let Some((chest, treasure)) = chest_of(room).zip(room.holds) else {
-                continue;
-            };
-            // Cold braziers need the bow.
-            let cold = works::places(room).any(|(_, letter)| letter == b'B');
-            let hidden = works::places(room).any(|(_, letter)| letter == b'c');
-            let shown = !hidden || !cold || pack.weapons.contains(&hero::SUN_BOW);
-            let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)];
-            let near = beside
-                .iter()
-                .any(|(across, down)| found.contains(&(chest.0 + across, chest.1 + down)));
-            if !shown || !near || !pack.chests.insert(room.at) {
-                continue;
-            }
-            match treasure {
-                Treasure::Key => pack.keys += 1,
-                Treasure::GreatKey => pack.great_key = true,
-                Treasure::Weapon(weapon) => {
-                    pack.weapons.insert(weapon);
-                }
-                _ => {}
-            }
-        }
-        if *pack == before {
-            return found;
-        }
-    }
-}
-
-fn is_free(plan: &Dungeon, pack: &Pack, (size, letters): &Letters, place: TilePlace) -> bool {
-    let is_shut = |(number, link): (usize, &Link)| {
-        let opened = match link.way {
-            Way::Open | Way::Shutter => true,
-            Way::Locked => pack.doors.contains(&number),
-            Way::Great => pack.great_key,
-            Way::Cracked => pack.weapons.contains(&hero::QUAKE_HAMMER),
-        };
-        !opened && link.door().contains(&place)
-    };
-    if plan.links.iter().enumerate().any(is_shut) {
-        return false;
-    }
-    match letters[(place.1 * size.0 + place.0) as usize] {
-        b'#' | b' ' | b'P' | b'B' | b'L' | b'C' => false,
-        b'~' => pack.weapons.contains(&hero::FROST_STAR),
-        _ => true,
-    }
-}
-
-/// In whatever order the keys are used, everything can be had in the end.
+/// In whatever order the keys are used, everything can be had in the end: all
+/// but the secret of the first dungeon, until the hero comes back with the
+/// hammer.
 #[test]
 fn no_key_can_be_wasted() {
-    /// What the hero has on coming in, and the rooms to come back to later.
-    type Case = (&'static [u8], &'static [(i64, i64)]);
-    let cases: [Case; 3] = [
-        (&[], &[(0, 0)]),
-        (&[hero::SUN_BOW], &[]),
-        (&[hero::SUN_BOW, hero::FROST_STAR], &[]),
-    ];
-    for (works, (weapons, later)) in DUNGEONS.0.iter().zip(cases) {
-        let plan = works.plan;
-        let mut waiting = vec![Pack {
-            weapons: weapons.iter().copied().collect(),
-            ..Pack::default()
-        }];
-        let mut known = BTreeSet::new();
-        let mut ends = 0;
-        while let Some(mut pack) = waiting.pop() {
-            let found = explore(plan, &mut pack);
-            if !known.insert(pack.clone()) {
-                continue;
-            }
-            let next: Vec<_> = plan
-                .links
-                .iter()
-                .enumerate()
-                .filter(|(number, link)| {
-                    let beside = link.door().iter().any(|(column, row)| {
-                        [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                            .iter()
-                            .any(|(across, down)| found.contains(&(column + across, row + down)))
-                    });
-                    link.way == Way::Locked && !pack.doors.contains(number) && beside
-                })
-                .map(|(number, _)| number)
-                .collect();
-            if pack.keys > 0 && !next.is_empty() {
-                for number in next {
-                    let mut with = pack.clone();
-                    with.keys -= 1;
-                    with.doors.insert(number);
-                    waiting.push(with);
-                }
-                continue;
-            }
-            ends += 1;
-            for room in plan.rooms {
-                let (left, top) = works::corner(room.at);
-                let entered = found.iter().any(|(column, row)| {
-                    (left..left + 14).contains(column) && (top..top + 10).contains(row)
-                });
-                let ready = !later.contains(&room.at);
-                assert_eq!(entered, ready, "{}: {:?}, {pack:?}", plan.name, room.at);
-                if ready && room.holds.is_some() {
-                    assert!(
-                        pack.chests.contains(&room.at),
-                        "{}: {:?}",
-                        plan.name,
-                        room.at
-                    );
-                }
-            }
-        }
-        assert!(ends > 0, "{}", plan.name);
+    for (works, recipe) in DUNGEONS.0.iter().zip(DUNGEON_RECIPES) {
+        let (weapon, sends) = recipe.weapon;
+        let teaches = |found| (found == weapon).then_some(sends);
+        let left = |had: &[What]| prove(&works.plan, Pack::with(had), teaches);
+        let first = left(recipe.had).expect(recipe.name);
+        assert_eq!(first.len(), usize::from(recipe.secret.is_some()));
+        let all = [What::Bolt, What::Frost, What::Quake];
+        assert_eq!(left(&all), Ok(BTreeSet::new()), "{}", recipe.name);
+        // And nobody gets to the ruler without the weapon from here.
+        let without = prove(&works.plan, Pack::with(recipe.had), |_| None);
+        let rooms = works.plan.rooms.iter();
+        let ruler = rooms.clone().position(|room| room.role == Role::Ruler);
+        assert!(
+            without
+                .expect(recipe.name)
+                .contains(&ruler.expect("a ruler"))
+        );
     }
+}
+
+/// A game saved with other dungeons goes on in front of the one it was in,
+/// with everything that the hero carries.
+#[test]
+fn a_game_with_old_dungeons_goes_on() {
+    let mut session = begun();
+    go_to(&mut session, 2, DUNGEONS.0[1].plan.doorway());
+    let state = &mut session.player.state;
+    state.set_flag(kept::fell(0), true);
+    for dungeon in 0..3 {
+        // As if there had been another plan, or none.
+        state.set_number(kept::edition(dungeon), 7 * dungeon as i64);
+        state.set_number(kept::keys(dungeon), 2);
+    }
+    state.set_number(fact::WEAPONS, 1);
+    state.set_flag(stage::facts::SAVE, true);
+    let file = (0..60).find_map(|_| session.turn(0)).expect("a saved game");
+    let mut later = Session::new(session.entry, Margins::default());
+    assert!(later.continue_from(&file));
+    for _ in 0..60 {
+        later.turn(0);
+    }
+    let state = &later.player.state;
+    assert_eq!(state.current_land(), Some(0));
+    // In the middle of the way, which is two tiles wide.
+    let (column, row) = world::DOORS[1].outside;
+    assert_eq!(stage::middle(state).0, column * 16 + 16);
+    assert_eq!(hero_tile(state).1, row);
+    assert_eq!(state.number(fact::WEAPONS), 1);
+    assert!(state.flag(kept::fell(0)));
+    for (dungeon, works) in DUNGEONS.0.iter().enumerate() {
+        assert_eq!(state.number(kept::keys(dungeon)), 0);
+        let edition = state.number(kept::edition(dungeon));
+        assert_eq!(edition, works.plan.edition());
+    }
+    // The ruler stays away, and only that one.
+    let ruler = |dungeon: usize| {
+        let works = &DUNGEONS.0[dungeon];
+        let mut rooms = works.plan.rooms.iter();
+        let room = rooms.position(|room| room.role == Role::Ruler);
+        let land = dungeon as u64 + 1;
+        works::has_foes(state, land, works, room.expect("a ruler"))
+    };
+    assert_eq!([0, 1, 2].map(ruler), [false, true, true]);
+}
+
+/// The map shows more with every room, and all of it once it was found.
+#[test]
+fn the_map_grows() {
+    let mut session = begun();
+    let works = &DUNGEONS.0[0];
+    let (column, row) = works.plan.doorway();
+    go_to(&mut session, 1, (column, row - 1));
+    let count = |session: &mut Session| {
+        session.turn(0);
+        let size = works.plan.tiles();
+        let size = (size.0 as usize * 2, size.1 as usize * 2);
+        let shown = session.player.state.artwork().iter();
+        let mut maps = shown.filter(|one| (one.image.width(), one.image.height()) == size);
+        let map = maps.next()?.image.clone();
+        let rows = (0..size.1).flat_map(|row| map.row(row).to_vec());
+        Some(rows.filter(|dot| dot[3] != 0).count())
+    };
+    assert_eq!(count(&mut session), None);
+    session.turn(1 << 2);
+    let first = count(&mut session).expect("the large map");
+    session.player.state.set_flag(kept::seen(0, 1), true);
+    let second = count(&mut session).expect("the large map");
+    session.player.state.set_flag(kept::map(0), true);
+    let all = count(&mut session).expect("the large map");
+    assert!(
+        0 < first && first < second && second < all,
+        "{first}, {second}, {all}"
+    );
+    session.turn(1 << 2);
+    assert_eq!(count(&mut session), None);
 }
 
 /// Each weapon opens the way to the next dungeon, and nothing else does.
@@ -304,7 +258,12 @@ fn saved_tiles_outlast_new_numbers() {
     let ash = island.meadow.stubble;
     state.set_land_tile(0, thorn, ash);
     let works = &*DUNGEONS.0[0];
-    let chest = works.plan.rooms.iter().find_map(chest_of).expect("a chest");
+    let chest = works
+        .plan
+        .rooms
+        .iter()
+        .find_map(Room::chest)
+        .expect("a chest");
     state.set_land_tile(1, chest, works.tiles.open_chest);
 
     let mut copy = state.export_beyond();
@@ -478,8 +437,10 @@ fn the_smith_asks_first() {
 fn a_floor_gets_up() {
     let mut session = begun();
     let works = &DUNGEONS.0[2];
-    let room = works.plan.room((0, 3));
-    let (left, top) = works::corner(room.at);
+    let has_loose = |room: &Room| room.places().any(|(_, letter)| letter == b'l');
+    let room = works.plan.rooms.iter().position(has_loose);
+    let room = room.expect("a room with a loose floor");
+    let (left, top) = works::corner(works.plan.rooms[room].cells[0]);
     go_to(&mut session, 3, (left + 7, top + 5));
     let mut most = 0;
     let mut solved = None;

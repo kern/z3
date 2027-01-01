@@ -478,6 +478,12 @@ impl GameState {
         past.is_some_and(|past| past.gone.contains(&number))
     }
 
+    /// Makes a land as it was in the beginning. A hero who is there has to
+    /// [come to some land](Self::enter_land) again.
+    pub fn forget_land(&mut self, land: u64) {
+        self.lands.pasts.remove(&land);
+    }
+
     /// Lets an inhabitant who is gone live there again, or the other way round.
     pub fn set_gone(&mut self, land: u64, number: u64, gone: bool) {
         let past = self.lands.pasts.entry(land).or_default();

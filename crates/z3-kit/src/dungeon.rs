@@ -1,8 +1,8 @@
 //! Dungeons of rooms: what they are built from, and how their doors, chests,
 //! braziers and plates work.
 //!
-//! A quest writes a [`Dungeon`]: rooms as plans of letters, and the links
-//! between them. [`build`] makes a land of it, whose number is one more than
+//! A [`Dungeon`] is rooms as plans of letters, and the links between them. Most
+//! are drawn by an [architect](crate::architect). [`build`] makes a land of it, whose number is one more than
 //! the dungeon's; the land with number 0 is left to the outdoors. [`run`] does
 //! the rest each turn. What happened to a tile is seen on the tile itself.
 //!
@@ -12,6 +12,7 @@
 //! other letters are inhabitants.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use z3_engine::artwork::Image;
@@ -28,14 +29,17 @@ use crate::stage::{self, TALK, facts, hero_tile, middle_of, presses, tile_ahead,
 use crate::terrain::over;
 use crate::things::{self, What};
 
+/// A quarter of a screenful, more or less. Rooms are one or more of these.
 pub const ROOM: (i64, i64) = (14, 10);
-/// Walls between two rooms are so thick.
+/// Walls between two cells are so thick.
 pub const WALL: i64 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Treasure {
     Key,
     GreatKey,
+    /// Shows all rooms, and where the ruler is.
+    Map,
     /// One of the weapons, by its number.
     Weapon(u8),
     Heart,
@@ -56,70 +60,58 @@ pub enum Way {
     Cracked,
 }
 
-#[derive(Clone, Copy, Debug)]
+/// Column and row of one of the cells that rooms are made of.
+pub type Cell = (i64, i64);
+
+/// What a room is for.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Role {
+    #[default]
+    Common,
+    Entrance,
+    /// Someone strong guards the dungeon's weapon.
+    Captain,
+    Ruler,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Room {
-    /// Column and row among the rooms.
-    pub at: (i64, i64),
+    /// The room goes on across the walls between its cells.
+    pub cells: Vec<Cell>,
+    pub role: Role,
     pub holds: Option<Treasure>,
     /// Dark until its braziers burn.
     pub dark: bool,
     /// The ways close behind the hero while someone is left here.
     pub traps: bool,
-    pub plan: [&'static str; 10],
+    /// The letters of all tiles in the room's [bounds](Self::bounds), row by
+    /// row. Where that is not the room, there is wall.
+    pub plan: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Link {
-    pub from: (i64, i64),
-    pub to: (i64, i64),
+    /// The numbers of two rooms.
+    pub from: usize,
+    pub to: usize,
     pub way: Way,
+    /// The neighbouring cells of both where the way is.
+    pub cells: [Cell; 2],
+    /// How many tiles from the left or upper end of their border.
+    pub along: i64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Dungeon {
     pub name: &'static str,
     /// What the names of its pictures begin with.
     pub prefix: &'static str,
+    /// How many cells there are across and down.
     pub size: (i64, i64),
-    pub entrance: (i64, i64),
-    pub rooms: &'static [Room],
-    pub links: &'static [Link],
-}
-
-/// A room of a plan.
-#[must_use]
-pub const fn room(at: (i64, i64), holds: Option<Treasure>, plan: [&'static str; 10]) -> Room {
-    Room {
-        at,
-        holds,
-        dark: false,
-        traps: false,
-        plan,
-    }
-}
-
-/// A room whose ways close behind the hero.
-#[must_use]
-pub const fn trap(at: (i64, i64), holds: Option<Treasure>, plan: [&'static str; 10]) -> Room {
-    Room {
-        traps: true,
-        ..room(at, holds, plan)
-    }
-}
-
-/// A room that is dark until its braziers burn.
-#[must_use]
-pub const fn dark(at: (i64, i64), holds: Option<Treasure>, plan: [&'static str; 10]) -> Room {
-    Room {
-        dark: true,
-        ..room(at, holds, plan)
-    }
-}
-
-/// A way between two rooms.
-#[must_use]
-pub const fn link(from: (i64, i64), to: (i64, i64), way: Way) -> Link {
-    Link { from, to, way }
+    /// The cell above the way in, and how many tiles from its left that is.
+    pub entrance: (Cell, i64),
+    pub rooms: Vec<Room>,
+    pub links: Vec<Link>,
 }
 
 /// The numbers that a dungeon keeps. Small ones are left to the quest.
@@ -143,16 +135,30 @@ pub mod fact {
     pub const fn fell(dungeon: usize) -> u64 {
         (dungeon as u64 + 1) * DUNGEON + 102
     }
+    /// Whether the hero found the map.
+    #[must_use]
+    pub const fn map(dungeon: usize) -> u64 {
+        (dungeon as u64 + 1) * DUNGEON + 103
+    }
+    /// Which [plan](super::Dungeon::edition) all of this is about.
+    #[must_use]
+    pub const fn edition(dungeon: usize) -> u64 {
+        (dungeon as u64 + 1) * DUNGEON + 104
+    }
     /// Whether the hero was in a room.
     #[must_use]
-    pub const fn seen(dungeon: usize, (column, row): (i64, i64)) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + 200 + (row * 10 + column) as u64
+    pub const fn seen(dungeon: usize, room: usize) -> u64 {
+        (dungeon as u64 + 1) * DUNGEON + 200 + room as u64
+    }
+    /// All that depends on the plan, besides its edition.
+    pub(super) fn of_plan(dungeon: usize) -> impl Iterator<Item = u64> {
+        let first = (dungeon as u64 + 1) * DUNGEON;
+        let all = (0..DUNGEON).map(move |fact| first + fact);
+        all.filter(move |&fact| fact != fell(dungeon) && fact != edition(dungeon))
     }
 }
 
 const PITCH: (i64, i64) = (ROOM.0 + WALL, ROOM.1 + WALL);
-/// The ways between rooms are in the middle and two tiles wide.
-const GAP: (i64, i64) = (ROOM.0 / 2 - 1, ROOM.1 / 2 - 1);
 
 /// The tiles that things turn into.
 #[derive(Debug)]
@@ -182,14 +188,16 @@ pub struct Customs {
     /// Gives the hero what was in a chest, unless it is a key. Returns the
     /// message to show.
     pub give: fn(&mut GameState, Treasure) -> u16,
-    /// The messages for a small key and a great key.
-    pub key_messages: [u16; 2],
+    /// The messages for a small key, a great key and a map.
+    pub key_messages: [u16; 3],
 }
 
 /// A dungeon as it is played.
 #[derive(Debug)]
 pub struct Works {
-    pub plan: &'static Dungeon,
+    pub plan: Dungeon,
+    /// What is where on the map, row by row.
+    pub chart: Vec<Spot>,
     pub grid: Grid,
     pub tiles: Tiles,
     pub customs: Customs,
@@ -223,58 +231,200 @@ impl Dungeons {
         self.current(state).is_none_or(|(_, works)| {
             let own = works.plan.room_at(place);
             let hero = works.plan.room_at(hero_tile(state));
-            own.zip(hero).is_some_and(|(own, hero)| own.at == hero.at)
+            own.is_some() && own == hero
         })
     }
 }
 
-/// The tile at the top left corner of a room's floor.
-pub const fn corner(at: (i64, i64)) -> TilePlace {
+/// The tile at the top left corner of a cell.
+#[must_use]
+pub const fn corner(at: Cell) -> TilePlace {
     (WALL + at.0 * PITCH.0, WALL + at.1 * PITCH.1)
 }
 
-impl Dungeon {
-    pub fn room_at(&self, (column, row): TilePlace) -> Option<&'static Room> {
-        self.rooms.iter().find(|room| {
-            let (left, top) = corner(room.at);
-            (left..left + ROOM.0).contains(&column) && (top..top + ROOM.1).contains(&row)
+impl Room {
+    /// The columns and rows from one end of the room to the other.
+    #[must_use]
+    pub fn bounds(&self) -> [Range<i64>; 2] {
+        let range = |all: Vec<i64>, size: i64| {
+            let first = all.iter().min().copied().unwrap_or(0);
+            first..all.iter().max().map_or(0, |last| last + size)
+        };
+        let corners = || self.cells.iter().map(|cell| corner(*cell));
+        [
+            range(corners().map(|(left, _)| left).collect(), ROOM.0),
+            range(corners().map(|(_, top)| top).collect(), ROOM.1),
+        ]
+    }
+
+    /// Whether a place is in the room, be it floor or not.
+    #[must_use]
+    pub fn has(&self, (column, row): TilePlace) -> bool {
+        let (column, row) = (column - WALL, row - WALL);
+        let first = (column.div_euclid(PITCH.0), row.div_euclid(PITCH.1));
+        // Between two cells, both have to be this room's.
+        let across = i64::from(column.rem_euclid(PITCH.0) >= ROOM.0);
+        let down = i64::from(row.rem_euclid(PITCH.1) >= ROOM.1);
+        (0..=down).all(|down| {
+            (0..=across).all(|across| self.cells.contains(&(first.0 + across, first.1 + down)))
         })
     }
-    pub fn room(&self, at: (i64, i64)) -> &'static Room {
-        let room = self.rooms.iter().find(|room| room.at == at);
-        room.expect("links lead to rooms")
+
+    fn index(&self, (column, row): TilePlace) -> Option<usize> {
+        let [columns, rows] = self.bounds();
+        let inside = columns.contains(&column) && rows.contains(&row);
+        let wide = columns.end - columns.start;
+        inside.then(|| ((row - rows.start) * wide + column - columns.start) as usize)
     }
+
+    /// What is at a place. Around the room there is wall.
+    #[must_use]
+    pub fn letter(&self, place: TilePlace) -> u8 {
+        let index = self.index(place);
+        index
+            .and_then(|index| self.plan.get(index).copied())
+            .unwrap_or(b'#')
+    }
+
+    pub fn set(&mut self, place: TilePlace, letter: u8) {
+        if let Some(index) = self.index(place) {
+            self.plan[index] = letter;
+        }
+    }
+
+    /// Every place in the room, with its letter.
+    pub fn places(&self) -> impl Iterator<Item = (TilePlace, u8)> {
+        let [columns, rows] = self.bounds();
+        let all = rows.flat_map(move |row| columns.clone().map(move |column| (column, row)));
+        let all = all.zip(self.plan.iter().copied());
+        all.filter(|(place, _)| self.has(*place))
+    }
+
+    #[must_use]
+    pub fn chest(&self) -> Option<TilePlace> {
+        let mut chests = self.places();
+        let found = chests.find(|(_, letter)| matches!(letter, b'C' | b'c'));
+        found.map(|(place, _)| place)
+    }
+}
+
+/// What is on one tile of a map.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Spot {
+    Rock,
+    /// The wall around a room.
+    Rim(usize),
+    Floor(usize),
+    Pit(usize),
+    Water(usize),
+    /// Some link.
+    Way(usize),
+}
+
+impl Dungeon {
+    /// The number of the room that a place is in.
+    #[must_use]
+    pub fn room_at(&self, place: TilePlace) -> Option<usize> {
+        self.rooms.iter().position(|room| room.has(place))
+    }
+
     /// Where the hero comes in, and what the hero leaves through.
+    #[must_use]
     pub const fn doorway(&self) -> TilePlace {
-        let (left, top) = corner(self.entrance);
-        (left + GAP.0, top + ROOM.1)
+        let (left, top) = corner(self.entrance.0);
+        (left + self.entrance.1, top + ROOM.1)
     }
-}
 
-pub fn letter(room: &Room, (column, row): (i64, i64)) -> u8 {
-    room.plan[row as usize].as_bytes()[column as usize]
-}
+    /// How many tiles the dungeon has across and down.
+    #[must_use]
+    pub const fn tiles(&self) -> (i64, i64) {
+        (WALL + self.size.0 * PITCH.0, WALL + self.size.1 * PITCH.1)
+    }
 
-/// Every place in a room, with its letter.
-pub fn places(room: &'static Room) -> impl Iterator<Item = (TilePlace, u8)> {
-    let (left, top) = corner(room.at);
-    (0..ROOM.1).flat_map(move |row| {
-        (0..ROOM.0).map(move |column| ((left + column, top + row), letter(room, (column, row))))
-    })
+    /// How many tiles there are across and down, and the letter of each.
+    #[must_use]
+    pub fn letters(&self) -> ((i64, i64), Vec<u8>) {
+        let size = self.tiles();
+        let mut letters = vec![b'#'; (size.0 * size.1) as usize];
+        let mut set = |(column, row): TilePlace, letter: u8| {
+            letters[(row * size.0 + column) as usize] = letter;
+        };
+        for (place, letter) in self.rooms.iter().flat_map(Room::places) {
+            set(place, letter);
+        }
+        for place in self.links.iter().flat_map(Link::tiles) {
+            set(place, b'.');
+        }
+        let (column, row) = self.doorway();
+        for down in 0..WALL {
+            set((column, row + down), b'.');
+            set((column + 1, row + down), b'.');
+        }
+        (size, letters)
+    }
+
+    fn chart(&self) -> Vec<Spot> {
+        let size = self.tiles();
+        let mut chart = vec![Spot::Rock; (size.0 * size.1) as usize];
+        let at = |(column, row): TilePlace| (row * size.0 + column) as usize;
+        for (number, room) in self.rooms.iter().enumerate() {
+            for (place, letter) in room.places() {
+                chart[at(place)] = match letter {
+                    b'#' => continue,
+                    b' ' => Spot::Pit(number),
+                    b'~' => Spot::Water(number),
+                    _ => Spot::Floor(number),
+                };
+            }
+            let inside = room.places().filter(|(_, letter)| *letter != b'#');
+            for ((column, row), _) in inside {
+                for near in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (column + x, row + y))) {
+                    let spot = &mut chart[at(near)];
+                    if *spot == Spot::Rock {
+                        *spot = Spot::Rim(number);
+                    }
+                }
+            }
+        }
+        for (number, link) in self.links.iter().enumerate() {
+            for place in link.tiles() {
+                chart[at(place)] = Spot::Way(number);
+            }
+        }
+        chart
+    }
+
+    /// A number that is another for every other plan. Where doors and chests
+    /// are in a saved game depends on it.
+    #[must_use]
+    pub fn edition(&self) -> i64 {
+        let links = self.links.iter().flat_map(|link| {
+            let [from, to] = [link.from, link.to].map(|room| room as u8);
+            [from, to, link.way as u8, link.along as u8]
+        });
+        let bytes = self.letters().1.into_iter().chain(links);
+        // FNV-1a, which stays the same from one build to the next.
+        let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+        });
+        // 0 says that nothing was saved.
+        (hash >> 2) as i64 + 1
+    }
 }
 
 impl Link {
     /// The tiles between the rooms: across first or down first, so that those
     /// of a door come one after the other.
-    fn tiles(&self) -> Vec<TilePlace> {
-        let upright = self.from.0 == self.to.0;
-        let first = (self.from.0.max(self.to.0), self.from.1.max(self.to.1));
-        let (left, top) = corner(first);
+    #[must_use]
+    pub fn tiles(&self) -> Vec<TilePlace> {
+        let [from, to] = self.cells;
+        let upright = from.0 == to.0;
+        let (left, top) = corner((from.0.max(to.0), from.1.max(to.1)));
         let part = |away: i64, side: i64| {
             if upright {
-                (left + GAP.0 + side, top - WALL + away)
+                (left + self.along + side, top - WALL + away)
             } else {
-                (left - WALL + away, top + GAP.1 + side)
+                (left - WALL + away, top + self.along + side)
             }
         };
         (0..WALL)
@@ -284,6 +434,7 @@ impl Link {
     }
 
     /// The tiles that the door is on.
+    #[must_use]
     pub fn door(&self) -> Vec<TilePlace> {
         let tiles = self.tiles();
         if self.way == Way::Cracked {
@@ -294,32 +445,10 @@ impl Link {
     }
 }
 
-pub fn letters(plan: &'static Dungeon) -> ((i64, i64), Vec<u8>) {
-    let size = (WALL + plan.size.0 * PITCH.0, WALL + plan.size.1 * PITCH.1);
-    let mut letters = vec![b'#'; (size.0 * size.1) as usize];
-    let mut set = |(column, row): TilePlace, letter: u8| {
-        letters[(row * size.0 + column) as usize] = letter;
-    };
-    for room in plan.rooms {
-        for (place, letter) in places(room) {
-            set(place, letter);
-        }
-    }
-    for place in plan.links.iter().flat_map(Link::tiles) {
-        set(place, b'.');
-    }
-    let (column, row) = plan.doorway();
-    for down in 0..WALL {
-        set((column, row + down), b'.');
-        set((column + 1, row + down), b'.');
-    }
-    (size, letters)
-}
-
 /// Lays out the tiles of a plan.
 #[must_use]
-pub fn build(plan: &'static Dungeon, customs: Customs) -> Works {
-    let (size, letters) = letters(plan);
+pub fn build(plan: Dungeon, customs: Customs) -> Works {
+    let (size, letters) = plan.letters();
     let at = |(column, row): TilePlace| {
         // The way out goes on below the map.
         let row = row.min(size.1 - 1);
@@ -464,6 +593,7 @@ pub fn build(plan: &'static Dungeon, customs: Customs) -> Works {
         }
     }
     Works {
+        chart: plan.chart(),
         plan,
         grid,
         tiles,
@@ -472,8 +602,9 @@ pub fn build(plan: &'static Dungeon, customs: Customs) -> Works {
 }
 
 /// How many of a room's braziers burn, and how many it has.
-pub fn braziers(state: &GameState, land: u64, works: &Works, room: &'static Room) -> (i64, i64) {
-    let all = places(room).filter(|(_, letter)| *letter == b'B');
+pub fn braziers(state: &GameState, land: u64, works: &Works, room: usize) -> (i64, i64) {
+    let all = works.plan.rooms[room].places();
+    let all = all.filter(|(_, letter)| *letter == b'B');
     all.fold((0, 0), |(lit, all), (place, _)| {
         let burns = state.tile_of_land(land, place) == Some(works.tiles.burning);
         (lit + i64::from(burns), all + 1)
@@ -481,29 +612,22 @@ pub fn braziers(state: &GameState, land: u64, works: &Works, room: &'static Room
 }
 
 /// Whether someone to fight is left in a room.
-pub fn has_foes(state: &GameState, land: u64, works: &Works, room: &Room) -> bool {
+pub fn has_foes(state: &GameState, land: u64, works: &Works, room: usize) -> bool {
+    let room = &works.plan.rooms[room];
     works.grid.inhabitants.iter().any(|someone| {
-        let place = tile_of(someone.place);
-        works
-            .plan
-            .room_at(place)
-            .is_some_and(|own| own.at == room.at)
+        room.has(tile_of(someone.place))
             && (works.customs.counts)(someone.kind)
             && !state.is_gone(land, someone.number)
     })
 }
 
-pub fn is_solved(state: &GameState, land: u64, works: &Works, room: &'static Room) -> bool {
+pub fn is_solved(state: &GameState, land: u64, works: &Works, room: usize) -> bool {
     let (lit, all) = braziers(state, land, works, room);
-    let mut plates = places(room).filter(|(_, letter)| *letter == b'x');
+    let plates = works.plan.rooms[room].places();
+    let mut plates = plates.filter(|(_, letter)| *letter == b'x');
     lit == all
         && plates.all(|(place, _)| state.tile_of_land(land, place) == Some(works.tiles.pressed))
         && !has_foes(state, land, works, room)
-}
-
-pub fn chest_of(room: &'static Room) -> Option<TilePlace> {
-    let mut chests = places(room).filter(|(_, letter)| matches!(letter, b'C' | b'c'));
-    chests.next().map(|(place, _)| place)
 }
 
 /// Whether a link's door was opened for good.
@@ -569,11 +693,14 @@ pub fn run(game: &mut Game<'_>, number: usize, works: &'static Works) {
     let ahead = tile_ahead(game.memory());
     let here = works.plan.room_at(place);
     let inside = here.is_some_and(|room| {
-        let (left, top) = corner(room.at);
-        (1..ROOM.0 - 1).contains(&(place.0 - left)) && (1..ROOM.1 - 1).contains(&(place.1 - top))
+        let room = &works.plan.rooms[room];
+        let around = (-1..=1).flat_map(|down| (-1..=1).map(move |across| (across, down)));
+        around
+            .map(|(across, down)| (place.0 + across, place.1 + down))
+            .all(|place| room.has(place))
     });
     if let Some(room) = here {
-        game.bytes_mut().set_flag(fact::seen(number, room.at), true);
+        game.bytes_mut().set_flag(fact::seen(number, room), true);
     }
     let state = game.bytes_mut();
     if state.land_tile(place) == Some(works.tiles.plate) {
@@ -589,7 +716,7 @@ pub fn run(game: &mut Game<'_>, number: usize, works: &'static Works) {
                 Way::Open | Way::Cracked => false,
                 Way::Locked => pushes && state.number(fact::keys(number)) > 0,
                 Way::Great => pushes && state.flag(fact::great_key(number)),
-                Way::Shutter => is_solved(state, land, works, works.plan.room(link.from)),
+                Way::Shutter => is_solved(state, land, works, link.from),
             };
         if opens {
             if link.way == Way::Locked {
@@ -600,9 +727,9 @@ pub fn run(game: &mut Game<'_>, number: usize, works: &'static Works) {
         }
         // A trap closes once the hero is well inside.
         let trapped = here.is_some_and(|room| {
-            room.traps
+            works.plan.rooms[room].traps
                 && inside
-                && (room.at == link.from || room.at == link.to)
+                && (room == link.from || room == link.to)
                 && has_foes(state, land, works, room)
         });
         let tile = match link.way {
@@ -628,9 +755,10 @@ pub fn run(game: &mut Game<'_>, number: usize, works: &'static Works) {
     }
 }
 
-fn run_chest(game: &mut Game<'_>, (number, works): (usize, &'static Works), room: &'static Room) {
+fn run_chest(game: &mut Game<'_>, (number, works): (usize, &Works), room: usize) {
     let land = number as u64 + 1;
-    let Some((place, treasure)) = chest_of(room).zip(room.holds) else {
+    let plan = &works.plan.rooms[room];
+    let Some((place, treasure)) = plan.chest().zip(plan.holds) else {
         return;
     };
     let state = game.bytes_mut();
@@ -658,7 +786,7 @@ fn run_chest(game: &mut Game<'_>, (number, works): (usize, &'static Works), room
 }
 
 fn take(state: &mut GameState, (number, works): (usize, &Works), treasure: Treasure) -> u16 {
-    let [small, great] = works.customs.key_messages;
+    let [small, great, map] = works.customs.key_messages;
     match treasure {
         Treasure::Key => {
             state.add_number(fact::keys(number), 1);
@@ -668,14 +796,18 @@ fn take(state: &mut GameState, (number, works): (usize, &Works), treasure: Treas
             state.set_flag(fact::great_key(number), true);
             great
         }
+        Treasure::Map => {
+            state.set_flag(fact::map(number), true);
+            map
+        }
         _ => (works.customs.give)(state, treasure),
     }
 }
 
 /// The way out appears in the middle of a room whose ruler fell.
-pub fn show_way_out(state: &mut GameState, number: usize, works: &Works, room: (i64, i64)) {
-    let (left, top) = corner(room);
-    let place = (left + ROOM.0 / 2, top + 1);
+pub fn show_way_out(state: &mut GameState, number: usize, works: &Works, room: usize) {
+    let [columns, rows] = works.plan.rooms[room].bounds();
+    let place = (i64::midpoint(columns.start, columns.end), rows.start + 1);
     state.set_land_tile(number as u64 + 1, place, works.tiles.light);
 }
 
@@ -685,4 +817,33 @@ pub fn leaves(state: &GameState, works: &Works) -> bool {
     let (_, row) = works.plan.doorway();
     place.1 >= row + 2
         || works.grid.is_inside(place) && state.land_tile(place) == Some(works.tiles.light)
+}
+
+/// Makes a game fit the plan that its dungeon has now. One that was saved with
+/// another plan forgets what happened to rooms that are not there any more:
+/// who fell stays fallen, and the rest is as in the beginning. Returns whether
+/// that was so.
+pub fn settle(state: &mut GameState, number: usize, works: &Works) -> bool {
+    let (land, edition) = (number as u64 + 1, works.plan.edition());
+    let before = state.number(fact::edition(number));
+    if before == edition {
+        return false;
+    }
+    let mut knows = before != 0 || state.flag(fact::fell(number));
+    for fact in fact::of_plan(number) {
+        knows |= state.flag(fact);
+        state.set_number(fact, 0);
+    }
+    state.forget_land(land);
+    state.set_number(fact::edition(number), edition);
+    if state.flag(fact::fell(number)) {
+        let mut rulers = works.plan.rooms.iter();
+        if let Some(ruler) = rulers.find(|room| room.role == Role::Ruler) {
+            let all = works.grid.inhabitants.iter();
+            for one in all.filter(|one| ruler.has(tile_of(one.place))) {
+                state.set_gone(land, one.number, true);
+            }
+        }
+    }
+    knows
 }

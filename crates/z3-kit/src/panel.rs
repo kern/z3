@@ -1,5 +1,5 @@
-//! Parts of what is shown on the screen above everything: bars, a frame, the
-//! map of a dungeon, and darkness.
+//! Parts of what is shown on the screen above everything: bars, a frame
+//! and darkness.
 
 use std::sync::{Arc, LazyLock};
 
@@ -9,6 +9,7 @@ use z3_engine::land::WidePlace;
 use z3_engine::numbers::Amount;
 
 use crate::art::{self, Color, shade};
+use crate::chart;
 use crate::dungeon::{self, Works, fact};
 use crate::foes::Foes;
 use crate::gear::Gear;
@@ -124,7 +125,7 @@ pub fn show_champion(state: &mut GameState, foes: &Foes) {
 pub fn show_dungeon(state: &mut GameState, number: usize, works: &Works) {
     let glows = glows(state);
     show_darkness(state, number, works, &glows);
-    show_map(state, number, works);
+    chart::show(state, number, works);
     let keys = state.number(fact::keys(number));
     show_on_screen(state, &picture("key"), 185, 24);
     write(state, &keys.to_string(), 194, 30, LIGHT);
@@ -147,51 +148,6 @@ fn glows(state: &GameState) -> Vec<(WidePlace, i64)> {
     .collect()
 }
 
-/// The rooms that the hero has seen, and where they are.
-fn show_map(state: &mut GameState, number: usize, works: &Works) {
-    const ROOM: (i64, i64) = (11, 9);
-    let hero = works
-        .plan
-        .room_at(stage::hero_tile(state))
-        .map(|room| room.at);
-    let seen: Vec<_> = works
-        .plan
-        .rooms
-        .iter()
-        .map(|room| {
-            let solved = dungeon::is_solved(state, number as u64 + 1, works, room);
-            (room.at, state.flag(fact::seen(number, room.at)), solved)
-        })
-        .collect();
-    let blinks = state.number(stage::facts::TURNS) / 16 % 2 == 0;
-    let size = (
-        works.plan.size.0 * ROOM.0 + 3,
-        works.plan.size.1 * ROOM.1 + 3,
-    );
-    let map = art::paint(size.0 as usize, size.1 as usize, |x, y| {
-        let (x, y) = (i64::from(x) - 2, i64::from(y) - 2);
-        let at = (x.div_euclid(ROOM.0), y.div_euclid(ROOM.1));
-        let (x, y) = (x.rem_euclid(ROOM.0), y.rem_euclid(ROOM.1));
-        let inside = x < ROOM.0 - 1 && y < ROOM.1 - 1;
-        let known = seen.iter().find(|(room, ..)| *room == at);
-        match known {
-            Some((_, true, solved)) if inside => {
-                let here = hero == Some(at) && (3..7).contains(&x) && (2..6).contains(&y);
-                if here && blinks {
-                    [120, 255, 150, 255]
-                } else if *solved {
-                    [104, 128, 190, 230]
-                } else {
-                    [176, 120, 120, 230]
-                }
-            }
-            Some((_, false, _)) if inside => [44, 44, 74, 200],
-            _ => [14, 14, 30, 160],
-        }
-    });
-    show_on_screen(state, &map, 248 - size.0, 216 - size.1);
-}
-
 /// Darkness over a room whose braziers do not all burn. There is light around
 /// the hero, everything that burns and `glows`, with how far each reaches.
 fn show_darkness(state: &mut GameState, number: usize, works: &Works, glows: &[(WidePlace, i64)]) {
@@ -201,7 +157,8 @@ fn show_darkness(state: &mut GameState, number: usize, works: &Works, glows: &[(
     let Some(room) = works.plan.room_at(stage::hero_tile(state)) else {
         return;
     };
-    if !room.dark {
+    let plan = &works.plan.rooms[room];
+    if !plan.dark {
         return;
     }
     let (lit, all) = dungeon::braziers(state, number as u64 + 1, works, room);
@@ -214,7 +171,7 @@ fn show_darkness(state: &mut GameState, number: usize, works: &Works, glows: &[(
         return;
     }
     let mut lights: Vec<(WidePlace, i64)> = vec![(stage::middle(state), 62)];
-    for (place, letter) in dungeon::places(room) {
+    for (place, letter) in plan.places() {
         let burns = letter == b'B' && state.land_tile(place) == Some(works.tiles.burning);
         if burns || letter == b'L' {
             lights.push(((place.0 * 16 + 8, place.1 * 16 + 8), 58));

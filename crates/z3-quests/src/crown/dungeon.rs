@@ -15,14 +15,14 @@ const CUSTOMS: Customs = Customs {
     kind_of: |letter| FOES.named(letter),
     counts: |kind| FOES.counts(kind),
     give,
-    key_messages: [words::GOT_KEY, words::GOT_GREAT_KEY],
+    key_messages: [words::GOT_KEY, words::GOT_GREAT_KEY, words::GOT_MAP],
 };
 
 pub static DUNGEONS: Dungeons = Dungeons(&WORKS);
 static WORKS: [LazyLock<Works>; 3] = [
-    LazyLock::new(|| build(&maps::DUNGEONS[0], CUSTOMS)),
-    LazyLock::new(|| build(&maps::DUNGEONS[1], CUSTOMS)),
-    LazyLock::new(|| build(&maps::DUNGEONS[2], CUSTOMS)),
+    LazyLock::new(|| build(maps::DUNGEONS[0].draw(), CUSTOMS)),
+    LazyLock::new(|| build(maps::DUNGEONS[1].draw(), CUSTOMS)),
+    LazyLock::new(|| build(maps::DUNGEONS[2].draw(), CUSTOMS)),
 ];
 
 fn give(state: &mut GameState, treasure: Treasure) -> u16 {
@@ -40,6 +40,8 @@ fn give(state: &mut GameState, treasure: Treasure) -> u16 {
             state.add_number(fact::POTIONS, 1);
             words::GOT_POTION
         }
-        Treasure::Key | Treasure::GreatKey => unreachable!("the dungeon keeps its keys"),
+        Treasure::Key | Treasure::GreatKey | Treasure::Map => {
+            unreachable!("the dungeon keeps its keys")
+        }
     }
 }

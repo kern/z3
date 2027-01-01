@@ -7,8 +7,7 @@ use z3_engine::land::{Ground, TilePlace, WidePlace};
 use z3_engine::numbers::Amount;
 
 use crate::adventure::Adventure;
-use crate::dungeon::{self, ROOM, Room, Works, fact};
-use crate::foes::Rank;
+use crate::dungeon::{self, ROOM, Role, Room, Works, corner, fact};
 use crate::pilot::{self, A, B, DOWN, L, LEFT, RIGHT, UP, WAYS, Ways, X, Y};
 use crate::shop::Errand;
 use crate::stage::{self, facts, middle_of_character, tile_of};
@@ -268,7 +267,25 @@ impl Guide {
         let edge = kind.size.reach() - 8;
         let near = |from: i64, to: i64| to + (from - to).clamp(-edge, edge);
         let place = (near(x - 8, place.0), near(y - 8, place.1));
-        Some(pilot::fight(state, place, turn))
+        let buttons = pilot::fight(state, place, turn);
+        // Around a pillar between the two.
+        let to = [
+            (UP, (0, -1)),
+            (DOWN, (0, 1)),
+            (LEFT, (-1, 0)),
+            (RIGHT, (1, 0)),
+        ];
+        let to = to.iter().find(|(button, _)| buttons & button != 0);
+        let is_blocked = to.is_some_and(|(_, way)| {
+            let next = (ways.from.0 + way.0, ways.from.1 + way.1);
+            self.step_over(state, next) != Some(Step::Walk)
+        });
+        let around = is_blocked && tile != ways.from && ways.far(tile).is_some();
+        Some(if around {
+            self.go(state, ways, tile, turn)
+        } else {
+            buttons
+        })
     }
 
     /// Goes as close as possible to a place out of reach in a dungeon. Whoever
@@ -283,7 +300,8 @@ impl Guide {
     ) -> Option<u16> {
         let (_, works) = self.adventure.dungeons.current(state)?;
         let room = works.plan.room_at(ways.from)?;
-        let near = dungeon::places(room).filter_map(|(place, _)| Some((place, ways.far(place)?)));
+        let near = works.plan.rooms[room].places();
+        let near = near.filter_map(|(place, _)| Some((place, ways.far(place)?)));
         let mut near: Vec<_> = near.filter(|(_, far)| *far < 40).collect();
         near.sort_by_key(|((x, y), far)| ((x - column).abs() + (y - row).abs(), *far, *x, *y));
         let &(goal, _) = near.get(lures(turn).unwrap_or(0) % near.len().max(1))?;
@@ -308,12 +326,24 @@ impl Guide {
                 goals.push((far + more, place, goal));
             }
         };
-        for room in works.plan.rooms {
-            if let Some(chest) = dungeon::chest_of(room)
+        for (room, plan) in works.plan.rooms.iter().enumerate() {
+            if let Some(chest) = plan.chest()
                 && state.land_tile(chest) == Some(works.tiles.chest)
             {
                 for way in WAYS {
                     add((chest.0 - way.0, chest.1 - way.1), Goal::Open(way), 0);
+                }
+            }
+            let land = number as u64 + 1;
+            if plan.chest() == Some(ways.from) && dungeon::is_solved(state, land, works, room) {
+                // A chest only appears where nobody stands.
+                for way in WAYS {
+                    add((ways.from.0 + way.0, ways.from.1 + way.1), Goal::Visit, 0);
+                }
+            }
+            for (place, letter) in plan.places() {
+                if letter == b'x' && state.land_tile(place) == Some(works.tiles.plate) {
+                    add(place, Goal::Visit, 0);
                 }
             }
             if bow.is_some() {
@@ -326,7 +356,7 @@ impl Guide {
             }
         }
         if state.flag(fact::fell(number)) {
-            let mut all = works.plan.rooms.iter().flat_map(dungeon::places);
+            let mut all = works.plan.rooms.iter().flat_map(Room::places);
             let light = Some(works.tiles.light);
             if let Some((place, _)) = all.find(|(place, _)| state.land_tile(*place) == light) {
                 add(place, Goal::Visit, 1000);
@@ -345,7 +375,11 @@ impl Guide {
                 0 => toward(way) | tap(A, turn),
                 aside => aside,
             },
-            (Goal::Light(way), Some(bow)) if aside == 0 => self.use_weapon(state, bow, way, turn),
+            // How far away it is does not matter, only the line.
+            (Goal::Light(way), Some(bow)) => match line_up(state, place, way, turn) {
+                0 => self.use_weapon(state, bow, way, turn),
+                aside => aside,
+            },
             _ => aside,
         }
     }
@@ -357,32 +391,29 @@ impl Guide {
         state: &GameState,
         ways: &Ways,
         (number, works): (usize, &Works),
-        room: &'static Room,
+        room: usize,
         turn: u64,
     ) -> Option<(TilePlace, i64)> {
         let land = number as u64 + 1;
-        let is_here = works
-            .plan
-            .room_at(ways.from)
-            .is_some_and(|own| own.at == room.at);
-        let seen = is_here || state.flag(fact::seen(number, room.at));
+        let is_here = works.plan.room_at(ways.from) == Some(room);
+        let seen = is_here || state.flag(fact::seen(number, room));
         if seen && !dungeon::has_foes(state, land, works, room) {
             return None;
         }
-        let foes = self.adventure.foes;
-        let has_ruler = dungeon::places(room).any(|(_, letter)| {
-            let kind = foes.named(letter).and_then(|kind| foes.get(kind));
-            kind.is_some_and(|kind| kind.rank == Rank::Ruler)
-        });
-        let (left, top) = dungeon::corner(room.at);
+        let plan = &works.plan.rooms[room];
+        let has_ruler = plan.role == Role::Ruler;
         // Whoever is left may be anywhere, so look into the corners too.
-        let (across, down) = if is_here {
-            [(1, 1), (12, 8), (12, 1), (1, 8), (6, 5)][(turn / 200 % 5) as usize]
+        const CORNERS: [(i64, i64); 5] = [(1, 1), (12, 8), (12, 1), (1, 8), (6, 5)];
+        let (cell, (across, down)) = if is_here {
+            let part = (turn / 200) as usize;
+            let cells = &plan.cells;
+            (cells[part / 5 % cells.len()], CORNERS[part % 5])
         } else {
-            (6, 5)
+            (plan.cells[0], (ROOM.0 / 2 - 1, ROOM.1 / 2))
         };
-        let place = (0..ROOM.0 * ROOM.1)
-            .map(|place| (left + place % ROOM.0, top + place / ROOM.0))
+        let (left, top) = corner(cell);
+        let places = plan.places().map(|(place, _)| place);
+        let place = places
             .filter(|place| ways.far(*place).is_some())
             .min_by_key(|(x, y)| (x - left - across).abs() + (y - top - down).abs())?;
         let more = match (is_here, has_ruler) {
@@ -441,18 +472,20 @@ fn dodge(state: &GameState) -> Option<u16> {
 }
 
 /// Places in line with a cold brazier, and the way to shoot from there.
-fn shots(state: &GameState, works: &Works, room: &'static Room) -> Vec<(TilePlace, (i64, i64))> {
+fn shots(state: &GameState, works: &Works, room: usize) -> Vec<(TilePlace, (i64, i64))> {
     const FAR: i64 = 9;
     let is_cold = |place: TilePlace| state.land_tile(place) == Some(works.tiles.cold);
     let is_free = |place: TilePlace| {
-        let own = works.plan.room_at(place);
-        own.is_some_and(|own| own.at == room.at)
+        works.plan.rooms[room].has(place)
             && state
                 .land_tile(place)
                 .is_some_and(|tile| !works.grid.stops_shots(tile))
     };
     let mut shots = Vec::new();
-    for (brazier, _) in dungeon::places(room).filter(|(place, _)| is_cold(*place)) {
+    for (brazier, _) in works.plan.rooms[room]
+        .places()
+        .filter(|(place, _)| is_cold(*place))
+    {
         for way in WAYS {
             let line = (1..=FAR).map(|away| (brazier.0 - way.0 * away, brazier.1 - way.1 * away));
             let free = line.take_while(|place| is_free(*place));

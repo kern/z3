@@ -109,6 +109,20 @@ impl Adventure {
         if stage::begin(runner, game, &self.beginning) {
             game.set_amount(Amount::Magic, self.gear.magic);
         }
+        if game.memory().scene().module == stage::LOAD_FILE {
+            self.settle(game.bytes_mut());
+        }
+    }
+
+    /// Makes a game that was saved with other dungeons fit those of today.
+    fn settle(&self, state: &mut GameState) {
+        let inside = self.dungeons.current(state).map(|(number, _)| number);
+        for (number, works) in self.dungeons.0.iter().enumerate() {
+            let changed = dungeon::settle(state, number, works);
+            if changed && inside == Some(number) {
+                self.place(state, 0, self.doors[number].outside);
+            }
+        }
     }
 
     /// Runs everything that is not alive. `outdoors` does what there is on
@@ -176,14 +190,18 @@ impl Adventure {
     }
 
     fn enter(&self, state: &mut GameState, land: u64, place: TilePlace) {
+        self.place(state, land, place);
+        state.set_flag(facts::SAVE, true);
+        stage::play(state, sounds::OPENED);
+    }
+
+    fn place(&self, state: &mut GameState, land: u64, place: TilePlace) {
         let (x, y) = standing_on(place);
         // Ways are two tiles wide, and the hero comes in the middle.
         let place = (x + 8, y);
         state.set_number(self.numbers.entry[0], place.0);
         state.set_number(self.numbers.entry[1], place.1);
         state.enter_land(Arrival { land, place });
-        state.set_flag(facts::SAVE, true);
-        stage::play(state, sounds::OPENED);
     }
 
     fn song(&self, state: &GameState) -> u64 {

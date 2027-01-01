@@ -372,7 +372,7 @@ flashes in the original's colors, or tinted ones for a sheet's own characters.
 
 | Quest | Shows |
 | --- | --- |
-| The Hollow Crown (`crown/`) | A whole adventure: an isle with a village, a shop and a smith; three dungeons with keys, darkness, ice and cracked walls; four weapons and 18 kinds of foes, among them four rulers |
+| The Hollow Crown (`crown/`) | A whole adventure: an isle with a village, a shop and a smith; three drawn dungeons with maps, keys, loops, darkness, ice and cracked walls; four weapons and 18 kinds of foes, among them four rulers |
 | Far Shores (`shores.rs`) | An endless land made up from its places' numbers, billions of tiles from its corner |
 | Slime Garden (`garden.rs`) | Fights, health in the thousands, gates that open for good |
 | Clockwork Paths (`clockwork.rs`) | Clocks, plates and tiles that change by the quest's own rules |
@@ -383,13 +383,14 @@ a `Land` with the tiles, and `QuestScenes` with what characters do. Add it to
 `SHELF` in `shelf.rs`. The parts are in `z3-kit`: `stage.rs` has the hero's picture, hearts, saving and waking
 up after fainting; `terrain.rs` has borders and large pieces; `masonry.rs` draws walls, pits and water
 whose edges meet at every corner; `dungeon.rs` runs dungeons that are
-written as plans, with keys, doors, chests, braziers and traps; `natives/`
+written as plans, with keys, doors, chests, braziers and traps, and
+`architect.rs` draws such plans; `chart.rs` shows the map of one; `natives/`
 has what more than a hundred of the original's creatures do, for any quest to give to its own;
 `foes.rs` picks from them, and `habits.rs` has the small moves in between; `things.rs` and `looks.rs` have what flies or lies
 around; `gear.rs` runs weapons, magic and potions from a list of what the hero can
 find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `partner.rs` someone who goes
 with the hero; `panel.rs` shows what the hero
-carries, a dungeon's map and darkness; `pilot.rs` finds ways, so a test
+carries, and darkness; `pilot.rs` finds ways, so a test
 can play the quest to its end.
 
 For a whole adventure like The Hollow Crown there is more, and `crown/` shows how to
@@ -400,6 +401,18 @@ as leaping, swooping, vanishing and spraying; `meadow.rs` has the ground outdoor
 `adventure.rs` runs the ways in and out, music, messages and the end; and `guide.rs`
 plays all of it by itself. What stays in the quest is its maps, words, prices,
 numbers and story.
+
+Dungeons are drawn, not written out. A quest gives the architect a `Recipe`: a
+seed, how many rooms, which weapon lies there and what it does, who lives there,
+and a few rooms of its own drawn by hand. The rules are those of the original's
+dungeons: rooms of one to four cells with cut corners, walls to go around, pits and
+water; small keys for any door; the weapon behind a captain, the great key where
+only that weapon leads, and the ruler behind the great door; and at least two
+loops, some of them short ways back that open from the far side. `proof.rs` then
+walks over every tile of a plan and tries every order of using the keys. A plan
+where the hero could get stuck is thrown away. The same seed always gives the
+same dungeon. When a later version draws another one, a saved game keeps the hero
+and every ruler that fell, and forgets doors and chests that are not there any more.
 
 Saved games know a changed tile by its name, not its number: `Looks::call` names
 every tile that something turns into. New pictures may renumber tiles; a name must
