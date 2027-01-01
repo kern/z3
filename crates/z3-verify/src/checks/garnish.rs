@@ -4,10 +4,10 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use z3_game::garnish_scenes::GarnishScenes;
 use z3_game::{
     sprite::{Sprite, SpriteHooks},
-    sprite_main_bank0::{SpriteMainBank0, SpriteMainBank0Runtime},
-    sprite_main_bank1::SpriteMainBank1Runtime,
-    sprite_main_bank2a::SpriteMainBank2aRuntime,
-    sprite_main_bank2b::SpriteMainBank2bRuntime,
+    folk::{Folk, FolkRuntime},
+    creatures::CreaturesRuntime,
+    rulers::RulersRuntime,
+    dwellers::DwellersRuntime,
 };
 use z3_verify::image_session::ImageSession;
 use z3_verify::memory::WRAM_SIZE;
@@ -19,10 +19,10 @@ impl SpriteHooks for Hooks {
         Sprite::new(ram.bytes_mut(), self).run_scene(slot, effect);
     }
 }
-impl SpriteMainBank0Runtime for Hooks {}
-impl SpriteMainBank1Runtime for Hooks {}
-impl SpriteMainBank2aRuntime for Hooks {}
-impl SpriteMainBank2bRuntime for Hooks {}
+impl FolkRuntime for Hooks {}
+impl CreaturesRuntime for Hooks {}
+impl RulersRuntime for Hooks {}
+impl DwellersRuntime for Hooks {}
 
 #[derive(Clone, Copy, Debug)]
 struct Case {
@@ -64,7 +64,7 @@ impl Checker {
         let mut session = ImageSession::new(&mut self.actual);
         let mut ram = session.ram();
         let actual_result = if case.op < 8 {
-            let mut bank = SpriteMainBank0 {
+            let mut bank = Folk {
                 game: &mut ram,
                 runtime: &mut hooks,
             };
@@ -526,7 +526,7 @@ mod tests {
         let mut session = ImageSession::new(&mut bytes);
         let mut ram = session.ram();
         let mut hooks = Hooks;
-        let bank = SpriteMainBank0 {
+        let bank = Folk {
             game: &mut ram,
             runtime: &mut hooks,
         };
@@ -544,7 +544,7 @@ mod tests {
         let mut session = ImageSession::new(&mut bytes);
         let mut ram = session.ram();
         let mut hooks = Hooks;
-        let _ = SpriteMainBank0 {
+        let _ = Folk {
             game: &mut ram,
             runtime: &mut hooks,
         }

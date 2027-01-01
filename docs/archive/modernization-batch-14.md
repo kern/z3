@@ -1,6 +1,6 @@
 # Modernization batch 14: state mapping layer and Rust-owned garnish pool
 
-> Since [the boundary work](quest-engine-boundary.md): `GameMemory` is `GameState`,
+> Since [the boundary work](../quest-engine-boundary.md): `GameMemory` is `GameState`,
 > `LegacyMapped` is `Stored` and works with field names, and the bytes are in
 > the engine's `fields/store.rs`; `z3-mapping` only pairs them with addresses.
 

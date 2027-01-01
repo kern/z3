@@ -1,6 +1,6 @@
 # Modernization batch 15: the engine and the quest are separate crates
 
-> Continued in [the boundary index](quest-engine-boundary.md), which describes the
+> Continued in [the boundary index](../quest-engine-boundary.md), which describes the
 > crates as they are now. The numbers under Verification are from this batch.
 
 Parent baseline: [batch 14](modernization-batch-14.md).

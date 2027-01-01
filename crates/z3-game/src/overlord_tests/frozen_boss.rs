@@ -1,5 +1,5 @@
 //! Frozen original dc325d5 raw boss helpers; kept independent of domain APIs.
-use crate::{game::Game as Ram, sprite_main_bank2a::SpriteMainBank2aRuntime};
+use crate::{game::Game as Ram, rulers::RulersRuntime};
 use z3_verify::mapping::OriginalAccess;
 const OVERLORD_X_LO: usize = 0xb08;
 const OVERLORD_GEN1: usize = 0xb28;
@@ -10,7 +10,7 @@ pub(super) struct FrozenBoss<'a, 'r, R> {
     pub ram: &'a mut Ram<'r>,
     pub runtime: &'a mut R,
 }
-impl<R: SpriteMainBank2aRuntime> FrozenBoss<'_, '_, R> {
+impl<R: RulersRuntime> FrozenBoss<'_, '_, R> {
     pub fn helmasaur_king_initialize(&mut self, k: usize) {
         self.ram.write_u8(OVERLORD_GEN1 + 7, 0x30);
         self.ram.write_u8(OVERLORD_GEN1 + 5, 0x80);

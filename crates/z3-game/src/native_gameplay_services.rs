@@ -10,14 +10,14 @@ use crate::dungeon_scenes::DungeonScenes;
 use crate::palette_scenes::PaletteScenes;
 use crate::pond_scenes::PondScenes;
 use crate::{
+    folk::FolkRuntime,
     game::Game,
     integration::NativeGameServices,
     sprite::{DrawMultipleData, PrepCelCoordsRet, Sprite, SpriteHitBox, SpriteSpawnInfo},
-    sprite_main_bank0::SpriteMainBank0Runtime,
 };
 use z3_engine::turn::native_gameplay_services::{with_dungeon, with_gfx};
 
-impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_> {
+impl crate::creatures::CreaturesRuntime for NativeGameServices<'_> {
     fn draw_single_large(&mut self, game: &mut Game<'_>, k: usize) {
         let mut s = Sprite::new(game.bytes_mut(), self);
         s.sprite_draw_single_large(k);
@@ -86,7 +86,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         crate::tagalong::initialize(game, self);
     }
     fn active_cross_bank(&mut self, game: &mut Game<'_>, k: usize, kind: u8) {
-        if (crate::sprite_main_bank0::SpriteMainBank0 {
+        if (crate::folk::Folk {
             game,
             runtime: self,
         })
@@ -94,7 +94,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         {
             return;
         }
-        if (crate::sprite_main_bank2b::SpriteMainBank2b {
+        if (crate::dwellers::Dwellers {
             game,
             runtime: self,
         })
@@ -102,7 +102,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         {
             return;
         }
-        let is_known = (crate::sprite_main_bank2a::SpriteMainBank2a {
+        let is_known = (crate::rulers::Rulers {
             game,
             runtime: self,
         })
@@ -110,7 +110,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         assert!(is_known, "no routine for characters of kind {kind:#x}");
     }
     fn prep_cross_bank(&mut self, game: &mut Game<'_>, k: usize, kind: u8) {
-        if (crate::sprite_main_bank2b::SpriteMainBank2b {
+        if (crate::dwellers::Dwellers {
             game,
             runtime: self,
         })
@@ -118,7 +118,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         {
             return;
         }
-        let _ = (crate::sprite_main_bank2a::SpriteMainBank2a {
+        let _ = (crate::rulers::Rulers {
             game,
             runtime: self,
         })
@@ -210,27 +210,27 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         with_gfx(self, game, |g| g.palette_filter_wish_ponds());
     }
     fn wish_pond_item_cel_flag(&mut self, graphics: u8) -> u8 {
-        crate::sprite_main_bank0::WISH_POND_CEL_FLAGS[usize::from(graphics)]
+        crate::folk::WISH_POND_CEL_FLAGS[usize::from(graphics)]
     }
     fn receive_item_draw_kind(&mut self, graphics: u8) -> u8 {
         crate::misc::RECEIVE_ITEM_TAB1[usize::from(graphics)]
     }
     fn initialized_segmented(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_initialized_segmented(k);
     }
     fn swamola_initialize_segments(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_prep_swamola_initialize_segments(k);
     }
     fn blind_prepare_battle(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -242,63 +242,63 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         game.set_sprite_graphics(k, [2, 10][direction]);
     }
     fn cutscene_agahnim_spawn_zelda(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .cutscene_agahnim_spawn_zelda_on_altar(k);
     }
     fn vitreous_spawn_smaller_eyes(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .vitreous_spawn_smaller_eyes(k);
     }
     fn spawn_bully(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .spawn_bully(k);
     }
     fn trinexx_components_initialize(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .trinexx_components_initialize(k);
     }
     fn helmasaur_king_initialize(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .helmasaur_king_initialize(k);
     }
     fn prep_snitches(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_prep_snitches(k);
     }
     fn heart_upgrade_check_obtained(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .heart_upgrade_check_if_already_obtained(k);
     }
     fn arrghus_handle_puffs(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .arrghus_handle_puffs(k);
     }
     fn talking_tree_spawn_eyeball(&mut self, game: &mut Game<'_>, k: usize, direction: u8) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -324,14 +324,14 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         game.set_sprite_flags2(spawned, game.sprite(spawned).flags2() | 4);
     }
     fn priest_spawn_mantle(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .priest_spawn_mantle(k);
     }
     fn vulture_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -365,18 +365,18 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
             &mut info,
             slot as i32,
         );
-        self.scenes.last_bank1_spawn = (v >= 0).then_some((v as usize, info));
+        self.scenes.last_creature_spawn = (v >= 0).then_some((v as usize, info));
         (v >= 0).then_some(v as usize)
     }
     fn moldorm_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .moldorm_draw(k);
     }
     fn giant_moldorm_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -389,14 +389,14 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         self.enhanced_features0 & z3_engine::features::FEATURE_MISC_BUG_FIXES != 0
     }
     fn antfairy_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_draw_antfairy(k);
     }
     fn chicken_incr_subtype2(&mut self, game: &mut Game<'_>, k: usize, amount: u8) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -475,7 +475,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         ((info.x | info.y) >> 8) as u8
     }
     fn flute_boy_check_if_player_close(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -485,35 +485,35 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         crate::tagalong::sprite_become_follower(game, self, k);
     }
     fn hobo_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .hobo_draw(k);
     }
     fn elder_wife_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .elder_wife_draw(k);
     }
     fn elder_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .elder_draw(k);
     }
     fn sprite_sahasrahla(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_sahasrahla(k);
     }
     fn sprite_aginah(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -531,7 +531,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         game.drawing_mut().size_cursor = game.drawing().size_cursor.wrapping_add(1);
     }
     fn spawn_small_splash(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        let v = crate::sprite_main_bank0::SpriteMainBank0 {
+        let v = crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -539,7 +539,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         (v >= 0).then_some(v as usize)
     }
     fn garnish_alloc(&mut self, game: &mut Game<'_>) -> usize {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -547,7 +547,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         .max(0) as usize
     }
     fn garnish_alloc_force(&mut self, game: &mut Game<'_>) -> usize {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -562,14 +562,14 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         .link_reset_properties_c();
     }
     fn landmine_check_detonation_from_hammer(&mut self, game: &mut Game<'_>, k: usize) -> bool {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .landmine_check_detonation_from_hammer(k)
     }
     fn spawn_bomb(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -579,14 +579,14 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         crate::overworld::draw_map16_persist(game, self.assets, pos, tile);
     }
     fn thief_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .thief_draw(k);
     }
     fn fortune_teller_light_or_dark_world(&mut self, game: &mut Game<'_>, k: usize, dark: bool) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -604,70 +604,70 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         Sprite::new(game.bytes_mut(), self).sprite_prep_and_draw_single_large_no_prep(k, &v);
     }
     fn octoballoon_find(&mut self, game: &mut Game<'_>) -> bool {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .octoballoon_find()
     }
     fn sprite_uncle(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_uncle(k);
     }
     fn sprite_priest(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_priest(k);
     }
     fn sprite_sanctuary_mantle(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_sanctuary_mantle(k);
     }
     fn sprite_evil_barrier(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_evil_barrier(k);
     }
     fn tutorial_soldier_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .tutorial_soldier_draw(k);
     }
     fn medallion_tablet_main(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .medallion_tablet_main(k);
     }
     fn sprite_dust_cloud(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_dust_cloud(k);
     }
     fn rupee_pull_spawn_prize(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .rupee_pull_spawn_prize(k);
     }
     fn spawn_poof_garnish(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -677,7 +677,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         crate::overworld_scenes::open_gargoyles_domain(game, self.assets);
     }
     fn spawn_dust_cloud(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        let v = crate::sprite_main_bank0::SpriteMainBank0 {
+        let v = crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -685,21 +685,21 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         (v >= 0).then_some(v as usize)
     }
     fn talking_tree_mouth(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .talking_tree_mouth(k);
     }
     fn talking_tree_eye(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .talking_tree_eye(k);
     }
     fn sprite_mad_batter_bolt(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -723,21 +723,21 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         crate::overworld_scenes::create_pyramid_hole(game, self.assets);
     }
     fn garnish_spawn_pyramid_debris(&mut self, game: &mut Game<'_>, x: i8, y: i8, xv: i8, yv: i8) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .garnish_spawn_pyramid_debris(x, y, xv, yv);
     }
     fn faerie_handle_movement(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .faerie_handle_movement(k);
     }
     fn find_empty_bottle(&mut self, game: &mut Game<'_>) -> Option<usize> {
-        let v = crate::sprite_main_bank2b::SpriteMainBank2b {
+        let v = crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
@@ -745,14 +745,14 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         (v >= 0).then_some(v as usize)
     }
     fn fish_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .fish_draw(k);
     }
     fn sprite_wish_pond3(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -769,20 +769,20 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         .add_happiness_pond_rupees(choice);
     }
     fn spawn_dynamic(&mut self, game: &mut Game<'_>, source: usize, kind: u8) -> Option<usize> {
-        self.scenes.last_bank1_spawn = None;
+        self.scenes.last_creature_spawn = None;
         let mut info = SpriteSpawnInfo::default();
         let mut sprite = Sprite::new(game.bytes_mut(), self);
         let slot = sprite.sprite_spawn_dynamically(source, kind, &mut info);
         if slot < 0 {
             None
         } else {
-            self.scenes.last_bank1_spawn = Some((slot as usize, info));
+            self.scenes.last_creature_spawn = Some((slot as usize, info));
             Some(slot as usize)
         }
     }
 
     fn spawn_dynamic_xy(&mut self, game: &mut Game<'_>, source: usize, kind: u8) -> Option<usize> {
-        self.scenes.last_bank1_spawn = None;
+        self.scenes.last_creature_spawn = None;
         let mut info = SpriteSpawnInfo::default();
         let mut sprite = Sprite::new(game.bytes_mut(), self);
         let slot = sprite.sprite_spawn_dynamically(source, kind, &mut info);
@@ -798,11 +798,11 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     fn set_spawned_coordinates(&mut self, game: &mut Game<'_>, slot: usize) {
         if self
             .scenes
-            .last_bank1_spawn
+            .last_creature_spawn
             .as_ref()
             .is_some_and(|(spawned, _)| *spawned == slot)
         {
-            let (_, info) = self.scenes.last_bank1_spawn.take().unwrap();
+            let (_, info) = self.scenes.last_creature_spawn.take().unwrap();
             Sprite::new(game.bytes_mut(), self).sprite_set_spawned_coordinates(slot, info);
         }
     }
@@ -891,7 +891,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     }
 }
 
-impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'_> {
+impl crate::rulers::RulersRuntime for NativeGameServices<'_> {
     fn direction_to_face_link_with_differences(
         &mut self,
         game: &mut Game<'_>,
@@ -906,7 +906,7 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         let mut info = SpriteSpawnInfo::default();
         let slot =
             Sprite::new(game.bytes_mut(), self).sprite_spawn_dynamically(source, kind, &mut info);
-        self.scenes.last_bank2a_spawn = (slot >= 0).then_some((slot as usize, info));
+        self.scenes.last_ruler_spawn = (slot >= 0).then_some((slot as usize, info));
         (slot >= 0).then_some(slot as usize)
     }
     fn spawn_dynamic_ex(
@@ -923,21 +923,21 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             &mut info,
             slot as i32,
         );
-        self.scenes.last_bank2a_spawn = (spawned >= 0).then_some((spawned as usize, info));
+        self.scenes.last_ruler_spawn = (spawned >= 0).then_some((spawned as usize, info));
         (spawned >= 0).then_some(spawned as usize)
     }
     fn set_spawned_coordinates(&mut self, game: &mut Game<'_>, slot: usize) {
         let info = self
             .scenes
-            .last_bank2a_spawn
+            .last_ruler_spawn
             .take()
             .filter(|(spawned, _)| *spawned == slot)
             .map(|(_, info)| info)
-            .expect("bank2a spawn info must match coordinate-copy slot");
+            .expect("ruler spawn info must match coordinate-copy slot");
         Sprite::new(game.bytes_mut(), self).sprite_set_spawned_coordinates(slot, info);
     }
     fn spawn_fire_phlegm(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        let slot = crate::sprite_main_bank2b::SpriteMainBank2b {
+        let slot = crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
@@ -945,21 +945,21 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         (slot >= 0).then_some(slot as usize)
     }
     fn spawn_boss_poof(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .spawn_boss_poof(k)
     }
     fn spawn_poof_garnish(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_spawn_poof_garnish(k);
     }
     fn garnish_flame_trail(&mut self, game: &mut Game<'_>, k: usize, low: bool) -> usize {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -969,7 +969,7 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         crate::misc::sprite_sfx1_with_pan(game, self, k, sound);
     }
     fn spawn_probe_always(&mut self, game: &mut Game<'_>, k: usize, direction: u8) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -1039,7 +1039,7 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         self.scenes.last_sprite_cel = v;
     }
     fn antfairy_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -1067,21 +1067,21 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         Sprite::<Self>::sprite_convert_velocity_to_angle(x, y)
     }
     fn garnish_alloc_overwrite_old(&mut self, game: &mut Game<'_>) -> usize {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .garnish_alloc_overwrite_old()
     }
     fn garnish_alloc_overwrite_old_low(&mut self, game: &mut Game<'_>) -> usize {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .garnish_alloc_overwrite_old_low()
     }
     fn spawn_fireball(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -1217,7 +1217,7 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         );
     }
     fn transmute_to_bomb(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -1253,28 +1253,28 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
             .max(0) as usize
     }
     fn giant_moldorm_draw_segment(&mut self, game: &mut Game<'_>, k: usize, offset: u8) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .giant_moldorm_draw_segment_c_or_tail(k, offset);
     }
     fn giant_moldorm_draw_segment_ab(&mut self, game: &mut Game<'_>, k: usize, lookback: u8) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .giant_moldorm_draw_segment_ab(k, lookback);
     }
     fn draw_water_ripple_with_cel_adjust(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_draw_water_ripple_with_cel_adjust(k);
     }
     fn initialize_secondary_item_minigame(&mut self, game: &mut Game<'_>, which: u8) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -1346,28 +1346,28 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
         Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_a(bytes);
     }
     fn pikit_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .pikit_draw(k);
     }
     fn bomber_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .bomber_draw(k);
     }
     fn draw_zirro_bomb(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .sprite_draw_zirro_bomb(k);
     }
     fn zirro_drop_bomb(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
@@ -1375,26 +1375,26 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
     }
 }
 
-impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'_> {
+impl crate::dwellers::DwellersRuntime for NativeGameServices<'_> {
     fn hit_boxes_overlap(&mut self, hb: &crate::sprite::SpriteHitBox) -> bool {
         Sprite::<Self>::check_if_hit_boxes_overlap(hb)
     }
     fn player_bee_hone_in_on_target(&mut self, game: &mut Game<'_>, target: usize, bee: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .player_bee_hone_in_on_target(target, bee);
     }
     fn spawn_bee_sparkle(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_spawn_sparkle_garnish(k);
     }
     fn spawn_poof_garnish(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -1412,7 +1412,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         }
     }
     fn draw_large_shadow2(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -1440,7 +1440,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .link_receive_item(item, -1);
     }
     fn rapid_terminate_receive_item(&mut self, game: &mut Game<'_>) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -1485,7 +1485,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         });
     }
     fn garnish_alloc_low(&mut self, game: &mut Game<'_>) -> Option<usize> {
-        let v = crate::sprite_main_bank0::SpriteMainBank0 {
+        let v = crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -1493,7 +1493,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         (v >= 0).then_some(v as usize)
     }
     fn garnish_alloc(&mut self, game: &mut Game<'_>) -> Option<usize> {
-        let v = crate::sprite_main_bank0::SpriteMainBank0 {
+        let v = crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -1501,7 +1501,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         (v >= 0).then_some(v as usize)
     }
     fn garnish_alloc_with_limit(&mut self, game: &mut Game<'_>, limit: usize) -> Option<usize> {
-        let v = crate::sprite_main_bank0::SpriteMainBank0 {
+        let v = crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -1509,7 +1509,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         (v >= 0).then_some(v as usize)
     }
     fn garnish_alloc_overwrite_old(&mut self, game: &mut Game<'_>) -> usize {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -1540,14 +1540,14 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .link_reset_swimming_state();
     }
     fn spawn_superficial_bomb_blast(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .sprite_spawn_superficial_bomb_blast(k)
     }
     fn pipe_validate_entry(&mut self, game: &mut Game<'_>) -> bool {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -1557,7 +1557,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         with_gfx(self, game, |gfx| gfx.agahnim_warp_shadow_filter(index));
     }
     fn agahnim_apply_motion_blur(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
-        let slot = crate::sprite_main_bank2a::SpriteMainBank2a {
+        let slot = crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -1565,13 +1565,13 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         (slot >= 0).then_some(slot as usize)
     }
     fn spawn_phantom_ganon(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_spawn_phantom_ganon(k);
     }
-    fn bank2b_prepare_dungeon_exit_from_boss_fight(&mut self, game: &mut Game<'_>) {
+    fn dwellers_prepare_dungeon_exit_from_boss_fight(&mut self, game: &mut Game<'_>) {
         with_dungeon(self, game, |dungeon| {
             dungeon.prepare_dungeon_exit_from_boss_fight()
         });
@@ -1579,21 +1579,21 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
     fn palette_filter_sp5f(&mut self, game: &mut Game<'_>) {
         with_gfx(self, game, |gfx| gfx.palette_filter_sp5f());
     }
-    fn bank2b_spawn_big_splash(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+    fn dwellers_spawn_big_splash(&mut self, game: &mut Game<'_>, k: usize) {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_spawn_big_splash(k);
     }
-    fn bank2b_old_mountain_man_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+    fn dwellers_old_mountain_man_draw(&mut self, game: &mut Game<'_>, k: usize) {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .old_mountain_man_draw(k);
     }
-    fn bank2b_cache_camera_properties(&mut self, game: &mut Game<'_>) {
+    fn dwellers_cache_camera_properties(&mut self, game: &mut Game<'_>) {
         crate::player::Player {
             game,
             runtime: self,
@@ -1633,42 +1633,42 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         with_gfx(self, game, |gfx| gfx.kholdstare_shell_palette_filtering());
     }
     fn spawn_lightning(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_spawn_lightning(k);
     }
     fn spike_trap_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .spike_trap_draw(k);
     }
     fn shopkeeper_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .shopkeeper_draw(k);
     }
     fn maze_game_guy_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .maze_game_guy_draw(k);
     }
     fn babusu_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .babusu_draw(k);
     }
     fn draw_antifairy(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -1682,21 +1682,21 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .add_sword_charge_sparkle_from(k);
     }
     fn flute_boy_ostrich_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .flute_boy_ostrich_draw(k);
     }
     fn wizzbeam(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_wizzbeam(k);
     }
     fn wizzrobe_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -1714,42 +1714,42 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .link_initialize();
     }
     fn bee_put_in_bottle(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .bee_put_in_bottle(k);
     }
     fn thief_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .thief_draw(k);
     }
     fn drinking_guy_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .drinking_guy_draw(k);
     }
     fn goriya_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .goriya_draw(k);
     }
     fn sprite_94_tile(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .sprite_94_tile(k);
     }
     fn spawn_small_splash(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -1806,7 +1806,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         &mut self,
         game: &mut Game<'_>,
         k: usize,
-        pieces: &[crate::sprite_main_bank2b::DrawPiece],
+        pieces: &[crate::dwellers::DrawPiece],
     ) {
         let p = pieces
             .iter()
@@ -1827,7 +1827,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         &mut self,
         game: &mut Game<'_>,
         k: usize,
-        pieces: &[crate::sprite_main_bank2b::DrawPiece],
+        pieces: &[crate::dwellers::DrawPiece],
     ) {
         let p = pieces
             .iter()
@@ -1872,56 +1872,56 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .sprite_repel_dash();
     }
     fn draw_large_water_turbulence(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_draw_large_water_turbulence(k);
     }
     fn kiki_lying_in_wait(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .kiki_lying_in_wait(k);
     }
-    fn bank2b_stalfos_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+    fn dwellers_stalfos_draw(&mut self, game: &mut Game<'_>, k: usize) {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .stalfos_draw(k);
     }
-    fn bank2b_zazak_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+    fn dwellers_zazak_draw(&mut self, game: &mut Game<'_>, k: usize) {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .zazak_draw(k);
     }
     fn freezor_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .freezor_draw(k);
     }
     fn crystal_maiden_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .crystal_maiden_draw(k);
     }
     fn mothula_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .mothula_draw(k);
     }
     fn kholdstare_draw(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -1944,7 +1944,7 @@ impl crate::tagalong::TagalongHooks for NativeGameServices<'_> {
     }
 
     fn old_man_revert_to_sprite(&mut self, game: &mut Game<'_>, history: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
@@ -1972,9 +1972,9 @@ impl crate::overlord::OverlordHooks for NativeGameServices<'_> {
     }
 }
 
-impl SpriteMainBank0Runtime for NativeGameServices<'_> {
+impl FolkRuntime for NativeGameServices<'_> {
     fn sprite_active_cross_bank(&mut self, game: &mut Game<'_>, slot: usize, kind: u8) {
-        if (crate::sprite_main_bank1::SpriteMainBank1 {
+        if (crate::creatures::Creatures {
             game,
             runtime: self,
         })
@@ -1982,7 +1982,7 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         {
             return;
         }
-        if (crate::sprite_main_bank2b::SpriteMainBank2b {
+        if (crate::dwellers::Dwellers {
             game,
             runtime: self,
         })
@@ -1990,7 +1990,7 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         {
             return;
         }
-        let is_known = (crate::sprite_main_bank2a::SpriteMainBank2a {
+        let is_known = (crate::rulers::Rulers {
             game,
             runtime: self,
         })
@@ -2006,7 +2006,7 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         self.draw_multiple(game, slot, pieces);
     }
     fn fortune_teller_perform_pseudo_science(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -2053,7 +2053,7 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         crate::misc::sprite_sfx1_with_pan(game, self, slot, sound);
     }
     fn movable_mantle_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -2078,28 +2078,28 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         Sprite::new(game.bytes_mut(), self).sprite_draw_shadow_custom(slot, &mut info, size);
     }
     fn sprite_cannonball(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_cannonball(slot);
     }
     fn bee_handle_interactions(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .bee_handle_interactions(slot);
     }
     fn sprite_find_empty_bottle(&mut self, game: &mut Game<'_>) -> i32 {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: self,
         }
         .sprite_find_empty_bottle()
     }
     fn wizzbeam_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -2112,28 +2112,28 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         crate::tagalong::initialize(game, self);
     }
     fn sprite_sidenexx(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_sidenexx(slot);
     }
     fn trinexx_fire_add_fire_garnish(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_trinexx_fire_add_fire_garnish(slot);
     }
     fn sprite_cc_cd_common(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_cc_cd_common(slot);
     }
     fn sprite_cd_spawn_garnish(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
@@ -2151,28 +2151,28 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         sprite.sprite_draw_multiple_player_deferred(slot, pieces, Some(&mut info));
     }
     fn helmasaur_fireball_tri_split(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .helmasaur_fireball_tri_split(slot);
     }
     fn helmasaur_fireball_quad_split(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .helmasaur_fireball_quad_split(slot);
     }
     fn archery_game_guy_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .archery_game_guy_draw(slot);
     }
     fn sprite_initialize_secondary_item_minigame(&mut self, game: &mut Game<'_>, kind: u8) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -2183,70 +2183,70 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         (result.0, result.1.a, result.1.b)
     }
     fn sprite_spawn_fireball(&mut self, game: &mut Game<'_>, slot: usize) {
-        let _ = crate::sprite_main_bank1::SpriteMainBank1 {
+        let _ = crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .sprite_spawn_fireball(slot);
     }
     fn sprite_spawn_probe_always(&mut self, game: &mut Game<'_>, slot: usize, angle: u8) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_spawn_probe_always(slot, angle);
     }
     fn sprite_book_of_mudora(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .sprite_book_of_mudora(slot);
     }
     fn sprite_lumberjack_tree(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .sprite_lumberjack_tree(slot);
     }
     fn fireball_spawn_trail_garnish(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .fireball_spawn_trail_garnish(slot);
     }
     fn sprite_zora_regurgitate_flippers(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_zora_regurgitate_flippers(slot);
     }
     fn toppo_flustered(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank2a::SpriteMainBank2a {
+        crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .toppo_flustered(slot);
     }
     fn probe_check_tile_solidity(&mut self, game: &mut Game<'_>, slot: usize) -> bool {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .probe_check_tile_solidity(slot)
     }
     fn priest_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .priest_draw(slot);
     }
     fn uncle_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -2265,63 +2265,63 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         info
     }
     fn lady_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .lady_draw(slot);
     }
     fn sprite_chicken_lady(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .sprite_chicken_lady(slot);
     }
     fn snitch_spawn_guard(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .snitch_spawn_guard(slot);
     }
     fn overworld_draw_wooden_door(&mut self, game: &mut Game<'_>, position: u16, open: bool) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .overworld_draw_wooden_door(position, open);
     }
     fn running_boy_spawn_dust_garnish(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .running_boy_spawn_dust_garnish(slot);
     }
     fn bottle_merchant_detect_fish(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .bottle_merchant_detect_fish(slot);
     }
     fn bottle_merchant_buy_bee(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .bottle_merchant_buy_bee(slot);
     }
     fn bottle_merchant_buy_fish(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .bottle_merchant_buy_fish(slot);
     }
     fn crystal_maiden_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -2345,28 +2345,28 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
         });
     }
     fn sprite_draw_water_ripple_with_cel_adjust(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
         .sprite_draw_water_ripple_with_cel_adjust(slot);
     }
     fn sprite_spawn_water_splash(&mut self, game: &mut Game<'_>, slot: usize) {
-        let _ = crate::sprite_main_bank2a::SpriteMainBank2a {
+        let _ = crate::rulers::Rulers {
             game,
             runtime: self,
         }
         .sprite_spawn_water_splash(slot);
     }
     fn dust_cloud_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
         .dust_cloud_draw(slot);
     }
     fn medallion_tablet_draw(&mut self, game: &mut Game<'_>, slot: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -2597,24 +2597,24 @@ mod tests {
                 "SpriteHooks for NativeGameServices",
             ),
             (
-                include_str!("sprite_main_bank0.rs"),
-                "pub trait SpriteMainBank0Runtime",
-                "SpriteMainBank0Runtime for NativeGameServices",
+                include_str!("folk.rs"),
+                "pub trait FolkRuntime",
+                "FolkRuntime for NativeGameServices",
             ),
             (
-                include_str!("sprite_main_bank1.rs"),
-                "pub trait SpriteMainBank1Runtime",
-                "SpriteMainBank1Runtime for NativeGameServices",
+                include_str!("creatures.rs"),
+                "pub trait CreaturesRuntime",
+                "CreaturesRuntime for NativeGameServices",
             ),
             (
-                include_str!("sprite_main_bank2a.rs"),
-                "pub trait SpriteMainBank2aRuntime",
-                "SpriteMainBank2aRuntime for NativeGameServices",
+                include_str!("rulers.rs"),
+                "pub trait RulersRuntime",
+                "RulersRuntime for NativeGameServices",
             ),
             (
-                include_str!("sprite_main_bank2b.rs"),
-                "pub trait SpriteMainBank2bRuntime",
-                "SpriteMainBank2bRuntime for NativeGameServices",
+                include_str!("dwellers.rs"),
+                "pub trait DwellersRuntime",
+                "DwellersRuntime for NativeGameServices",
             ),
             (
                 include_str!("../../z3-engine/src/effects/ancilla.rs"),
@@ -2671,27 +2671,25 @@ mod tests {
     }
 
     #[test]
-    fn bank1_ganon_idle_matches_the_c_state_writes() {
+    fn creatures_ganon_idle_matches_the_c_state_writes() {
         with_native_services(|services| {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
             game.set_sprite_scratch_d(3, 1);
-            crate::sprite_main_bank1::SpriteMainBank1Runtime::ganon_animation_idle(
-                services, &mut game, 3,
-            );
+            crate::creatures::CreaturesRuntime::ganon_animation_idle(services, &mut game, 3);
             assert_eq!(game.sprite(3).scratch_g(), 10);
             assert_eq!(game.sprite(3).graphics(), 10);
         });
     }
 
     #[test]
-    fn bank1_sized_cel_emit_matches_c_buffers_and_pointer_advance() {
+    fn creatures_sized_cel_emit_matches_c_buffers_and_pointer_advance() {
         with_native_services(|services| {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
             game.drawing_mut().cursor = at::CEL_BUF.address() as u16;
             game.drawing_mut().size_cursor = at::BYTEWISE_EXTENDED_CEL.address() as u16;
-            crate::sprite_main_bank1::SpriteMainBank1Runtime::emit_cel_sized(
+            crate::creatures::CreaturesRuntime::emit_cel_sized(
                 services,
                 &mut game,
                 0,
@@ -2711,12 +2709,12 @@ mod tests {
     }
 
     #[test]
-    fn bank1_cel_retile_preserves_the_c_high_flag_nibble() {
+    fn creatures_cel_retile_preserves_the_c_high_flag_nibble() {
         with_native_services(|services| {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
             crate::cel::set_plain(&mut game, 7, 1, 2, 3, 0xb6, 0);
-            crate::sprite_main_bank1::SpriteMainBank1Runtime::set_cel_piece_character_and_low_flags(
+            crate::creatures::CreaturesRuntime::set_cel_piece_character_and_low_flags(
                 services, &mut game, 7, 0x9a, 5, 0x0f,
             );
             let entry = crate::cel::read(&game, 7);

@@ -5,7 +5,7 @@ use std::{
 };
 use z3_game::{
     assets::RuntimeAssets, integration::NativeGameServices, overlord, sprite::Sprite,
-    sprite_main_bank1::SpriteMainBank1, sprite_main_bank2b::SpriteMainBank2b,
+    creatures::Creatures, dwellers::Dwellers,
 };
 use z3_kit::natives::Mind;
 use z3_verify::image_session::ImageSession;
@@ -133,7 +133,7 @@ impl Checker<'_> {
                 0
             }
             21 => {
-                SpriteMainBank2b {
+                Dwellers {
                     game: &mut ram,
                     runtime: &mut hooks,
                 }
@@ -141,7 +141,7 @@ impl Checker<'_> {
                 0
             }
             22 => {
-                SpriteMainBank1 {
+                Creatures {
                     game: &mut ram,
                     runtime: &mut hooks,
                 }

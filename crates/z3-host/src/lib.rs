@@ -3,6 +3,9 @@
 //! The game and deterministic host logic remain safe Rust. Raw pointers are
 //! confined to this crate and wrapped in owning RAII types.
 
+// SDL is a C library.
+#![allow(unsafe_code)]
+
 mod wgpu_renderer;
 pub use wgpu_renderer::WgpuRenderer;
 
