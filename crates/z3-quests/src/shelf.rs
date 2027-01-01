@@ -10,7 +10,7 @@ use z3_engine::screen::Margins;
 use z3_play::player::Player;
 
 use z3_kit::sheet::{self, Artwork};
-use z3_kit::{sounds, stage};
+use z3_kit::{chart, sounds, stage};
 
 use crate::{clockwork, crown, garden, shores};
 
@@ -159,6 +159,8 @@ pub struct Session {
     pub player: Player,
     pub taste: Taste,
     content: Vec<u8>,
+    /// Whether the button for the map was held a turn ago.
+    unfolds: bool,
 }
 
 impl Session {
@@ -170,6 +172,7 @@ impl Session {
             player,
             taste: Taste::default(),
             content: (entry.content)(),
+            unfolds: false,
         }
     }
 
@@ -202,8 +205,13 @@ impl Session {
     /// Panics if the quest's content is broken.
     pub fn turn(&mut self, buttons: u16) -> Option<Vec<u8>> {
         // Start and Select open the original's menus, which the kit's quests
-        // have nothing in.
+        // have nothing in. There they unfold the map.
         const MENUS: u16 = 0xc;
+        let unfolds = buttons & MENUS != 0;
+        if self.entry.keeps == Keeps::Choice && unfolds && !self.unfolds {
+            chart::toggle(&mut self.player.state);
+        }
+        self.unfolds = unfolds;
         let has_menu = self.entry.keeps != Keeps::Choice;
         let before = (self.entry.keeps == Keeps::WholeFile).then(|| self.player.save_file.clone());
         let buttons = if has_menu { buttons } else { buttons & !MENUS };

@@ -62,9 +62,10 @@ with saved games.
 Keys: arrows walk, X sword or swim faster, Z action and reading on, Escape back,
 F fullscreen, P pause, Tab faster. F1 to F10 go back to where Shift and the same
 key were pressed. In The Hollow Crown A uses the weapon in the frame, S and W
-choose another, and Q drinks a potion. In the original, A uses the item, S shows
-the map, Q and W are L and R, Return is Start and right Shift is Select. A game
-controller works too. Any of this can be changed in the settings.
+choose another, Q drinks a potion, and right Shift unfolds the map of a dungeon.
+In the original, A uses the item, S shows the map, Q and W are L and R, Return is
+Start and right Shift is Select. A game controller works too. Any of this can be
+changed in the settings.
 ";
 
 const AUDIO_RATE: i32 = 48_000;

@@ -49,11 +49,13 @@ pub mod facts {
     pub const ANEW: u64 = SAVE + 10;
     /// The turn in which the credits began.
     pub const CREDITS: u64 = SAVE + 11;
+    /// Whether the large map is shown.
+    pub const MAP: u64 = SAVE + 12;
 }
 
 pub const HEART: i64 = 8;
 pub const MESSAGE_MODULE: u8 = 14;
-const LOAD_FILE: u8 = 5;
+pub(crate) const LOAD_FILE: u8 = 5;
 const FAINTING: u8 = 0x12;
 const LAND: u8 = 9;
 

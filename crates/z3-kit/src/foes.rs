@@ -17,7 +17,7 @@ use z3_engine::sprite::Sprite;
 use z3_engine::sprite_state::{SpriteField, SpriteInitialProperties};
 
 use crate::art;
-use crate::dungeon::{Dungeons, ROOM, Room, corner};
+use crate::dungeon::{Dungeons, Room};
 use crate::gear::{self, Gear};
 use crate::habits::{self, Area, STAGE, chance, live, speed_of, throw_ahead, throw_in_line};
 use crate::natives::orbit::swing;
@@ -338,9 +338,10 @@ impl Foe {
         let state = game.memory();
         self.foes.dungeons.current(state).is_none_or(|(_, works)| {
             let hero = works.plan.room_at(stage::hero_tile(state));
+            let hero = hero.map(|room| &works.plan.rooms[room]);
             self.home(game)
                 .zip(hero)
-                .is_some_and(|(own, hero)| own.at == hero.at)
+                .is_some_and(|(own, hero)| own == hero)
         })
     }
 
@@ -619,19 +620,17 @@ impl Foe {
 }
 
 /// The floor of a room, in dots.
-fn area_of(room: &'static Room) -> Area {
-    let (left, top) = corner(room.at);
-    [(left, ROOM.0), (top, ROOM.1)]
-        .map(|(first, tiles)| first * TILE_SIZE..(first + tiles) * TILE_SIZE)
+fn area_of(room: &Room) -> Area {
+    let bounds = room.bounds();
+    bounds.map(|tiles| tiles.start * TILE_SIZE..tiles.end * TILE_SIZE)
 }
 
 /// Where someone in the middle of a room is.
 fn middle_of(room: &Room) -> WidePlace {
-    let (left, top) = corner(room.at);
-    (
-        (left * 2 + ROOM.0) * TILE_SIZE / 2 - 8,
-        (top * 2 + ROOM.1) * TILE_SIZE / 2 - 8,
-    )
+    let [across, down] = room
+        .bounds()
+        .map(|tiles| (tiles.start + tiles.end) * TILE_SIZE / 2 - 8);
+    (across, down)
 }
 
 /// What a quest answers the engine about its characters.
@@ -790,10 +789,10 @@ impl Foes {
         }
         let state = game.memory();
         let tile = tile_of(middle(state.character_place(slot)));
-        let room = self.dungeons.current(state).and_then(|(_, works)| {
-            let own = works.plan.room_at(tile)?;
-            works.plan.rooms.iter().position(|room| room.at == own.at)
-        });
+        let room = self
+            .dungeons
+            .current(state)
+            .and_then(|(_, works)| works.plan.room_at(tile));
         let home = room.map_or(0, |room| room as i64 + 1);
         Note::Home.write(game.bytes_mut(), slot, home);
         let first = 40 + (chance(game.memory(), slot) % 50) as u8;
@@ -858,12 +857,30 @@ impl Foes {
             && self.dungeons.share_room(state, place)
     }
 
+    /// The closest place to a dot in the hero's room where something can lie
+    /// for the hero to take.
+    #[must_use]
+    pub fn floor_near(&self, state: &GameState, (x, y): WidePlace) -> WidePlace {
+        let room = self.dungeons.current(state).and_then(|(_, works)| {
+            let room = works.plan.room_at(stage::hero_tile(state))?;
+            Some(&works.plan.rooms[room])
+        });
+        if self.is_free(state, tile_of((x, y))) {
+            return (x, y);
+        }
+        let places = room.into_iter().flat_map(Room::places);
+        let free = places.filter(|(place, _)| self.is_free(state, *place));
+        let dots = free.map(|(place, _)| stage::middle_of(place));
+        let near = dots.min_by_key(|dot| (dot.0 - x).pow(2) + (dot.1 - y).pow(2));
+        near.unwrap_or((x, y))
+    }
+
     /// Where someone in the middle of the hero's room is.
     #[must_use]
     pub fn room_middle(&self, state: &GameState) -> Option<WidePlace> {
         let (_, works) = self.dungeons.current(state)?;
         let room = works.plan.room_at(stage::hero_tile(state))?;
-        Some(middle_of(room))
+        Some(middle_of(&works.plan.rooms[room]))
     }
 
     /// Someone fell. Returns where, and the number of the dungeon, if it was

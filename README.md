@@ -50,6 +50,7 @@ cargo run --release -- crown
 | A | Use the weapon in the frame (The Hollow Crown) |
 | S, W | Choose another weapon (The Hollow Crown) |
 | Q | Drink a potion (The Hollow Crown) |
+| right Shift, Return | Unfold the map of a dungeon (The Hollow Crown) |
 | P, F, Escape | Pause, fullscreen, back |
 
 A game controller works too. Each quest keeps three games in `.z3-play` in your
@@ -137,7 +138,7 @@ flowchart LR
 | --- | --- |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus and text |
 | `z3-play` | Plays any quest: paints pictures of any size and mixes sound |
-| `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, a choice of three games, credits, an autopilot. The original's creatures, bosses up to the very last, guards, room traps, companions, traders, gifts and minigames live here too, so every quest can use them |
+| `z3-kit` | Parts to build quests from: terrain, an architect that draws dungeons and proves that each can be won, foes, bosses, weapons, a shop, a choice of three games, credits, an autopilot. The original's creatures, bosses up to the very last, guards, room traps, companions, traders, gifts and minigames live here too, so every quest can use them |
 | `z3-quests`, `z3-demo` | The example quests |
 | `z3-window` | The program `z3-play`: every quest in a window, the original too |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |

@@ -25,6 +25,7 @@ z3_kit::words! {
     GALE_DISC = "The Gale Disc! It flies out and comes back, and brings what it finds.";
     GOT_KEY = "A small key! It opens one locked door in here.";
     GOT_GREAT_KEY = "The great key! It opens the way to the ruler of this place.";
+    GOT_MAP = "A map of this place! Press Select to unfold it, and again to put it away.";
     GOT_HEART = "A heart vessel! You can take one more heart of hurt from now on.";
     GOT_COINS = "Twenty coins! The village smith would love those.";
     GOT_POTION = "A red potion! Press L to drink it. It fills up all of your hearts.";

@@ -6,7 +6,7 @@ use z3_engine::land::{Arrival, Ground};
 use z3_engine::numbers::Amount;
 use z3_engine::screen::Margins;
 use z3_kit::art::scatter;
-use z3_kit::pilot::{DOWN, RIGHT, UP};
+use z3_kit::pilot::{self, DOWN, RIGHT, UP, Ways};
 use z3_kit::stage::{facts, hero_tile, is_playing, standing_on};
 use z3_quests::shelf::{SHELF, Session};
 use z3_quests::{crown, garden, shores};
@@ -136,8 +136,23 @@ fn nobody_appears_out_of_nowhere() {
 fn a_fall_costs_half_a_heart_and_not_the_way() {
     let mut session = session("crown");
     play(&mut session, 200);
-    // Beside the pit in the first dungeon's treasure room.
-    let beside = (44, 36);
+    // Beside a pit in the first dungeon, far from everyone.
+    let land = session.entry.quest.rules().land(1).expect("a dungeon");
+    let ground = |place| land.look(land.tile(place)).ground;
+    let [columns, rows] = land.bounds().expect("a dungeon ends somewhere");
+    let all = land.inhabitants([columns.clone(), rows.clone()]);
+    let is_quiet = |(column, row): (i64, i64)| {
+        let far = |x: i64, y: i64| (x / 16 - column).abs().max((y / 16 - row).abs());
+        all.iter().all(|one| far(one.place.0, one.place.1) > 5)
+    };
+    let places = rows.flat_map(|row| columns.clone().map(move |column| (column, row)));
+    let beside = places.into_iter().find(|&(column, row)| {
+        let open =
+            (-2..=0).all(|x| (-1..=1).all(|y| ground((column + x, row + y)) == Ground::Open));
+        let pit = (1..=3).all(|x| (-1..=1).all(|y| ground((column + x, row + y)) == Ground::Pit));
+        open && pit && is_quiet((column, row))
+    });
+    let beside = beside.expect("a pit to fall into");
     session.player.state.enter_land(Arrival {
         land: 1,
         place: standing_on(beside),
@@ -174,41 +189,71 @@ fn a_fall_costs_half_a_heart_and_not_the_way() {
 fn sleepers_stay_where_they_fell_asleep() {
     let mut session = session("crown");
     play(&mut session, 200);
-    let doorway = standing_on((28, 41));
-    session.player.state.enter_land(Arrival {
-        land: 1,
-        place: (doorway.0 + 8, doorway.1),
-    });
-    let awake = |session: &Session| {
+    let land = session.entry.quest.rules().land(1).expect("a dungeon");
+    let [columns, rows] = land.bounds().expect("a dungeon ends somewhere");
+    let size = (columns.end, rows.end);
+    let ways = |session: &Session| {
         let state = &session.player.state;
-        (0..16).find_map(|slot| Some((slot, state.inhabitant(0, slot)?)))
+        Ways::new(state, size, |place| {
+            (state.land_look(place)?.ground == Ground::Open).then_some(1)
+        })
     };
-    for _ in 0..30 {
-        session.turn(0);
-    }
-    let (slot, number) = awake(&session).expect("someone in the first room");
-    let lived = session.player.state.character_place(slot);
-    // They flew into a corner of the room, and stay there.
-    let corner = standing_on((23, 42));
-    let walk = |session: &mut Session, buttons: u16| {
-        let state = &mut session.player.state;
-        state.hero_mut().blinks_for = 60;
-        let found = (0..16).find(|&slot| state.inhabitant(0, slot) == Some(number));
-        if let Some(slot) = found {
-            state.place_character(slot, corner);
-        }
+    let is_open = |place| land.look(land.tile(place)).ground == Ground::Open;
+    let slot_of = |session: &Session, number| {
+        let state = &session.player.state;
+        (0..16).find(|&slot| state.inhabitant(0, slot) == Some(number))
+    };
+    let walk = |session: &mut Session, goal: (i64, i64), turn: u64| {
+        let ways = ways(session);
+        let buttons = pilot::step_to(&session.player.state, ways.first_step(goal), turn);
+        session.player.state.hero_mut().blinks_for = 60;
         session.turn(buttons);
-        found.is_some()
     };
-    let slept = (0..600).any(|_| !walk(&mut session, UP));
+    // Someone with a place to go to in their room, and the hero beside them
+    // with a long way out. Some rooms let nobody out, so not everyone will do.
+    let all = land.inhabitants([columns.clone(), rows.clone()]);
+    let found = all.iter().find_map(|one| {
+        let (column, row) = (one.place.0 / 16, one.place.1 / 16);
+        let mut sides = [-1, 1].into_iter();
+        let side = sides.find(|side| (0..=5).all(|away| is_open((column + side * away, row))))?;
+        let mut beside = [-2, 2].into_iter().map(|down| (column, row + down));
+        let back = beside.find(|place| is_open(*place))?;
+        session.player.state.enter_land(Arrival {
+            land: 1,
+            place: standing_on(back),
+        });
+        for _ in 0..30 {
+            session.player.state.hero_mut().blinks_for = 60;
+            session.turn(0);
+        }
+        let ways = ways(&session);
+        let places = rows
+            .clone()
+            .flat_map(|row| columns.clone().map(move |column| (column, row)));
+        let away = |place: (i64, i64)| (place.0 - column).abs().max((place.1 - row).abs());
+        let reached = places.filter(|place| ways.far(*place).is_some());
+        let far = reached.max_by_key(|place| (away(*place), *place))?;
+        // They flew into a corner of the room, and stay there.
+        let corner = standing_on((column + side * 5, row));
+        slot_of(&session, one.number)?;
+        (0..1_500).find(|&turn| {
+            let slot = slot_of(&session, one.number);
+            if let Some(slot) = slot {
+                session.player.state.place_character(slot, corner);
+                walk(&mut session, far, turn);
+            }
+            slot.is_none()
+        })?;
+        Some((one, corner, back))
+    });
+    let (one, corner, back) = found.expect("someone falls asleep");
+    let (number, lived) = (one.number, one.place);
     let state = &session.player.state;
-    assert!(slept, "awake with the hero at {:?}", hero_tile(state));
     assert!(!state.is_gone(1, number));
-    let woken = (0..600).find_map(|_| {
-        session.turn(DOWN);
-        let state = &session.player.state;
-        let slot = (0..16).find(|&slot| state.inhabitant(0, slot) == Some(number))?;
-        Some(state.character_place(slot))
+    let woken = (0..1_500).find_map(|turn| {
+        walk(&mut session, back, turn);
+        let slot = slot_of(&session, number)?;
+        Some(session.player.state.character_place(slot))
     });
     let woken = woken.expect("awake again");
     let away = |from: (i64, i64)| (woken.0 - from.0).abs().max((woken.1 - from.1).abs());
