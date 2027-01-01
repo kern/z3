@@ -1711,7 +1711,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn iris_spotlight_calculate_circle_value(&self, radius: u8) -> u16 {
-        let spotlight_radius = self.memory.get_u16(at::SPOTLIGHT_VAR1) as u8;
+        let spotlight_radius = self.memory.window().radius as u8;
         let index = (Self::original_divide(u16::from(radius) << 8, spotlight_radius) >> 1) as u8;
         let curve = SPOTLIGHT_CIRCLE[usize::from(index)];
         let scaled = ((u16::from(curve) * u16::from(spotlight_radius)) >> 8) as u8;
@@ -1719,7 +1719,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         if curve == 0 {
             return 0xff;
         }
-        let center = self.memory.get_u16(at::SPOTLIGHT_VAR3);
+        let center = self.memory.window().x;
         let left = center.wrapping_sub(spread);
         let left = if (left as i16) < 0 { 0 } else { left.min(255) };
         let right = center.wrapping_add(spread).min(255);
@@ -1742,8 +1742,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn spotlight_internal(&mut self, radius: u8, mode: u8) {
-        self.memory.set_u16(at::SPOTLIGHT_VAR1, u16::from(radius));
-        self.memory.set_u16(at::SPOTLIGHT_VAR2, u16::from(mode));
+        self.memory.window_mut().radius = u16::from(radius);
+        self.memory.window_mut().phase = u16::from(mode);
         self.hooks.reset_text_pictures();
         self.hooks.use_iris();
         self.memory.display_mut().scenery_window = 0x33;
@@ -1766,20 +1766,16 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             .y
             .wrapping_sub(self.memory.camera().back_y)
             .wrapping_add(12);
-        let radius = self.memory.get_u16(at::SPOTLIGHT_VAR1);
-        self.memory
-            .set_u16(at::SPOTLIGHT_Y_LOWER, center_y.wrapping_sub(radius));
-        self.memory
-            .set_u16(at::SPOTLIGHT_Y_UPPER, center_y.wrapping_add(radius));
-        self.memory.set_u16(
-            at::SPOTLIGHT_VAR3,
-            self.memory
-                .hero()
-                .x
-                .wrapping_sub(self.memory.camera().back_x)
-                .wrapping_add(8),
-        );
-        self.memory.set_u16(at::SPOTLIGHT_VAR4, radius);
+        let radius = self.memory.window().radius;
+        self.memory.window_mut().top = center_y.wrapping_sub(radius);
+        self.memory.window_mut().bottom = center_y.wrapping_add(radius);
+        self.memory.window_mut().x = self
+            .memory
+            .hero()
+            .x
+            .wrapping_sub(self.memory.camera().back_x)
+            .wrapping_add(8);
+        self.memory.window_mut().row = radius;
         let mut lower = center_y.wrapping_mul(2);
         if lower < 224 {
             lower = 224;
@@ -1787,13 +1783,10 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let mut upper = center_y.wrapping_mul(2).wrapping_sub(lower);
         loop {
             let mut value = 0xff;
-            if lower < self.memory.get_u16(at::SPOTLIGHT_Y_UPPER) {
-                let r = self.memory.get_u8(at::SPOTLIGHT_VAR4);
-                if self.memory.get_u16(at::SPOTLIGHT_VAR4) != 0 {
-                    self.memory.set_u16(
-                        at::SPOTLIGHT_VAR4,
-                        self.memory.get_u16(at::SPOTLIGHT_VAR4).wrapping_sub(1),
-                    );
+            if lower < self.memory.window().bottom {
+                let r = self.memory.window().row.to_le_bytes()[0];
+                if self.memory.window().row != 0 {
+                    self.memory.window_mut().row = self.memory.window().row.wrapping_sub(1);
                 }
                 value = self.iris_spotlight_calculate_circle_value(r);
             }
@@ -1814,17 +1807,16 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         }
         self.memory
             .copy_field(at::RASTER_LINES, 448, at::RASTER_LINES_SPARE);
-        let mode = usize::from(self.memory.get_u8(at::SPOTLIGHT_VAR2) >> 1);
-        self.memory.set_u16(
-            at::SPOTLIGHT_VAR1,
-            self.memory
-                .get_u16(at::SPOTLIGHT_VAR1)
-                .wrapping_add_signed(i16::from(SPOTLIGHT_DELTA_SIZE[mode])),
-        );
-        if self.memory.get_u16(at::SPOTLIGHT_VAR1) != u16::from(SPOTLIGHT_GOAL[mode]) {
+        let mode = usize::from(self.memory.window().phase.to_le_bytes()[0] >> 1);
+        self.memory.window_mut().radius = self
+            .memory
+            .window()
+            .radius
+            .wrapping_add_signed(i16::from(SPOTLIGHT_DELTA_SIZE[mode]));
+        if self.memory.window().radius != u16::from(SPOTLIGHT_GOAL[mode]) {
             return;
         }
-        if self.memory.get_u16(at::SPOTLIGHT_VAR2) == 0 {
+        if self.memory.window().phase == 0 {
             self.memory.display_mut().brightness = 0x80;
         } else {
             self.iris_spotlight_reset_table();
@@ -1850,26 +1842,23 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn adjust_water_raster_window(&mut self) {
         let center = self
             .memory
-            .get_u16(at::WATER_RASTER_VAR1)
+            .window()
+            .pool_y
             .wrapping_sub(self.memory.camera().back_y);
-        self.memory.set_u16(
-            at::SPOTLIGHT_Y_LOWER,
-            center.wrapping_sub(self.memory.get_u16(at::WATER_RASTER_VAR2)),
-        );
-        self.memory.set_u16(
-            at::SPOTLIGHT_Y_UPPER,
-            center.wrapping_add(self.memory.get_u16(at::WATER_RASTER_VAR2)),
-        );
+        self.memory.window_mut().top = center.wrapping_sub(self.memory.window().pool_half_height);
+        self.memory.window_mut().bottom =
+            center.wrapping_add(self.memory.window().pool_half_height);
         self.adjust_water_raster_window_x(center);
     }
 
     pub fn adjust_water_raster_window_x(&mut self, center_y: u16) {
         let center_x = self
             .memory
-            .get_u16(at::WATER_RASTER_VAR0)
+            .window()
+            .pool_x
             .wrapping_sub(self.memory.camera().back_x);
-        self.memory.set_u16(at::SPOTLIGHT_VAR3, center_x);
-        let spread = self.memory.get_u16(at::WATER_RASTER_VAR3).saturating_sub(1);
+        self.memory.window_mut().x = center_x;
+        let spread = self.memory.window().pool_half_width.saturating_sub(1);
         let left = center_x.wrapping_sub(spread).min(255);
         let right = center_x.wrapping_add(spread).min(255);
         let window = left | right << 8;
@@ -1880,13 +1869,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let mut upper = center_y.wrapping_mul(2).wrapping_sub(lower);
         loop {
             if upper as i16 >= 0 {
-                let value = if self.memory.get_u16(at::SPOTLIGHT_Y_LOWER) as i16 >= 0
-                    && upper < self.memory.get_u16(at::SPOTLIGHT_Y_LOWER)
-                {
-                    0xff
-                } else {
-                    window
-                };
+                let value =
+                    if self.memory.window().top as i16 >= 0 && upper < self.memory.window().top {
+                        0xff
+                    } else {
+                        window
+                    };
                 if upper < 240 {
                     self.write16(
                         at::RASTER_LINES + usize::from(upper) * 2,
@@ -1894,14 +1882,11 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                     );
                 }
             }
-            let value = if lower >= self.memory.get_u16(at::SPOTLIGHT_Y_UPPER) {
+            let value = if lower >= self.memory.window().bottom {
                 0xff
             } else {
-                if lower >= 225 && self.memory.get_u16(at::WATER_WINDOW_COUNTDOWN) != 0 {
-                    self.memory.set_u16(
-                        at::WATER_WINDOW_COUNTDOWN,
-                        self.memory.get_u16(at::WATER_WINDOW_COUNTDOWN) - 1,
-                    );
+                if lower >= 225 && self.memory.window().flood_rows != 0 {
+                    self.memory.window_mut().flood_rows = self.memory.window().flood_rows - 1;
                 }
                 window
             };
@@ -1921,20 +1906,20 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn flood_dam_prep_flood_raster(&mut self) {
-        self.memory.set_u16(
-            at::SPOTLIGHT_Y_LOWER,
-            self.memory
-                .get_u16(at::WATER_RASTER_VAR1)
-                .wrapping_sub(self.memory.camera().back_y),
-        );
+        self.memory.window_mut().top = self
+            .memory
+            .window()
+            .pool_y
+            .wrapping_sub(self.memory.camera().back_y);
         let center_x = self
             .memory
-            .get_u16(at::WATER_RASTER_VAR0)
+            .window()
+            .pool_x
             .wrapping_sub(self.memory.camera().back_x);
-        self.memory.set_u16(at::SPOTLIGHT_VAR3, center_x);
-        let radius = self.memory.get_u16(at::WATER_RASTER_VAR3) ^ 1;
+        self.memory.window_mut().x = center_x;
+        let radius = self.memory.window().pool_half_width ^ 1;
         let mut line = 0usize;
-        let upper = usize::from(self.memory.get_u16(at::SPOTLIGHT_Y_UPPER));
+        let upper = usize::from(self.memory.window().bottom);
         loop {
             self.write16(at::RASTER_LINES + line * 2, 0xff00);
             line += 1;
@@ -1947,8 +1932,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             center_x.wrapping_add(spread) << 8 | u16::from(center_x.wrapping_sub(spread) as u8);
         let end = self
             .memory
-            .get_u16(at::SPOTLIGHT_Y_UPPER)
-            .wrapping_add(self.memory.get_u16(at::WATER_RASTER_VAR2))
+            .window()
+            .bottom
+            .wrapping_add(self.memory.window().pool_half_height)
             ^ 1;
         loop {
             if line >= usize::from(end) {

@@ -2,6 +2,7 @@
 
 use crate::fields::{self as at, Field};
 use crate::game::Game;
+use crate::solid::{Edge, Solid};
 
 /// The number that the stored cursor has for the first byte of the picture.
 const FIRST_PIXEL: u16 = 0xe800;
@@ -115,82 +116,66 @@ const RIGHT_SIDE_MASK: [u16; 8] = [
 /// Runs one complete clear, transform, projection, and rasterization pass.
 pub fn run_frame(game: &mut Game<'_>) {
     empty_bitmap_buffer(game);
-    set_shape_pointer(game);
-    set_rotation_matrix(game);
-    operate_rotation(game);
+    set_shape_pointer(game.solid_mut());
+    set_rotation_matrix(game.solid_mut());
+    operate_rotation(game.solid_mut());
     draw_polyhedron(game);
 }
 
 /// The original signed numerator / unsigned denominator fixed-point helper.
 #[must_use]
-pub fn divide(game: &mut Game<'_>, a: u16, b: u16) -> u16 {
+pub fn divide(solid: &mut Solid, a: u16, b: u16) -> u16 {
     let negative = (a as i16) < 0;
-    game.set_u16(at::POLY_TMP1, if negative { a.wrapping_neg() } else { a });
-    game.set_u16(at::POLY_TMP0, b);
-    while game.get_u16(at::POLY_TMP0) >= 256 {
-        game.set_u16(at::POLY_TMP0, game.get_u16(at::POLY_TMP0) >> 1);
-        game.set_u16(at::POLY_TMP1, game.get_u16(at::POLY_TMP1) >> 1);
+    solid.work_2 = if negative { a.wrapping_neg() } else { a };
+    solid.work = b;
+    while solid.work >= 256 {
+        solid.work >>= 1;
+        solid.work_2 >>= 1;
     }
-    let q = game.get_u16(at::POLY_TMP1) / game.get_u16(at::POLY_TMP0);
+    let q = solid.work_2 / solid.work;
     if negative { q.wrapping_neg() } else { q }
 }
 
-pub fn set_shape_pointer(game: &mut Game<'_>) {
-    game.set_u16(
-        at::POLY_VAR1,
-        u16::from(game.get_u8(at::POLY_CONFIG1))
-            .wrapping_mul(2)
-            .wrapping_add(0x80),
-    );
-    game.set_u16(
-        at::POLY_TMP0,
-        u16::from(game.get_u8(at::POLY_WHICH_MODEL)).wrapping_mul(2),
-    );
-    let config = &POLY_CONFIGS[usize::from(game.get_u8(at::POLY_WHICH_MODEL))];
-    game.set_u8(at::POLY_CONFIG_NUM_VERTEX, config.num_vtx);
-    game.set_u8(at::POLY_CONFIG_NUM_POLYS, config.num_poly);
-    game.set_u16(at::POLY_FROMLUT_PTR2, config.vtx_val);
-    game.set_u16(at::POLY_FROMLUT_PTR4, config.polys_val);
+pub fn set_shape_pointer(solid: &mut Solid) {
+    solid.depth = u16::from(solid.distance).wrapping_mul(2).wrapping_add(0x80);
+    solid.work = u16::from(solid.shape).wrapping_mul(2);
+    let config = &POLY_CONFIGS[usize::from(solid.shape)];
+    solid.corner_count = config.num_vtx;
+    solid.faces_left = config.num_poly;
+    solid.corners_source = config.vtx_val;
+    solid.faces_source = config.polys_val;
 }
 
-pub fn set_rotation_matrix(game: &mut Game<'_>) {
-    let a = usize::from(game.get_u8(at::POLY_A));
-    let b = usize::from(game.get_u8(at::POLY_B));
-    game.set_i16(at::POLY_SIN_A, i16::from(POLY_SIN_COS[a]));
-    game.set_i16(at::POLY_COS_A, i16::from(POLY_SIN_COS[a + 64]));
-    game.set_i16(at::POLY_SIN_B, i16::from(POLY_SIN_COS[b]));
-    game.set_i16(at::POLY_COS_B, i16::from(POLY_SIN_COS[b + 64]));
-    let sin_a = i32::from(game.get_i16(at::POLY_SIN_A) as i8);
-    let cos_a = i32::from(game.get_i16(at::POLY_COS_A) as i8);
-    let sin_b = i32::from(game.get_i16(at::POLY_SIN_B));
-    let cos_b = i32::from(game.get_i16(at::POLY_COS_B));
-    game.set_u16(at::POLY_E0, (((sin_b * sin_a) >> 8) * 4) as u16);
-    game.set_u16(at::POLY_E1, (((cos_b * cos_a) >> 8) * 4) as u16);
-    game.set_u16(at::POLY_E2, (((cos_b * sin_a) >> 8) * 4) as u16);
-    game.set_u16(at::POLY_E3, (((sin_b * cos_a) >> 8) * 4) as u16);
+pub fn set_rotation_matrix(solid: &mut Solid) {
+    let a = usize::from(solid.turn_a);
+    let b = usize::from(solid.turn_b);
+    solid.sin_a = i16::from(POLY_SIN_COS[a]);
+    solid.cos_a = i16::from(POLY_SIN_COS[a + 64]);
+    solid.sin_b = i16::from(POLY_SIN_COS[b]);
+    solid.cos_b = i16::from(POLY_SIN_COS[b + 64]);
+    let sin_a = i32::from(solid.sin_a as i8);
+    let cos_a = i32::from(solid.cos_a as i8);
+    let sin_b = i32::from(solid.sin_b);
+    let cos_b = i32::from(solid.cos_b);
+    solid.sin_b_sin_a = (((sin_b * sin_a) >> 8) * 4) as i16;
+    solid.cos_b_cos_a = (((cos_b * cos_a) >> 8) * 4) as i16;
+    solid.cos_b_sin_a = (((cos_b * sin_a) >> 8) * 4) as i16;
+    solid.sin_b_cos_a = (((sin_b * cos_a) >> 8) * 4) as i16;
 }
 
-pub fn operate_rotation(game: &mut Game<'_>) {
-    let config = &POLY_CONFIGS[usize::from(game.get_u8(at::POLY_WHICH_MODEL))];
-    let mut i = usize::from(game.get_u8(at::POLY_CONFIG_NUM_VERTEX));
+pub fn operate_rotation(solid: &mut Solid) {
+    let config = &POLY_CONFIGS[usize::from(solid.shape)];
+    let mut i = usize::from(solid.corner_count);
     do_loop(&mut i, |i| {
         let vertex = config.vertex[i];
         // The source walks the packed struct backwards and names z/y/x in reverse.
-        game.set_i8(at::POLY_FROMLUT_X, vertex.z);
-        game.set_i8(at::POLY_FROMLUT_Y, vertex.y);
-        game.set_i8(at::POLY_FROMLUT_Z, vertex.x);
-        rotate_point(game);
-        project_point(game);
-        game.set_u8(
-            at::POLY_ARR_X + i,
-            game.get_u8(at::POLY_BASE_X)
-                .wrapping_add(game.get_u16(at::POLY_F0) as u8),
-        );
-        game.set_u8(
-            at::POLY_ARR_Y + i,
-            game.get_u8(at::POLY_BASE_Y)
-                .wrapping_sub(game.get_u16(at::POLY_F1) as u8),
-        );
+        solid.corner_x = vertex.z;
+        solid.corner_y = vertex.y;
+        solid.corner_z = vertex.x;
+        rotate_point(solid);
+        project_point(solid);
+        solid.xs[i] = solid.x.wrapping_add(solid.turned_x as u8);
+        solid.ys[i] = solid.y.wrapping_sub(solid.turned_y as u8);
     });
 }
 
@@ -204,103 +189,93 @@ fn do_loop(i: &mut usize, mut body: impl FnMut(usize)) {
     }
 }
 
-pub fn rotate_point(game: &mut Game<'_>) {
-    let x = i32::from(game.get_i8(at::POLY_FROMLUT_X));
-    let y = i32::from(game.get_i8(at::POLY_FROMLUT_Y));
-    let z = i32::from(game.get_i8(at::POLY_FROMLUT_Z));
-    let sin_a = i32::from(game.get_i16(at::POLY_SIN_A));
-    let cos_a = i32::from(game.get_i16(at::POLY_COS_A));
-    let sin_b = i32::from(game.get_i16(at::POLY_SIN_B));
-    let cos_b = i32::from(game.get_i16(at::POLY_COS_B));
-    let e0 = i32::from(game.get_i16(at::POLY_E0));
-    let e1 = i32::from(game.get_i16(at::POLY_E1));
-    let e2 = i32::from(game.get_i16(at::POLY_E2));
-    let e3 = i32::from(game.get_i16(at::POLY_E3));
-    game.set_u16(at::POLY_F0, (cos_b * z - sin_b * x) as u16);
-    game.set_u16(at::POLY_F1, (e0 * z + cos_a * y + e2 * x) as u16);
-    game.set_u16(
-        at::POLY_F2,
-        (((e3 * z) >> 8) - ((sin_a * y) >> 8)
-            + ((e1 * x) >> 8)
-            + i32::from(game.get_u16(at::POLY_VAR1))) as u16,
-    );
+pub fn rotate_point(solid: &mut Solid) {
+    let x = i32::from(solid.corner_x);
+    let y = i32::from(solid.corner_y);
+    let z = i32::from(solid.corner_z);
+    let sin_a = i32::from(solid.sin_a);
+    let cos_a = i32::from(solid.cos_a);
+    let sin_b = i32::from(solid.sin_b);
+    let cos_b = i32::from(solid.cos_b);
+    let e0 = i32::from(solid.sin_b_sin_a);
+    let e1 = i32::from(solid.cos_b_cos_a);
+    let e2 = i32::from(solid.cos_b_sin_a);
+    let e3 = i32::from(solid.sin_b_cos_a);
+    solid.turned_x = (cos_b * z - sin_b * x) as u16;
+    solid.turned_y = (e0 * z + cos_a * y + e2 * x) as u16;
+    solid.turned_z =
+        (((e3 * z) >> 8) - ((sin_a * y) >> 8) + ((e1 * x) >> 8) + i32::from(solid.depth)) as u16;
 }
 
-pub fn project_point(game: &mut Game<'_>) {
-    let f0 = divide(game, game.get_u16(at::POLY_F0), game.get_u16(at::POLY_F2));
-    game.set_u16(at::POLY_F0, f0);
-    let f1 = divide(game, game.get_u16(at::POLY_F1), game.get_u16(at::POLY_F2));
-    game.set_u16(at::POLY_F1, f1);
+pub fn project_point(solid: &mut Solid) {
+    let f0 = divide(solid, solid.turned_x, solid.turned_z);
+    solid.turned_x = f0;
+    let f1 = divide(solid, solid.turned_y, solid.turned_z);
+    solid.turned_y = f1;
 }
 
 pub fn draw_polyhedron(game: &mut Game<'_>) {
-    let config = &POLY_CONFIGS[usize::from(game.get_u8(at::POLY_WHICH_MODEL))];
+    let config = &POLY_CONFIGS[usize::from(game.solid().shape)];
     let mut src = 0;
     loop {
         let count = config.poly[src];
         src += 1;
-        game.set_u8(at::POLY_NUM_VERTEX_IN_POLY, count);
-        game.set_u8(at::POLY_TMP0, count);
-        game.set_u8(at::POLY_XY_COORDS, count.wrapping_mul(2));
+        game.solid_mut().face_corner_count = count;
+        at::put_low(count, &mut game.solid_mut().work);
+        game.solid_mut().face[0] = count.wrapping_mul(2);
         let mut i = 1usize;
         loop {
             let j = usize::from(config.poly[src]);
             src += 1;
-            game.set_u8(at::POLY_XY_COORDS + i, game.get_u8(at::POLY_ARR_X + j));
-            game.set_u8(at::POLY_XY_COORDS + i + 1, game.get_u8(at::POLY_ARR_Y + j));
+            game.solid_mut().face[i] = game.solid().xs[j];
+            game.solid_mut().face[i + 1] = game.solid().ys[j];
             i += 2;
-            let left = game.get_u8(at::POLY_TMP0).wrapping_sub(1);
-            game.set_u8(at::POLY_TMP0, left);
+            let left = game.solid().work.to_le_bytes()[0].wrapping_sub(1);
+            at::put_low(left, &mut game.solid_mut().work);
             if left == 0 {
                 break;
             }
         }
-        game.set_u8(at::POLY_RASTER_COLOR_CONFIG, config.poly[src]);
+        game.solid_mut().face_color = config.poly[src];
         src += 1;
-        if calculate_cross_product(game) > 0 {
-            set_foreground_color(game);
+        if calculate_cross_product(game.solid_mut()) > 0 {
+            set_foreground_color(game.solid_mut());
             draw_face(game);
         }
-        let left = game.get_u8(at::POLY_CONFIG_NUM_POLYS).wrapping_sub(1);
-        game.set_u8(at::POLY_CONFIG_NUM_POLYS, left);
+        let left = game.solid().faces_left.wrapping_sub(1);
+        game.solid_mut().faces_left = left;
         if left == 0 {
             break;
         }
     }
 }
 
-pub fn set_foreground_color(game: &mut Game<'_>) {
-    let t = if game.get_u8(at::POLY_WHICH_MODEL) != 0 {
-        game.get_u8(at::POLY_CONFIG1) >> 5
+pub fn set_foreground_color(solid: &mut Solid) {
+    let t = if solid.shape != 0 {
+        solid.distance >> 5
     } else {
         0
     };
-    let a = ((u32::from(game.get_u16(at::POLY_TMP0)) << (u32::from(t) + 1)) >> 8) as u8;
-    set_color_mask(game, a.clamp(1, 7));
+    let a = ((u32::from(solid.work) << (u32::from(t) + 1)) >> 8) as u8;
+    set_color_mask(solid, a.clamp(1, 7));
 }
 
 #[must_use]
-pub fn calculate_cross_product(game: &mut Game<'_>) -> i16 {
-    let a = i16::from(game.get_u8(at::POLY_XY_COORDS + 3))
-        - i16::from(game.get_u8(at::POLY_XY_COORDS + 1));
-    let rhs = game
-        .get_u8(at::POLY_XY_COORDS + 6)
-        .wrapping_sub(game.get_u8(at::POLY_XY_COORDS + 4)) as i8;
+pub fn calculate_cross_product(solid: &mut Solid) -> i16 {
+    let a = i16::from(solid.face[3]) - i16::from(solid.face[1]);
+    let rhs = solid.face[6].wrapping_sub(solid.face[4]) as i8;
     let mut value = (i32::from(a) * i32::from(rhs)) as u16;
-    let a = i16::from(game.get_u8(at::POLY_XY_COORDS + 5))
-        - i16::from(game.get_u8(at::POLY_XY_COORDS + 3));
-    let rhs = game
-        .get_u8(at::POLY_XY_COORDS + 4)
-        .wrapping_sub(game.get_u8(at::POLY_XY_COORDS + 2)) as i8;
+    let a = i16::from(solid.face[5]) - i16::from(solid.face[3]);
+    let rhs = solid.face[4].wrapping_sub(solid.face[2]) as i8;
     value = value.wrapping_sub((i32::from(a) * i32::from(rhs)) as u16);
-    game.set_u16(at::POLY_TMP0, value);
+    solid.work = value;
     value as i16
 }
 
-pub fn set_color_mask(game: &mut Game<'_>, color: u8) {
+pub fn set_color_mask(solid: &mut Solid, color: u8) {
     let value = RASTER_COLORS[usize::from(color)];
-    game.set_u16(at::POLY_RASTER_COLOR0, value as u16);
-    game.set_u16(at::POLY_RASTER_COLOR1, (value >> 16) as u16);
+    solid.color_low = value as u16;
+    solid.color_high = (value >> 16) as u16;
 }
 
 pub fn empty_bitmap_buffer(game: &mut Game<'_>) {
@@ -308,209 +283,169 @@ pub fn empty_bitmap_buffer(game: &mut Game<'_>) {
 }
 
 pub fn draw_face(game: &mut Game<'_>) {
-    let mut n = usize::from(game.get_u8(at::POLY_XY_COORDS));
-    let mut min_y = game.get_u8(at::POLY_XY_COORDS + n);
+    let mut n = usize::from(game.solid().face[0]);
+    let mut min_y = game.solid().face[n];
     let mut min_idx = n;
     loop {
         n = n.wrapping_sub(2);
         if n == 0 {
             break;
         }
-        let y = game.get_u8(at::POLY_XY_COORDS + n);
+        let y = game.solid().face[n];
         if y < min_y {
             min_y = y;
             min_idx = n;
         }
     }
     let row = ((u16::from(min_y & 0x38)) ^ if min_y & 0x20 != 0 { 0x24 } else { 0 }) << 6;
-    game.set_u16(
-        at::POLY_RASTER_DST_PTR,
-        0xe800u16
-            .wrapping_add(row)
-            .wrapping_add(u16::from(min_y & 7) * 2),
-    );
-    game.set_u8(at::POLY_CUR_VERTEX_IDX0, min_idx as u8);
-    game.set_u8(at::POLY_CUR_VERTEX_IDX1, min_idx as u8);
-    game.set_u8(
-        at::POLY_TOTAL_NUM_STEPS,
-        game.get_u8(at::POLY_XY_COORDS) >> 1,
-    );
-    let y = game.get_u8(at::POLY_XY_COORDS + min_idx);
-    let x = game.get_u8(at::POLY_XY_COORDS + min_idx - 1);
-    game.set_u8(at::POLY_Y0_CUR, y);
-    game.set_u8(at::POLY_Y1_CUR, y);
-    game.set_u8(at::POLY_X0_CUR, x);
-    game.set_u8(at::POLY_X1_CUR, x);
-    if set_left(game) || set_right(game) {
+    game.solid_mut().line = 0xe800u16
+        .wrapping_add(row)
+        .wrapping_add(u16::from(min_y & 7) * 2);
+    game.solid_mut().left.corner = min_idx as u8;
+    game.solid_mut().right.corner = min_idx as u8;
+    game.solid_mut().corners_left = game.solid().face[0] >> 1;
+    let y = game.solid().face[min_idx];
+    let x = game.solid().face[min_idx - 1];
+    game.solid_mut().left.y = y;
+    game.solid_mut().right.y = y;
+    game.solid_mut().left.x = x;
+    game.solid_mut().right.x = x;
+    if set_left(game.solid_mut()) || set_right(game.solid_mut()) {
         return;
     }
     loop {
         fill_line(game);
-        let ptr = game.get_u16(at::POLY_RASTER_DST_PTR);
+        let ptr = game.solid().line;
         if ptr as u8 != 0x0e {
-            game.set_u16(at::POLY_RASTER_DST_PTR, ptr.wrapping_add(2));
+            game.solid_mut().line = ptr.wrapping_add(2);
         } else {
             let a = ((ptr >> 8) as u8).wrapping_add(2);
-            game.set_u16(
-                at::POLY_RASTER_DST_PTR,
-                u16::from(a ^ if a & 8 != 0 { 0 } else { 0x19 }) << 8,
-            );
+            game.solid_mut().line = u16::from(a ^ if a & 8 != 0 { 0 } else { 0x19 }) << 8;
         }
-        if game.get_u8(at::POLY_Y0_CUR) == game.get_u8(at::POLY_Y0_TRIG) {
-            game.set_u8(at::POLY_X0_CUR, game.get_u8(at::POLY_X0_TARGET));
-            if set_left(game) {
+        if game.solid().left.y == game.solid().left.last_y {
+            game.solid_mut().left.x = game.solid().left.target_x;
+            if set_left(game.solid_mut()) {
                 return;
             }
         }
-        game.set_u8(
-            at::POLY_Y0_CUR,
-            game.get_u8(at::POLY_Y0_CUR).wrapping_add(1),
-        );
-        if game.get_u8(at::POLY_Y1_CUR) == game.get_u8(at::POLY_Y1_TRIG) {
-            game.set_u8(at::POLY_X1_CUR, game.get_u8(at::POLY_X1_TARGET));
-            if set_right(game) {
+        game.solid_mut().left.y = game.solid().left.y.wrapping_add(1);
+        if game.solid().right.y == game.solid().right.last_y {
+            game.solid_mut().right.x = game.solid().right.target_x;
+            if set_right(game.solid_mut()) {
                 return;
             }
         }
-        game.set_u8(
-            at::POLY_Y1_CUR,
-            game.get_u8(at::POLY_Y1_CUR).wrapping_add(1),
-        );
-        game.set_u16(
-            at::POLY_X0_FRAC,
-            game.get_u16(at::POLY_X0_FRAC)
-                .wrapping_add(game.get_u16(at::POLY_X0_STEP)),
-        );
-        game.set_u16(
-            at::POLY_X1_FRAC,
-            game.get_u16(at::POLY_X1_FRAC)
-                .wrapping_add(game.get_u16(at::POLY_X1_STEP)),
-        );
+        game.solid_mut().right.y = game.solid().right.y.wrapping_add(1);
+        game.solid_mut().left.fraction = game
+            .solid()
+            .left
+            .fraction
+            .wrapping_add(game.solid().left.step);
+        game.solid_mut().right.fraction = game
+            .solid()
+            .right
+            .fraction
+            .wrapping_add(game.solid().right.step);
     }
 }
 
 pub fn fill_line(game: &mut Game<'_>) {
-    let left = LEFT_SIDE_MASK[usize::from((game.get_u16(at::POLY_X0_FRAC) >> 8) & 7)];
-    let right = RIGHT_SIDE_MASK[usize::from((game.get_u16(at::POLY_X1_FRAC) >> 8) & 7)];
-    let tmp2 = ((game.get_u16(at::POLY_X0_FRAC) >> 8) & 0x38) as u8;
-    game.set_u8(at::POLY_TMP2, tmp2);
-    let right_offset = i16::from(((game.get_u16(at::POLY_X1_FRAC) >> 8) & 0x38) as u8);
-    let mut ptr = at::POLYHEDRAL_BUFFER
-        .numbered(FIRST_PIXEL, game.get_u16(at::POLY_RASTER_DST_PTR))
+    let (color_low, color_high) = (game.solid().color_low, game.solid().color_high);
+    let left = LEFT_SIDE_MASK[usize::from((game.solid().left.fraction >> 8) & 7)];
+    let right = RIGHT_SIDE_MASK[usize::from((game.solid().right.fraction >> 8) & 7)];
+    let tmp2 = ((game.solid().left.fraction >> 8) & 0x38) as u8;
+    game.solid_mut().left_column = tmp2;
+    let right_offset = i16::from(((game.solid().right.fraction >> 8) & 0x38) as u8);
+    let mut ptr = at::POLYHEDRAL_BUFFER.numbered(FIRST_PIXEL, game.solid().line)
         + usize::from(right_offset as u16) * 4;
     let delta = right_offset - i16::from(tmp2);
     if delta == 0 {
         let mask = left & right;
-        game.set_u16(at::POLY_TMP1, mask);
-        masked_write(game, ptr, at::POLY_RASTER_COLOR0, mask);
-        masked_write(game, ptr + 16, at::POLY_RASTER_COLOR1, mask);
+        game.solid_mut().work_2 = mask;
+        masked_write(game, ptr, color_low, mask);
+        masked_write(game, ptr + 16, color_high, mask);
         return;
     }
     if delta < 0 {
         return;
     }
     let mut n = delta >> 3;
-    masked_write(game, ptr, at::POLY_RASTER_COLOR0, right);
-    masked_write(game, ptr + 16, at::POLY_RASTER_COLOR1, right);
+    masked_write(game, ptr, color_low, right);
+    masked_write(game, ptr + 16, color_high, right);
     ptr = ptr - 32;
     loop {
         n -= 1;
         if n == 0 {
             break;
         }
-        game.set_u16(ptr, game.get_u16(at::POLY_RASTER_COLOR0));
-        game.set_u16(ptr + 16, game.get_u16(at::POLY_RASTER_COLOR1));
+        game.set_u16(ptr, game.solid().color_low);
+        game.set_u16(ptr + 16, game.solid().color_high);
         ptr = ptr - 32;
     }
-    masked_write(game, ptr, at::POLY_RASTER_COLOR0, left);
-    masked_write(game, ptr + 16, at::POLY_RASTER_COLOR1, left);
-    game.set_u16(at::POLY_TMP1, left);
-    game.set_u16(at::POLY_RASTER_NUMFULL, 0);
+    masked_write(game, ptr, color_low, left);
+    masked_write(game, ptr + 16, color_high, left);
+    game.solid_mut().work_2 = left;
+    game.solid_mut().full_columns = 0;
 }
 
-fn masked_write(game: &mut Game<'_>, address: Field, color_address: Field, mask: u16) {
+fn masked_write(game: &mut Game<'_>, address: Field, color: u16, mask: u16) {
     let old = game.get_u16(address);
-    let color = game.get_u16(color_address);
     game.set_u16(address, old ^ ((old ^ color) & mask));
 }
 
-pub fn set_left(game: &mut Game<'_>) -> bool {
-    set_edge(game, true)
-}
-pub fn set_right(game: &mut Game<'_>) -> bool {
-    set_edge(game, false)
+/// Both return whether the face is complete.
+pub fn set_left(solid: &mut Solid) -> bool {
+    let last = solid.face[0];
+    solid.left.go_on(
+        &solid.face,
+        &mut solid.corners_left,
+        |corner| match corner.wrapping_sub(2) {
+            0 => last,
+            before => before,
+        },
+    )
 }
 
-fn set_edge(game: &mut Game<'_>, left: bool) -> bool {
-    let (idx_addr, x_cur_addr, y_cur_addr, x_target_addr, y_trig_addr, frac_addr, step_addr) =
-        if left {
-            (
-                at::POLY_CUR_VERTEX_IDX0,
-                at::POLY_X0_CUR,
-                at::POLY_Y0_CUR,
-                at::POLY_X0_TARGET,
-                at::POLY_Y0_TRIG,
-                at::POLY_X0_FRAC,
-                at::POLY_X0_STEP,
-            )
-        } else {
-            (
-                at::POLY_CUR_VERTEX_IDX1,
-                at::POLY_X1_CUR,
-                at::POLY_Y1_CUR,
-                at::POLY_X1_TARGET,
-                at::POLY_Y1_TRIG,
-                at::POLY_X1_FRAC,
-                at::POLY_X1_STEP,
-            )
+pub fn set_right(solid: &mut Solid) -> bool {
+    let last = solid.face[0];
+    solid
+        .right
+        .go_on(&solid.face, &mut solid.corners_left, |corner| {
+            if corner == last { 2 } else { corner + 2 }
+        })
+}
+
+impl Edge {
+    /// Turns to the next corner that is further down. Returns whether there
+    /// is none.
+    fn go_on(&mut self, face: &[u8; 32], corners_left: &mut u8, next: impl Fn(u8) -> u8) -> bool {
+        let (x, y) = loop {
+            at::count_down(corners_left);
+            if corners_left.cast_signed() < 0 {
+                return true;
+            }
+            let corner = next(self.corner);
+            let (x, y) = (face[usize::from(corner) - 1], face[usize::from(corner)]);
+            if y < self.y {
+                return true;
+            }
+            self.corner = corner;
+            if y != self.y {
+                break (x, y);
+            }
+            self.x = x;
         };
-    let i = loop {
-        let steps = game.get_u8(at::POLY_TOTAL_NUM_STEPS).wrapping_sub(1);
-        game.set_u8(at::POLY_TOTAL_NUM_STEPS, steps);
-        if (steps as i8) < 0 {
-            return true;
-        }
-        let mut i = usize::from(game.get_u8(idx_addr));
-        if left {
-            i = i.wrapping_sub(2);
-            if i == 0 {
-                i = usize::from(game.get_u8(at::POLY_XY_COORDS));
-            }
-        } else {
-            if i == usize::from(game.get_u8(at::POLY_XY_COORDS)) {
-                i = 0;
-            }
-            i += 2;
-        }
-        let y = game.get_u8(at::POLY_XY_COORDS + i);
-        if y < game.get_u8(y_cur_addr) {
-            return true;
-        }
-        if y != game.get_u8(y_cur_addr) {
-            break i;
-        }
-        game.set_u8(x_cur_addr, game.get_u8(at::POLY_XY_COORDS + i - 1));
-        game.set_u8(idx_addr, i as u8);
-    };
-    game.set_u8(y_trig_addr, game.get_u8(at::POLY_XY_COORDS + i));
-    game.set_u8(x_target_addr, game.get_u8(at::POLY_XY_COORDS + i - 1));
-    game.set_u8(idx_addr, i as u8);
-    let signed_delta = i16::from(game.get_u8(x_target_addr)) - i16::from(game.get_u8(x_cur_addr));
-    let magnitude = signed_delta.unsigned_abs();
-    let dy = game
-        .get_u8(y_trig_addr)
-        .wrapping_sub(game.get_u8(y_cur_addr));
-    let step = ((magnitude & 0xff) << 8) / u16::from(dy);
-    game.set_u16(frac_addr, (u16::from(game.get_u8(x_cur_addr)) << 8) | 0x80);
-    game.set_u16(
-        step_addr,
-        if signed_delta < 0 {
+        self.target_x = x;
+        self.last_y = y;
+        let step = (u16::from(x.abs_diff(self.x)) << 8) / u16::from(y - self.y);
+        self.fraction = u16::from(self.x) << 8 | 0x80;
+        self.step = if x < self.x {
             step.wrapping_neg()
         } else {
             step
-        },
-    );
-    false
+        };
+        false
+    }
 }
 
 #[cfg(test)]
@@ -522,22 +457,25 @@ mod tests {
     fn divide_preserves_signed_result_and_scales_large_denominators() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        assert_eq!(divide(&mut game, 1000, 10), 100);
-        assert_eq!(divide(&mut game, (-1000i16) as u16, 10), (-100i16) as u16);
-        assert_eq!(divide(&mut game, 0x7000, 0x0200), 56);
-        assert_eq!(game.get_u16(at::POLY_TMP0), 0x0080);
-        assert_eq!(game.get_u16(at::POLY_TMP1), 0x1c00);
+        assert_eq!(divide(game.solid_mut(), 1000, 10), 100);
+        assert_eq!(
+            divide(game.solid_mut(), (-1000i16) as u16, 10),
+            (-100i16) as u16
+        );
+        assert_eq!(divide(game.solid_mut(), 0x7000, 0x0200), 56);
+        assert_eq!(game.solid().work, 0x0080);
+        assert_eq!(game.solid().work_2, 0x1c00);
     }
 
     #[test]
     fn fill_line_writes_masked_edges_and_full_middle_tile() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::POLY_RASTER_DST_PTR, FIRST_PIXEL);
-        game.set_u16(at::POLY_X0_FRAC, 1 << 8);
-        game.set_u16(at::POLY_X1_FRAC, 18 << 8);
-        game.set_u16(at::POLY_RASTER_COLOR0, 0xffff);
-        game.set_u16(at::POLY_RASTER_COLOR1, 0x00ff);
+        game.solid_mut().line = FIRST_PIXEL;
+        game.solid_mut().left.fraction = 1 << 8;
+        game.solid_mut().right.fraction = 18 << 8;
+        game.solid_mut().color_low = 0xffff;
+        game.solid_mut().color_high = 0x00ff;
         fill_line(&mut game);
         assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER), 0x7f7f);
         assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER + 0x20), 0xffff);
@@ -551,12 +489,12 @@ mod tests {
     fn frame_rasterizes_model_zero_and_clears_stale_bitmap_data() {
         let mut bytes = GameState::filled(0xaa);
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::POLY_CONFIG1, 0);
-        game.set_u8(at::POLY_WHICH_MODEL, 0);
-        game.set_u8(at::POLY_A, 0);
-        game.set_u8(at::POLY_B, 0);
-        game.set_u8(at::POLY_BASE_X, 64);
-        game.set_u8(at::POLY_BASE_Y, 64);
+        game.solid_mut().distance = 0;
+        game.solid_mut().shape = 0;
+        game.solid_mut().turn_a = 0;
+        game.solid_mut().turn_b = 0;
+        game.solid_mut().x = 64;
+        game.solid_mut().y = 64;
         run_frame(&mut game);
         let signature = game
             .bytes_at(at::POLYHEDRAL_BUFFER, 0x800)
@@ -571,7 +509,7 @@ mod tests {
                 .any(|&byte| byte != 0)
         );
         assert!(game.bytes_at(at::POLYHEDRAL_BUFFER, 0x800).contains(&0));
-        assert_eq!(game.get_u8(at::POLY_CONFIG_NUM_POLYS), 0);
-        assert_eq!(game.bytes_at(at::POLY_ARR_X, 6), &[64, 64, 64, 44, 64, 84]);
+        assert_eq!(game.solid().faces_left, 0);
+        assert_eq!(game.solid().xs, [64, 64, 64, 44, 64, 84]);
     }
 }

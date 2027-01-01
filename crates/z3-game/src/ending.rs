@@ -615,8 +615,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.game.scene_mut().step = 0;
                     self.game.scene_mut().substep = 0;
                     self.game.display_mut().split_line_flag = 255;
-                    self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
-                    self.game.set_u8(at::POLYHEDRAL_CHANGED, 0);
+                    self.game.solid_mut().is_shown = 0;
+                    self.game.solid_mut().has_changed = 0;
                     self.game.world_state_mut().world = 0
                 }
             }
@@ -645,8 +645,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u8(at::TINT_RED + 2, 128);
     }
     pub fn polyhedral_initialize_thread(&mut self) {
-        self.game.bytes_at_mut(at::INTRO_DID_RUN_STEP, 256).fill(0);
-        self.game.set_u16(at::POLYHEDRAL_RESUME_POINT, 0x1f31);
+        self.game
+            .bytes_mut()
+            .fill_field(at::INTRO_DID_RUN_STEP.unbounded(), 256, 0);
+        self.game.solid_mut().resume_point = 0x1f31;
         self.game
             .bytes_at_mut(at::POLYHEDRAL_CHANGED + 0x26, 13)
             .copy_from_slice(&[9, 0, 0x1f, 0, 0, 0, 0, 0, 0, 0x30, 0x1d, 0xf8, 9]);
@@ -662,16 +664,16 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.polyhedral_initialize_thread();
         self.load_triforce_sprite_palette();
         self.game.display_mut().split_line = 0x90;
-        self.game.set_u8(at::POLY_CONFIG1, 255);
-        self.game.set_u8(at::POLY_BASE_X, 32);
-        self.game.set_u8(at::POLY_BASE_Y, 32);
-        self.game.set_u8(at::POLY_VAR1, 32);
-        self.game.set_u8(at::POLY_A, 0xa0);
-        self.game.set_u8(at::POLY_B, 0x60);
-        self.game.set_u8(at::POLY_CONFIG_COLOR_MODE, 1);
-        self.game.set_u8(at::POLY_WHICH_MODEL, 1);
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
-        self.game.set_u8(at::INTRO_DID_RUN_STEP, 1);
+        self.game.solid_mut().distance = 255;
+        self.game.solid_mut().x = 32;
+        self.game.solid_mut().y = 32;
+        at::put_low(32, &mut self.game.solid_mut().depth);
+        self.game.solid_mut().turn_a = 0xa0;
+        self.game.solid_mut().turn_b = 0x60;
+        self.game.solid_mut().color_mode = 1;
+        self.game.solid_mut().shape = 1;
+        self.game.solid_mut().is_shown = 1;
+        self.game.solid_mut().is_due = 1;
         self.game.bytes_at_mut(at::INTRO_STEP_INDEX, 112).fill(0);
     }
     pub fn intro_setup_screen(&mut self) {
@@ -813,8 +815,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn intro_sword_coming_down(&mut self, features: u32) {
         self.intro_handle_all_triforce_animations();
-        self.game.set_u8(at::INTRO_DID_RUN_STEP, 0);
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
+        self.game.solid_mut().is_due = 0;
+        self.game.solid_mut().is_shown = 0;
         self.intro_periodic_sword_and_intro_flash(features);
         if at::count_down(&mut self.game.scene_mut().substep) == 0 {
             at::count(&mut self.game.scene_mut().step);
@@ -826,8 +828,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn intro_wait_player(&mut self, features: u32) {
         self.intro_handle_all_triforce_animations();
-        self.game.set_u8(at::INTRO_DID_RUN_STEP, 0);
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
+        self.game.solid_mut().is_due = 0;
+        self.game.solid_mut().is_shown = 0;
         self.intro_periodic_sword_and_intro_flash(features);
         if at::count_down(&mut self.game.scene_mut().substep) == 0 {
             at::count(&mut self.game.scene_mut().step);
@@ -873,10 +875,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn intro_animate_triforce(&mut self) {
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
-        if self.game.get_u8(at::INTRO_DID_RUN_STEP) == 0 {
+        self.game.solid_mut().is_shown = 1;
+        if self.game.solid().is_due == 0 {
             self.intro_run_step();
-            self.game.set_u8(at::INTRO_DID_RUN_STEP, 1)
+            self.game.solid_mut().is_due = 1
         }
     }
     pub fn intro_run_step(&mut self) {
@@ -885,20 +887,20 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 if self.inc8(at::INTRO_STEP_TIMER) == 64 {
                     self.inc8(at::INTRO_STEP_INDEX);
                 }
-                self.add8(at::POLY_B, 5);
-                self.add8(at::POLY_A, 3)
+                at::add(&mut self.game.solid_mut().turn_b, 5);
+                at::add(&mut self.game.solid_mut().turn_a, 3)
             }
             1 => {
-                if self.game.get_u8(at::POLY_CONFIG1) < 2 {
-                    self.game.set_u8(at::POLY_CONFIG1, 0);
+                if self.game.solid().distance < 2 {
+                    self.game.solid_mut().distance = 0;
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.set_u8(at::INTRO_STEP_TIMER, 64);
                     return;
                 }
-                self.add8(at::POLY_CONFIG1, 254);
-                self.add8(at::POLY_B, 5);
-                self.add8(at::POLY_A, 3);
-                let p = self.game.get_u8(at::POLY_CONFIG1);
+                at::add(&mut self.game.solid_mut().distance, 254);
+                at::add(&mut self.game.solid_mut().turn_b, 5);
+                at::add(&mut self.game.solid_mut().turn_a, 3);
+                let p = self.game.solid().distance;
                 if p < 225 {
                     self.game.scene_mut().step = 4
                 }
@@ -910,22 +912,22 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 if self.dec8(at::INTRO_STEP_TIMER) == 0 {
                     self.inc8(at::INTRO_STEP_INDEX);
                 } else {
-                    self.add8(at::POLY_B, 5);
-                    self.add8(at::POLY_A, 3)
+                    at::add(&mut self.game.solid_mut().turn_b, 5);
+                    at::add(&mut self.game.solid_mut().turn_a, 3)
                 }
             }
             3 => {
-                if self.game.get_u8(at::POLY_B) >= 250 && self.game.get_u8(at::POLY_A) >= 252 {
+                if self.game.solid().turn_b >= 250 && self.game.solid().turn_a >= 252 {
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.set_u8(at::INTRO_STEP_TIMER, 32)
                 } else {
-                    self.add8(at::POLY_B, 5);
-                    self.add8(at::POLY_A, 3)
+                    at::add(&mut self.game.solid_mut().turn_b, 5);
+                    at::add(&mut self.game.solid_mut().turn_a, 3)
                 }
             }
             4 => {
-                self.game.set_u8(at::POLY_B, 0);
-                self.game.set_u8(at::POLY_A, 0);
+                self.game.solid_mut().turn_b = 0;
+                self.game.solid_mut().turn_a = 0;
                 if self.dec8(at::INTRO_STEP_TIMER) == 0 {
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.set_u8(at::INTRO_INITED + 5, 1);
@@ -1264,7 +1266,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.look_mut().more_characters = 8;
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
-        self.game.set_u8(at::POLY_CONFIG1, 0);
+        self.game.solid_mut().distance = 0;
         for k in 0..3 {
             self.game.set_u8(at::INTRO_INITED + k, 1);
             self.game.set_u8(at::INTRO_SUBTYPE + k, 7)
@@ -1277,40 +1279,40 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.scene_animate_every_sprite()
     }
     pub fn triforce_room_handle_poly(&mut self) {
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
+        self.game.solid_mut().is_shown = 1;
         self.game.set_u8(at::INTRO_WANT_DOUBLE_RET, 1);
-        if self.game.get_u8(at::INTRO_DID_RUN_STEP) != 0 {
+        if self.game.solid().is_due != 0 {
             return;
         }
         match self.game.get_u8(at::INTRO_STEP_INDEX) {
             0 => {
-                self.add8(at::POLY_CONFIG1, 254);
-                if self.game.get_u8(at::POLY_CONFIG1) < 2 {
-                    self.game.set_u8(at::POLY_CONFIG1, 0);
+                at::add(&mut self.game.solid_mut().distance, 254);
+                if self.game.solid().distance < 2 {
+                    self.game.solid_mut().distance = 0;
                     self.inc8(at::INTRO_STEP_INDEX);
                     at::count(&mut self.game.scene_mut().substep);
                 }
-                self.add8(at::POLY_B, 2);
-                self.add8(at::POLY_A, 1)
+                at::add(&mut self.game.solid_mut().turn_b, 2);
+                at::add(&mut self.game.solid_mut().turn_a, 1)
             }
             1 => {
                 if self.game.scene().substep >= 10 {
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.set_u8(at::INTRO_Y_VEL + 1, 5)
                 }
-                self.add8(at::POLY_B, 2);
-                self.add8(at::POLY_A, 1)
+                at::add(&mut self.game.solid_mut().turn_b, 2);
+                at::add(&mut self.game.solid_mut().turn_a, 1)
             }
             2 => {
                 self.game.set_u16(at::TRIFORCE_CTR, 0x1c0);
                 let mut finished = false;
-                if self.game.get_u8(at::POLY_CONFIG1) < 128 {
-                    self.inc8(at::POLY_CONFIG1);
-                } else if self.game.get_u8(at::POLY_B).wrapping_sub(10) & 0x7f >= 92
-                    && self.game.get_u8(at::POLY_A).wrapping_sub(11) >= 220
+                if self.game.solid().distance < 128 {
+                    at::count(&mut self.game.solid_mut().distance);
+                } else if self.game.solid().turn_b.wrapping_sub(10) & 0x7f >= 92
+                    && self.game.solid().turn_a.wrapping_sub(11) >= 220
                 {
-                    self.game.set_u8(at::POLY_A, 0);
-                    self.game.set_u8(at::POLY_B, 0);
+                    self.game.solid_mut().turn_a = 0;
+                    self.game.solid_mut().turn_b = 0;
                     at::count(&mut self.game.scene_mut().substep);
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.sounds_mut().effect_a = 44;
@@ -1320,8 +1322,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     finished = true;
                 }
                 if !finished {
-                    self.add8(at::POLY_B, 5);
-                    self.add8(at::POLY_A, 3);
+                    at::add(&mut self.game.solid_mut().turn_b, 5);
+                    at::add(&mut self.game.solid_mut().turn_a, 3);
                 }
             }
             3 => {
@@ -1334,17 +1336,17 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             _ => {}
         }
-        self.game.set_u8(at::INTRO_DID_RUN_STEP, 1);
+        self.game.solid_mut().is_due = 1;
         self.game.set_u8(at::INTRO_WANT_DOUBLE_RET, 0);
         self.inc8(at::INTRO_FRAME_CTR);
     }
     pub fn credits_animate_the_triangles(&mut self) {
         self.inc8(at::INTRO_FRAME_CTR);
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
-        if self.game.get_u8(at::INTRO_DID_RUN_STEP) == 0 {
-            self.add8(at::POLY_B, 3);
-            self.add8(at::POLY_A, 1);
-            self.game.set_u8(at::INTRO_DID_RUN_STEP, 1)
+        self.game.solid_mut().is_shown = 1;
+        if self.game.solid().is_due == 0 {
+            at::add(&mut self.game.solid_mut().turn_b, 3);
+            at::add(&mut self.game.solid_mut().turn_a, 1);
+            self.game.solid_mut().is_due = 1
         }
         self.scene_animate_every_sprite()
     }
@@ -2679,15 +2681,15 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn crystal_cutscene_initialize_polyhedral(&mut self) {
-        self.game.set_u8(at::POLY_CONFIG1, 156);
-        self.game.set_u8(at::POLY_CONFIG_COLOR_MODE, 1);
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
-        self.game.set_u8(at::INTRO_DID_RUN_STEP, 1);
-        self.game.set_u8(at::POLY_BASE_X, 32);
-        self.game.set_u8(at::POLY_BASE_Y, 32);
-        self.game.set_u8(at::POLY_VAR1, 32);
-        self.game.set_u8(at::POLY_WHICH_MODEL, 0);
-        self.game.set_u8(at::POLY_A, 16);
+        self.game.solid_mut().distance = 156;
+        self.game.solid_mut().color_mode = 1;
+        self.game.solid_mut().is_shown = 1;
+        self.game.solid_mut().is_due = 1;
+        self.game.solid_mut().x = 32;
+        self.game.solid_mut().y = 32;
+        at::put_low(32, &mut self.game.solid_mut().depth);
+        self.game.solid_mut().shape = 0;
+        self.game.solid_mut().turn_a = 16;
         self.game.display_mut().blend_layers = 0;
         self.game.display_mut().visible_layers = 0x16
     }
@@ -2940,6 +2942,7 @@ mod frozen_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_engine::solid::Solid;
 
     struct Rt;
     impl EndingRuntime for Rt {}
@@ -3190,16 +3193,16 @@ mod tests {
             };
             e.polyhedral_initialize_thread()
         }
-        assert_eq!(game.get_u16(at::POLYHEDRAL_RESUME_POINT), 0x1f31);
         assert_eq!(
             game.bytes_at(at::POLYHEDRAL_CHANGED + 0x26, 13),
             &[9, 0, 0x1f, 0, 0, 0, 0, 0, 0, 0x30, 0x1d, 0xf8, 9]
         );
-        assert!(
-            game.bytes_at(at::INTRO_DID_RUN_STEP, 10)
-                .iter()
-                .all(|&x| x == 0)
-        )
+        let expected = Solid {
+            is_shown: 0xaa,
+            resume_point: 0x1f31,
+            ..Solid::default()
+        };
+        assert_eq!(*game.solid(), expected);
     }
     #[test]
     fn fade_uses_wrapping_countdown() {

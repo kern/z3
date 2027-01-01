@@ -120,7 +120,7 @@ fn death_prep_faint<Q: QuestScenes>(services: &mut NativeGameServices<'_, Q>, ga
     let pan = MessagingRuntime::calculate_link_sfx_pan(services, game);
     game.sounds_mut().effect_a = 0x27 | pan;
     if !(0..4).any(|i| game.pack().bottles[i] == 6) {
-        game.set_u16(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
+        game.movables_mut().held = [0; 2];
     }
 }
 
@@ -213,8 +213,8 @@ pub fn death_step<Q: QuestScenes>(
                     return;
                 }
             }
-            game.set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
-            game.set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + 0x1, 0);
+            game.movables_mut().held[0] = 0;
+            game.movables_mut().held[0x1] = 0;
             game.display_mut().pending_picture_job = 22;
             game.display_mut().hold_updates = 22;
             game.scene_mut().step = game.scene().step.wrapping_add(1);

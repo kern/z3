@@ -92,6 +92,15 @@ pub struct Room {
     pub blown_wall_y: u8,
     pub blown_wall_step: u16,
     pub blown_wall_width: u16,
+    pub chest_places: [u16; 6],
+    pub floor_toggles_end: u16,
+    pub palace_toggles_end: u16,
+    pub floor_toggles: [u16; 8],
+    pub palace_toggles: [u16; 8],
+    pub hole_plane: u8,
+    pub stairs_planes: [u8; 4],
+    /// The rooms below and at the end of each staircase.
+    pub destinations: [u8; 5],
 }
 
 stored! { Room, "room";
@@ -164,4 +173,12 @@ stored! { Room, "room";
     DUNG_BLASTWALL_FLAG_Y: blown_wall_y, u8;
     DUNG_UNK_BLAST_WALLS_2: blown_wall_step, u16;
     DUNG_UNK_BLAST_WALLS_3: blown_wall_width, u16;
+    DUNG_CHEST_LOCATIONS: chest_places, [u16; 6];
+    DUNG_NUM_TOGGLE_FLOOR: floor_toggles_end, u16;
+    DUNG_NUM_TOGGLE_PALACE: palace_toggles_end, u16;
+    DUNG_TOGGLE_FLOOR_POS: floor_toggles, [u16; 8];
+    DUNG_TOGGLE_PALACE_POS: palace_toggles, [u16; 8];
+    DUNG_HDR_HOLE_TELEPORTER_PLANE: hole_plane, u8;
+    DUNG_HDR_STAIRCASE_PLANE: stairs_planes, [u8; 4];
+    DUNG_HDR_TRAVEL_DESTINATIONS: destinations, [u8; 5];
 }

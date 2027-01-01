@@ -18,6 +18,7 @@ use crate::cues::Cue;
 use crate::delays::LargeDelays;
 use crate::dialogue::Dialogue;
 use crate::display::Display;
+use crate::doors::Doors;
 use crate::drawing::Drawing;
 use crate::facts::Facts;
 use crate::fields::store::{Directory, Memory, Stored, owner_of};
@@ -29,6 +30,7 @@ use crate::hero::Hero;
 use crate::land::Lands;
 use crate::look::Look;
 use crate::menu::Menu;
+use crate::movables::Movables;
 use crate::numbers::LargeAmounts;
 use crate::overlord_state::Controllers;
 use crate::pack::Pack;
@@ -37,9 +39,12 @@ use crate::reach::{Places, Reach, Spot};
 use crate::room::Room;
 use crate::saves::Saves;
 use crate::scene::Scene;
+use crate::solid::Solid;
 use crate::sounds::Sounds;
 use crate::sprite_state::Characters;
+use crate::stairs::Stairs;
 use crate::strip::Strip;
+use crate::window::Window;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
 
@@ -67,6 +72,11 @@ pub struct GameState {
     pub(crate) menu: Menu,
     pub(crate) dialogue: Dialogue,
     pub(crate) strip: Strip,
+    pub(crate) solid: Solid,
+    pub(crate) window: Window,
+    pub(crate) stairs: Stairs,
+    pub(crate) doors: Doors,
+    pub(crate) movables: Movables,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -110,6 +120,11 @@ impl PartialEq for GameState {
             && self.menu == other.menu
             && self.dialogue == other.dialogue
             && self.strip == other.strip
+            && self.solid == other.solid
+            && self.window == other.window
+            && self.stairs == other.stairs
+            && self.doors == other.doors
+            && self.movables == other.movables
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -172,6 +187,11 @@ impl GameState {
             menu: Menu::default(),
             dialogue: Dialogue::default(),
             strip: Strip::default(),
+            solid: Solid::default(),
+            window: Window::default(),
+            stairs: Stairs::default(),
+            doors: Doors::default(),
+            movables: Movables::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -234,7 +254,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 23] = [
+        let owners: [&dyn Stored; 28] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -256,6 +276,11 @@ impl GameState {
             &self.menu,
             &self.dialogue,
             &self.strip,
+            &self.solid,
+            &self.window,
+            &self.stairs,
+            &self.doors,
+            &self.movables,
             &self.garnish,
             &self.world,
         ];
@@ -263,7 +288,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 23] = [
+        let owners: [&mut dyn Stored; 28] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -285,6 +310,11 @@ impl GameState {
             &mut self.menu,
             &mut self.dialogue,
             &mut self.strip,
+            &mut self.solid,
+            &mut self.window,
+            &mut self.stairs,
+            &mut self.doors,
+            &mut self.movables,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -424,6 +454,51 @@ impl GameState {
 
     pub fn strip_mut(&mut self) -> &mut Strip {
         &mut self.strip
+    }
+
+    #[must_use]
+    pub fn solid(&self) -> &Solid {
+        &self.solid
+    }
+
+    pub fn solid_mut(&mut self) -> &mut Solid {
+        &mut self.solid
+    }
+
+    #[must_use]
+    pub fn window(&self) -> &Window {
+        &self.window
+    }
+
+    pub fn window_mut(&mut self) -> &mut Window {
+        &mut self.window
+    }
+
+    #[must_use]
+    pub fn stairs(&self) -> &Stairs {
+        &self.stairs
+    }
+
+    pub fn stairs_mut(&mut self) -> &mut Stairs {
+        &mut self.stairs
+    }
+
+    #[must_use]
+    pub fn doors(&self) -> &Doors {
+        &self.doors
+    }
+
+    pub fn doors_mut(&mut self) -> &mut Doors {
+        &mut self.doors
+    }
+
+    #[must_use]
+    pub fn movables(&self) -> &Movables {
+        &self.movables
+    }
+
+    pub fn movables_mut(&mut self) -> &mut Movables {
+        &mut self.movables
     }
 
     #[must_use]

@@ -691,8 +691,8 @@ mod tests {
     fn run_mask_and_frame_order_match_both_poly_schedulers() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
-        game.set_u16(at::POLYHEDRAL_RESUME_POINT, 0x1234);
+        game.solid_mut().is_shown = 1;
+        game.solid_mut().resume_point = 0x1234;
         let schedule = |game, solids| Schedule { game, solids };
         assert_eq!(Schedule::next(&mut game), schedule(false, true));
         game.set_u8(at::BUGS_FIXED, 1);

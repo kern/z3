@@ -29,9 +29,9 @@ pub struct Schedule {
 impl Schedule {
     /// Shares the time between the loops, as the original does.
     pub fn next(game: &mut Game<'_>) -> Self {
-        let turning = game.get_u8(at::POLYHEDRAL_ACTIVE) != 0;
+        let turning = game.solid().is_shown != 0;
         if game.get_u8(at::BUGS_FIXED) == 0 {
-            let solids = turning && game.get_u16(at::POLYHEDRAL_RESUME_POINT) != SOLIDS_START;
+            let solids = turning && game.solid().resume_point != SOLIDS_START;
             return Self {
                 game: !solids,
                 solids,
@@ -161,10 +161,10 @@ impl<S: GameServices, M: Machine> TurnSteps for Turn<'_, '_, '_, S, M> {
     }
 
     fn turn_solids(&mut self, game: &mut Game<'_>) {
-        if game.get_u8(at::INTRO_DID_RUN_STEP) != 0 && game.get_u8(at::POLYHEDRAL_CHANGED) == 0 {
+        if game.solid().is_due != 0 && game.solid().has_changed == 0 {
             poly::run_frame(game);
-            game.set_u8(at::INTRO_DID_RUN_STEP, 0);
-            game.set_u8(at::POLYHEDRAL_CHANGED, 0xff);
+            game.solid_mut().is_due = 0;
+            game.solid_mut().has_changed = 0xff;
         }
     }
 

@@ -165,6 +165,11 @@ impl Game<'_> {
     }
 }
 
+/// Adds to a number that starts again from 0 after its largest value.
+pub fn add(number: &mut u8, step: u8) {
+    *number = number.wrapping_add(step);
+}
+
 /// Counts a number up, over from 255 to 0, and gives the new one.
 pub const fn count(number: &mut u8) -> u8 {
     *number = number.wrapping_add(1);

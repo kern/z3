@@ -2284,7 +2284,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game.sounds_mut().ambient = 15;
                 self.game.scene_mut().module = 23;
                 self.game.scene_mut().step = 1;
-                self.game.set_u16(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
+                self.game.movables_mut().held = [0; 2];
             } else {
                 self.game.dialogue_mut().choice =
                     self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX_BAK);
@@ -2313,19 +2313,19 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn prayer_initialize_iris_raster(&mut self) {
         self.clean_up_and_prep_prayer_raster();
-        self.game.set_u16(at::SPOTLIGHT_VAR1, 0x26);
-        self.game.set_u8(at::SPOTLIGHT_VAR2, 0);
+        self.game.window_mut().radius = 0x26;
+        at::put_low(0, &mut self.game.window_mut().phase);
         self.prayer_build_iris_raster_table();
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
     pub fn prayer_calculate_iris_shape_line(&self) -> (u8, u16) {
-        let radius = self.game.get_u8(at::SPOTLIGHT_VAR1);
+        let radius = self.game.window().radius.to_le_bytes()[0];
         if radius == 0 {
             return (0, 0);
         }
-        let dy = self.game.get_u8(at::SPOTLIGHT_VAR4);
+        let dy = self.game.window().row.to_le_bytes()[0];
         let q = usize::from((((u16::from(dy) << 8) / u16::from(radius)) >> 1) as u8);
-        let expanded = self.game.get_u8(at::SPOTLIGHT_VAR2) != 0;
+        let expanded = self.game.window().phase.to_le_bytes()[0] != 0;
         let curve = if expanded {
             PRAYING_SCENE_TAB1[q]
         } else {
@@ -2341,19 +2341,17 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .y
             .wrapping_sub(self.game.camera().back_y)
             .wrapping_add(12);
-        let radius = self.game.get_u16(at::SPOTLIGHT_VAR1);
+        let radius = self.game.window().radius;
         let mut lower = r14.wrapping_sub(radius);
         let upper = lower.wrapping_add(radius.wrapping_mul(2));
-        self.game.set_u16(at::SPOTLIGHT_Y_LOWER, lower);
-        self.game.set_u16(at::SPOTLIGHT_Y_UPPER, upper);
-        self.game.set_u16(
-            at::SPOTLIGHT_VAR3,
-            self.game
-                .hero()
-                .x
-                .wrapping_sub(self.game.camera().back_x)
-                .wrapping_add(8),
-        );
+        self.game.window_mut().top = lower;
+        self.game.window_mut().bottom = upper;
+        self.game.window_mut().x = self
+            .game
+            .hero()
+            .x
+            .wrapping_sub(self.game.camera().back_x)
+            .wrapping_add(8);
         let mut shape_line = 1u16;
         let mut r4 = if lower as i16 >= 0 { 0 } else { lower };
         loop {
@@ -2365,20 +2363,20 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             } else if radius < shape_line {
                 shape_line = 1;
                 lower = 0;
-                self.game.set_u16(at::SPOTLIGHT_Y_LOWER, 0);
+                self.game.window_mut().top = 0;
                 r4 = upper;
                 if r4 >= 225 {
                     break;
                 }
                 r4.wrapping_sub(1)
             } else {
-                self.game.set_u16(at::SPOTLIGHT_VAR4, shape_line);
+                self.game.window_mut().row = shape_line;
                 let (curve, half_width) = self.prayer_calculate_iris_shape_line();
                 if curve == 0 {
                     lower = 0;
-                    self.game.set_u16(at::SPOTLIGHT_Y_LOWER, 0);
+                    self.game.window_mut().top = 0;
                 } else {
-                    let center = self.game.get_u16(at::SPOTLIGHT_VAR3);
+                    let center = self.game.window().x;
                     right = center.wrapping_add(half_width);
                     left = center.wrapping_sub(half_width);
                 }
@@ -2415,25 +2413,25 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 break;
             }
         }
-        self.game.set_u16(at::SPOTLIGHT_VAR4, shape_line);
+        self.game.window_mut().row = shape_line;
 
         if self.game.scene().substep != 4 {
             return;
         }
-        let mut expanding = self.game.get_u8(at::SPOTLIGHT_VAR2);
+        let mut expanding = self.game.window().phase.to_le_bytes()[0];
         if expanding != 1
             && (self.game.buttons().pressed | self.game.buttons().pressed_more) & 0xc0 != 0
         {
             expanding = 1;
-            self.game.set_u8(at::SPOTLIGHT_VAR2, 1);
-            self.game.set_u8(
-                at::SPOTLIGHT_VAR1,
-                self.game.get_u8(at::SPOTLIGHT_VAR1) >> 1,
+            at::put_low(1, &mut self.game.window_mut().phase);
+            at::put_low(
+                self.game.window().radius.to_le_bytes()[0] >> 1,
+                &mut self.game.window_mut().radius,
             );
         }
         if expanding != 0 {
-            let next = self.game.get_u8(at::SPOTLIGHT_VAR1).wrapping_add(8);
-            self.game.set_u8(at::SPOTLIGHT_VAR1, next);
+            let next = self.game.window().radius.to_le_bytes()[0].wrapping_add(8);
+            at::put_low(next, &mut self.game.window_mut().radius);
             if next >= 0xc0 {
                 self.game.set_u8(
                     at::SWITCH_ACTIVATION,
@@ -3173,7 +3171,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         if (0..4).any(|i| self.game.pack().bottles[i] == 6) {
             return;
         }
-        self.game.set_u16(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
+        self.game.movables_mut().held = [0; 2];
     }
     pub fn display_select_menu(&mut self) {
         display_select_menu_core(self.game);
@@ -3353,14 +3351,14 @@ mod tests {
     #[test]
     fn desert_iris_width_uses_the_exact_c_lookup_curves() {
         fixture(|m| {
-            m.game.set_u8(at::SPOTLIGHT_VAR1, 0x26);
-            m.game.set_u8(at::SPOTLIGHT_VAR4, 1);
-            m.game.set_u8(at::SPOTLIGHT_VAR2, 0);
+            at::put_low(0x26, &mut m.game.window_mut().radius);
+            at::put_low(1, &mut m.game.window_mut().row);
+            at::put_low(0, &mut m.game.window_mut().phase);
             assert_eq!(m.prayer_calculate_iris_shape_line(), (0xff, 37));
-            m.game.set_u8(at::SPOTLIGHT_VAR2, 1);
+            at::put_low(1, &mut m.game.window_mut().phase);
             assert_eq!(m.prayer_calculate_iris_shape_line(), (0xff, 74));
-            m.game.set_u8(at::SPOTLIGHT_VAR4, 0x26);
-            m.game.set_u8(at::SPOTLIGHT_VAR2, 0);
+            at::put_low(0x26, &mut m.game.window_mut().row);
+            at::put_low(0, &mut m.game.window_mut().phase);
             assert_eq!(m.prayer_calculate_iris_shape_line(), (0, 0));
         });
     }

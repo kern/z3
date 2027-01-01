@@ -3948,7 +3948,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 &mut self.game.room_mut().previous,
             );
             at::put_low(
-                self.game.get_u8(at::DUNG_HDR_TRAVEL_DESTINATIONS),
+                self.game.room().destinations[0],
                 &mut self.game.room_mut().number,
             );
             self.game
@@ -6791,15 +6791,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn find_free_moving_block_slot(&mut self, object: u8) -> u8 {
-        if self.game.get_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + 0x1) == 0 {
-            self.game.set_u8(
-                at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + 0x1,
-                object.wrapping_add(1),
-            );
+        if self.game.movables().held[0x1] == 0 {
+            self.game.movables_mut().held[0x1] = object.wrapping_add(1);
             1
-        } else if self.game.get_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS) == 0 {
-            self.game
-                .set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, object.wrapping_add(1));
+        } else if self.game.movables().held[0] == 0 {
+            self.game.movables_mut().held[0] = object.wrapping_add(1);
             0
         } else {
             0xff
@@ -6808,7 +6804,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     fn initialize_push_block(&mut self, slot: u8, object_index: u8) -> bool {
         let object = usize::from(object_index >> 1);
-        let pos = self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + object * 2);
+        let pos = self.game.movables().places[object];
         let x = ((pos & 0x007e) << 2)
             .wrapping_add(self.game.get_u16(at::DUNG_LOADE_BGOFFS_H_COPY) & 0xff00);
         let y = ((pos & 0x1f80) >> 4)
@@ -6825,19 +6821,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.set_u16(at::PUSHEDBLOCKS_TARGET + offset, 0);
         self.game.set_u16(at::PUSHEDBLOCKS_SUBPIXEL + offset, 0);
         if self.game.room().tags[0] != 38
-            && self
-                .game
-                .get_u16(at::DUNG_REPLACEMENT_TILE_STATE + object * 2)
-                == 0
+            && self.game.movables().states[object] == 0
             && !self.push_block_attempt_to_push_the_block(0, x, y)
         {
             self.runtime.ancilla_sfx2_near(self.game, 0x22);
-            self.game
-                .set_u16(at::DUNG_REPLACEMENT_TILE_STATE + object * 2, 1);
+            self.game.movables_mut().states[object] = 1;
             return false;
         }
-        self.game
-            .set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + usize::from(slot), 0);
+        self.game.movables_mut().held[usize::from(slot)] = 0;
         true
     }
 
@@ -7926,7 +7917,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                         &mut self.game.room_mut().previous,
                     );
                     at::put_low(
-                        self.game.get_u8(at::DUNG_HDR_TRAVEL_DESTINATIONS),
+                        self.game.room().destinations[0],
                         &mut self.game.room_mut().number,
                     );
                     self.handle_layer_of_destination();
@@ -8063,7 +8054,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn handle_layer_of_destination(&mut self) {
-        let plane = self.game.get_u8(at::DUNG_HDR_HOLE_TELEPORTER_PLANE);
+        let plane = self.game.room().hole_plane;
         self.game.hero_mut().collision_layer = (plane >= 1) as u8;
         self.game.hero_mut().layer = (plane >= 2) as u8
     }
@@ -8075,9 +8066,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             self.runtime.mirror_save_room_data(self.game);
             if self.game.sounds().effect_a != 60 {
-                self.game.set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
-                self.game
-                    .set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + 0x1, 0)
+                self.game.movables_mut().held[0] = 0;
+                self.game.movables_mut().held[0x1] = 0
             }
         } else if self.game.scene().module != 11 {
             let world = self.game.area().number.to_le_bytes()[0] & 0x40;

@@ -116,7 +116,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
 
     fn layer_effect_ganon(&mut self) {
         let count = (0..16)
-            .filter(|&i| self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + i * 2) & 0x8000 != 0)
+            .filter(|&i| self.game.movables().places[i] & 0x8000 != 0)
             .count() as u8;
         self.game.set_u8(at::LIT_TORCH_COUNT, count);
         let (ts, color_math) = match count {
@@ -130,12 +130,12 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
 
     fn ganon_extinguish_torch_adjust_translucency(&mut self) {
         self.hooks.palette_assert_translucency_swap(&mut self.game);
-        self.game.set_u8(at::TORCH_ATTRIBUTE, 0xc0);
+        self.game.movables_mut().torch = 0xc0;
         self.dungeon_extinguish_torch();
     }
 
     fn ganon_extinguish_torch(&mut self) {
-        self.game.set_u8(at::TORCH_ATTRIBUTE, 193);
+        self.game.movables_mut().torch = 193;
         self.dungeon_extinguish_torch();
     }
 
@@ -188,10 +188,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             2 | 4 | 6 | 8 => self.dungeon_inter_room_trans_not_dark_room(),
             3 | 5 | 7 | 9 => self.dungeon_inter_room_trans_state4(),
             10 => {
-                self.game.set_u8(
-                    at::POLYHEDRAL_ACTIVE,
-                    self.game.get_u8(at::POLYHEDRAL_ACTIVE).wrapping_add(1),
-                );
+                self.game.solid_mut().is_shown = self.game.solid().is_shown.wrapping_add(1);
                 self.hooks.polyhedral_initialize_thread(&mut self.game);
                 self.crystal_cutscene_initialize();
                 self.game.scene_mut().step = 0;

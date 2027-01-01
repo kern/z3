@@ -1910,8 +1910,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     pub fn crystal_maiden_run_cutscene(&mut self, k: usize) {
         self.game
             .set_sprite_scratch_e(k, self.game.sprite(k).scratch_e().wrapping_add(1));
-        self.game
-            .set_u8(at::POLY_B, self.game.get_u8(at::POLY_B).wrapping_add(6));
+        self.game.solid_mut().turn_b = self.game.solid().turn_b.wrapping_add(6);
         if self.game.scene().step != 0 {
             return;
         }
@@ -1925,13 +1924,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 self.game.set_sprite_ai_state(k, 2);
             }
             2 => {
-                let p = self.game.get_u8(at::POLY_CONFIG1);
+                let p = self.game.solid().distance;
                 if p < 6 {
-                    self.game.set_u8(at::POLY_CONFIG1, 0);
+                    self.game.solid_mut().distance = 0;
                     self.game.set_sprite_ai_state(k, 3);
                 } else {
                     let p = p.wrapping_sub(3);
-                    self.game.set_u8(at::POLY_CONFIG1, p);
+                    self.game.solid_mut().distance = p;
                     if p >= 64 {
                         let ancilla_source = self.game.sprite(k).scratch_a() as usize;
                         self.runtime
@@ -3655,10 +3654,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.game.sprite(k).ai_state() >= 3 {
             self.runtime.crystal_maiden_draw(self.game, k)
         }
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 1);
-        if self.game.get_u8(at::INTRO_DID_RUN_STEP) == 0 {
+        self.game.solid_mut().is_shown = 1;
+        if self.game.solid().is_due == 0 {
             self.crystal_maiden_run_cutscene(k);
-            self.game.set_u8(at::INTRO_DID_RUN_STEP, 1)
+            self.game.solid_mut().is_due = 1
         }
     }
 

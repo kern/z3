@@ -227,9 +227,9 @@ pub fn load_dungeon_songs<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
 }
 
 pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
-    let selector = r.get_u8(at::TORCH_ATTRIBUTE);
+    let selector = r.movables().torch;
     if selector & 0xf0 != 0xc0 {
-        r.set_u8(at::TORCH_ATTRIBUTE, 0);
+        r.movables_mut().torch = 0;
         return;
     }
     let room = u16::from(r.room().number.to_le_bytes()[0]);
@@ -239,13 +239,13 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
         0xc0
     };
     let i = usize::from(selector & 0xf) + usize::from(r.room().torches_start >> 1);
-    let opos = usize::from(r.get_u16(at::DUNG_OBJECT_POS_IN_OBJDATA + i * 2));
-    let mut tilemap = r.get_u16(at::DUNG_OBJECT_TILEMAP_POS + i * 2);
+    let opos = usize::from(r.movables().sources[i]);
+    let mut tilemap = r.movables().places[i];
     if tilemap & 0x8000 != 0 {
         return;
     }
     tilemap |= 0x8000;
-    r.set_u16(at::DUNG_OBJECT_TILEMAP_POS + i * 2, tilemap);
+    r.movables_mut().places[i] = tilemap;
     // This branch is unreachable for the two timer values selected above, but
     // is retained because it is present in the C routine.
     if timer == 0 {
@@ -266,8 +266,8 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
             r.scene_mut().substep = 0;
         }
     }
-    r.set_u8(at::DUNG_TORCH_TIMERS + usize::from(selector & 0xf), timer);
-    r.set_u8(at::TORCH_ATTRIBUTE, 0);
+    r.movables_mut().torch_timers[usize::from(selector & 0xf)] = timer;
+    r.movables_mut().torch = 0;
 }
 
 pub fn init_load_default_tile_attr(r: &mut Game<'_>) {

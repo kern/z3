@@ -1880,8 +1880,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 .wrapping_add(i16::from(Y[direction]) as u16),
         );
         self.check_tile_collision(k);
-        self.game
-            .set_u8(at::TORCH_ATTRIBUTE, self.tile_attribute(k));
+        self.game.movables_mut().torch = self.tile_attribute(k);
         if self.game.hero().active_item == 9 {
             self.clear(k);
             return Some(k);
@@ -2924,11 +2923,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_item_to_link(k, self.item_to_link(k).wrapping_add(1));
                 self.set_direction(k, self.direction(k) & !0x0c);
                 let attr_l = self.state_l(k);
-                self.game.set_u8(at::TORCH_ATTRIBUTE, attr_l);
+                self.game.movables_mut().torch = attr_l;
                 let mut torch = attr_l & 0xf0 == 0xc0;
                 if !torch {
                     let attr = self.tile_attribute(k);
-                    self.game.set_u8(at::TORCH_ATTRIBUTE, attr);
+                    self.game.movables_mut().torch = attr;
                     torch = attr & 0xf0 == 0xc0;
                 }
                 if torch {
@@ -7535,7 +7534,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 let direction = usize::from(self.direction(k));
                 if self.item_to_link(k) == 9 {
                     self.clear(k);
-                    self.game.set_u8(at::TORCH_ATTRIBUTE, 0);
+                    self.game.movables_mut().torch = 0;
                     return;
                 }
                 let frame = self.item_to_link(k).wrapping_add(1);

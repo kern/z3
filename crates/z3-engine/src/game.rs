@@ -8,6 +8,7 @@ use crate::cast::Cast;
 use crate::companion::Companion;
 use crate::dialogue::Dialogue;
 use crate::display::Display;
+use crate::doors::Doors;
 use crate::drawing::Drawing;
 use crate::fields as at;
 use crate::game_state::GameState;
@@ -15,11 +16,15 @@ use crate::ground::Ground;
 use crate::hero::Hero;
 use crate::look::Look;
 use crate::menu::Menu;
+use crate::movables::Movables;
 use crate::pack::Pack;
 use crate::room::Room;
 use crate::scene::Scene;
+use crate::solid::Solid;
 use crate::sounds::Sounds;
+use crate::stairs::Stairs;
 use crate::strip::Strip;
+use crate::window::Window;
 
 pub struct Game<'a> {
     bytes: &'a mut GameState,
@@ -195,6 +200,51 @@ impl<'a> Game<'a> {
 
     pub fn strip_mut(&mut self) -> &mut Strip {
         self.bytes.strip_mut()
+    }
+
+    #[must_use]
+    pub fn solid(&self) -> &Solid {
+        self.bytes.solid()
+    }
+
+    pub fn solid_mut(&mut self) -> &mut Solid {
+        self.bytes.solid_mut()
+    }
+
+    #[must_use]
+    pub fn window(&self) -> &Window {
+        self.bytes.window()
+    }
+
+    pub fn window_mut(&mut self) -> &mut Window {
+        self.bytes.window_mut()
+    }
+
+    #[must_use]
+    pub fn stairs(&self) -> &Stairs {
+        self.bytes.stairs()
+    }
+
+    pub fn stairs_mut(&mut self) -> &mut Stairs {
+        self.bytes.stairs_mut()
+    }
+
+    #[must_use]
+    pub fn doors(&self) -> &Doors {
+        self.bytes.doors()
+    }
+
+    pub fn doors_mut(&mut self) -> &mut Doors {
+        self.bytes.doors_mut()
+    }
+
+    #[must_use]
+    pub fn movables(&self) -> &Movables {
+        self.bytes.movables()
+    }
+
+    pub fn movables_mut(&mut self) -> &mut Movables {
+        self.bytes.movables_mut()
     }
 
     #[must_use]
