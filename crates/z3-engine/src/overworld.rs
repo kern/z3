@@ -1385,8 +1385,8 @@ pub fn update_map_32x32(game: &mut Game<'_>, assets: &impl OverworldAssets) {
         );
         draw_map16_persist(game, assets, position, value);
     }
-    let upload_end = at::TILE_EDITS + usize::from(game.get_u16(at::TILE_EDITS_LENGTH));
-    game.set_u16(upload_end, 0xffff);
+    let end = usize::from(game.edits().length());
+    game.edits_mut().end_at(end);
     game.room_mut().remembered_tiles_end = game.room().remembered_tiles_end.wrapping_add(8);
     let step = if game.room().door_counter == 32 { 2 } else { 1 };
     game.room_mut().door_step = game.room().door_step.wrapping_add(step);
@@ -2654,8 +2654,8 @@ pub fn create_initial_new_screen_map_to_scroll(
 pub fn buffer_and_build_map16_stripes_x(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    mut destination: Field,
-) -> Field {
+    mut destination: usize,
+) -> usize {
     let table_index = usize::from((game.area().scrolls_towards.to_le_bytes()[0] >> 1) & 1);
     let mut position = game
         .strip()
@@ -2681,17 +2681,21 @@ pub fn buffer_and_build_map16_stripes_x(
     tilemap_address = tilemap_address.wrapping_add(offset * 2);
     let mut row_buffer = at::DUNG_REPLACEMENT_TILE_STATE;
     for _ in 0..2 {
-        game.set_u16(destination, tilemap_address);
-        game.set_u16(destination + 33 * 2, tilemap_address.wrapping_add(1));
+        game.edits_mut()
+            .set_strip_word(destination, tilemap_address);
+        game.edits_mut()
+            .set_strip_word(destination + 33 * 2, tilemap_address.wrapping_add(1));
         destination += 2;
         for _ in 0..16 {
             let tile = usize::from(game.get_u16(row_buffer));
             row_buffer += 2;
             let map8 = &assets.map16_to_map8()[tile * 4..][..4];
-            game.set_u16(destination, map8[0]);
-            game.set_u16(destination + 33 * 2, map8[1]);
-            game.set_u16(destination + 2, map8[2]);
-            game.set_u16(destination + 34 * 2, map8[3]);
+            game.edits_mut().set_strip_word(destination, map8[0]);
+            game.edits_mut()
+                .set_strip_word(destination + 33 * 2, map8[1]);
+            game.edits_mut().set_strip_word(destination + 2, map8[2]);
+            game.edits_mut()
+                .set_strip_word(destination + 34 * 2, map8[3]);
             destination += 4;
         }
         destination += 33 * 2;
@@ -2703,8 +2707,8 @@ pub fn buffer_and_build_map16_stripes_x(
 pub fn buffer_and_build_map16_stripes_y(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    mut destination: Field,
-) -> Field {
+    mut destination: usize,
+) -> usize {
     let table_index = 1 + usize::from((game.area().scrolls_towards.to_le_bytes()[0] >> 2) & 1);
     let mut position = game
         .strip()
@@ -2730,16 +2734,19 @@ pub fn buffer_and_build_map16_stripes_y(
     tilemap_address = tilemap_address.wrapping_add(offset * 64);
     let mut row_buffer = at::DUNG_REPLACEMENT_TILE_STATE;
     for _ in 0..2 {
-        game.set_u16(destination, tilemap_address);
+        game.edits_mut()
+            .set_strip_word(destination, tilemap_address);
         destination += 2;
         for _ in 0..16 {
             let tile = usize::from(game.get_u16(row_buffer));
             row_buffer += 2;
             let map8 = &assets.map16_to_map8()[tile * 4..][..4];
-            game.set_u16(destination, map8[0]);
-            game.set_u16(destination + 32 * 2, map8[2]);
-            game.set_u16(destination + 2, map8[1]);
-            game.set_u16(destination + 33 * 2, map8[3]);
+            game.edits_mut().set_strip_word(destination, map8[0]);
+            game.edits_mut()
+                .set_strip_word(destination + 32 * 2, map8[2]);
+            game.edits_mut().set_strip_word(destination + 2, map8[1]);
+            game.edits_mut()
+                .set_strip_word(destination + 33 * 2, map8[3]);
             destination += 4;
         }
         destination += 32 * 2;
@@ -2751,30 +2758,30 @@ pub fn buffer_and_build_map16_stripes_y(
 fn build_full_stripe_during_transition(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    mut destination: Field,
+    mut destination: usize,
     direction: u8,
-) -> Field {
+) -> usize {
     match direction {
         8 => {
-            game.set_u16(destination, 0x80);
+            game.edits_mut().set_strip_word(destination, 0x80);
             destination = buffer_and_build_map16_stripes_y(game, assets, destination + 2);
             game.strip_mut().source = game.strip().source.wrapping_sub(0x80);
             game.strip_mut().position = game.strip().position.wrapping_sub(1) & 0x1f;
         }
         4 => {
-            game.set_u16(destination, 0x80);
+            game.edits_mut().set_strip_word(destination, 0x80);
             destination = buffer_and_build_map16_stripes_y(game, assets, destination + 2);
             game.strip_mut().source = game.strip().source.wrapping_add(0x80);
             game.strip_mut().position = game.strip().position.wrapping_add(1) & 0x1f;
         }
         2 => {
-            game.set_u16(destination, 0x8040);
+            game.edits_mut().set_strip_word(destination, 0x8040);
             destination = buffer_and_build_map16_stripes_x(game, assets, destination + 2);
             game.strip_mut().source = game.strip().source.wrapping_sub(2);
             game.strip_mut().target = game.strip().target.wrapping_sub(1) & 0x1f;
         }
         1 => {
-            game.set_u16(destination, 0x8040);
+            game.edits_mut().set_strip_word(destination, 0x8040);
             destination = buffer_and_build_map16_stripes_x(game, assets, destination + 2);
             game.strip_mut().source = game.strip().source.wrapping_add(2);
             game.strip_mut().target = game.strip().target.wrapping_add(1) & 0x1f;
@@ -2787,14 +2794,14 @@ fn build_full_stripe_during_transition(
 pub fn transition_scroll_and_load_map(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     let direction = game.area().scrolls_towards.to_le_bytes()[0];
     let destination = if matches!(direction, 1 | 2 | 4 | 8) {
-        build_full_stripe_during_transition(game, assets, at::TILE_EDITS_MAP, direction)
+        build_full_stripe_during_transition(game, assets, 0, direction)
     } else {
         game.scene_mut().step = 0;
-        at::TILE_EDITS_MAP
+        0
     };
-    game.set_u16(destination, 0xffff);
-    game.set_u16(destination + 2, 0xffff);
-    if destination != at::TILE_EDITS_MAP {
+    game.edits_mut().set_strip_word(destination, 0xffff);
+    game.edits_mut().set_strip_word(destination + 2, 0xffff);
+    if destination != 0 {
         game.display_mut().pending_picture_job = 3;
     }
 }
@@ -2811,8 +2818,8 @@ pub fn trigger_and_finish_map_load_stripe(
     };
     at::put_low(direction, &mut game.area_mut().scrolls_towards);
     game.display_mut().pending_picture_job = 3;
-    game.set_u16(at::TILE_EDITS_MAP, header);
-    let mut destination = at::TILE_EDITS_MAP + 2;
+    game.edits_mut().set_strip_word(0, header);
+    let mut destination = 2;
     for _ in 0..count {
         match axis {
             MapStripeAxis::X => {
@@ -2827,15 +2834,15 @@ pub fn trigger_and_finish_map_load_stripe(
             }
         }
     }
-    game.set_u16(destination, 0xffff);
+    game.edits_mut().set_strip_word(destination, 0xffff);
 }
 
 fn check_for_newly_loaded_map_area(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    mut destination: Field,
+    mut destination: usize,
     direction: u8,
-) -> Field {
+) -> usize {
     let source = game.strip().source;
     let blocked = match direction {
         8 => source.wrapping_sub(0x80) & 0x8000 != 0,
@@ -2854,7 +2861,7 @@ fn check_for_newly_loaded_map_area(
         } else {
             0x80
         };
-        game.set_u16(destination, header);
+        game.edits_mut().set_strip_word(destination, header);
         destination = if matches!(direction, 1 | 2) {
             buffer_and_build_map16_stripes_x(game, assets, destination + 2)
         } else {
@@ -2892,13 +2899,13 @@ pub fn handle_map_scroll(game: &mut Game<'_>, assets: &impl OverworldAssets) {
         8..=10 => 8,
         _ => {
             game.scene_mut().step = 0;
-            game.set_u16(at::TILE_EDITS_MAP, 0xffff);
-            game.set_u16(at::TILE_EDITS_MAP + 2, 0xffff);
+            game.edits_mut().set_strip_word(0, 0xffff);
+            game.edits_mut().set_strip_word(2, 0xffff);
             game.area_mut().transition = game.area().scrolls_towards;
             return;
         }
     };
-    let destination = check_for_newly_loaded_map_area(game, assets, at::TILE_EDITS_MAP, direction);
+    let destination = check_for_newly_loaded_map_area(game, assets, 0, direction);
     at::put_low(
         if matches!(transition, 5 | 6 | 9 | 10) {
             transition & 3
@@ -2907,9 +2914,9 @@ pub fn handle_map_scroll(game: &mut Game<'_>, assets: &impl OverworldAssets) {
         },
         &mut game.area_mut().scrolls_towards,
     );
-    game.set_u16(destination, 0xffff);
-    game.set_u16(destination + 2, 0xffff);
-    if destination != at::TILE_EDITS_MAP {
+    game.edits_mut().set_strip_word(destination, 0xffff);
+    game.edits_mut().set_strip_word(destination + 2, 0xffff);
+    if destination != 0 {
         game.display_mut().pending_picture_job = 3;
     }
     game.area_mut().transition = game.area().scrolls_towards;
@@ -3583,27 +3590,23 @@ pub fn find_map16_canvas_address(address: u16) -> u16 {
 
 pub fn draw_map16(game: &mut Game<'_>, assets: &impl OverworldAssets, position: u16, value: u16) {
     let canvas_address = find_map16_canvas_address(position);
-    let destination = at::TILE_EDITS + usize::from(game.get_u16(at::TILE_EDITS_LENGTH));
+    let start = usize::from(game.edits().length());
     if game.memory().current_land().is_some() {
         // The land is drawn from its own pictures.
-        game.set_u16(destination, 0xffff);
+        game.edits_mut().end_at(start);
         return;
     }
     let source = &assets.map16_to_map8()[usize::from(value) * 4..][..4];
-    game.set_u16(destination, canvas_address.swap_bytes());
-    game.set_u16(destination + 2, 0x300);
-    game.set_u16(destination + 4, source[0]);
-    game.set_u16(destination + 6, source[1]);
-    game.set_u16(
-        destination + 8,
-        canvas_address.wrapping_add(0x20).swap_bytes(),
-    );
-    game.set_u16(destination + 10, 0x300);
-    game.set_u16(destination + 12, source[2]);
-    game.set_u16(destination + 14, source[3]);
-    game.set_u16(destination + 16, 0xffff);
-    let offset = game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(16);
-    game.set_u16(at::TILE_EDITS_LENGTH, offset);
+    let edits = game.edits_mut();
+    for (row, tiles) in source.as_chunks::<2>().0.iter().enumerate() {
+        let place = canvas_address.wrapping_add(row as u16 * 0x20);
+        edits.set_word(start + row * 8, place.swap_bytes());
+        edits.set_word(start + row * 8 + 2, 0x300);
+        edits.set_word(start + row * 8 + 4, tiles[0]);
+        edits.set_word(start + row * 8 + 6, tiles[1]);
+    }
+    edits.end_at(start + 16);
+    edits.set_length((start as u16).wrapping_add(16));
 }
 
 pub fn draw_map16_persist(
@@ -3967,58 +3970,58 @@ pub fn get_map16to_map8_table(assets: &impl OverworldAssets) -> &[u16] {
 pub fn build_full_stripe_during_transition_north(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     build_full_stripe_during_transition(game, assets, destination, 8)
 }
 pub fn build_full_stripe_during_transition_south(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     build_full_stripe_during_transition(game, assets, destination, 4)
 }
 pub fn build_full_stripe_during_transition_west(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     build_full_stripe_during_transition(game, assets, destination, 2)
 }
 pub fn build_full_stripe_during_transition_east(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     build_full_stripe_during_transition(game, assets, destination, 1)
 }
 
 pub fn check_for_newly_loaded_map_areas_north(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     check_for_newly_loaded_map_area(game, assets, destination, 8)
 }
 pub fn check_for_newly_loaded_map_areas_south(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     check_for_newly_loaded_map_area(game, assets, destination, 4)
 }
 pub fn check_for_newly_loaded_map_areas_west(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     check_for_newly_loaded_map_area(game, assets, destination, 2)
 }
 pub fn check_for_newly_loaded_map_areas_east(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
-) -> Field {
+    destination: usize,
+) -> usize {
     check_for_newly_loaded_map_area(game, assets, destination, 1)
 }
 
@@ -4865,10 +4868,10 @@ mod tests {
 
         draw_map16_persist(&mut game, &data, 0x0822, 3);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x0822), 3);
-        assert_eq!(game.get_u16(at::TILE_EDITS_LENGTH), 16);
+        assert_eq!(game.edits().length(), 16);
         assert_eq!(
-            game.bytes_at(at::TILE_EDITS, 18),
-            &[
+            game.edits().queue()[..18],
+            [
                 0x0c, 0x02, 0x00, 0x03, 0x11, 0x11, 0x22, 0x22, 0x0c, 0x22, 0x00, 0x03, 0x33, 0x33,
                 0x44, 0x44, 0xff, 0xff,
             ]
@@ -5229,31 +5232,25 @@ mod tests {
         }
         at::put_low(1, &mut game.area_mut().scrolls_towards);
         game.strip_mut().source = 0x3d0;
-        assert_eq!(
-            buffer_and_build_map16_stripes_x(&mut game, &data, at::TILE_EDITS_MAP),
-            at::TILE_EDITS_MAP + 264
-        );
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 66), 1);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 2), 0);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 68), 1);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 4), 2);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 70), 3);
+        assert_eq!(buffer_and_build_map16_stripes_x(&mut game, &data, 0), 264);
+        assert_eq!(game.edits().strip_word(0), 0);
+        assert_eq!(game.edits().strip_word(66), 1);
+        assert_eq!(game.edits().strip_word(2), 0);
+        assert_eq!(game.edits().strip_word(68), 1);
+        assert_eq!(game.edits().strip_word(4), 2);
+        assert_eq!(game.edits().strip_word(70), 3);
 
         for index in 0..32 {
             game.set_u16(at::DUNG_BG2 + index * 2, index as u16);
         }
         at::put_low(4, &mut game.area_mut().scrolls_towards);
         game.strip_mut().source = 0xf410;
-        assert_eq!(
-            buffer_and_build_map16_stripes_y(&mut game, &data, at::TILE_EDITS_MAP),
-            at::TILE_EDITS_MAP + 260
-        );
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 2), 0);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 4), 1);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 64 + 2), 2);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 66 + 2), 3);
+        assert_eq!(buffer_and_build_map16_stripes_y(&mut game, &data, 0), 260);
+        assert_eq!(game.edits().strip_word(0), 0);
+        assert_eq!(game.edits().strip_word(2), 0);
+        assert_eq!(game.edits().strip_word(4), 1);
+        assert_eq!(game.edits().strip_word(64 + 2), 2);
+        assert_eq!(game.edits().strip_word(66 + 2), 3);
     }
 
     #[test]
@@ -5270,12 +5267,12 @@ mod tests {
         at::put_low(1, &mut game.area_mut().scrolls_towards);
         game.strip_mut().source = 0x3d0;
         transition_scroll_and_load_map(&mut game, &data);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0x8040);
+        assert_eq!(game.edits().strip_word(0), 0x8040);
         assert_eq!(game.strip().source, 0x3d2);
         assert_eq!(game.strip().target, 1);
         assert_eq!(game.display().pending_picture_job, 3);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 2 + 264), 0xffff);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 2 + 266), 0xffff);
+        assert_eq!(game.edits().strip_word(2 + 264), 0xffff);
+        assert_eq!(game.edits().strip_word(2 + 266), 0xffff);
 
         game.strip_mut().source = 0x410;
         game.strip_mut().target = 0;
@@ -5284,7 +5281,7 @@ mod tests {
         assert_eq!(game.area().scrolls_towards.to_le_bytes()[0], 8);
         assert_eq!(game.strip().source, 0x310);
         assert_eq!(game.strip().position, 30);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0x80);
+        assert_eq!(game.edits().strip_word(0), 0x80);
     }
 
     #[test]
@@ -5300,7 +5297,7 @@ mod tests {
         assert_eq!(game.strip().source, 0);
         assert_eq!(game.strip().position, 31);
         assert_eq!(game.area().scrolls_towards.to_le_bytes()[0], 0);
-        assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0xffff);
+        assert_eq!(game.edits().strip_word(0), 0xffff);
 
         game.strip_mut().source = 0x1700;
         game.strip_mut().position = 7;
@@ -5629,17 +5626,15 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.strip_mut().source = 0x80;
         game.strip_mut().position = 5;
-        let destination =
-            check_for_newly_loaded_map_areas_north(&mut game, &data, at::TILE_EDITS_MAP);
-        assert_eq!(destination, at::TILE_EDITS_MAP);
+        let destination = check_for_newly_loaded_map_areas_north(&mut game, &data, 0);
+        assert_eq!(destination, 0);
         assert_eq!(game.strip().source, 0);
         assert_eq!(game.strip().position, 4);
 
         // Once already at the northern boundary the C helper returns without
         // touching either the destination or scroll state.
-        let destination =
-            check_for_newly_loaded_map_areas_north(&mut game, &data, at::TILE_EDITS_MAP + 6);
-        assert_eq!(destination, at::TILE_EDITS_MAP + 6);
+        let destination = check_for_newly_loaded_map_areas_north(&mut game, &data, 6);
+        assert_eq!(destination, 6);
         assert_eq!(game.strip().source, 0);
         assert_eq!(game.strip().position, 4);
     }

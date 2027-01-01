@@ -2509,25 +2509,28 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         if map.len() <= 159 {
             return;
         }
-        let mut d = at::TILE_EDITS + (self.game.get_u16(at::TILE_EDITS_LENGTH) as usize);
+        let mut d = usize::from(self.game.edits().length());
         let r16 = self.game.get_u16(at::SEQUENCE_COUNTER);
         let r18 = self.game.get_u16(at::SEQUENCE_TIMER) as usize;
-        self.game.set_u16(d, r16.swap_bytes());
-        self.game.set_u16(d + 2, 0x3e40);
-        self.game.set_u16(d + 4, map[159]);
+        self.game.edits_mut().set_word(d, r16.swap_bytes());
+        self.game.edits_mut().set_word(d + 2, 0x3e40);
+        self.game.edits_mut().set_word(d + 4, map[159]);
         d += 6;
         if r18 < 394 && r18 < offs.len() {
             let mut s = offs[r18] as usize;
             if s < text.len() && text[s] != 0xff {
                 self.game
-                    .set_u16(d, r16.wrapping_add(text[s] as u16).swap_bytes());
+                    .edits_mut()
+                    .set_word(d, r16.wrapping_add(text[s] as u16).swap_bytes());
                 s += 1;
                 let n = text[s] as usize;
-                self.game.set_u16(d + 2, (n as u16).swap_bytes());
+                self.game
+                    .edits_mut()
+                    .set_word(d + 2, (n as u16).swap_bytes());
                 s += 1;
                 d += 4;
                 for _ in 0..((n + 1) >> 1) {
-                    self.game.set_u16(d, map[text[s] as usize]);
+                    self.game.edits_mut().set_word(d, map[text[s] as usize]);
                     d += 2;
                     s += 1;
                 }
@@ -2536,17 +2539,19 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             if which & 1 != 0 || which / 2 < SCROLL.len() && r18 as u16 * 2 == SCROLL[which / 2] {
                 let t = [0x3ce6, 0x3cf6][which & 1];
                 self.game.set_u16(at::INTRO_SWORD_22, t);
-                self.game.set_u16(d, r16.wrapping_add(0x19).swap_bytes());
-                self.game.set_u16(d + 2, 0x500);
+                self.game
+                    .edits_mut()
+                    .set_word(d, r16.wrapping_add(0x19).swap_bytes());
+                self.game.edits_mut().set_word(d + 2, 0x500);
                 let mut deaths = self
                     .game
                     .get_u16(at::DEATHS_PER_PALACE + DUNGEON[which / 2] * 2)
                     .min(999);
-                self.game.set_u16(d + 8, t + deaths % 10);
+                self.game.edits_mut().set_word(d + 8, t + deaths % 10);
                 deaths /= 10;
-                self.game.set_u16(d + 6, t + deaths % 10);
+                self.game.edits_mut().set_word(d + 6, t + deaths % 10);
                 deaths /= 10;
-                self.game.set_u16(d + 4, t + deaths);
+                self.game.edits_mut().set_word(d + 4, t + deaths);
                 d += 10;
                 self.game.set_u16(at::INTRO_SWORD_20, (which + 1) as u16);
             }
@@ -2556,9 +2561,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             next = (next & 0x6800) ^ 0x800
         }
         self.game.set_u16(at::SEQUENCE_COUNTER, next);
-        self.game
-            .set_u16(at::TILE_EDITS_LENGTH, d.offset_from(at::TILE_EDITS) as u16);
-        self.game.set_u8(d, 0xff);
+        self.game.edits_mut().set_length(d as u16);
+        self.game.edits_mut().queue_mut()[d] = 0xff;
         self.game.display_mut().pending_map_stripes = 1;
     }
     pub fn credits_add_ending_sequence_text(&mut self) {
@@ -2569,30 +2573,31 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         if map.len() <= 159 || scene + 1 >= offs.len() {
             return;
         }
-        let mut d = at::TILE_EDITS;
-        self.game.set_u16(d, 0x60);
-        self.game.set_u16(d + 2, 0xfe47);
-        self.game.set_u16(d + 4, map[159]);
+        let mut d = 0;
+        self.game.edits_mut().set_word(d, 0x60);
+        self.game.edits_mut().set_word(d + 2, 0xfe47);
+        self.game.edits_mut().set_word(d + 4, map[159]);
         d += 6;
         let mut s = offs[scene] as usize;
         let end = offs[scene + 1] as usize;
         while s < end {
             self.game
-                .set_u16(d, u16::from_le_bytes([text[s], text[s + 1]]));
+                .edits_mut()
+                .set_word(d, u16::from_le_bytes([text[s], text[s + 1]]));
             self.game
-                .set_u16(d + 2, u16::from_le_bytes([text[s + 2], text[s + 3]]));
-            let n = ((self.game.get_u16(d + 2) >> 9) & 0x7f) as usize + 1;
+                .edits_mut()
+                .set_word(d + 2, u16::from_le_bytes([text[s + 2], text[s + 3]]));
+            let n = ((self.game.edits().word(d + 2) >> 9) & 0x7f) as usize + 1;
             d += 4;
             s += 4;
             for _ in 0..n {
-                self.game.set_u16(d, map[text[s] as usize]);
+                self.game.edits_mut().set_word(d, map[text[s] as usize]);
                 d += 2;
                 s += 1;
             }
         }
-        self.game
-            .set_u16(at::TILE_EDITS_LENGTH, d.offset_from(at::TILE_EDITS) as u16);
-        self.game.set_u8(d, 0xff);
+        self.game.edits_mut().set_length(d as u16);
+        self.game.edits_mut().queue_mut()[d] = 0xff;
         self.game.display_mut().pending_map_stripes = 1;
     }
     pub fn credits_fade_out_fixed_col(&mut self) {

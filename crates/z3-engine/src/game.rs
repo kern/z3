@@ -11,6 +11,7 @@ use crate::dialogue::Dialogue;
 use crate::display::Display;
 use crate::doors::Doors;
 use crate::drawing::Drawing;
+use crate::edits::Edits;
 use crate::fields as at;
 use crate::game_state::GameState;
 use crate::ground::Ground;
@@ -285,6 +286,15 @@ impl<'a> Game<'a> {
 
     pub fn colors_mut(&mut self) -> &mut Colors {
         self.bytes.colors_mut()
+    }
+
+    #[must_use]
+    pub fn edits(&self) -> &Edits {
+        self.bytes.edits()
+    }
+
+    pub fn edits_mut(&mut self) -> &mut Edits {
+        self.bytes.edits_mut()
     }
 
     #[must_use]

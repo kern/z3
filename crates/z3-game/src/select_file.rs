@@ -111,24 +111,21 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 b'a'..=b'f' => c - b'a' + 10,
                 _ => unreachable!("stripe literals contain lowercase hexadecimal only"),
             };
-            self.game.set_u8(
-                at::TILE_EDITS + byte_offset + i,
-                (digit(pair[0]) << 4) | digit(pair[1]),
-            );
+            self.game.edits_mut().queue_mut()[byte_offset + i] =
+                (digit(pair[0]) << 4) | digit(pair[1]);
         }
     }
 
     /// `SelectFile_Func1`: build the 32x32 checkerboard tilemap stripe and
     /// return the byte offset immediately after it.
     fn build_checkerboard_stripe(&mut self) -> usize {
-        self.game.set_u16(at::TILE_EDITS, 0x10);
-        self.game.set_u16(at::TILE_EDITS + 2, 0xff07);
+        self.game.edits_mut().set_word(0, 0x10);
+        self.game.edits_mut().set_word(2, 0xff07);
         const TILE: [u16; 4] = [0x3581, 0x3582, 0x3591, 0x3592];
         for i in 0..1024 {
-            self.game.set_u16(
-                at::TILE_EDITS + 4 + i * 2,
-                TILE[((i & 0x20) >> 4) + (i & 1)],
-            );
+            self.game
+                .edits_mut()
+                .set_word(4 + i * 2, TILE[((i & 0x20) >> 4) + (i & 1)]);
         }
         4 + 1024 * 2
     }
@@ -191,14 +188,13 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         offset += 224;
         let mut tile = 0x1103_u16;
         for _ in 0..18 {
-            self.game
-                .set_u16(at::TILE_EDITS + offset, tile.swap_bytes());
-            self.game.set_u16(at::TILE_EDITS + offset + 2, 0x3240);
-            self.game.set_u16(at::TILE_EDITS + offset + 4, 0x347f);
+            self.game.edits_mut().set_word(offset, tile.swap_bytes());
+            self.game.edits_mut().set_word(offset + 2, 0x3240);
+            self.game.edits_mut().set_word(offset + 4, 0x347f);
             tile = tile.wrapping_add(0x20);
             offset += 6;
         }
-        self.game.set_u8(at::TILE_EDITS + offset, 0xff);
+        self.game.edits_mut().queue_mut()[offset] = 0xff;
         self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
         self.game.display_mut().pending_map_stripes = 1;
     }
@@ -352,15 +348,14 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         let save = slot * SAVE_SIZE;
         for i in 0..6 {
             let tile = read_u16(self.save_file, save + SAVE_FILE_NAME + i * 2) + 0x1800;
-            let dst = at::TILE_EDITS + ND[slot] + i * 2;
-            self.game.set_u16(dst, tile);
-            self.game.set_u16(dst + 42, tile + 0x10);
+            let dst = ND[slot] + i * 2;
+            self.game.edits_mut().set_word(dst, tile);
+            self.game.edits_mut().set_word(dst + 42, tile + 0x10);
         }
         for i in 0..usize::from(self.save_file[save + SAVE_FILE_HEALTH] >> 3) {
-            self.game.set_u16(
-                at::TILE_EDITS + HD[slot] + (i / 10) * 42 + (i % 10) * 2,
-                0x520,
-            );
+            self.game
+                .edits_mut()
+                .set_word(HD[slot] + (i / 10) * 42 + (i % 10) * 2, 0x520);
         }
     }
 
@@ -435,7 +430,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         const X: [u8; 4] = [36, 36, 36, 28];
         const Y: [u8; 4] = [87, 111, 135, 191];
         self.write_stripe_hex(0, "61040015851826180718af18021807186f188618a918a918a91861240015951836181718bf18121817187f189618a918a918a9186167000fe718a918a918a918a918a918a918a9186187000ff7189118a918a918a918a918a918a91861c7000fe818a918a918a918a918a918a918a91861e7000ff8189118a918a918a918a918a918a9186227000fe918a918a918a918a918a918a918a9186247000ff9189118a918a918a918a918a918a918ff");
-        self.game.set_u16(at::TILE_EDITS_LENGTH, 0xac);
+        self.game.edits_mut().set_length(0xac);
         for slot in 0..3 {
             if self.arr1(slot) & 1 != 0 {
                 self.draw_picker_name(slot, [0x3c, 0x64, 0x8c][slot]);
@@ -471,8 +466,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             self.write_stripe_hex(52, "6167400ea9006187400ea90061c7400ea90061e7400ea900113000018335113140148535113c000184351150c00e8635115cc00e9635125000019335125140149535125c00019435ff");
             if k != 2 {
                 let offset = usize::from(k) * 12;
-                self.game.set_u16(at::TILE_EDITS + offset + 52, 0x2762);
-                self.game.set_u16(at::TILE_EDITS + offset + 58, 0x4762);
+                self.game.edits_mut().set_word(offset + 52, 0x2762);
+                self.game.edits_mut().set_word(offset + 58, 0x4762);
             }
             self.game.scene_mut().step = self.game.scene().step + 1;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
@@ -495,13 +490,13 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         for (j, slot) in (0..3).filter(|&slot| slot as u16 * 2 != source).enumerate() {
             let dst = [0x38, 0x60][j];
             let tile = [0x18e7, 0x18e8, 0x18e9][slot];
-            self.game.set_u16(at::TILE_EDITS + dst, tile);
-            self.game.set_u16(at::TILE_EDITS + dst + 20, tile + 0x10);
+            self.game.edits_mut().set_word(dst, tile);
+            self.game.edits_mut().set_word(dst + 20, tile + 0x10);
             if self.arr1(slot) != 0 {
                 self.draw_picker_name(slot, dst + 4);
             }
         }
-        self.game.set_u16(at::TILE_EDITS_LENGTH, 132);
+        self.game.edits_mut().set_length(132);
         let selected = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
         self.draw_fairy([0x8c, 0x8c, 0x1c][selected], [0x67, 0x7f, 0xbf][selected]);
         let a = self.joy(0xfc);
@@ -527,8 +522,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 .set_u16(at::SEQUENCE_TIMER, u16::from(targets[usize::from(k)]));
             self.write_stripe_hex(52, "61b4400ea90061d4400ea90062c6000d02180e180f182818a9180e180a1862e6000d12181e181f183818a9181e181a18ff");
             if k == 0 {
-                self.game.set_u16(at::TILE_EDITS + 52, 0x1462);
-                self.game.set_u16(at::TILE_EDITS + 58, 0x3462);
+                self.game.edits_mut().set_word(52, 0x1462);
+                self.game.edits_mut().set_word(58, 0x3462);
             }
             self.game.scene_mut().step = self.game.scene().step + 1;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
@@ -634,8 +629,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             self.write_stripe_hex(0, "61a74024a90061c74024a90062074024a90062274024a90062c6002104182118001822180418a91823180718af182218a9180f180b18001828180418211862e6002114183118101832181418a91833181718bf183218a9181f181b181018381814183118ff");
             if k != 2 {
                 let offset = usize::from(k) * 12;
-                self.game.set_u16(at::TILE_EDITS + offset, 0x6762);
-                self.game.set_u16(at::TILE_EDITS + offset + 6, 0x8762);
+                self.game.edits_mut().set_word(offset, 0x6762);
+                self.game.edits_mut().set_word(offset + 6, 0x8762);
             }
             self.game.scene_mut().substep = k;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
@@ -700,8 +695,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     pub fn delete_picker_header_stripe(&mut self) {
         for byte_offset in [4, 0x1e] {
             for i in 0..11 {
-                self.game
-                    .set_u16(at::TILE_EDITS + byte_offset + i * 2, 0xa9);
+                self.game.edits_mut().set_word(byte_offset + i * 2, 0xa9);
             }
         }
     }
@@ -709,10 +703,10 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     fn draw_picker_name(&mut self, slot: usize, byte_offset: usize) {
         for i in 0..6 {
             let tile = read_u16(self.save_file, slot * SAVE_SIZE + SAVE_FILE_NAME + i * 2) + 0x1800;
+            self.game.edits_mut().set_word(byte_offset + i * 2, tile);
             self.game
-                .set_u16(at::TILE_EDITS + byte_offset + i * 2, tile);
-            self.game
-                .set_u16(at::TILE_EDITS + byte_offset + 20 + i * 2, tile + 0x10);
+                .edits_mut()
+                .set_word(byte_offset + 20 + i * 2, tile + 0x10);
         }
     }
 
@@ -740,7 +734,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             0 => self.erase_save_for_naming(),
             1 => {
                 let offset = self.build_checkerboard_stripe();
-                self.game.set_u16(at::TILE_EDITS + offset, 0xffff);
+                self.game.edits_mut().set_word(offset, 0xffff);
                 self.game.display_mut().pending_map_stripes = 1;
                 self.game.scene_mut().step = 2;
             }
@@ -946,9 +940,9 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         .into_iter()
         .enumerate()
         {
-            self.game.set_u16(at::TILE_EDITS + offset * 2, value);
+            self.game.edits_mut().set_word(offset * 2, value);
         }
-        self.game.set_u8(at::TILE_EDITS + 12, 0xff);
+        self.game.edits_mut().queue_mut()[12] = 0xff;
         self.game.display_mut().pending_map_stripes = 1;
     }
 
@@ -1141,12 +1135,12 @@ mod tests {
         };
         let end = f.build_checkerboard_stripe();
         assert_eq!(end, 2052);
-        assert_eq!(f.game.get_u16(at::TILE_EDITS), 0x10);
-        assert_eq!(f.game.get_u16(at::TILE_EDITS + 2), 0xff07);
-        assert_eq!(f.game.get_u16(at::TILE_EDITS + 4), 0x3581);
-        assert_eq!(f.game.get_u16(at::TILE_EDITS + 6), 0x3582);
-        assert_eq!(f.game.get_u16(at::TILE_EDITS + 68), 0x3591);
-        assert_eq!(f.game.get_u16(at::TILE_EDITS + 70), 0x3592);
+        assert_eq!(f.game.edits().word(0), 0x10);
+        assert_eq!(f.game.edits().word(2), 0xff07);
+        assert_eq!(f.game.edits().word(4), 0x3581);
+        assert_eq!(f.game.edits().word(6), 0x3582);
+        assert_eq!(f.game.edits().word(68), 0x3591);
+        assert_eq!(f.game.edits().word(70), 0x3592);
     }
 
     #[test]
@@ -1161,13 +1155,16 @@ mod tests {
             runtime: &mut rt,
         };
         f.build_file_select_screen();
-        let static_offset = at::TILE_EDITS + 2052;
-        assert_eq!(&f.game.bytes_at(static_offset, 4), &[0x10, 0x42, 0, 0x27]);
+        let static_offset = 2052;
+        assert_eq!(
+            f.game.edits().queue()[static_offset..][..4],
+            [0x10, 0x42, 0, 0x27]
+        );
         let tail = static_offset + 224;
-        assert_eq!(f.game.get_u16(tail), 0x0311);
-        assert_eq!(f.game.get_u16(tail + 2), 0x3240);
-        assert_eq!(f.game.get_u16(tail + 4), 0x347f);
-        assert_eq!(f.game.get_u8(tail + 18 * 6), 0xff);
+        assert_eq!(f.game.edits().word(tail), 0x0311);
+        assert_eq!(f.game.edits().word(tail + 2), 0x3240);
+        assert_eq!(f.game.edits().word(tail + 4), 0x347f);
+        assert_eq!(f.game.edits().queue()[tail + 18 * 6], 0xff);
         assert_eq!(f.game.scene().step, 1);
         assert_eq!(f.game.display().pending_map_stripes, 1);
     }
@@ -1184,14 +1181,14 @@ mod tests {
             runtime: &mut rt,
         };
         f.trigger_name_stripes();
-        assert_eq!(&f.game.bytes_at(at::TILE_EDITS, 4), &[0x61, 0x29, 0, 0x25]);
-        assert_eq!(f.game.get_u8(at::TILE_EDITS + 252), 0xff);
+        assert_eq!(f.game.edits().queue()[..4], [0x61, 0x29, 0, 0x25]);
+        assert_eq!(f.game.edits().queue()[252], 0xff);
 
         f.game.set_u16(at::SELECTFILE_ARR1, 1);
         f.game.set_u8(at::SEQUENCE_COUNTER, 0);
         f.choose_copy_source();
-        assert_eq!(&f.game.bytes_at(at::TILE_EDITS, 4), &[0x61, 0x04, 0, 0x15]);
-        assert_eq!(f.game.get_u8(at::TILE_EDITS + 172), 0xff);
+        assert_eq!(f.game.edits().queue()[..4], [0x61, 0x04, 0, 0x15]);
+        assert_eq!(f.game.edits().queue()[172], 0xff);
     }
 
     #[test]

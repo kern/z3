@@ -187,12 +187,12 @@ pub fn dungeon_prep_overlay_transfer_watergate(
             r.get_u16(at::DUNG_BG2 + (x + if r6 & 1 == 0 { 3 } else { 192 }) * 2),
         ];
         for (i, value) in values.into_iter().enumerate() {
-            r.set_u16(at::TILE_EDITS_MAP + (dst + i) * 2, value);
+            r.edits_mut().set_strip_word((dst + i) * 2, value);
         }
         r8 = r8.wrapping_add(if r6 & 1 == 0 { 128 } else { 2 });
         dst += 6;
     }
-    r.set_u16(at::TILE_EDITS_MAP + dst * 2, 0xffff);
+    r.edits_mut().set_strip_word(dst * 2, 0xffff);
     dst
 }
 
@@ -862,9 +862,9 @@ mod tests {
         );
         assert_eq!(
             (
-                r.get_u16(at::TILE_EDITS_MAP + 4),
-                r.get_u16(at::TILE_EDITS_MAP + 6),
-                r.get_u16(at::TILE_EDITS_MAP + 10)
+                r.edits().strip_word(4),
+                r.edits().strip_word(6),
+                r.edits().strip_word(10)
             ),
             (0, 1, 3)
         );
@@ -874,9 +874,9 @@ mod tests {
         );
         assert_eq!(
             (
-                r.get_u16(at::TILE_EDITS_MAP + 20),
-                r.get_u16(at::TILE_EDITS_MAP + 22),
-                r.get_u16(at::TILE_EDITS_MAP + 26)
+                r.edits().strip_word(20),
+                r.edits().strip_word(22),
+                r.edits().strip_word(26)
             ),
             (0, 64, 192)
         );

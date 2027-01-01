@@ -220,10 +220,10 @@ pub fn animate_entrance_turtle_rock(
                 );
                 approach_fixed_color(game, 0);
             }
-            game.set_u16(at::TILE_EDITS, 0x10 + u16::from(state) * 4);
-            game.set_u16(at::TILE_EDITS + 2, 0xfe47);
-            game.set_u16(at::TILE_EDITS + 4, 0x1e3);
-            game.set_u8(at::TILE_EDITS + 6, 0xff);
+            game.edits_mut().set_word(0, 0x10 + u16::from(state) * 4);
+            game.edits_mut().set_word(2, 0xfe47);
+            game.edits_mut().set_word(4, 0x1e3);
+            game.edits_mut().queue_mut()[6] = 0xff;
             game.scene_mut().substep = state + 1;
             game.display_mut().pending_map_stripes = 1;
         }
@@ -242,16 +242,14 @@ pub fn animate_entrance_turtle_rock(
             game.display_mut().blend_layers = 1;
             game.display_mut().blend_control = 2;
             game.display_mut().blend_mode = 0x22;
-            let end = usize::from(game.get_u16(at::TILE_EDITS_LENGTH));
+            let edits = game.edits_mut();
+            let end = usize::from(edits.length());
             let mut offset = 0usize;
             loop {
-                game.set_u16(
-                    at::TILE_EDITS + offset,
-                    game.get_u16(at::TILE_EDITS + offset) | 0x10,
-                );
+                edits.set_word(offset, edits.word(offset) | 0x10);
                 for entry in [4, 6] {
-                    if game.get_u16(at::TILE_EDITS + offset + entry) == 0x8aa {
-                        game.set_u16(at::TILE_EDITS + offset + entry, 0x1e3);
+                    if edits.word(offset + entry) == 0x8aa {
+                        edits.set_word(offset + entry, 0x1e3);
                     }
                 }
                 offset += 8;
@@ -856,10 +854,10 @@ mod tests {
         assert_eq!(game.get_u8(at::SAVE_OW_EVENT_INFO + 7), 0x20);
         assert_eq!(game.camera().shake_x, 0xffff);
         assert_eq!(game.camera().shake_y, 1);
-        assert_eq!(game.get_u16(at::TILE_EDITS), 0x10);
-        assert_eq!(game.get_u16(at::TILE_EDITS + 0x2), 0xfe47);
-        assert_eq!(game.get_u16(at::TILE_EDITS + 0x4), 0x1e3);
-        assert_eq!(game.get_u8(at::TILE_EDITS + 0x6), 0xff);
+        assert_eq!(game.edits().word(0), 0x10);
+        assert_eq!(game.edits().word(0x2), 0xfe47);
+        assert_eq!(game.edits().word(0x4), 0x1e3);
+        assert_eq!(game.edits().queue()[0x6], 0xff);
         assert_eq!(game.scene().substep, 1);
         assert_eq!(game.display().pending_map_stripes, 1);
     }
@@ -979,7 +977,7 @@ mod tests {
         assert_eq!(game.get_u16(at::Field::original(0xf800)), 0x720);
         assert_eq!(game.get_u16(at::Field::original(0xfa00)), 0x212);
         assert_eq!(game.get_u16(at::Field::original(0x4ac)), 2);
-        assert_eq!(game.get_u16(at::TILE_EDITS_LENGTH), 16);
+        assert_eq!(game.edits().length(), 16);
         assert_eq!(game.display().pending_map_stripes, 1);
         assert_eq!(game.scene().step, 0);
     }

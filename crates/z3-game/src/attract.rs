@@ -946,14 +946,14 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.screen.set_layer_map(Layer::Back, LayerMap::small(0));
         for k in 0..128 {
             self.game
-                .set_u16(at::TILE_EDITS + 0x4 + k * 2, T0[(k / 32) * 4 + k % 4]);
+                .edits_mut()
+                .set_word(0x4 + k * 2, T0[(k / 32) * 4 + k % 4]);
         }
         self.trigger_bg_transfer(0x1000);
         for k in 0..128 {
-            self.game.set_u16(
-                at::TILE_EDITS + 0x4 + k * 2,
-                T1[((k & 0x20) >> 4) + (k & 1)],
-            );
+            self.game
+                .edits_mut()
+                .set_word(0x4 + k * 2, T1[((k & 0x20) >> 4) + (k & 1)]);
         }
         self.trigger_bg_transfer(0);
         self.game.set_u16(at::ATTRACT_CANVAS_DST, 0);
@@ -962,7 +962,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         for block in 0..8 {
             for i in 0..128 {
                 self.screen.pictures_mut()[dst + block * 128 + i] =
-                    self.game.get_u16(at::TILE_EDITS + 0x4 + i * 2);
+                    self.game.edits().word(0x4 + i * 2);
             }
         }
     }
@@ -1037,9 +1037,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     pub fn build_next_image_tile_map(&mut self) {
         let legends: [&[u8]; 4] = [&LEGEND_0, &LEGEND_1, &LEGEND_2, &LEGEND_3];
         let src = legends[usize::from(self.game.get_u8(at::ATTRACT_NEXT_LEGEND_GFX) >> 1)];
-        self.game
-            .bytes_at_mut(at::TILE_EDITS, src.len())
-            .copy_from_slice(src);
+        self.game.edits_mut().queue_mut()[..src.len()].copy_from_slice(src);
         self.game.display_mut().pending_map_stripes = 1;
     }
 }
@@ -1272,7 +1270,7 @@ mod tests {
         with_attract(|a| {
             a.game.set_u8(at::ATTRACT_NEXT_LEGEND_GFX, 6);
             a.build_next_image_tile_map();
-            assert_eq!(a.game.bytes_at(at::TILE_EDITS, LEGEND_3.len()), &LEGEND_3);
+            assert_eq!(a.game.edits().queue()[..LEGEND_3.len()], LEGEND_3);
             assert_eq!(a.game.display().pending_map_stripes, 1);
         });
     }

@@ -445,11 +445,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn draw_finish(&mut self) {
         self.draw_border_initialize();
-        self.game
-            .set_u16(at::TILE_EDITS, self.game.dialogue().box_row.swap_bytes());
-        self.game.set_u16(at::TILE_EDITS + 2, 0x2e42);
-        self.game.set_u16(at::TILE_EDITS + 4, 0x387f);
-        self.game.set_u16(at::TILE_EDITS + 6, 0xffff);
+        let row = self.game.dialogue().box_row;
+        self.game.edits_mut().set_word(0, row.swap_bytes());
+        self.game.edits_mut().set_word(2, 0x2e42);
+        self.game.edits_mut().set_word(4, 0x387f);
+        self.game.edits_mut().set_word(6, 0xffff);
         self.game.display_mut().pending_map_stripes = 1;
         self.game.dialogue_mut().step = 0;
         self.game.scene_mut().step = 0;
@@ -926,31 +926,34 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn draw_border_row(&mut self, word_offset: usize, y: usize) -> usize {
         let y = y >> 1;
-        self.game.set_u16(
-            at::TILE_EDITS + word_offset * 2,
-            self.game.dialogue().box_row.swap_bytes(),
-        );
+        let row = self.game.dialogue().box_row;
+        self.game
+            .edits_mut()
+            .set_word(word_offset * 2, row.swap_bytes());
         self.game.dialogue_mut().box_row = self.game.dialogue().box_row.wrapping_add(0x20);
         self.game
-            .set_u16(at::TILE_EDITS + (word_offset + 1) * 2, 0x2f00);
+            .edits_mut()
+            .set_word((word_offset + 1) * 2, 0x2f00);
         self.game
-            .set_u16(at::TILE_EDITS + (word_offset + 2) * 2, BORDER_TILES[y]);
+            .edits_mut()
+            .set_word((word_offset + 2) * 2, BORDER_TILES[y]);
         for i in 0..22 {
-            self.game.set_u16(
-                at::TILE_EDITS + (word_offset + 3 + i) * 2,
-                BORDER_TILES[y + 1],
-            );
+            self.game
+                .edits_mut()
+                .set_word((word_offset + 3 + i) * 2, BORDER_TILES[y + 1]);
         }
         self.game
-            .set_u16(at::TILE_EDITS + (word_offset + 25) * 2, BORDER_TILES[y + 2]);
+            .edits_mut()
+            .set_word((word_offset + 25) * 2, BORDER_TILES[y + 2]);
         self.game
-            .set_u16(at::TILE_EDITS + (word_offset + 26) * 2, 0xffff);
+            .edits_mut()
+            .set_word((word_offset + 26) * 2, 0xffff);
         word_offset + 26
     }
     pub fn build_character_tilemap(&mut self) {
         let mut t = self.game.dialogue().tile;
         for i in 0..126 {
-            self.game.set_u16(at::TILE_EDITS_MAP + 0x200 + i * 2, t);
+            self.game.edits_mut().set_strip_word(0x200 + i * 2, t);
             t = t.wrapping_add(1);
         }
         self.game.dialogue_mut().tile = t;
@@ -962,22 +965,18 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let mut d = 0usize;
         let mut s = 0usize;
         for _ in 0..6 {
-            self.game.set_u16(
-                at::TILE_EDITS + d * 2,
-                self.game.dialogue().box_row.swap_bytes(),
-            );
+            let row = self.game.dialogue().box_row;
+            self.game.edits_mut().set_word(d * 2, row.swap_bytes());
             self.game.dialogue_mut().box_row = self.game.dialogue().box_row.wrapping_add(0x20);
-            self.game.set_u16(at::TILE_EDITS + (d + 1) * 2, 0x2900);
+            self.game.edits_mut().set_word((d + 1) * 2, 0x2900);
             for i in 0..21 {
-                self.game.set_u16(
-                    at::TILE_EDITS + (d + 2 + i) * 2,
-                    self.game.get_u16(at::TILE_EDITS_MAP + 0x200 + (s + i) * 2),
-                );
+                let edits = self.game.edits_mut();
+                edits.set_word((d + 2 + i) * 2, edits.strip_word(0x200 + (s + i) * 2));
             }
             d += 23;
             s += 21;
         }
-        self.game.set_u16(at::TILE_EDITS + d * 2, 0xffff);
+        self.game.edits_mut().set_word(d * 2, 0xffff);
         self.game.display_mut().pending_map_stripes = 1;
     }
     pub fn choose_three(&mut self) {
@@ -1212,12 +1211,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let i = self.dungeon_facts().name_icon;
         if i >= 0 {
             let i = i as usize;
-            self.game.set_u8(at::TILE_EDITS + 32, 0xff);
-            self.game.set_u16(at::TILE_EDITS + 14, DUNG_TAB1[i]);
-            self.game.set_u16(at::TILE_EDITS + 30, DUNG_TAB2[i]);
+            self.game.edits_mut().queue_mut()[32] = 0xff;
+            self.game.edits_mut().set_word(14, DUNG_TAB1[i]);
+            self.game.edits_mut().set_word(30, DUNG_TAB2[i]);
             for j in (0..14).rev() {
-                self.game.set_u8(at::TILE_EDITS + j, DUNG_TAB3[j]);
-                self.game.set_u8(at::TILE_EDITS + j + 16, DUNG_TAB4[j]);
+                self.game.edits_mut().queue_mut()[j] = DUNG_TAB3[j];
+                self.game.edits_mut().queue_mut()[j + 16] = DUNG_TAB4[j];
             }
             self.game.display_mut().pending_map_stripes = 1;
         }
@@ -1228,15 +1227,16 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let mut offs = 0usize;
         if t5 & 0x100 != 0 {
             for value in DUNG_TAB6 {
-                self.game.set_u16(at::TILE_EDITS + offs * 2, value);
+                self.game.edits_mut().set_word(offs * 2, value);
                 offs += 1;
             }
             let mut address = 0x1123u16;
             for _ in 0..16 {
                 self.game
-                    .set_u16(at::TILE_EDITS + offs * 2, address.swap_bytes());
-                self.game.set_u16(at::TILE_EDITS + (offs + 1) * 2, 0xe40);
-                self.game.set_u16(at::TILE_EDITS + (offs + 2) * 2, 0x1b2e);
+                    .edits_mut()
+                    .set_word(offs * 2, address.swap_bytes());
+                self.game.edits_mut().set_word((offs + 1) * 2, 0xe40);
+                self.game.edits_mut().set_word((offs + 2) * 2, 0x1b2e);
                 address = address.wrapping_add(0x20);
                 offs += 3;
             }
@@ -1254,10 +1254,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let mut j = 0usize;
         loop {
             self.game
-                .set_u16(at::TILE_EDITS + offs * 2, address.swap_bytes());
-            self.game.set_u16(at::TILE_EDITS + (offs + 1) * 2, 0xe40);
-            self.game.set_u16(
-                at::TILE_EDITS + (offs + 2) * 2,
+                .edits_mut()
+                .set_word(offs * 2, address.swap_bytes());
+            self.game.edits_mut().set_word((offs + 1) * 2, 0xe40);
+            self.game.edits_mut().set_word(
+                (offs + 2) * 2,
                 DUNG_TAB8[j] + if t5 & 0x200 != 0 { 0x400 } else { 0 },
             );
             offs += 3;
@@ -1269,9 +1270,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 break;
             }
         }
-        self.game.set_u16(at::TILE_EDITS_LENGTH, (offs * 2) as u16);
+        self.game.edits_mut().set_length((offs * 2) as u16);
         offs = self.dungeon_map_build_floor_boxes(t5 as u8, org, offs);
-        self.game.set_u8(at::TILE_EDITS + offs * 2, 0xff);
+        self.game.edits_mut().queue_mut()[offs * 2] = 0xff;
         self.game.menu_mut().map_step = self.game.menu().map_step.wrapping_add(1);
         self.game.display_mut().pending_map_stripes = 1;
     }
@@ -1288,11 +1289,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         for _ in 0..n {
             for half in 0..2 {
                 self.game
-                    .set_u16(at::TILE_EDITS + offs * 2, address.swap_bytes());
-                self.game.set_u16(at::TILE_EDITS + (offs + 1) * 2, 0x700);
+                    .edits_mut()
+                    .set_word(offs * 2, address.swap_bytes());
+                self.game.edits_mut().set_word((offs + 1) * 2, 0x700);
                 offs += 2;
                 for &tile in DUNG_TAB9.iter().skip(half * 4).take(4) {
-                    self.game.set_u16(at::TILE_EDITS + offs * 2, tile);
+                    self.game.edits_mut().set_word(offs * 2, tile);
                     offs += 1;
                 }
                 if half == 0 {
@@ -1301,7 +1303,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             }
             address = address.wrapping_sub(0x60);
         }
-        self.game.set_u16(at::TILE_EDITS_LENGTH, (offs * 2) as u16);
+        self.game.edits_mut().set_length((offs * 2) as u16);
         offs
     }
     pub fn dungeon_map_draw_border(&mut self, pd: u16, mask: u16) {
@@ -3105,10 +3107,10 @@ mod tests {
             m.game.dialogue_mut().box_corner = 0x6125;
             m.draw_border_initialize();
             assert_eq!(m.draw_border_row(0, 0), 26);
-            assert_eq!(m.game.get_u16(at::TILE_EDITS), 0x2561);
-            assert_eq!(m.game.get_u16(at::TILE_EDITS + 4), 0x28f3);
-            assert_eq!(m.game.get_u16(at::TILE_EDITS + 50), 0x68f3);
-            assert_eq!(m.game.get_u16(at::TILE_EDITS + 52), 0xffff);
+            assert_eq!(m.game.edits().word(0), 0x2561);
+            assert_eq!(m.game.edits().word(4), 0x28f3);
+            assert_eq!(m.game.edits().word(50), 0x68f3);
+            assert_eq!(m.game.edits().word(52), 0xffff);
         });
     }
     #[test]
@@ -3199,8 +3201,8 @@ mod tests {
         fixture(|m| {
             m.game.room_mut().dungeon = 0;
             m.dungeon_map_draw_floors_backdrop();
-            let offset = usize::from(m.game.get_u16(at::TILE_EDITS_LENGTH));
-            assert_eq!(m.game.get_u8(at::TILE_EDITS + offset), 0xff);
+            let offset = usize::from(m.game.edits().length());
+            assert_eq!(m.game.edits().queue()[offset], 0xff);
             assert_eq!(m.game.menu().map_step, 1);
             assert_eq!(m.game.display().pending_map_stripes, 1);
         });
