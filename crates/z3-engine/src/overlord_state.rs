@@ -1,15 +1,45 @@
-//! Live views of controller storage and its shared boss workspaces.
+//! The controllers: unseen things that run a room or an area, such as a trap
+//! or the moving floor of a boss.
 //!
-//! Eight is the controller allocation/traversal limit, not an address bound:
-//! boss algorithms intentionally use raw indices crossing those byte lanes.
-//! These views never initialize or claim exclusive phase ownership of B00..B57.
-//! Select-file's B10..B16 aliases and player storage beginning at B58 remain
-//! shared fields. Never retain a view across a runtime callback.
-use crate::fields as at;
+//! Some bosses use the controllers' fields as working space and index past the
+//! eight slots. The accessors then reach whatever the original's layout has
+//! there.
+use crate::fields::store::{Bytes, Stored, part};
+use crate::fields::{self as at, Place};
 use crate::game::Game;
 use crate::game_state::GameState;
 
 pub const SLOT_COUNT: usize = 8;
+
+/// An inactive slot keeps what it held, as in the original.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Controller {
+    pub kind: u8,
+    pub x: u16,
+    pub y: u16,
+    pub scratch_a: u8,
+    pub timer: u8,
+    pub scratch_c: u8,
+    pub floor: u8,
+    pub spawned_area: u8,
+    /// Where in the area's list it came from.
+    pub source_position: u16,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Controllers {
+    slots: [Controller; SLOT_COUNT],
+}
+
+impl Controllers {
+    /// Moves every one back by a distance across and down.
+    pub(crate) fn move_places(&mut self, across: u16, down: u16) {
+        for controller in &mut self.slots {
+            controller.x = controller.x.wrapping_sub(across);
+            controller.y = controller.y.wrapping_sub(down);
+        }
+    }
+}
 #[derive(Clone, Copy)]
 pub struct ControllerRef<'a> {
     bytes: &'a GameState,
@@ -27,8 +57,12 @@ impl ControllerRef<'_> {
         u16::from(self.y_low()) | u16::from(self.y_high()) << 8
     }
     pub fn source_position(&self) -> u16 {
-        self.bytes
-            .get_u16(at::OVERLORD_SPAWNED_POS.unbounded() + self.index * 2)
+        match self.bytes.controllers.slots.get(self.index) {
+            Some(controller) => controller.source_position,
+            None => self
+                .bytes
+                .get_u16(at::OVERLORD_SPAWNED_POS.unbounded() + self.index * 2),
+        }
     }
 }
 impl ControllerMut<'_> {
@@ -47,8 +81,12 @@ impl ControllerMut<'_> {
         self.set_y_high((value >> 8) as u8);
     }
     pub fn set_source_position(&mut self, value: u16) {
-        self.bytes
-            .set_u16(at::OVERLORD_SPAWNED_POS.unbounded() + self.index * 2, value);
+        match self.bytes.controllers.slots.get_mut(self.index) {
+            Some(controller) => controller.source_position = value,
+            None => self
+                .bytes
+                .set_u16(at::OVERLORD_SPAWNED_POS.unbounded() + self.index * 2, value),
+        }
     }
 }
 #[derive(Clone, Copy)]
@@ -104,25 +142,86 @@ impl Game<'_> {
 }
 
 macro_rules! controller_fields {
-    ($($get:ident, $set:ident, $read:ident, $write:ident => $field:expr;)*) => {
-        impl ControllerRef<'_> { $(pub fn $get(&self) -> u8 { self.bytes.get_u8(($field).unbounded() + self.index) })* }
-        impl ControllerMut<'_> { $(pub fn $get(&self) -> u8 { self.as_read_only().$get() }
-            pub fn $set(&mut self, value: u8) { self.bytes.set_u8(($field).unbounded() + self.index, value); })* }
-        // Receiver forwarding preserves u8 expected types and two-phase
-        // borrowing for nested read/modify/write expressions.
-        impl Game<'_> { $(pub fn $read(&self, index: usize) -> u8 { self.controller(index).$get() }
-            pub fn $write(&mut self, index: usize, value: u8) { self.controller_mut(index).$set(value); })* }
+    ($($get:ident, $set:ident, $read:ident, $write:ident => $part:tt = $place:expr;)*) => {
+        impl Stored for Controllers {
+            fn name(&self) -> &'static str {
+                "controllers"
+            }
+
+            fn places(&self) -> &'static [Place] {
+                const PLACES: &[Place] = &[
+                    $(Place::new($place, SLOT_COUNT),)*
+                    Place::new(at::OVERLORD_SPAWNED_POS, 2 * SLOT_COUNT),
+                ];
+                PLACES
+            }
+
+            fn byte(&self, place: usize, offset: usize) -> u8 {
+                const FIELDS: &[fn(&Controller) -> u8] =
+                    &[$(|controller| part!(get controller $part),)*];
+                match FIELDS.get(place) {
+                    Some(field) => field(&self.slots[offset]),
+                    None => self.slots[offset / 2].source_position.byte(offset % 2),
+                }
+            }
+
+            fn set_byte(&mut self, place: usize, offset: usize, value: u8) {
+                const FIELDS: &[fn(&mut Controller, u8)] =
+                    &[$(|controller, value| part!(set controller $part value),)*];
+                match FIELDS.get(place) {
+                    Some(field) => field(&mut self.slots[offset], value),
+                    None => {
+                        let position = &mut self.slots[offset / 2].source_position;
+                        position.set_byte(offset % 2, value);
+                    }
+                }
+            }
+        }
+
+        impl ControllerRef<'_> {
+            $(pub fn $get(&self) -> u8 {
+                match self.bytes.controllers.slots.get(self.index) {
+                    Some(controller) => part!(get controller $part),
+                    None => self.bytes.get_u8(($place).unbounded() + self.index),
+                }
+            })*
+        }
+
+        impl ControllerMut<'_> {
+            $(pub fn $get(&self) -> u8 {
+                self.as_read_only().$get()
+            }
+
+            pub fn $set(&mut self, value: u8) {
+                match self.bytes.controllers.slots.get_mut(self.index) {
+                    Some(controller) => part!(set controller $part value),
+                    None => self.bytes.set_u8(($place).unbounded() + self.index, value),
+                }
+            })*
+        }
+
+        // Forwarding keeps nested expressions that read and then write short.
+        impl Game<'_> {
+            $(pub fn $read(&self, index: usize) -> u8 {
+                self.controller(index).$get()
+            }
+
+            pub fn $write(&mut self, index: usize, value: u8) {
+                self.controller_mut(index).$set(value);
+            })*
+        }
     };
 }
+
 controller_fields! {
-    kind, set_kind, controller_kind, set_controller_kind => at::OVERLORD_TYPE;
-    x_low, set_x_low, controller_x_low, set_controller_x_low => at::OVERLORD_X_LO;
-    x_high, set_x_high, controller_x_high, set_controller_x_high => at::OVERLORD_X_HI;
-    y_low, set_y_low, controller_y_low, set_controller_y_low => at::OVERLORD_Y_LO;
-    y_high, set_y_high, controller_y_high, set_controller_y_high => at::OVERLORD_Y_HI;
-    scratch_a, set_scratch_a, controller_scratch_a, set_controller_scratch_a => at::OVERLORD_GEN1;
-    timer, set_timer, controller_timer, set_controller_timer => at::OVERLORD_GEN2;
-    scratch_c, set_scratch_c, controller_scratch_c, set_controller_scratch_c => at::OVERLORD_GEN3;
-    floor, set_floor, controller_floor, set_controller_floor => at::OVERLORD_FLOOR;
-    spawned_area, set_spawned_area, controller_spawned_area, set_controller_spawned_area => at::OVERLORD_SPAWNED_IN_AREA;
+    kind, set_kind, controller_kind, set_controller_kind => (whole kind) = at::OVERLORD_TYPE;
+    x_low, set_x_low, controller_x_low, set_controller_x_low => (low x) = at::OVERLORD_X_LO;
+    x_high, set_x_high, controller_x_high, set_controller_x_high => (high x) = at::OVERLORD_X_HI;
+    y_low, set_y_low, controller_y_low, set_controller_y_low => (low y) = at::OVERLORD_Y_LO;
+    y_high, set_y_high, controller_y_high, set_controller_y_high => (high y) = at::OVERLORD_Y_HI;
+    scratch_a, set_scratch_a, controller_scratch_a, set_controller_scratch_a => (whole scratch_a) = at::OVERLORD_GEN1;
+    timer, set_timer, controller_timer, set_controller_timer => (whole timer) = at::OVERLORD_GEN2;
+    scratch_c, set_scratch_c, controller_scratch_c, set_controller_scratch_c => (whole scratch_c) = at::OVERLORD_GEN3;
+    floor, set_floor, controller_floor, set_controller_floor => (whole floor) = at::OVERLORD_FLOOR;
+    spawned_area, set_spawned_area, controller_spawned_area, set_controller_spawned_area => (whole spawned_area) = at::OVERLORD_SPAWNED_IN_AREA;
 }
