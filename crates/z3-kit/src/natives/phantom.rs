@@ -1,7 +1,6 @@
 //! Someone's shape that rises from where they fell and flies away as a bat.
 
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
@@ -34,10 +33,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.return_if_inactive(k) {
             return;
         }
-        self.game.set_sprite_graphics(
-            k,
-            GFX[(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3) as usize],
-        );
+        self.game
+            .set_sprite_graphics(k, GFX[(self.game.scene().frame >> 2 & 3) as usize]);
         if self.game.sprite(k).main_delay() != 0 {
             if self.game.sprite(k).main_delay() < 208 {
                 let j = (self.game.sprite(k).head_direction() & 1) as usize;

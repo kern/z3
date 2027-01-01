@@ -549,7 +549,7 @@ pub(crate) fn begin_turn(game: &mut Game<'_>) {
     const ROOM: u8 = 7;
     const LEAVE: u8 = 8;
     const OUTDOORS: u8 = 9;
-    let module = game.get_u8(at::MAIN_MODULE_INDEX);
+    let module = game.scene().module;
     // While a game is being loaded, going anywhere has to wait.
     let ready = matches!(module, ROOM..=OUTDOORS);
     let mut next = game.bytes_mut().lands.next.take_if(|_| ready);
@@ -573,22 +573,22 @@ pub(crate) fn begin_turn(game: &mut Game<'_>) {
             arrival.land
         );
         game.bytes_mut().lands.visit = Some(Visit::new(arrival));
-        game.set_u8(at::MAIN_MODULE_INDEX, OUTDOORS);
-        game.set_u8(at::SUBMODULE_INDEX, 0);
-        game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        game.scene_mut().module = OUTDOORS;
+        game.scene_mut().step = 0;
+        game.scene_mut().substep = 0;
     } else if module == ENTER || game.memory().lands.visit.is_none() {
         return;
     }
     let Some(visit) = &game.memory().lands.visit else {
         return;
     };
-    if visit.arriving || game.get_u8(at::MAIN_MODULE_INDEX) != OUTDOORS {
+    if visit.arriving || game.scene().module != OUTDOORS {
         return;
     }
     if visit.brightening {
         const FULL: u8 = 15;
-        let brightness = (game.get_u8(at::BRIGHTNESS) & FULL) + 1;
-        game.set_u8(at::BRIGHTNESS, brightness.min(FULL));
+        let brightness = (game.display().brightness & FULL) + 1;
+        game.display_mut().brightness = brightness.min(FULL);
         if brightness >= FULL {
             let visit = game.bytes_mut().lands.visit.as_mut();
             visit.expect("still there").brightening = false;
@@ -622,16 +622,17 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     hero.hidden = 0;
     hero.is_held = 0;
     hero.untouchable = 0;
+    let display = game.display_mut();
+    display.blend_control = 0;
+    display.blend_layers = 0;
+    display.windowed_visible_layers = 0;
+    display.windowed_blend_layers = 0;
+    display.mosaic = 0;
+    display.mosaic_level = 0;
     for flag in [
         at::PLAYER_IS_INDOORS,
         at::HDR_DUNGEON_DARK_WITH_LANTERN,
         at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
-        at::BLEND_CONTROL,
-        at::BLEND_LAYERS,
-        at::WINDOWED_VISIBLE_LAYERS,
-        at::WINDOWED_BLEND_LAYERS,
-        at::MOSAIC,
-        at::MOSAIC_LEVEL,
         at::DUNG_UNK6,
         at::DUNG_WANT_LIGHTS_OUT,
         at::DUNG_HDR_COLLISION,
@@ -676,11 +677,11 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     game.set_u16(at::OVERWORLD_OFFSET_MASK_X, mask >> 3);
     // Text and characters; the land lies behind them.
     const SHOWN: u8 = 0x14;
-    game.set_u8(at::VISIBLE_LAYERS, SHOWN);
-    game.set_u8(at::BLEND_MODE, 0x20);
-    game.set_u8(at::LAYER_MODE, 9);
-    game.set_u8(at::SAVED_MODULE_FOR_MENU, 9);
-    game.set_u8(at::BRIGHTNESS, 0);
+    game.display_mut().visible_layers = SHOWN;
+    game.display_mut().blend_mode = 0x20;
+    game.display_mut().layer_mode = 9;
+    game.scene_mut().interrupted = 9;
+    game.display_mut().brightness = 0;
     let (x, y) = game.memory().near_place(place).expect("the window is here");
     (game.hero_mut().x, game.hero_mut().y) = (x, y);
     for (across, down) in [
@@ -699,7 +700,7 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
 /// comes along.
 pub(crate) fn follow_hero(game: &mut Game<'_>) {
     // Being brought back out of water or a pit is no walk.
-    if game.get_u8(at::SUBMODULE_INDEX) == 0 {
+    if game.scene().step == 0 {
         stop_at_solids(game);
     }
     move_camera(game);
@@ -986,10 +987,7 @@ fn keep_missing_inhabitants(game: &mut Game<'_>) {
 /// The hero comes back here after falling into a pit.
 fn remember_firm_ground(game: &mut Game<'_>) {
     const FEET: [(i64, i64); 4] = [(1, 9), (14, 9), (1, 22), (14, 22)];
-    if game.get_u8(at::SUBMODULE_INDEX) != 0
-        || game.hero().action != 0
-        || game.get_u8(at::MAIN_MODULE_INDEX) != 9
-    {
+    if game.scene().step != 0 || game.hero().action != 0 || game.scene().module != 9 {
         return;
     }
     let state = game.memory();

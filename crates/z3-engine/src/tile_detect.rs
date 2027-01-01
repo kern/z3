@@ -307,7 +307,7 @@ pub fn reset_state(game: &mut Game<'_>) {
 }
 
 pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16, bits: u16) {
-    let indoors = game.get_u8(at::PLAYER_IS_INDOORS) != 0;
+    let indoors = game.scene().indoors != 0;
     let (mut tile, offset) = if indoors {
         game.set_u16(
             at::FORCE_MOVE_ANY_DIRECTION,
@@ -684,7 +684,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         let hooks = Hooks { map8: 0, attr: 1 };
-        game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        game.scene_mut().indoors = 1;
         game.set_u8(at::DUNG_BG2_ATTR_TABLE, 0x08);
         game.set_u8(at::DUNG_BG2_ATTR_TABLE + 0x1000, 0x09);
         game.hero_mut().layer = 1;
@@ -692,7 +692,7 @@ mod tests {
         assert_eq!(game.get_u8(at::LINK_TILE_BELOW), 0x09);
         assert_eq!(game.get_u16(at::TILEDETECT_SHALLOW_WATER), 1);
 
-        game.set_u8(at::PLAYER_IS_INDOORS, 0);
+        game.scene_mut().indoors = 0;
         game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, 0xffff);
         game.hero_mut().x = 0x0080;
         game.hero_mut().y = 0x0080;

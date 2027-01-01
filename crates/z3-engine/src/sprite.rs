@@ -425,13 +425,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_return_if_inactive(&self, slot: usize) -> bool {
         self.game.sprite(slot).state() != 9
             || self.game.get_u8(at::FLAG_UNK1) != 0
-            || self.game.get_u8(at::SUBMODULE_INDEX) != 0
+            || self.game.scene().step != 0
             || self.game.sprite(slot).deflection_bits() & 0x80 == 0
                 && self.game.sprite(slot).pause() != 0
     }
     pub fn sprite_return_if_paused(&self, slot: usize) -> bool {
         self.game.get_u8(at::FLAG_UNK1) != 0
-            || self.game.get_u8(at::SUBMODULE_INDEX) != 0
+            || self.game.scene().step != 0
             || self.game.sprite(slot).deflection_bits() & 0x80 == 0
                 && self.game.sprite(slot).pause() != 0
     }
@@ -473,13 +473,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_track_body_to_head(&mut self, slot: usize) -> bool {
         let head = self.game.sprite(slot).head_direction();
         if head != self.game.sprite(slot).scratch_d() {
-            if self.game.get_u8(at::FRAME_COUNTER) & 0x1f != 0 {
+            if self.game.scene().frame & 0x1f != 0 {
                 return false;
             }
             if (head ^ self.game.sprite(slot).scratch_d()) & 2 == 0 {
-                let direction = ((((slot as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) >> 5) | 2)
-                    & 3)
-                    ^ (head & 2);
+                let direction =
+                    ((((slot as u8 ^ self.game.scene().frame) >> 5) | 2) & 3) ^ (head & 2);
                 self.game.set_sprite_scratch_d(slot, direction);
                 return false;
             }
@@ -491,12 +490,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_show_message_minimal(&mut self) {
         self.game.set_u8(at::MENU_BLINK, 0);
         self.game.set_u8(at::MESSAGING_MODULE, 0);
-        self.game.set_u8(at::SUBMODULE_INDEX, 2);
-        self.game.set_u8(
-            at::SAVED_MODULE_FOR_MENU,
-            self.game.get_u8(at::MAIN_MODULE_INDEX),
-        );
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 14);
+        self.game.scene_mut().step = 2;
+        self.game.scene_mut().interrupted = self.game.scene().module;
+        self.game.scene_mut().module = 14;
     }
 
     pub fn sprite_show_message_unconditional(&mut self, message: u16) {
@@ -517,7 +513,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         const FACING: [u8; 4] = [4, 6, 0, 2];
         if !self.sprite_check_damage_to_link_same_layer(slot)
             || self.sprite_check_if_link_is_busy()
-            || self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 == 0
+            || self.game.buttons().pressed_more & 0x80 == 0
             || self.game.sprite(slot).aux4_delay() != 0
             || self.game.hero().recoil == 2
         {
@@ -619,7 +615,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.sprite_prep_cel_coord_or_double_ret(slot, result);
     }
     pub fn sprite_inactive_sprite(&mut self, slot: usize) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if self.game.scene().indoors == 0 {
             self.game.set_sprite_scratch_n_word(slot, 0xffff);
         } else {
             self.game.set_sprite_scratch_n(slot, 0xff);
@@ -634,7 +630,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_sprite_kind(slot, new_type);
         self.sprite_prep_load_properties(slot);
         self.hooks.sprite_spawn_poof_garnish(&mut self.game, slot);
-        self.game.set_u8(at::SOUND_EFFECT_2, 0);
+        self.game.sounds_mut().effect_b = 0;
         self.hooks.sprite_sfx3_with_pan(&mut self.game, slot, 0x32);
         self.game.set_sprite_hit_timer(slot, 0);
         self.game.set_sprite_damage(slot, 0);
@@ -662,7 +658,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         } else {
             self.cel_allocate_from_region_a(bytes);
         }
-        if self.game.get_u8(at::SUBMODULE_INDEX) | self.game.get_u8(at::FLAG_UNK1) == 0 {
+        if self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
             self.game.sprite_mut(slot).tick_action_delays();
             let timer = self.game.sprite(slot).hit_timer() & 0x7f;
             if timer != 0 {
@@ -719,9 +715,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn execute_cached_sprites(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
-            || self.game.get_u8(at::SUBMODULE_INDEX) == 0
-            || self.game.get_u8(at::SUBMODULE_INDEX) == 14
+        if self.game.scene().indoors == 0
+            || self.game.scene().step == 0
+            || self.game.scene().step == 14
             || self.game.get_u8(at::ALT_SPRITES_FLAG) == 0
         {
             self.game.set_u8(at::ALT_SPRITES_FLAG, 0);
@@ -737,7 +733,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_main(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if self.game.scene().indoors == 0 {
             for slot in 0..5 {
                 self.game.set_ancilla_floor(slot, 0);
             }
@@ -747,7 +743,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             at::IS_IN_DARK_WORLD,
             u8::from(self.game.world_state().world != 0),
         );
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        if self.game.scene().step == 0 {
             self.game.set_u16(at::DRAG_PLAYER_X, 0);
             self.game.set_u16(at::DRAG_PLAYER_Y, 0);
         }
@@ -861,7 +857,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             let amount = Amount::CharacterHealth(slot as u8);
             self.game.set_amount(amount, health);
         }
-        let room = if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        let room = if self.game.scene().indoors != 0 {
             self.game.get_u8(at::DUNGEON_ROOM_INDEX2)
         } else {
             self.game.get_u8(at::OVERWORLD_AREA_INDEX)
@@ -929,7 +925,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
     }
     pub fn sprite_apply_conveyor(&mut self, slot: usize, tile: u8) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if self.game.scene().frame & 1 == 0 {
             return;
         }
         let i = usize::from(tile - 0x68);
@@ -938,7 +934,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_func8(&mut self, slot: usize) {
         self.game.set_sprite_state(slot, 1);
         self.game.set_sprite_main_delay(slot, 0x1f);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0);
+        self.game.sounds_mut().effect_a = 0;
         self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 0x20);
     }
 
@@ -971,7 +967,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 info.r7_overlord_y = u16::from(self.game.controller_y_low(parent))
                     | u16::from(self.game.controller_y_high(parent)) << 8;
                 self.sprite_prep_load_properties(slot);
-                if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+                if self.game.scene().indoors == 0 {
                     self.game.set_sprite_scratch_n_word(slot, 0xffff);
                 } else {
                     self.game.set_sprite_scratch_n(slot, 0xff);
@@ -997,9 +993,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.sprite_spawn_dynamically_ex(parent, kind, info, 15)
     }
     pub fn sprite_kill_self(&mut self, slot: usize) {
-        if self.game.sprite(slot).deflection_bits() & 0x40 == 0
-            && self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
-        {
+        if self.game.sprite(slot).deflection_bits() & 0x40 == 0 && self.game.scene().indoors != 0 {
             return;
         }
         self.game.set_sprite_state(slot, 0);
@@ -1019,7 +1013,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game
                 .set_u8(address, self.game.get_u8(address) & !(0x80 >> (block & 7)));
         }
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if self.game.scene().indoors == 0 {
             self.game.set_sprite_scratch_n_word(slot, 0xffff);
         } else {
             self.game.set_sprite_scratch_n(slot, 0xff);
@@ -1086,7 +1080,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             for slot in SpriteSlot::all().rev() {
                 let slot = slot.index();
                 if sprites.game.sprite(slot).state() != 0
-                    && (sprites.game.get_u8(at::PLAYER_IS_INDOORS) != 0
+                    && (sprites.game.scene().indoors != 0
                         || sprites.game.sprite(slot).kind() != props::PORTAL)
                 {
                     sprites.game.set_sprite_state(slot, 0);
@@ -1157,7 +1151,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.sprite_reset_all_no_disable();
     }
     pub fn sprite_manually_set_death_flag_uw(&mut self, slot: usize) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+        if self.game.scene().indoors == 0
             || self.game.sprite(slot).deflection_bits() & 1 != 0
             || (self.game.sprite(slot).scratch_n() as i8) < 0
         {
@@ -1250,13 +1244,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn dungeon_cache_trans_sprites(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if self.game.scene().indoors == 0 {
             return;
         }
-        self.game.set_u8(
-            at::ALT_SPRITES_FLAG,
-            self.game.get_u8(at::PLAYER_IS_INDOORS),
-        );
+        self.game
+            .set_u8(at::ALT_SPRITES_FLAG, self.game.scene().indoors);
         self.in_every_group(|sprites, _| {
             for slot in SpriteSlot::all().rev() {
                 sprites.game.cache_sprite_for_transition(slot.index());
@@ -1337,7 +1329,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_spawn_secret(&mut self, slot: usize) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+        if self.game.scene().indoors == 0
             && self.game.memory().current_land().is_none()
             && self.hooks.random_u8(&mut self.game) & 8 != 0
         {
@@ -1399,7 +1391,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_sprite_flags2(slot, 0xa6);
         }
         let mut flags = self.hooks.throwable_scenery_flags(what);
-        if what == 2 && self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if what == 2 && self.game.scene().indoors != 0 {
             self.game.set_sprite_cel_flags(slot, 0x80);
             flags = 0x50;
         }
@@ -1411,8 +1403,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_sprite_floor(slot, self.game.hero().layer);
         self.game.set_sprite_graphics(slot, 0);
         if self.game.get_u8(at::DUNG_SECRETS_UNK1) != 0xff {
-            if self.game.get_u8(at::DUNG_SECRETS_UNK1) | self.game.get_u8(at::PLAYER_IS_INDOORS)
-                == 0
+            if self.game.get_u8(at::DUNG_SECRETS_UNK1) | self.game.scene().indoors == 0
                 && self.game.sprite(slot).scratch_c().wrapping_sub(2) < 2
             {
                 self.overworld_substitute_alternate_secret();
@@ -1429,7 +1420,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_spawn_throwable_terrain(&mut self, what: u8, x: u16, y: u16) {
         let sound = self.hooks.link_calculate_sfx_pan(&self.game) | 29;
-        self.game.set_u8(at::SOUND_EFFECT_1, sound);
+        self.game.sounds_mut().effect_a = sound;
         self.sprite_spawn_throwable_terrain_silently(what, x, y);
     }
 
@@ -1458,12 +1449,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.sprite_spawn_secret(slot);
             self.game.set_u8(at::DUNG_SECRETS_UNK1, 0);
         }
-        let kind = if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        let kind = if self.game.scene().indoors != 0 {
             0
         } else {
             self.game.sprite(slot).scratch_c()
         };
-        self.game.set_u8(at::SOUND_EFFECT_1, 0);
+        self.game.sounds_mut().effect_a = 0;
         self.hooks
             .sprite_sfx2_with_pan(&mut self.game, slot, SPRITE_FUNC21_SFX[usize::from(kind)]);
         self.sprite_schedule_for_breakage(slot);
@@ -1513,8 +1504,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                     .set_sprite_cel_flags(slot, self.game.sprite(slot).cel_flags() & 0xf1 | 4);
             }
             let timer = self.game.sprite(slot).main_delay();
-            let t = (((slot as u8) << 4) ^ self.game.get_u8(at::FRAME_COUNTER))
-                | self.game.get_u8(at::SUBMODULE_INDEX);
+            let t = (((slot as u8) << 4) ^ self.game.scene().frame) | self.game.scene().step;
             if t & SPRITE_STUNNED_MAIN_FUNC1_MASKS[usize::from(timer >> 4)] != 0 {
                 return;
             }
@@ -1524,8 +1514,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 as u16;
             self.sprite_garnish_spawn_sparkle(slot, x, y);
         } else {
-            if self.game.get_u8(at::FRAME_COUNTER) & 1 != 0
-                || self.game.get_u8(at::SUBMODULE_INDEX) != 0
+            if self.game.scene().frame & 1 != 0
+                || self.game.scene().step != 0
                 || self.game.get_u8(at::FLAG_UNK1) != 0
             {
                 return;
@@ -1612,7 +1602,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn carried_sprite_check_for_throw(&mut self, slot: usize) {
-        if self.game.get_u8(at::MAIN_MODULE_INDEX) == 14 {
+        if self.game.scene().module == 14 {
             return;
         }
         if self.game.hero().pit_state != 2 {
@@ -1627,17 +1617,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 };
             if busy == 0 {
                 if self.game.sprite(slot).unknown3() != 3
-                    || (self.game.get_u8(at::BUTTONS_PRESSED)
-                        | self.game.get_u8(at::BUTTONS_PRESSED_2))
-                        & 0x80
-                        == 0
+                    || (self.game.buttons().pressed | self.game.buttons().pressed_more) & 0x80 == 0
                 {
                     return;
                 }
-                self.game.set_u8(
-                    at::BUTTONS_PRESSED_2,
-                    self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x7f,
-                );
+                self.game.buttons_mut().pressed_more &= 0x7f;
             }
         }
         self.hooks.sprite_sfx3_with_pan(&mut self.game, slot, 0x13);
@@ -1690,7 +1674,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             if other != self.game.get_u8(at::CUR_OBJECT_INDEX) as usize
                 && self.game.sprite(slot).kind() != props::FISH
                 && self.game.sprite(other).state() >= 9
-                && (((other as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 3)
+                && (((other as u8 ^ self.game.scene().frame) & 3)
                     | self.game.sprite(other).ignore_projectile()
                     | self.game.sprite(other).hit_timer())
                     == 0
@@ -1745,7 +1729,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         } else {
             let damage = if self.game.sprite(slot).kind() == props::SCENERY
                 && self.game.sprite(slot).scratch_c() == 2
-                && self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+                && self.game.scene().indoors == 0
             {
                 1
             } else {
@@ -1908,11 +1892,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_return_if_phasing_out(&mut self, slot: usize) -> bool {
         if self.game.sprite(slot).stunned() == 0
-            || self.game.get_u8(at::SUBMODULE_INDEX) | self.game.get_u8(at::FLAG_UNK1) != 0
+            || self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) != 0
         {
             return false;
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if self.game.scene().frame & 1 == 0 {
             self.game
                 .set_sprite_stunned(slot, self.game.sprite(slot).stunned().wrapping_sub(1));
         }
@@ -1999,9 +1983,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if transient && self.sprite_return_if_phasing_out(slot) {
             return false;
         }
-        if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0
-            && self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
-        {
+        if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 && self.game.scene().indoors != 0 {
             self.game.set_sprite_object_priority(slot, 0x30);
         }
         if self.game.get_u8(at::LOADED_PICTURE_THEME) >= 3 {
@@ -2102,7 +2084,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                     }
                 }
                 sprites.game.set_sprite_scratch_e(slot, 0);
-                sprites.game.set_u8(at::SOUND_EFFECT_2, 0x30);
+                sprites.game.sounds_mut().effect_b = 0x30;
                 sprites.game.set_sprite_velocity_z(slot, 0x30);
                 sprites.game.set_sprite_velocity_x(slot, 0x10);
                 sprites.game.set_sprite_aux3_delay(slot, 0x30);
@@ -2243,11 +2225,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         if delay >= 0x40 {
             if self.game.sprite(slot).cel_flags() != 5 {
-                if delay & 7
-                    | self.game.get_u8(at::SUBMODULE_INDEX)
-                    | self.game.get_u8(at::FLAG_UNK1)
-                    == 0
-                {
+                if delay & 7 | self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
                     self.hooks.sprite_sfx3_with_pan(&mut self.game, slot, 0x31);
                 }
                 self.run_sprite_active_main(slot);
@@ -2282,9 +2260,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_sprite_graphics(slot, graphics);
             self.sprite_draw_falling_humanoid(slot);
         }
-        if self.game.get_u8(at::FRAME_COUNTER)
+        if self.game.scene().frame
             & SPRITE_FALL_TAB3[usize::from(self.game.sprite(slot).main_delay() >> 3)]
-            | self.game.get_u8(at::SUBMODULE_INDEX)
+            | self.game.scene().step
             != 0
         {
             return;
@@ -2438,7 +2416,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             clear_sound = true;
         }
         if clear_sound {
-            self.game.set_u8(at::SOUND_EFFECT_2, 0);
+            self.game.sounds_mut().effect_b = 0;
             self.hooks.sprite_sfx3_with_pan(&mut self.game, slot, 0x22);
         }
     }
@@ -2524,7 +2502,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             kind,
             self.game.get_u8(at::OVERWORLD_AREA_INDEX),
         ) {
-            self.game.set_u8(at::MUSIC_CONTROL, song);
+            self.game.sounds_mut().song = song;
         }
         let drop = self.game.sprite(slot).death_action();
         if drop != 0 {
@@ -2627,9 +2605,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.run_sprite_active_main(slot);
             return;
         }
-        if (self.game.get_u8(at::FRAME_COUNTER) & 3)
-            | self.game.get_u8(at::SUBMODULE_INDEX)
-            | self.game.get_u8(at::FLAG_UNK1)
+        if (self.game.scene().frame & 3) | self.game.scene().step | self.game.get_u8(at::FLAG_UNK1)
             == 0
         {
             self.game
@@ -3115,7 +3091,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.hero_mut().is_held = 0;
             if self.game.hero().pit_state != 2 && self.sprite_check_if_screen_is_clear() {
                 match self.game.character_rules(slot).victory {
-                    Victory::Song(song) => self.game.set_u8(at::MUSIC_CONTROL, song),
+                    Victory::Song(song) => self.game.sounds_mut().song = song,
                     Victory::LeaveDungeon => self
                         .hooks
                         .prepare_dungeon_exit_from_boss_fight(&mut self.game),
@@ -3260,7 +3236,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             if self.sprite_return_if_paused(slot) {
                 return;
             }
-            if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+            if self.game.scene().frame & 1 == 0 {
                 self.game.set_sprite_main_delay(
                     slot,
                     self.game.sprite(slot).main_delay().wrapping_add(1),
@@ -3538,7 +3514,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn garnish_check_player_collision(&mut self, slot: usize, x: u8, y: u8) {
-        if ((slot as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 7) != 0
+        if ((slot as u8 ^ self.game.scene().frame) & 7) != 0
             || self.game.hero().blinks_for != 0
             || self.game.hero().untouchable != 0
         {
@@ -3580,7 +3556,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn get_tile_attribute(&mut self, floor: u8, x: &mut u16, y: u16) -> u8 {
-        let tile = if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        let tile = if self.game.scene().indoors != 0 {
             let mut index = if floor >= 1 { 0x1000 } else { 0 };
             index += usize::from((*x & 0x1f8) >> 3);
             index += usize::from((y & 0x1f8) << 3);
@@ -3671,7 +3647,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 self.game.set_sprite_floor(slot, 1);
             }
             0x20 if self.game.sprite(slot).flags() & 1 != 0 => {
-                if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+                if self.game.scene().indoors == 0 {
                     self.sprite_func8(slot);
                 } else {
                     self.game.set_sprite_state(slot, 5);
@@ -3758,7 +3734,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_check_tile_property(&mut self, slot: usize, index: usize) -> bool {
         let index = index >> 1;
-        let (mut x, y, in_bounds) = if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        let (mut x, y, in_bounds) = if self.game.scene().indoors != 0 {
             let x = (self.game.get_u16(at::CUR_SPRITE_X).wrapping_add(8) & 0x1ff)
                 .wrapping_add_signed(i16::from(SPRITE_FUNC5_X[index]))
                 .wrapping_sub(8);
@@ -3792,7 +3768,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if self.game.sprite(slot).deflection_bits() & 8 != 0 {
             let simplified = SPRITE_SIMPLIFIED_TILE_ATTR[usize::from(tile)];
             if simplified == 4 {
-                if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+                if self.game.scene().indoors == 0 {
                     self.game.set_sprite_scratch_e(slot, 4);
                 }
             } else if simplified >= 1 {
@@ -3902,8 +3878,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_sprite_scratch_f(slot, timer);
         }
         if (timer as i8) >= 0
-            && self.game.get_u8(at::FRAME_COUNTER)
-                & SPRITE2_RETURN_IF_RECOILING_MASKS[usize::from(timer >> 2)]
+            && self.game.scene().frame & SPRITE2_RETURN_IF_RECOILING_MASKS[usize::from(timer >> 2)]
                 == 0
         {
             self.game
@@ -4108,7 +4083,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_proximity_activation(&mut self) {
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+        if self.game.scene().step != 0 {
             self.sprite_activate_when_proximal();
             self.sprite_activate_when_proximal_big();
         } else {
@@ -4394,7 +4369,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_attempt_damage_to_link_with_collision_check(&mut self, slot: usize) {
-        if (slot as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 1 != 0 {
+        if (slot as u8 ^ self.game.scene().frame) & 1 != 0 {
             return;
         }
         let mut hitbox = SpriteHitBox::default();
@@ -4409,10 +4384,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_check_damage_to_player_1(&mut self, slot: usize) -> bool {
-        if ((slot as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 3)
-            | self.game.sprite(slot).hit_timer()
-            != 0
-        {
+        if ((slot as u8 ^ self.game.scene().frame) & 3) | self.game.sprite(slot).hit_timer() != 0 {
             false
         } else {
             self.sprite_check_damage_to_link_same_layer(slot)
@@ -4727,7 +4699,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             .set_u8(at::REPULSESPARK_Y_LO, self.game.ancilla(ancilla).y_low());
         self.game
             .set_u8(at::REPULSESPARK_FLOOR_STATUS, self.game.hero().layer);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0);
+        self.game.sounds_mut().effect_a = 0;
         self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 5);
     }
 
@@ -4848,7 +4820,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game
             .set_u8(at::REPULSESPARK_FLOOR_STATUS, self.game.hero().layer);
         let sound = self.hooks.link_calculate_sfx_pan(&self.game) | 5;
-        self.game.set_u8(at::SOUND_EFFECT_1, sound);
+        self.game.sounds_mut().effect_a = sound;
     }
 
     pub fn sprite_place_rupulse_spark_2(&mut self, slot: usize) {
@@ -4899,7 +4871,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             }
             false
         } else {
-            self.game.set_u8(at::BUTTONS_PRESSED_2, 0);
+            self.game.buttons_mut().pressed_more = 0;
             self.game.set_sprite_scratch_e(slot, 0);
             self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 0x1d);
             self.game
@@ -4915,9 +4887,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_return_if_lifted(&mut self, slot: usize) -> bool {
-        if self.game.get_u8(at::SUBMODULE_INDEX)
-            | self.game.hero().sword_step
-            | self.game.get_u8(at::FLAG_UNK1)
+        if self.game.scene().step | self.game.hero().sword_step | self.game.get_u8(at::FLAG_UNK1)
             != 0
             || self.game.sprite(slot).floor() != self.game.hero().layer
         {
@@ -5120,7 +5090,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                     0
                 },
             ),
-            self.game.get_u8(at::FRAME_COUNTER).wrapping_shl(1) & 0xe | FLAGS[frame],
+            self.game.scene().frame.wrapping_shl(1) & 0xe | FLAGS[frame],
             2,
         );
         self.garnish_check_player_collision(slot, x as u8, y as u8);
@@ -5151,7 +5121,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let countdown = self.game.garnish_countdown(slot);
         let mut value = countdown;
         if countdown == 0x1e {
-            value = self.game.get_u8(at::SUBMODULE_INDEX) | self.game.get_u8(at::FLAG_UNK1);
+            value = self.game.scene().step | self.game.get_u8(at::FLAG_UNK1);
             if value == 0 {
                 let x = self.garnish_get_x(slot);
                 let y = self.garnish_get_y(slot).wrapping_sub(16);
@@ -5205,8 +5175,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if kind == 0 {
             return;
         }
-        if (kind == 5
-            || self.game.get_u8(at::SUBMODULE_INDEX) | self.game.get_u8(at::FLAG_UNK1) == 0)
+        if (kind == 5 || self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0)
             && self.game.garnish_mut(slot).tick_lifetime()
         {
             return;
@@ -5268,7 +5237,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         // The C renderer reuses this memory scratch byte for the debris kind.
         self.game.set_u8(at::TMP_COUNTER, debris);
         let mut base = usize::from(((self.game.garnish_countdown(slot) >> 2) ^ 7) << 2);
-        if debris == 4 || debris == 2 && self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if debris == 4 || debris == 2 && self.game.scene().indoors == 0 {
             base += 0x20;
         }
         let cel = self.current_cel_index();
@@ -6051,7 +6020,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
-        sprites.game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        sprites.game.scene_mut().indoors = 1;
         sprites.game.set_u16(at::DUNGEON_ROOM_INDEX2, 3);
         sprites.game.set_sprite_scratch_n(12, 12);
         sprites.sprite_manually_set_death_flag_uw(12);
@@ -6063,7 +6032,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = TerrainHooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
-        sprites.game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        sprites.game.scene_mut().indoors = 1;
         sprites.game.hero_mut().layer = 1;
         assert_eq!(
             sprites.sprite_spawn_throwable_terrain_silently(2, 0x1234, 0x5678),
@@ -6186,15 +6155,15 @@ mod tests {
         sprites.game.set_sprite_flags5(3, 0x10);
         sprites.sprite_set_x(3, 0x330);
         sprites.sprite_give_damage(3, 1, 0x20);
-        assert_eq!(sprites.game.get_u8(at::SOUND_EFFECT_2), 0x9c);
+        assert_eq!(sprites.game.sounds().effect_b, 0x9c);
         sprites.sprite_func22(3);
-        assert_eq!(sprites.game.get_u8(at::SOUND_EFFECT_1), 0xa8);
+        assert_eq!(sprites.game.sounds().effect_a, 0xa8);
 
         sprites.game.hero_mut().x = 0x330;
         sprites.sprite_set_x(3, 0x380);
         sprites.sprite_give_damage(3, 1, 0x20);
-        assert_eq!(sprites.game.get_u8(at::SOUND_EFFECT_2), 0x1c);
+        assert_eq!(sprites.game.sounds().effect_b, 0x1c);
         sprites.sprite_func22(3);
-        assert_eq!(sprites.game.get_u8(at::SOUND_EFFECT_1), 0x28);
+        assert_eq!(sprites.game.sounds().effect_a, 0x28);
     }
 }

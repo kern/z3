@@ -100,7 +100,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         let misc = usize::from(self.memory.get_u8(at::MISC_SPRITES_GRAPHICS_INDEX));
         let assets = self.assets;
         self.convert_to_canvas(0x4400, assets.sprite(misc), true);
-        if self.memory.get_u8(at::MAIN_MODULE_INDEX) != 1 {
+        if self.memory.scene().module != 1 {
             for (canvas, pack) in [(0x4800, 6), (0x4c00, 7)] {
                 self.convert_to_canvas(canvas, assets.sprite(pack), false);
             }

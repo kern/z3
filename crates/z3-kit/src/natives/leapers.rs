@@ -154,7 +154,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_ai_state(k, 1)
             }
             1 => {
-                if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 == 0 {
+                if (k ^ self.game.scene().frame as usize) & 3 == 0 {
                     const V: [i8; 6] = [1, -1, 0, 0, 1, -1];
                     const XT: [i8; 4] = [16, -16, 0, 0];
                     const YT: [i8; 4] = [0, 0, 16, -16];
@@ -184,7 +184,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     }
                 }
                 self.game
-                    .set_sprite_scratch_a(k, (self.game.get_u8(at::FRAME_COUNTER) & 4) >> 2)
+                    .set_sprite_scratch_a(k, (self.game.scene().frame & 4) >> 2)
             }
             2 => {
                 const J: [u8; 4] = [4, 4, 3, 2];
@@ -197,7 +197,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
                 self.game.set_sprite_scratch_a(k, J[(delay >> 2) as usize])
             }
-            3 if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0
+            3 if (k ^ self.game.scene().frame as usize) & 7 == 0
                 && self.game.sprite(k).z() == 0 =>
             {
                 const GX: [i8; 8] = [4, 4, 4, 4, 0, 4, 8, 12];
@@ -299,7 +299,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_signed_field(
                         k,
                         SpriteField::VelocityX,
-                        if self.game.get_u8(at::FRAME_COUNTER) >> 1 & 1 == 0 {
+                        if self.game.scene().frame >> 1 & 1 == 0 {
                             -8
                         } else {
                             8
@@ -378,7 +378,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             0 => {
                 self.game.set_sprite_graphics(
                     k,
-                    if self.game.get_u8(at::FRAME_COUNTER) & 0x18 != 0 {
+                    if self.game.scene().frame & 0x18 != 0 {
                         3
                     } else {
                         0
@@ -560,7 +560,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_graphics(
                     k,
                     G[usize::from(self.game.sprite(k).scratch_a())]
-                        + (self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1),
+                        + (self.game.scene().frame >> 3 & 1),
                 );
             }
             2 => {
@@ -717,7 +717,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let s = self.game.sprite(k).subtype2().wrapping_add(1);
                 self.game.set_sprite_subtype2(k, s);
                 self.game.set_sprite_graphics(k, G[(s >> 3 & 3) as usize]);
-                if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0 {
+                if (k ^ self.game.scene().frame as usize) & 7 == 0 {
                     let x = (self.random() & 15).wrapping_sub(4) as i8;
                     let y = (self.random() & 15).wrapping_sub(4) as i8;
                     self.spawn_sparkle(k, x, y)
@@ -848,7 +848,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     && self.game.sprite(k).main_delay() < 46
                 {
                     let p = self.sound_pan(k);
-                    self.game.set_u8(at::SOUND_EFFECT_1, p | 0x26);
+                    self.game.sounds_mut().effect_a = p | 0x26;
                     let item = (self.random() & 3) + 1;
                     self.game.set_sprite_scratch_e(k, item);
                     self.game.set_sprite_scratch_g(k, item);
@@ -953,7 +953,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             self.ball_slows(k);
         }
-        let f = (k as u8) ^ self.game.get_u8(at::FRAME_COUNTER);
+        let f = (k as u8) ^ self.game.scene().frame;
         if self.game.sprite(k).scratch_e() == 0 {
             if self.game.sprite(k).head_direction() == 0 {
                 fears(self, k);

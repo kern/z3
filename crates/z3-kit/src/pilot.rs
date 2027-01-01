@@ -3,7 +3,6 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use z3_engine::fields as at;
 use z3_engine::game_state::GameState;
 use z3_engine::land::{Ground, TilePlace, WidePlace};
 
@@ -29,7 +28,7 @@ pub fn read_on(state: &GameState, turn: u64) -> Option<u16> {
         // The first game of the first screen, if there is one.
         return Some(if turn % 16 == 8 { A } else { 0 });
     }
-    let reading = state.get_u8(at::MAIN_MODULE_INDEX) == MESSAGE_MODULE;
+    let reading = state.scene().module == MESSAGE_MODULE;
     reading.then_some(if turn & 8 != 0 { A } else { 0 })
 }
 

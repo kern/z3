@@ -1065,7 +1065,7 @@ pub fn main(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
 
 fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     let y_backup = game.hero().y;
-    let submodule = game.get_u8(at::SUBMODULE_INDEX);
+    let submodule = game.scene().step;
     if submodule == 18 || submodule == 19 {
         let mut t = if submodule == 18 { 0 } else { 12 };
         if game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
@@ -1165,15 +1165,14 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
         0
     };
     let mut rt;
-    let moving_on_stairs =
-        if game.get_u8(at::SUBMODULE_INDEX) == 14 && game.get_u8(at::MAIN_MODULE_INDEX) != 18 {
-            // Preserve the comma-expression side effect in the C decomp: this selects
-            // the foot-object pose even when horizontal velocity is zero.
-            yt = 10;
-            game.hero().speed_x != 0
-        } else {
-            false
-        };
+    let moving_on_stairs = if game.scene().step == 14 && game.scene().module != 18 {
+        // Preserve the comma-expression side effect in the C decomp: this selects
+        // the foot-object pose even when horizontal velocity is zero.
+        yt = 10;
+        game.hero().speed_x != 0
+    } else {
+        false
+    };
     if moving_on_stairs {
         if !matches!(game.hero().facing, 4 | 6) {
             rt = kPlayerCel_Tab1[usize::from(game.hero().pose_step)] as u8;
@@ -1204,7 +1203,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if state == PLAYER_STATE_SWIMMING {
         yt = 0x11;
         rt &= 1;
-        if (game.get_u8(at::SUBMODULE_INDEX) == 0 && game.get_u8(at::BUTTONS_HELD) & 0xf != 0)
+        if (game.scene().step == 0 && game.buttons().held & 0xf != 0)
             || (game.swim_axis(SwimAxis::Vertical).speed()
                 | game.swim_axis(SwimAxis::Horizontal).speed())
                 != 0
@@ -1234,7 +1233,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if game.hero().recoil == 4 {
         return (
             0x13,
-            hooks.swimming_animation(usize::from((game.get_u8(at::FRAME_COUNTER) & 0x18) >> 3)),
+            hooks.swimming_animation(usize::from((game.scene().frame & 0x18) >> 3)),
         );
     }
     let skip_to_empty = if game.hero().recoil == 1 {
@@ -1603,7 +1602,7 @@ fn apply_visibility(game: &mut Game<'_>, hooks: &impl PlayerCelHooks, foot: bool
     let mut blink_hide = false;
     if !doorway {
         hide_shadow = false;
-        if game.get_u8(at::SUBMODULE_INDEX) == 0 && game.hero().blinks_for != 0 {
+        if game.scene().step == 0 && game.hero().blinks_for != 0 {
             let n = game.hero().blinks_for - 1;
             game.hero_mut().blinks_for = n;
             blink_hide = n >= 4 && n & 1 == 0;
@@ -1768,7 +1767,7 @@ mod tests {
             let mut bytes = GameState::filled(0xa5);
             let mut game = Game::new(&mut bytes);
             game.set_u8(at::IS_STANDING_IN_DOORWAY, 0);
-            game.set_u8(at::SUBMODULE_INDEX, 0);
+            game.scene_mut().step = 0;
             game.hero_mut().blinks_for = 7;
             game.hero_mut().hidden = 0;
             game.hero_mut().wears_cape = 0;
@@ -1872,8 +1871,8 @@ mod tests {
     fn stationary_stair_submodule_preserves_c_comma_expression_side_effect() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::SUBMODULE_INDEX, 14);
-        game.set_u8(at::MAIN_MODULE_INDEX, 1);
+        game.scene_mut().step = 14;
+        game.scene_mut().module = 1;
         game.hero_mut().speed_x = 0;
         assert_eq!(select_pose(&mut game, &Hooks), (10, 0));
     }

@@ -20,7 +20,7 @@ pub fn animate_entrance(game: &mut Game<'_>) -> EntranceAnimation {
     let sequence = game.get_u8(at::TRIGGER_SPECIAL_ENTRANCE);
     game.hero_mut().is_held = sequence;
     game.set_u8(at::FLAG_UNK1, sequence);
-    game.set_u8(at::HOLD_SCREEN_UPDATES, sequence);
+    game.display_mut().hold_updates = sequence;
     match sequence {
         1 => EntranceAnimation::PalaceOfDarkness,
         2 => EntranceAnimation::SkullWoods,
@@ -32,7 +32,7 @@ pub fn animate_entrance(game: &mut Game<'_>) -> EntranceAnimation {
 }
 
 pub fn animate_entrance_palace_of_darkness(game: &mut Game<'_>, assets: &impl OverworldAssets) {
-    let state = game.get_u8(at::SUBSUBMODULE_INDEX);
+    let state = game.scene().substep;
     if state > 4 {
         return;
     }
@@ -68,11 +68,11 @@ pub fn animate_entrance_palace_of_darkness(game: &mut Game<'_>, assets: &impl Ov
     for &(position, value) in updates {
         draw_map16_persist(game, assets, position, value);
     }
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
+    game.display_mut().pending_map_stripes = 1;
 }
 
 pub fn animate_entrance_skull_woods(game: &mut Game<'_>, assets: &impl OverworldAssets) {
-    let state = game.get_u8(at::SUBSUBMODULE_INDEX);
+    let state = game.scene().substep;
     if state > 4 {
         return;
     }
@@ -83,7 +83,7 @@ pub fn animate_entrance_skull_woods(game: &mut Game<'_>, assets: &impl Overworld
         return;
     }
     game.set_u8(at::SEQUENCE_COUNTER, 0);
-    game.set_u8(at::SUBSUBMODULE_INDEX, state.wrapping_add(1));
+    game.scene_mut().substep = state.wrapping_add(1);
     let updates: &[(u16, u16)] = match state {
         0 => {
             let screen = usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX));
@@ -130,17 +130,17 @@ pub fn animate_entrance_skull_woods(game: &mut Game<'_>, assets: &impl Overworld
     for &(position, value) in updates {
         draw_map16_persist(game, assets, position, value);
     }
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
-    game.set_u8(at::SOUND_EFFECT_2, 0x16);
+    game.display_mut().pending_map_stripes = 1;
+    game.sounds_mut().effect_b = 0x16;
     if state == 4 {
         entrance_play_jingle(game);
     }
 }
 
 pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl OverworldAssets) {
-    let state = game.get_u8(at::SUBSUBMODULE_INDEX);
+    let state = game.scene().substep;
     if state >= 2 {
-        let x = if game.get_u8(at::FRAME_COUNTER) & 1 != 0 {
+        let x = if game.scene().frame & 1 != 0 {
             u16::MAX
         } else {
             1
@@ -159,17 +159,17 @@ pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl Overworld
         }
         let bit = counter.wrapping_sub(32);
         if bit == 207 {
-            game.set_u8(at::SUBSUBMODULE_INDEX, 1);
+            game.scene_mut().substep = 1;
             game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
         let enabled = MISERY_MIRE_ENTRANCE_BITS[usize::from(bit >> 3)] & (0x80 >> (bit & 7)) != 0;
-        game.set_u8(at::BLEND_LAYERS, u8::from(enabled));
+        game.display_mut().blend_layers = u8::from(enabled);
         return;
     }
     if matches!(state, 1 | 2) {
         if counter == 16 {
-            game.set_u8(at::SUBSUBMODULE_INDEX, state.wrapping_add(1));
-            game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
+            game.scene_mut().substep = state.wrapping_add(1);
+            game.sounds_mut().ambient = 7;
         }
         if counter != 72 {
             return;
@@ -191,7 +191,7 @@ pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl Overworld
         draw_misery_mire_rows(game, assets, 0xe64, 2);
     } else if state == 5 && counter == 128 {
         entrance_play_jingle(game);
-        game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+        game.sounds_mut().ambient = 5;
     }
 }
 
@@ -202,14 +202,14 @@ pub fn animate_entrance_turtle_rock(
     mut restore_additive_palette: impl FnMut(&mut Game<'_>, u8, u8),
     mut restore_subtractive_palette: impl FnMut(&mut Game<'_>, u8, u8),
 ) {
-    let x = if game.get_u8(at::FRAME_COUNTER) & 1 != 0 {
+    let x = if game.scene().frame & 1 != 0 {
         u16::MAX
     } else {
         1
     };
     game.camera_mut().shake_x = x;
     game.camera_mut().shake_y = 0u16.wrapping_sub(x);
-    let state = game.get_u8(at::SUBSUBMODULE_INDEX);
+    let state = game.scene().substep;
     match state {
         0..=3 => {
             if state == 0 {
@@ -224,8 +224,8 @@ pub fn animate_entrance_turtle_rock(
             game.set_u16(at::TILE_EDITS + 2, 0xfe47);
             game.set_u16(at::TILE_EDITS + 4, 0x1e3);
             game.set_u8(at::TILE_EDITS + 6, 0xff);
-            game.set_u8(at::SUBSUBMODULE_INDEX, state + 1);
-            game.set_u8(at::PENDING_MAP_STRIPES, 1);
+            game.scene_mut().substep = state + 1;
+            game.display_mut().pending_map_stripes = 1;
         }
         4 => {
             for index in 0..8 {
@@ -234,17 +234,14 @@ pub fn animate_entrance_turtle_rock(
             }
             game.camera_mut().front_y = game.camera().back_y;
             game.camera_mut().front_x = game.camera().back_x;
-            game.set_u8(at::SUBSUBMODULE_INDEX, 5);
-            game.set_u8(
-                at::COLORS_CHANGED,
-                game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-            );
+            game.scene_mut().substep = 5;
+            game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
         }
         5 => {
             entrance_draw_many_turtle_rock(game, assets);
-            game.set_u8(at::BLEND_LAYERS, 1);
-            game.set_u8(at::BLEND_CONTROL, 2);
-            game.set_u8(at::BLEND_MODE, 0x22);
+            game.display_mut().blend_layers = 1;
+            game.display_mut().blend_control = 2;
+            game.display_mut().blend_mode = 0x22;
             let end = usize::from(game.get_u16(at::TILE_EDITS_LENGTH));
             let mut offset = 0usize;
             loop {
@@ -263,42 +260,40 @@ pub fn animate_entrance_turtle_rock(
                 }
             }
             game.set_u8(at::SEQUENCE_COUNTER, 0);
-            game.set_u8(at::SUBSUBMODULE_INDEX, 6);
+            game.scene_mut().substep = 6;
         }
         6 => {
-            if game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+            if game.scene().frame & 1 == 0 {
                 let counter = game.get_u8(at::SEQUENCE_COUNTER);
                 if counter & 7 == 0 {
                     restore_additive_palette(game, 0xb0, 0xc0);
                     restore_subtractive_palette(game, 0xd0, 0xe0);
-                    game.set_u8(
-                        at::COLORS_CHANGED,
-                        game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-                    );
-                    game.set_u8(at::SOUND_EFFECT_2, 2);
+                    game.display_mut().colors_changed =
+                        game.display().colors_changed.wrapping_add(1);
+                    game.sounds_mut().effect_b = 2;
                 }
                 let counter = counter.wrapping_sub(1);
                 game.set_u8(at::SEQUENCE_COUNTER, counter);
                 if counter == 0 {
                     game.set_u8(at::SEQUENCE_COUNTER, 0x30);
-                    game.set_u8(at::SUBSUBMODULE_INDEX, 7);
+                    game.scene_mut().substep = 7;
                 }
             }
         }
         7 => {
             let counter = game.get_u8(at::SEQUENCE_COUNTER);
-            if game.get_u8(at::FRAME_COUNTER) & 1 == 0 && counter & 7 == 0 {
-                game.set_u8(at::SOUND_EFFECT_2, 2);
+            if game.scene().frame & 1 == 0 && counter & 7 == 0 {
+                game.sounds_mut().effect_b = 2;
             }
             let counter = counter.wrapping_sub(1);
             game.set_u8(at::SEQUENCE_COUNTER, counter);
             if counter == 0 {
                 entrance_draw_many_turtle_rock(game, assets);
-                game.set_u8(at::BLEND_LAYERS, 0);
-                game.set_u8(at::BLEND_CONTROL, 0x82);
-                game.set_u8(at::BLEND_MODE, 0x20);
-                game.set_u8(at::SUBSUBMODULE_INDEX, 8);
-                game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+                game.display_mut().blend_layers = 0;
+                game.display_mut().blend_control = 0x82;
+                game.display_mut().blend_mode = 0x20;
+                game.scene_mut().substep = 8;
+                game.sounds_mut().ambient = 5;
             }
         }
         8 => entrance_play_jingle(game),
@@ -314,8 +309,8 @@ pub fn entrance_draw_many_turtle_rock(game: &mut Game<'_>, assets: &impl Overwor
             value += 1;
         }
     }
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
-    game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
+    game.display_mut().pending_map_stripes = 1;
+    game.display_mut().hold_updates = 1;
 }
 
 pub fn animate_entrance_ganons_tower(
@@ -323,7 +318,7 @@ pub fn animate_entrance_ganons_tower(
     assets: &impl OverworldAssets,
     mut entrance_flash: impl FnMut(&mut Game<'_>),
 ) {
-    let state = game.get_u8(at::SUBSUBMODULE_INDEX);
+    let state = game.scene().substep;
     match state {
         0 | 1 => {
             let screen = usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX));
@@ -335,15 +330,15 @@ pub fn animate_entrance_ganons_tower(
         }
         2 => {
             entrance_flash(game);
-            if game.get_u8(at::BLEND_LAYERS) == 0 {
-                game.set_u8(at::BLEND_LAYERS, 1);
+            if game.display().blend_layers == 0 {
+                game.display_mut().blend_layers = 1;
                 let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
                 game.set_u8(at::SEQUENCE_COUNTER, counter);
                 if counter == 3 {
                     game.set_u8(at::SEQUENCE_COUNTER, 0);
-                    game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
+                    game.sounds_mut().ambient = 7;
                 } else {
-                    game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                    game.scene_mut().substep = 0;
                 }
             }
         }
@@ -355,7 +350,7 @@ pub fn animate_entrance_ganons_tower(
                 return;
             }
             if state == 11 {
-                game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+                game.sounds_mut().ambient = 5;
             }
             entrance_advance_and_boom(game);
             let updates: &[(u16, u16)] = match state {
@@ -409,7 +404,7 @@ pub fn animate_entrance_ganons_tower(
             for &(position, value) in updates {
                 draw_map16_persist(game, assets, position, value);
             }
-            game.set_u8(at::PENDING_MAP_STRIPES, 1);
+            game.display_mut().pending_map_stripes = 1;
         }
         12 => {
             let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
@@ -419,8 +414,8 @@ pub fn animate_entrance_ganons_tower(
             }
             entrance_play_jingle(game);
             game.set_u8(at::SEQUENCE_COUNTER, 0);
-            game.set_u8(at::MUSIC_CONTROL, 13);
-            game.set_u8(at::SOUND_EFFECT_AMBIENT, 9);
+            game.sounds_mut().song = 13;
+            game.sounds_mut().ambient = 9;
         }
         _ => {}
     }
@@ -430,17 +425,14 @@ pub fn ganon_tower_entrance_flash(
     game: &mut Game<'_>,
     mut palette_filter_blinding_white: impl FnMut(&mut Game<'_>),
 ) {
-    if game.get_u8(at::SUBSUBMODULE_INDEX) == 0 {
-        game.set_u8(at::SOUND_EFFECT_1, 0x2e);
+    if game.scene().substep == 0 {
+        game.sounds_mut().effect_a = 0x2e;
         palette_anim_get_master_sword2(game);
     } else {
         palette_filter_blinding_white(game);
         if game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN) == 0xff {
             game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0xff);
-            game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            game.scene_mut().substep = game.scene().substep.wrapping_add(1);
         } else {
             palette_anim_get_master_sword3(game);
         }
@@ -464,10 +456,7 @@ pub fn palette_anim_get_master_sword2(game: &mut Game<'_>) {
     );
     game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
     game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
-    game.set_u8(
-        at::SUBSUBMODULE_INDEX,
-        game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-    );
+    game.scene_mut().substep = game.scene().substep.wrapping_add(1);
 }
 
 pub fn palette_anim_get_master_sword3(game: &mut Game<'_>) {
@@ -477,7 +466,7 @@ pub fn palette_anim_get_master_sword3(game: &mut Game<'_>) {
         let palette = game.bytes_at(at::MAPBAK_PALETTE, 512).to_vec();
         game.bytes_at_mut(at::AUX_PALETTE_BUFFER, 512)
             .copy_from_slice(&palette);
-        game.set_u8(at::BLEND_LAYERS, 0);
+        game.display_mut().blend_layers = 0;
     }
 }
 
@@ -485,7 +474,7 @@ pub fn palette_anim_get_master_sword(
     game: &mut Game<'_>,
     mut palette_filter_blinding_white: impl FnMut(&mut Game<'_>),
 ) {
-    if game.get_u8(at::SUBSUBMODULE_INDEX) == 0 {
+    if game.scene().substep == 0 {
         palette_anim_get_master_sword2(game);
         return;
     }
@@ -497,7 +486,7 @@ pub fn palette_anim_get_master_sword(
         }
         game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
         game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
-        game.set_u8(at::SUBMODULE_INDEX, 0);
+        game.scene_mut().step = 0;
     } else {
         palette_anim_get_master_sword3(game);
     }
@@ -526,7 +515,7 @@ pub fn alter_weathervane(
         at::SAVE_OW_EVENT_INFO + 0x18,
         game.get_u8(at::SAVE_OW_EVENT_INFO + 0x18) | 0x20,
     );
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
+    game.display_mut().pending_map_stripes = 1;
 }
 
 pub fn open_gargoyles_domain(game: &mut Game<'_>, assets: &impl OverworldAssets) {
@@ -544,8 +533,8 @@ pub fn open_gargoyles_domain(game: &mut Game<'_>, assets: &impl OverworldAssets)
         at::SAVE_OW_EVENT_INFO + 0x58,
         game.get_u8(at::SAVE_OW_EVENT_INFO + 0x58) | 0x20,
     );
-    game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
+    game.sounds_mut().effect_b = 0x1b;
+    game.display_mut().pending_map_stripes = 1;
 }
 
 pub fn create_pyramid_hole(game: &mut Game<'_>, assets: &impl OverworldAssets) {
@@ -562,13 +551,14 @@ pub fn create_pyramid_hole(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     ] {
         draw_map16_persist(game, assets, position, value);
     }
-    game.set_u16(at::SOUND_EFFECT_AMBIENT, 0x3515);
+    let sounds = game.sounds_mut();
+    (sounds.ambient, sounds.effect_a) = (0x15, 0x35);
     game.set_u8(
         at::SAVE_OW_EVENT_INFO + 0x5b,
         game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5b) | 0x20,
     );
-    game.set_u8(at::SOUND_EFFECT_2, 3);
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
+    game.sounds_mut().effect_b = 3;
+    game.display_mut().pending_map_stripes = 1;
 }
 
 pub fn overworld_animate_entrance_po_d(game: &mut Game<'_>, assets: &impl OverworldAssets) {
@@ -588,10 +578,10 @@ pub fn overworld_entrance_draw_many_tr(game: &mut Game<'_>, assets: &impl Overwo
 }
 
 pub fn entrance_play_jingle(game: &mut Game<'_>) {
-    game.set_u8(at::SOUND_EFFECT_2, 27);
+    game.sounds_mut().effect_b = 27;
     game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 0);
-    game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-    game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+    game.scene_mut().substep = 0;
+    game.display_mut().hold_updates = 0;
     game.hero_mut().is_held = 0;
     game.set_u8(at::FLAG_UNK1, 0);
     game.camera_mut().shake_x = 0;
@@ -599,13 +589,10 @@ pub fn entrance_play_jingle(game: &mut Game<'_>) {
 }
 
 pub fn entrance_advance_and_boom(game: &mut Game<'_>) {
-    game.set_u8(
-        at::SUBSUBMODULE_INDEX,
-        game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-    );
+    game.scene_mut().substep = game.scene().substep.wrapping_add(1);
     game.set_u8(at::SEQUENCE_COUNTER, 0);
-    game.set_u8(at::SOUND_EFFECT_1, 12);
-    game.set_u8(at::SOUND_EFFECT_2, 7);
+    game.sounds_mut().effect_a = 12;
+    game.sounds_mut().effect_b = 7;
 }
 
 const MISERY_MIRE_ENTRANCE_BITS: [u8; 26] = [
@@ -636,7 +623,7 @@ fn draw_misery_mire_rows(
         draw_map16_persist(game, assets, position, value);
         value = value.wrapping_add(1);
     }
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
+    game.display_mut().pending_map_stripes = 1;
 }
 
 pub fn overworld_func2f(game: &mut Game<'_>, assets: &impl OverworldAssets) {
@@ -645,8 +632,8 @@ pub fn overworld_func2f(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     OVERWORLD_MAP16.write_at_byte(game, TileByteOffset::new(usize::from(POSITION)), VALUE);
     memorize_map16_change(game, POSITION, VALUE);
     draw_map16(game, assets, POSITION, VALUE);
-    game.set_u8(at::PENDING_MAP_STRIPES, 1);
-    game.set_u8(at::SUBMODULE_INDEX, 0);
+    game.display_mut().pending_map_stripes = 1;
+    game.scene_mut().step = 0;
 }
 
 #[cfg(test)]
@@ -865,7 +852,7 @@ mod tests {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
         game.set_u16(at::OVERWORLD_SCREEN_INDEX, 7);
-        game.set_u8(at::FRAME_COUNTER, 1);
+        game.scene_mut().frame = 1;
         let mut fixed_color = None;
         animate_entrance_turtle_rock(
             &mut game,
@@ -882,8 +869,8 @@ mod tests {
         assert_eq!(game.get_u16(at::TILE_EDITS + 0x2), 0xfe47);
         assert_eq!(game.get_u16(at::TILE_EDITS + 0x4), 0x1e3);
         assert_eq!(game.get_u8(at::TILE_EDITS + 0x6), 0xff);
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
-        assert_eq!(game.get_u8(at::PENDING_MAP_STRIPES), 1);
+        assert_eq!(game.scene().substep, 1);
+        assert_eq!(game.display().pending_map_stripes, 1);
     }
 
     #[test]
@@ -891,22 +878,22 @@ mod tests {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
         let data = assets();
-        game.set_u8(at::SUBSUBMODULE_INDEX, 12);
+        game.scene_mut().substep = 12;
         game.set_u8(at::SEQUENCE_COUNTER, 71);
         game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 5);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 5);
+        game.display_mut().hold_updates = 5;
         game.hero_mut().is_held = 5;
         game.set_u8(at::FLAG_UNK1, 5);
         game.camera_mut().shake_x = 0x1234;
         animate_entrance_ganons_tower(&mut game, &data, |_| panic!());
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 0);
+        assert_eq!(game.scene().substep, 0);
         assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
         assert_eq!(game.get_u8(at::TRIGGER_SPECIAL_ENTRANCE), 0);
-        assert_eq!(game.get_u8(at::HOLD_SCREEN_UPDATES), 0);
+        assert_eq!(game.display().hold_updates, 0);
         assert_eq!(game.camera().shake_x, 0);
-        assert_eq!(game.get_u8(at::SOUND_EFFECT_2), 27);
-        assert_eq!(game.get_u8(at::MUSIC_CONTROL), 13);
-        assert_eq!(game.get_u8(at::SOUND_EFFECT_AMBIENT), 9);
+        assert_eq!(game.sounds().effect_b, 27);
+        assert_eq!(game.sounds().song, 13);
+        assert_eq!(game.sounds().ambient, 9);
     }
 
     #[test]
@@ -923,24 +910,24 @@ mod tests {
         assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + 17 * 2), 0x7fff);
         assert_eq!(game.get_u16(at::MAIN_PALETTE_BUFFER + 64), 0x1234);
         assert_eq!(game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN), 2);
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
+        assert_eq!(game.scene().substep, 1);
 
         game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
         game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
-        game.set_u8(at::BLEND_LAYERS, 0xa5);
+        game.display_mut().blend_layers = 0xa5;
         palette_anim_get_master_sword3(&mut game);
         assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + 17 * 2), 17 ^ 0x4210);
-        assert_eq!(game.get_u8(at::BLEND_LAYERS), 0);
+        assert_eq!(game.display().blend_layers, 0);
 
         game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 1);
         game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0x1234);
-        game.set_u8(at::SUBMODULE_INDEX, 9);
+        game.scene_mut().step = 9;
         palette_anim_get_master_sword(&mut game, |state| {
             state.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0xff);
         });
         assert_eq!(game.get_u16(at::PALETTE_FILTER_COUNTDOWN), 0);
         assert_eq!(game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN), 0);
-        assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 0);
+        assert_eq!(game.scene().step, 0);
         for index in 0x58..0x60 {
             assert_eq!(game.get_u16(at::MAIN_PALETTE_BUFFER + index * 2), 0);
             assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + index * 2), 0);
@@ -965,7 +952,7 @@ mod tests {
             assert_eq!(animate_entrance(&mut game), expected);
             assert_eq!(game.hero().is_held, sequence as u8 + 1);
             assert_eq!(game.get_u8(at::FLAG_UNK1), sequence as u8 + 1);
-            assert_eq!(game.get_u8(at::HOLD_SCREEN_UPDATES), sequence as u8 + 1);
+            assert_eq!(game.display().hold_updates, sequence as u8 + 1);
         }
     }
 
@@ -977,15 +964,15 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::SEQUENCE_COUNTER, 0x3f);
         animate_entrance_palace_of_darkness(&mut game, &data);
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
+        assert_eq!(game.scene().substep, 1);
         assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
         assert_eq!(game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5e), 0x20);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x1e6), 0xe31);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x2ea), 0xe27);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x26a), 0xe26);
-        assert_eq!(game.get_u8(at::SOUND_EFFECT_1), 12);
-        assert_eq!(game.get_u8(at::SOUND_EFFECT_2), 7);
-        assert_eq!(game.get_u8(at::PENDING_MAP_STRIPES), 1);
+        assert_eq!(game.sounds().effect_a, 12);
+        assert_eq!(game.sounds().effect_b, 7);
+        assert_eq!(game.display().pending_map_stripes, 1);
     }
 
     #[test]
@@ -995,14 +982,14 @@ mod tests {
         data.map16[0x212 * 4..0x212 * 4 + 4].copy_from_slice(&[0x1111, 0x2222, 0x3333, 0x4444]);
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::SUBMODULE_INDEX, 47);
+        game.scene_mut().step = 47;
         overworld_func2f(&mut game, &data);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x720), 0x212);
         assert_eq!(game.get_u16(at::Field::original(0xf800)), 0x720);
         assert_eq!(game.get_u16(at::Field::original(0xfa00)), 0x212);
         assert_eq!(game.get_u16(at::Field::original(0x4ac)), 2);
         assert_eq!(game.get_u16(at::TILE_EDITS_LENGTH), 16);
-        assert_eq!(game.get_u8(at::PENDING_MAP_STRIPES), 1);
-        assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 0);
+        assert_eq!(game.display().pending_map_stripes, 1);
+        assert_eq!(game.scene().step, 0);
     }
 }

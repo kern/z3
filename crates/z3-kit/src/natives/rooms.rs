@@ -129,9 +129,9 @@ fn sprite_set_y(game: &mut Game<'_>, k: usize, value: u16) {
 
 /// Boulders come down a mountain from above, now and then.
 pub fn boulders(game: &mut Game<'_>, hooks: &mut impl RoomHooks, kind: u8) {
-    if game.get_u8(at::PLAYER_IS_INDOORS) != 0
+    if game.scene().indoors != 0
         || game.get_u8(at::BOULDERS_FALLING) == 0
-        || game.get_u8(at::SUBMODULE_INDEX) | game.get_u8(at::FLAG_UNK1) != 0
+        || game.scene().step | game.get_u8(at::FLAG_UNK1) != 0
     {
         return;
     }
@@ -252,7 +252,7 @@ const CASTERS_DELAY: [u8; 4] = [0, 16, 32, 48];
 pub fn casters(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8) {
     let timer = game.controller_timer(k);
     if timer != 128 {
-        if game.get_u8(at::FRAME_COUNTER) & 1 != 0 {
+        if game.scene().frame & 1 != 0 {
             game.set_controller_timer(k, timer.wrapping_sub(1));
         }
         return;
@@ -375,7 +375,7 @@ pub fn falling_tile(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize) {
     game.set_garnish_x_high(j, game.controller_x_high(k));
     game.set_garnish_x_low(j, game.controller_x_low(k));
     let pan = hooks.calculate_sfx_pan(game, game.garnish_x_low(j));
-    game.set_u8(at::SOUND_EFFECT_1, pan | 0x1f);
+    game.sounds_mut().effect_a = pan | 0x1f;
     let y = get_y(game, k).wrapping_add(16);
     game.set_garnish_y_low(j, y as u8);
     game.set_garnish_y_high(j, (y >> 8) as u8);
@@ -438,7 +438,7 @@ pub fn crumbling_floor(
 pub fn from_above(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8) {
     let timer = game.controller_timer(k);
     if timer != 128 {
-        if game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if game.scene().frame & 1 == 0 {
             game.set_controller_timer(k, timer.wrapping_sub(1));
         }
         return;
@@ -594,7 +594,7 @@ const AROUND_Y: [u8; 16] = [
 pub fn cannons_all_around(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8) {
     let x = get_x(game, k).wrapping_sub(game.camera().back_x);
     let y = get_y(game, k).wrapping_sub(game.camera().back_y);
-    if (x | y) & 0xff00 != 0 || game.get_u8(at::FRAME_COUNTER) & 0xf != 0 {
+    if (x | y) & 0xff00 != 0 || game.scene().frame & 0xf != 0 {
         return;
     }
     game.set_u8(at::CHARACTER_TEMP, 0);
@@ -615,7 +615,7 @@ pub fn cannons_above(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, 
         return;
     }
     let timer = game.controller_timer(k);
-    if game.get_u8(at::FRAME_COUNTER) & 1 == 0 && timer != 0 {
+    if game.scene().frame & 1 == 0 && timer != 0 {
         game.set_controller_timer(k, timer - 1);
     }
     game.set_u8(at::TMP_COUNTER, 2);

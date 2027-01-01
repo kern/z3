@@ -74,8 +74,8 @@ impl QuestScenes for Scenes {
         game.bytes_mut().clear_save_block();
         game.set_amount(Amount::MaxHealth, 60 * BILLION);
         game.set_amount(Amount::Health, 30 * BILLION);
-        game.set_u8(at::MAIN_MODULE_INDEX, 5);
-        game.set_u8(at::SUBMODULE_INDEX, 0);
+        game.scene_mut().module = 5;
+        game.scene_mut().step = 0;
     }
 }
 
@@ -349,7 +349,7 @@ fn draw_workshop(margins: Margins, far_character: bool) -> (Picture, bool) {
     for _ in 0..200 {
         z3_demo::run_frame(&mut player, &mut services, &assets, 0);
     }
-    assert_eq!(player.state.get_u8(at::MAIN_MODULE_INDEX), IN_ROOM);
+    assert_eq!(player.state.scene().module, IN_ROOM);
     let spots = player.canvas.spots.iter().flatten().flatten();
     let is_far = spots.into_iter().any(|(x, _)| (-240..-200).contains(x));
     (player.draw().clone(), is_far)

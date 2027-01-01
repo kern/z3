@@ -58,8 +58,8 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
         }
         if self.game.hero().action != 1 {
             self.game.hero_mut().is_held = 26;
-            self.game.set_u8(at::SUBMODULE_INDEX, 26);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.scene_mut().step = 26;
+            self.game.scene_mut().substep = 0;
             self.game.set_u8(at::DUNG_HDR_TAG, 0);
             self.game.hero_mut().holds_sword_up = 1;
             self.game.hero_mut().tool_buttons = 0;
@@ -86,7 +86,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     }
 
     fn layer_effect_agahnim2(&mut self) {
-        match self.game.get_u8(at::FRAME_COUNTER) & 0x7f {
+        match self.game.scene().frame & 0x7f {
             3 | 36 => {
                 self.game
                     .set_u16(at::MAIN_PALETTE_BUFFER + 0x6d * 2, 0x1d59);
@@ -94,10 +94,8 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                     .set_u16(at::MAIN_PALETTE_BUFFER + 0x6e * 2, 0x25ff);
                 self.game.set_u16(at::MAIN_PALETTE_BUFFER + 0x6f * 2, 0x1a);
                 self.game.set_u16(at::MAIN_PALETTE_BUFFER + 0x77 * 2, 0x1a);
-                self.game.set_u8(
-                    at::COLORS_CHANGED,
-                    self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-                );
+                self.game.display_mut().colors_changed =
+                    self.game.display().colors_changed.wrapping_add(1);
             }
             5 | 38 => {
                 for index in [0x6d, 0x6e, 0x6f] {
@@ -110,14 +108,12 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                     at::MAIN_PALETTE_BUFFER + 0x77 * 2,
                     self.game.get_u16(at::AUX_PALETTE_BUFFER + 0x6f * 2),
                 );
-                self.game.set_u8(
-                    at::COLORS_CHANGED,
-                    self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-                );
+                self.game.display_mut().colors_changed =
+                    self.game.display().colors_changed.wrapping_add(1);
             }
             _ => {}
         }
-        self.game.set_u8(at::BLEND_LAYERS, 2);
+        self.game.display_mut().blend_layers = 2;
     }
 
     fn layer_effect_ganon(&mut self) {
@@ -130,8 +126,8 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             1 => (2, 0x70),
             _ => (0, 0x70),
         };
-        self.game.set_u8(at::BLEND_LAYERS, ts);
-        self.game.set_u8(at::BLEND_MODE, color_math);
+        self.game.display_mut().blend_layers = ts;
+        self.game.display_mut().blend_mode = color_math;
     }
 
     fn ganon_extinguish_torch_adjust_translucency(&mut self) {
@@ -146,7 +142,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     }
 
     fn module07_18_rescued_maiden(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => {
                 self.hooks
                     .palette_filter_restore_bg_subtractive_strict(&mut self.game);
@@ -167,11 +163,11 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                 self.game.set_u16(at::DUNG_FLOOR_Y_OFFS, 0);
                 self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
                 self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 1);
+                self.game.scene_mut().substep = 1;
             }
             1 => {
                 self.hooks.palette_filter_crystal(&mut self.game);
-                self.game.set_u8(at::BLEND_LAYERS, 1);
+                self.game.display_mut().blend_layers = 1;
                 self.game.hero_mut().is_held = 2;
                 let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
                 let boss = BOSS_ROOMS
@@ -189,7 +185,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                     tile = tile.wrapping_add(8);
                     destination += xy(0, 1);
                 }
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 2);
+                self.game.scene_mut().substep = 2;
             }
             2 | 4 | 6 | 8 => self.dungeon_inter_room_trans_not_dark_room(),
             3 | 5 | 7 | 9 => self.dungeon_inter_room_trans_state4(),
@@ -200,8 +196,8 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                 );
                 self.hooks.polyhedral_initialize_thread(&mut self.game);
                 self.crystal_cutscene_initialize();
-                self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                self.game.scene_mut().step = 0;
+                self.game.scene_mut().substep = 0;
             }
             _ => {}
         }
@@ -220,13 +216,13 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             if high != 0 {
                 return;
             }
-            self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 21);
+            self.game.sounds_mut().ambient = 21;
             self.game.hero_mut().holds_sword_up = 0;
             self.game.hero_mut().keeps_facing = 0;
         }
         self.game.hero_mut().is_held = 0;
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, state);
+        let state = self.game.scene().substep.wrapping_add(1);
+        self.game.scene_mut().substep = state;
         if state & 3 != 0 {
             return;
         }
@@ -250,14 +246,14 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                 }
             }
             self.game.camera_mut().bounds_y[0] = 0xffc0;
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.scene_mut().step = 0;
+            self.game.scene_mut().substep = 0;
         }
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+        self.game.display_mut().pending_tile_edits = 1;
     }
 
     fn crystal_cutscene_initialize(&mut self) {
-        self.game.set_u8(at::BLEND_MODE, 0x33);
+        self.game.display_mut().blend_mode = 0x33;
         self.game.set_u8(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
         self.game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 0);
         self.hooks.palette_assert_translucency_swap(&mut self.game);
@@ -266,10 +262,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             self.game
                 .set_u16(at::MAIN_PALETTE_BUFFER + (112 + index) * 2, color);
         }
-        self.game.set_u8(
-            at::COLORS_CHANGED,
-            self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
+        self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
         self.crystal_cutscene_spawn_maiden();
         self.hooks
             .crystal_cutscene_initialize_polyhedral(&mut self.game);

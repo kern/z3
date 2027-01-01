@@ -100,9 +100,7 @@ pub const fn src_ptr(src: u16) -> usize {
 
 #[must_use]
 pub fn get_random_number(r: &mut Game<'_>) -> u8 {
-    let mut t = r
-        .get_u8(at::RANDOM_STATE)
-        .wrapping_add(r.get_u8(at::FRAME_COUNTER));
+    let mut t = r.get_u8(at::RANDOM_STATE).wrapping_add(r.scene().frame);
     t = if t & 1 != 0 { t >> 1 } else { (t >> 1) ^ 0xb8 };
     r.set_u8(at::RANDOM_STATE, t);
     t
@@ -146,12 +144,12 @@ pub fn ancilla_sfx3_near(r: &mut Game<'_>, a: u8) {
 }
 
 pub fn main_show_text_message(r: &mut Game<'_>) {
-    if r.get_u8(at::MAIN_MODULE_INDEX) != 14 {
+    if r.scene().module != 14 {
         r.set_u8(at::MENU_BLINK, 0);
         r.set_u8(at::MESSAGING_MODULE, 0);
-        r.set_u8(at::SUBMODULE_INDEX, 2);
-        r.set_u8(at::SAVED_MODULE_FOR_MENU, r.get_u8(at::MAIN_MODULE_INDEX));
-        r.set_u8(at::MAIN_MODULE_INDEX, 14);
+        r.scene_mut().step = 2;
+        r.scene_mut().interrupted = r.scene().module;
+        r.scene_mut().module = 14;
     }
 }
 

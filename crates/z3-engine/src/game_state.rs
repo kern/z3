@@ -7,9 +7,11 @@
 
 use crate::ancilla_state::Effects;
 use crate::artwork::Placed;
+use crate::buttons::Buttons;
 use crate::camera::Camera;
 use crate::cues::Cue;
 use crate::delays::LargeDelays;
+use crate::display::Display;
 use crate::facts::Facts;
 use crate::fields::store::{Memory, Stored, owner_of};
 use crate::fields::{Field, Place};
@@ -23,6 +25,8 @@ use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
 use crate::saves::Saves;
+use crate::scene::Scene;
+use crate::sounds::Sounds;
 use crate::sprite_state::Characters;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
@@ -37,6 +41,10 @@ pub struct GameState {
     pub(crate) effects: Effects,
     pub(crate) controllers: Controllers,
     pub(crate) camera: Camera,
+    pub(crate) scene: Scene,
+    pub(crate) buttons: Buttons,
+    pub(crate) sounds: Sounds,
+    pub(crate) display: Display,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -66,6 +74,10 @@ impl PartialEq for GameState {
             && self.effects == other.effects
             && self.controllers == other.controllers
             && self.camera == other.camera
+            && self.scene == other.scene
+            && self.buttons == other.buttons
+            && self.sounds == other.sounds
+            && self.display == other.display
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -114,6 +126,10 @@ impl GameState {
             effects: Effects::default(),
             controllers: Controllers::default(),
             camera: Camera::default(),
+            scene: Scene::default(),
+            buttons: Buttons::default(),
+            sounds: Sounds::default(),
+            display: Display::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -176,13 +192,17 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 9] = [
+        let owners: [&dyn Stored; 13] = [
             &self.hero,
             &self.pack,
             &self.characters,
             &self.effects,
             &self.controllers,
             &self.camera,
+            &self.scene,
+            &self.buttons,
+            &self.sounds,
+            &self.display,
             &self.garnish,
             &*self.quest_state,
             &self.world,
@@ -191,13 +211,17 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 9] = [
+        let owners: [&mut dyn Stored; 13] = [
             &mut self.hero,
             &mut self.pack,
             &mut self.characters,
             &mut self.effects,
             &mut self.controllers,
             &mut self.camera,
+            &mut self.scene,
+            &mut self.buttons,
+            &mut self.sounds,
+            &mut self.display,
             &mut self.garnish,
             &mut *self.quest_state,
             &mut self.world,
@@ -212,6 +236,42 @@ impl GameState {
 
     pub fn camera_mut(&mut self) -> &mut Camera {
         &mut self.camera
+    }
+
+    #[must_use]
+    pub fn scene(&self) -> &Scene {
+        &self.scene
+    }
+
+    pub fn scene_mut(&mut self) -> &mut Scene {
+        &mut self.scene
+    }
+
+    #[must_use]
+    pub fn buttons(&self) -> &Buttons {
+        &self.buttons
+    }
+
+    pub fn buttons_mut(&mut self) -> &mut Buttons {
+        &mut self.buttons
+    }
+
+    #[must_use]
+    pub fn sounds(&self) -> &Sounds {
+        &self.sounds
+    }
+
+    pub fn sounds_mut(&mut self) -> &mut Sounds {
+        &mut self.sounds
+    }
+
+    #[must_use]
+    pub fn display(&self) -> &Display {
+        &self.display
+    }
+
+    pub fn display_mut(&mut self) -> &mut Display {
+        &mut self.display
     }
 
     #[must_use]

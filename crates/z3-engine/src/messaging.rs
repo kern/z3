@@ -413,11 +413,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             d = self.draw_border_row(d, 6)
         }
         self.draw_border_row(d, 12);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
         self.game.set_u8(at::TEXT_RENDER_STATE, 2);
     }
     pub fn draw_border_incremental(&mut self) {
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
         let s = self.game.get_u8(at::TEXT_INCREMENTAL_STATE);
         let a = if s == 0 {
             0
@@ -451,13 +451,10 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(at::TILE_EDITS + 2, 0x2e42);
         self.game.set_u16(at::TILE_EDITS + 4, 0x387f);
         self.game.set_u16(at::TILE_EDITS + 6, 0xffff);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
         self.game.set_u8(at::MESSAGING_MODULE, 0);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
-        self.game.set_u8(
-            at::MAIN_MODULE_INDEX,
-            self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-        );
+        self.game.scene_mut().step = 0;
+        self.game.scene_mut().module = self.game.scene().interrupted;
     }
     fn command_done(&mut self, c: DecodedCommand) {
         self.game.set_u16(
@@ -474,8 +471,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             if diagnostic_iterations > 10_000 {
                 panic!(
                     "message parser loop: module={:02x} sub={:02x} state={:02x} pos={:04x} byte={:02x}",
-                    self.game.get_u8(at::MAIN_MODULE_INDEX),
-                    self.game.get_u8(at::SUBMODULE_INDEX),
+                    self.game.scene().module,
+                    self.game.scene().step,
                     self.game.get_u8(at::TEXT_RENDER_STATE),
                     self.game.get_u16(at::DIALOGUE_MSG_READ_POS),
                     self.game.get_u8(
@@ -506,7 +503,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     }
                 }
                 CMD_NEXT_PIC => {
-                    if self.game.get_u8(at::MAIN_MODULE_INDEX) != 20 {
+                    if self.game.scene().module != 20 {
                         self.command_done(c)
                     } else {
                         self.runtime.palette_filter_history(self.game);
@@ -529,7 +526,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     self.command_done(c)
                 }
                 CMD_WAIT => {
-                    let n = if self.game.get_u8(at::BUTTONS_HELD_2) & 0x80 != 0 {
+                    let n = if self.game.buttons().held_more & 0x80 != 0 {
                         1
                     } else {
                         self.game.get_u16(at::TEXT_WAIT_COUNTDOWN)
@@ -547,7 +544,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     }
                 }
                 CMD_SOUND => {
-                    self.game.set_u8(at::SOUND_EFFECT_2, c.param());
+                    self.game.sounds_mut().effect_b = c.param();
                     self.command_done(c)
                 }
                 CMD_SPEED => {
@@ -576,8 +573,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 }
                 _ => {}
             }
-            self.game.set_u8(at::PENDING_PICTURE_JOB, 2);
-            self.game.set_u8(at::HOLD_SCREEN_UPDATES, 2);
+            self.game.display_mut().pending_picture_job = 2;
+            self.game.display_mut().hold_updates = 2;
             if !restart {
                 break;
             }
@@ -589,11 +586,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let v = n - 1;
             self.game.set_u8(at::TEXT_WAIT_COUNTDOWN2, v);
             if v == 1 {
-                self.game.set_u8(at::SOUND_EFFECT_2, 36)
+                self.game.sounds_mut().effect_b = 36
             }
             false
         } else {
-            let y = self.game.get_u8(at::BUTTONS_PRESSED) | self.game.get_u8(at::BUTTONS_PRESSED_2);
+            let y = self.game.buttons().pressed | self.game.buttons().pressed_more;
             if (if masked { y & 0xc0 } else { y }) != 0 {
                 self.game.set_u8(at::TEXT_WAIT_COUNTDOWN2, 28);
                 true
@@ -608,23 +605,21 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let delay = delay - 1;
             self.game.set_u8(at::TEXT_WAIT_COUNTDOWN2, delay);
             if delay == 1 {
-                self.game.set_u8(at::SOUND_EFFECT_2, 36)
+                self.game.sounds_mut().effect_b = 36
             }
             return;
         }
-        if (self.game.get_u8(at::BUTTONS_PRESSED) | self.game.get_u8(at::BUTTONS_PRESSED_2)) & 0xc0
-            != 0
-        {
-            self.game.set_u8(at::SOUND_EFFECT_1, 43);
+        if (self.game.buttons().pressed | self.game.buttons().pressed_more) & 0xc0 != 0 {
+            self.game.sounds_mut().effect_a = 43;
             self.game.set_u8(at::TEXT_RENDER_STATE, 4);
             return;
         }
-        let y = self.game.get_u8(at::BUTTONS_PRESSED);
+        let y = self.game.buttons().pressed;
         if y & 12 != 0 {
             let t = if y & 8 != 0 { 0 } else { 1 };
             if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) != t {
                 self.game.set_u8(at::CHOICE_IN_MULTISELECT_BOX, t);
-                self.game.set_u8(at::SOUND_EFFECT_2, 32);
+                self.game.sounds_mut().effect_b = 32;
                 self.game
                     .set_u16(at::DIALOGUE_MESSAGE_INDEX, message_base + u16::from(t));
                 self.load_character_buffer();
@@ -638,20 +633,19 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let delay = delay - 1;
             self.game.set_u8(at::TEXT_WAIT_COUNTDOWN2, delay);
             if delay == 1 {
-                self.game.set_u8(at::SOUND_EFFECT_2, 36);
+                self.game.sounds_mut().effect_b = 36;
             }
             return;
         }
-        let input = self.game.get_u8(at::BUTTONS_PRESSED)
-            | (self.game.get_u8(at::BUTTONS_PRESSED_2) & 0xc0);
+        let input = self.game.buttons().pressed | (self.game.buttons().pressed_more & 0xc0);
         if input & 0xd0 != 0 {
-            self.game.set_u8(at::SOUND_EFFECT_1, 43);
+            self.game.sounds_mut().effect_a = 43;
             self.game.set_u8(at::TEXT_RENDER_STATE, 4);
         } else if input & 12 != 0 {
             let choice = u8::from(input & 8 == 0);
             if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) != choice {
                 self.game.set_u8(at::CHOICE_IN_MULTISELECT_BOX, choice);
-                self.game.set_u8(at::SOUND_EFFECT_2, 32);
+                self.game.sounds_mut().effect_b = 32;
                 self.game
                     .set_u16(at::DIALOGUE_MESSAGE_INDEX, 9 + u16::from(choice));
                 self.load_character_buffer();
@@ -669,13 +663,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             }
             return;
         }
-        if (self.game.get_u8(at::BUTTONS_PRESSED) | self.game.get_u8(at::BUTTONS_PRESSED_2)) & 0xc0
-            != 0
-        {
+        if (self.game.buttons().pressed | self.game.buttons().pressed_more) & 0xc0 != 0 {
             self.game.set_u8(at::TEXT_RENDER_STATE, 4);
             return;
         }
-        let input = self.game.get_u8(at::BUTTONS_PRESSED);
+        let input = self.game.buttons().pressed;
         if input & 5 != 0 {
             self.game.set_u8(
                 at::CHOICE_IN_MULTISELECT_BOX,
@@ -763,7 +755,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn vwf_render_single(&mut self, c: u8) {
         if c != 0x59 {
-            self.game.set_u8(at::SOUND_EFFECT_2, 12)
+            self.game.sounds_mut().effect_b = 12
         }
         self.game
             .set_u8(at::VWF_LINE_SPEED_CUR, self.game.get_u8(at::VWF_LINE_SPEED));
@@ -872,15 +864,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(at::TEXT_TILEMAP_CUR, 0x3980);
         self.load_character_buffer();
         self.game.bytes_at_mut(at::TILE_STAGING, 0x7e0).fill(0);
-        self.game.set_u8(at::PENDING_PICTURE_JOB, 2);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 2);
+        self.game.display_mut().pending_picture_job = 2;
+        self.game.display_mut().hold_updates = 2;
     }
     pub fn initialize(&mut self) {
-        if self
-            .game
-            .quest()
-            .is_prologue(self.game.get_u8(at::MAIN_MODULE_INDEX))
-        {
+        if self.game.quest().is_prologue(self.game.scene().module) {
             self.runtime.reset_hud_palettes_4_and_5(self.game)
         }
         self.runtime.decompress_story_gfx(self.game);
@@ -1040,21 +1028,20 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             s += 21;
         }
         self.game.set_u16(at::TILE_EDITS + d * 2, 0xffff);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
     pub fn choose_three(&mut self) {
         if self.game.get_u8(at::TEXT_WAIT_COUNTDOWN2) != 0 {
             let n = self.game.get_u8(at::TEXT_WAIT_COUNTDOWN2).wrapping_sub(1);
             self.game.set_u8(at::TEXT_WAIT_COUNTDOWN2, n);
             if n == 1 {
-                self.game.set_u8(at::SOUND_EFFECT_2, 36)
+                self.game.sounds_mut().effect_b = 36
             }
             return;
         }
-        let y = (self.game.get_u8(at::BUTTONS_PRESSED_2) & 0xc0)
-            | self.game.get_u8(at::BUTTONS_PRESSED);
+        let y = (self.game.buttons().pressed_more & 0xc0) | self.game.buttons().pressed;
         if y & 0xd0 != 0 {
-            self.game.set_u8(at::SOUND_EFFECT_1, 43);
+            self.game.sounds_mut().effect_a = 43;
             self.game.set_u8(at::TEXT_RENDER_STATE, 4)
         } else if y & 12 != 0 {
             let old = self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX);
@@ -1066,7 +1053,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 old + 1
             };
             self.game.set_u8(at::CHOICE_IN_MULTISELECT_BOX, choice);
-            self.game.set_u8(at::SOUND_EFFECT_2, 32);
+            self.game.sounds_mut().effect_b = 32;
             self.game
                 .set_u16(at::DIALOGUE_MESSAGE_INDEX, u16::from(choice) + 6);
             self.load_character_buffer();
@@ -1116,13 +1103,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(at::MENU_STRIPE_FILL, 0x7f);
         self.game.set_u16(at::MENU_STRIPE_END, 0xffff);
         if self.runtime.misc_bugfixes_enabled() {
-            self.game.set_u8(at::MOSAIC_LEVEL, 0);
+            self.game.display_mut().mosaic_level = 0;
         }
         self.game.set_u8(at::HUD_VAR1, 0x80);
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 5);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.scene_mut().module = 5;
+        self.game.scene_mut().step = 0;
         self.game.set_u8(at::WHICH_ENTRANCE, 0);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        self.game.display_mut().hold_updates = 0;
         self.game.set_u8(at::HUD_PALETTE, 0);
     }
 
@@ -1138,27 +1125,21 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn blue_potion(&mut self) {
         if self.runtime.hud_refill_health(self.game) {
-            self.game.set_u8(at::SUBMODULE_INDEX, 8)
+            self.game.scene_mut().step = 8
         }
         if self.runtime.hud_refill_magic(self.game) {
-            self.game.set_u8(at::SUBMODULE_INDEX, 4)
+            self.game.scene_mut().step = 4
         }
     }
     fn finish_potion(&mut self) {
         self.game.hero_mut().tool_buttons &= !0x40;
-        self.game.set_u8(
-            at::HUD_CHANGED,
-            self.game.get_u8(at::HUD_CHANGED).wrapping_add(1),
-        );
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
-        self.game.set_u8(
-            at::MAIN_MODULE_INDEX,
-            self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-        );
+        self.game.display_mut().hud_changed = self.game.display().hud_changed.wrapping_add(1);
+        self.game.scene_mut().step = 0;
+        self.game.scene_mut().module = self.game.scene().interrupted;
     }
 
     pub fn run_submodule(&mut self) {
-        match self.game.get_u8(at::SUBMODULE_INDEX) {
+        match self.game.scene().step {
             1 => self.runtime.run_hud_module(self.game),
             2 => self.render_text(),
             3 => self.dungeon_map(),
@@ -1233,7 +1214,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         );
         self.game.set_u16(at::WORK + 6, 0);
         self.game.set_u16(at::WORK + 10, 0);
-        self.game.set_u8(at::PENDING_PICTURE_JOB, 8);
+        self.game.display_mut().pending_picture_job = 8;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
         self.game.set_u8(
             at::DUNGMAP_INIT_STATE,
@@ -1308,7 +1289,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game.set_u8(at::TILE_EDITS + j, DUNG_TAB3[j]);
                 self.game.set_u8(at::TILE_EDITS + j + 16, DUNG_TAB4[j]);
             }
-            self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+            self.game.display_mut().pending_map_stripes = 1;
         }
         self.game.set_u8(
             at::DUNGMAP_INIT_STATE,
@@ -1368,7 +1349,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             at::DUNGMAP_INIT_STATE,
             self.game.get_u8(at::DUNGMAP_INIT_STATE).wrapping_add(1),
         );
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
     fn dungeon_map_build_floor_boxes(
         &mut self,
@@ -1473,23 +1454,23 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         out
     }
     pub fn dungeon_map_backup(&mut self) {
-        let a = self.game.get_u8(at::BRIGHTNESS).wrapping_sub(1);
-        self.game.set_u8(at::BRIGHTNESS, a);
+        let a = self.game.display().brightness.wrapping_sub(1);
+        self.game.display_mut().brightness = a;
         if a != 0 {
             return;
         }
-        self.game.set_u8(at::MOSAIC, 3);
+        self.game.display_mut().mosaic = 3;
         self.game.set_u8(
             at::MAPBAK_RASTER_EFFECTS,
-            self.game.get_u8(at::RASTER_EFFECTS),
+            self.game.display().raster_effects,
         );
-        self.game.set_u8(at::BRIGHTNESS, 0x80);
-        self.game.set_u8(at::RASTER_EFFECTS, 0);
+        self.game.display_mut().brightness = 0x80;
+        self.game.display_mut().raster_effects = 0;
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 1);
         self.game.set_u8(at::DUNGMAP_INIT_STATE, 0);
-        self.game.set_u8(at::TINT_RED, 0x20);
-        self.game.set_u8(at::TINT_GREEN, 0x40);
-        self.game.set_u8(at::TINT_BLUE, 0x80);
+        self.game.display_mut().tint_red = 0x20;
+        self.game.display_mut().tint_green = 0x40;
+        self.game.display_mut().tint_blue = 0x80;
         self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x250);
         for i in 0..512 {
             self.game.set_u8(
@@ -1518,17 +1499,17 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             at::MAPBAK_BLEND_CONTROL,
             self.game.get_u16(at::BLEND_CONTROL),
         );
-        self.game.set_u8(at::BLEND_CONTROL, 2);
-        self.game.set_u8(at::BLEND_MODE, 0x20);
+        self.game.display_mut().blend_control = 2;
+        self.game.display_mut().blend_mode = 0x20;
         for i in 0..2048 {
             self.game.set_u16(at::TILE_STAGING + i * 2, 0x300);
         }
-        self.game.set_u8(at::SOUND_EFFECT_2, 16);
-        self.game.set_u8(at::MUSIC_CONTROL, 0xf2);
+        self.game.sounds_mut().effect_b = 16;
+        self.game.sounds_mut().song = 0xf2;
     }
     pub fn dungeon_map_lighten(&mut self) {
-        let a = self.game.get_u8(at::BRIGHTNESS).wrapping_add(1);
-        self.game.set_u8(at::BRIGHTNESS, a);
+        let a = self.game.display().brightness.wrapping_add(1);
+        self.game.display_mut().brightness = a;
         if a == 15 {
             self.game.set_u8(at::OVERWORLD_MAP_STATE, 3)
         }
@@ -1553,11 +1534,11 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let down = t5 as u8 & 15;
         if up.wrapping_add(down) < 3
             || self.game.get_u8(at::DUNGMAP_VAR2) != 0
-            || self.game.get_u8(at::BUTTONS_HELD) & 12 == 0
+            || self.game.buttons().held & 12 == 0
         {
             return;
         }
-        let input = self.game.get_u8(at::BUTTONS_HELD);
+        let input = self.game.buttons().held;
         let mut floor = u16::from(self.game.get_u8(at::DUNGMAP_CUR_FLOOR));
         self.game.set_u16(at::DUNGMAP_CUR_FLOOR, floor);
         let mut r6 = self.game.get_u16(at::WORK + 6);
@@ -1595,7 +1576,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 .set_u16(at::DUNGMAP_CUR_FLOOR, floor.wrapping_add(1));
         }
         self.game.set_u16(at::WORK + 6, r6);
-        self.game.set_u8(at::PENDING_PICTURE_JOB, 8);
+        self.game.display_mut().pending_picture_job = 8;
     }
     pub fn dungeon_map_scroll_floors(&mut self) {
         let x = usize::from((self.game.get_u16(at::WORK + 10) >> 3) & 1);
@@ -1632,13 +1613,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     pub fn dungeon_map_fade(&mut self) {
-        let a = self.game.get_u8(at::BRIGHTNESS).wrapping_sub(1);
-        self.game.set_u8(at::BRIGHTNESS, a);
+        let a = self.game.display().brightness.wrapping_sub(1);
+        self.game.display_mut().brightness = a;
         if a != 0 {
             return;
         }
-        self.game.set_u8(at::BRIGHTNESS, 0x80);
-        self.game.set_u8(at::RASTER_EFFECTS, 0);
+        self.game.display_mut().brightness = 0x80;
+        self.game.display_mut().raster_effects = 0;
         self.game.set_u8(
             at::OVERWORLD_MAP_STATE,
             self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
@@ -1657,28 +1638,19 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
         self.game.camera_mut().shake_x = self.game.get_u16(at::MAPBAK_BG1_X_OFFSET);
         self.game.camera_mut().shake_y = self.game.get_u16(at::MAPBAK_BG1_Y_OFFSET);
-        self.game.set_u8(
-            at::COLORS_CHANGED,
-            self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
+        self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
     }
     pub fn dungeon_map_restore(&mut self) {
-        let a = self.game.get_u8(at::BRIGHTNESS).wrapping_add(1);
-        self.game.set_u8(at::BRIGHTNESS, a);
+        let a = self.game.display().brightness.wrapping_add(1);
+        self.game.display_mut().brightness = a;
         if a != 15 {
             return;
         }
-        self.game.set_u8(
-            at::MAIN_MODULE_INDEX,
-            self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-        );
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.scene_mut().module = self.game.scene().interrupted;
+        self.game.scene_mut().step = 0;
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        self.game.set_u8(
-            at::RASTER_EFFECTS,
-            self.game.get_u8(at::MAPBAK_RASTER_EFFECTS),
-        );
+        self.game.scene_mut().substep = 0;
+        self.game.display_mut().raster_effects = self.game.get_u8(at::MAPBAK_RASTER_EFFECTS);
     }
     pub fn dungeon_map_draw_floor_number_objects(&mut self, mut sprite: usize) -> usize {
         let t5 = self.dungeon_facts().floors;
@@ -1722,10 +1694,10 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         sprite
     }
     pub fn module_game_over(&mut self) {
-        let state = self.game.get_u8(at::SUBMODULE_INDEX);
+        let state = self.game.scene().step;
         match state {
             0 => {
-                self.game.set_u8(at::SUBMODULE_INDEX, 1);
+                self.game.scene_mut().step = 1;
                 self.death_initialize()
             }
             1 => self.death_initialize(),
@@ -1745,7 +1717,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             15 => self.game_over_resituate_link(),
             _ => {}
         }
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 9 {
+        if self.game.scene().step != 9 {
             self.runtime.link_cel_main(self.game);
         }
     }
@@ -1760,12 +1732,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
         self.death_initialize_game_over_letters();
         self.runtime.death_step(self.game, 2);
-        self.game.set_u8(at::SPRITE_WINDOW, 0x30);
-        self.game.set_u8(at::TEXT_WINDOW, 0);
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.display_mut().sprite_window = 0x30;
+        self.game.display_mut().text_window = 0;
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
     }
     pub fn game_over_iris_wipe(&mut self) {
         self.runtime.death_step(self.game, 3)
@@ -1781,20 +1750,20 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn death_load_game_over_gfx(&mut self) {
         self.game.set_u8(at::SEQUENCE_COUNTER, 12);
         self.runtime.death_step(self.game, 6);
-        self.game.set_u8(at::SUBMODULE_INDEX, 7);
+        self.game.scene_mut().step = 7;
         self.death_player_swoon();
     }
     pub fn game_over_finalize_text(&mut self) {
         self.animate_game_over_letters();
-        let main = self.game.get_u8(at::MAIN_MODULE_INDEX);
-        let sub = self.game.get_u8(at::SUBMODULE_INDEX);
+        let main = self.game.scene().module;
+        let sub = self.game.scene().step;
         self.game.set_u8(at::MESSAGING_MODULE, 2);
         self.render_text();
-        self.game.set_u8(at::SUBMODULE_INDEX, sub.wrapping_add(1));
-        self.game.set_u8(at::MAIN_MODULE_INDEX, main);
+        self.game.scene_mut().step = sub.wrapping_add(1);
+        self.game.scene_mut().module = main;
         self.game.set_u8(at::SEQUENCE_COUNTER, 2);
         let song = self.game.quest().song_for(crate::quest::Moment::GameOver);
-        self.game.set_u8(at::MUSIC_CONTROL, song);
+        self.game.sounds_mut().song = song;
     }
     pub fn game_over_rise_a_little(&mut self) {
         self.runtime.death_step(self.game, 12);
@@ -1809,11 +1778,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn game_over_resituate_link(&mut self) {
         self.runtime.death_step(self.game, 15);
         if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 32 {
-            self.game.set_u8(
-                at::MAIN_MODULE_INDEX,
-                self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-            );
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+            self.game.scene_mut().module = self.game.scene().interrupted;
+            self.game.scene_mut().step = 0;
             self.game.hero_mut().blinks_for = 144;
         }
     }
@@ -1828,10 +1794,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn animate_game_over_letters(&mut self) {
         match self.game.ancilla(0).kind() {
-            0 => self.game.set_u8(
-                at::SUBMODULE_INDEX,
-                self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-            ),
+            0 => self.game.scene_mut().step = self.game.scene().step.wrapping_add(1),
             1 => self.game_over_sweep_left(),
             2 => self.game_over_unfurl_right(),
             _ => self.runtime.death_step(self.game, 0x30),
@@ -1860,7 +1823,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 7);
                 self.game.set_ancilla_kind(0, 2);
                 self.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, 0);
-                self.game.set_u8(at::SOUND_EFFECT_2, 38);
+                self.game.sounds_mut().effect_b = 38;
                 return;
             }
         }
@@ -1887,10 +1850,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             end += 1;
             self.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, end as u8);
             if end == 8 {
-                self.game.set_u8(
-                    at::SUBMODULE_INDEX,
-                    self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-                );
+                self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
                 self.game.set_ancilla_kind(0, 3);
                 return;
             }
@@ -1912,10 +1872,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 return;
             }
             if k == 14 {
-                self.game.set_u8(
-                    at::SUBMODULE_INDEX,
-                    self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-                );
+                self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
             }
             self.game.hero_mut().item_step = k as u8;
             self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, FRAME[k]);
@@ -1941,28 +1898,22 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
 
     pub fn game_over_save_or_continue(&mut self) {
         let mut timer = self.game.get_u8(at::SEQUENCE_COUNTER);
-        if self.game.get_u8(at::BUTTONS_PRESSED) & 0x20 != 0 {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                (self.game.get_u8(at::SUBSUBMODULE_INDEX) + 1) % 3,
-            );
+        if self.game.buttons().pressed & 0x20 != 0 {
+            self.game.scene_mut().substep = (self.game.scene().substep + 1) % 3;
         } else {
             timer = timer.wrapping_sub(1);
             if timer == 0 {
                 timer = 1;
-                let input = self.game.get_u8(at::BUTTONS_HELD) & 12;
+                let input = self.game.buttons().held & 12;
                 if input != 0 {
-                    let choice = self.game.get_u8(at::SUBSUBMODULE_INDEX);
-                    self.game.set_u8(
-                        at::SUBSUBMODULE_INDEX,
-                        if input & 4 != 0 {
-                            (choice + 1) % 3
-                        } else {
-                            if choice == 0 { 2 } else { choice - 1 }
-                        },
-                    );
+                    let choice = self.game.scene().substep;
+                    self.game.scene_mut().substep = if input & 4 != 0 {
+                        (choice + 1) % 3
+                    } else {
+                        if choice == 0 { 2 } else { choice - 1 }
+                    };
                     timer = 12;
-                    self.game.set_u8(at::SOUND_EFFECT_2, 32);
+                    self.game.sounds_mut().effect_b = 32;
                 }
             }
         }
@@ -1983,17 +1934,17 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     pub fn world_map_fade_out(&mut self) {
-        let brightness = self.game.get_u8(at::BRIGHTNESS).wrapping_sub(1);
-        self.game.set_u8(at::BRIGHTNESS, brightness);
+        let brightness = self.game.display().brightness.wrapping_sub(1);
+        self.game.display_mut().brightness = brightness;
         if brightness != 0 {
             return;
         }
         self.game.set_u8(
             at::MAPBAK_RASTER_EFFECTS,
-            self.game.get_u8(at::RASTER_EFFECTS),
+            self.game.display().raster_effects,
         );
         self.runtime.enable_force_blank(self.game);
-        self.game.set_u8(at::MOSAIC, 3);
+        self.game.display_mut().mosaic = 3;
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 1);
         self.game
             .set_u16(at::MAPBAK_TM, self.game.get_u16(at::VISIBLE_LAYERS));
@@ -2024,17 +1975,17 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 .set_u16(at::LINK_X_COORD_SPEXIT, self.game.hero().x);
         }
         if self.game.quest().is_raining(self.game.memory()) {
-            self.game.set_u8(at::BLEND_CONTROL, 0x80);
-            self.game.set_u8(at::BLEND_MODE, 0x61);
+            self.game.display_mut().blend_control = 0x80;
+            self.game.display_mut().blend_mode = 0x61;
         }
-        self.game.set_u8(at::SOUND_EFFECT_2, 16);
-        self.game.set_u8(at::SOUND_EFFECT_1 - 1, 5);
-        self.game.set_u8(at::SOUND_EFFECT_1 - 2, 0xf2);
-        self.game.set_u8(at::LAYER_MODE, 7);
+        self.game.sounds_mut().effect_b = 16;
+        self.game.sounds_mut().ambient = 5;
+        self.game.sounds_mut().song = 0xf2;
+        self.game.display_mut().layer_mode = 7;
     }
     pub fn world_map_brighten(&mut self) {
-        let a = self.game.get_u8(at::BRIGHTNESS).wrapping_add(1);
-        self.game.set_u8(at::BRIGHTNESS, a);
+        let a = self.game.display().brightness.wrapping_add(1);
+        self.game.display_mut().brightness = a;
         if a == 15 {
             self.game.set_u8(
                 at::OVERWORLD_MAP_STATE,
@@ -2044,9 +1995,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn did_press_button_for_map(&self) -> bool {
         if self.game.get_u8(at::HUD_CUR_ITEM_X) != 0 {
-            self.game.get_u8(at::BUTTONS_PRESSED) & 0x20 != 0
+            self.game.buttons().pressed & 0x20 != 0
         } else {
-            self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x40 != 0
+            self.game.buttons().pressed_more & 0x40 != 0
         }
     }
     pub fn world_map_player_control(&mut self) {
@@ -2064,10 +2015,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let wait = self.game.get_u8(at::DUNG_DRAW_WIDTH_INDICATOR);
         if wait != 0 {
             self.game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, wait - 1)
-        } else if self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x30 != 0
-            || self.did_press_button_for_map()
-        {
-            self.game.set_u8(at::SOUND_EFFECT_2, 36);
+        } else if self.game.buttons().pressed_more & 0x30 != 0 || self.did_press_button_for_map() {
+            self.game.sounds_mut().effect_b = 36;
             self.game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 8);
             let zoom = usize::from(self.game.get_u8(at::OVERWORLD_MAP_FLAGS) ^ 1);
             self.game.set_u8(at::OVERWORLD_MAP_FLAGS, zoom as u8 | 0x80);
@@ -2088,7 +2037,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             }
         }
         if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) != 0 {
-            let k = usize::from((self.game.get_u8(at::BUTTONS_HELD) & 12) >> 1);
+            let k = usize::from((self.game.buttons().held & 12) >> 1);
             let cur = self.game.camera().front_y.cast_signed();
             if cur != MAP_SCROLL_TARGET[k] {
                 self.game.camera_mut().front_y =
@@ -2098,7 +2047,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     self.game.camera().front_y.wrapping_add(0x100),
                 );
             }
-            let k = usize::from((self.game.get_u8(at::BUTTONS_HELD) & 3) * 2 + 1);
+            let k = usize::from((self.game.buttons().held & 3) * 2 + 1);
             let cur = self.game.camera().front_x.cast_signed();
             if cur != MAP_SCROLL_TARGET[k] {
                 self.game.camera_mut().front_x =
@@ -2203,8 +2152,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             7 => self.runtime.flute_load_selected_screen(self.game),
             8 => self.runtime.flute_load_overlay(self.game),
             9 => {
-                let a = self.game.get_u8(at::BRIGHTNESS) + 1;
-                self.game.set_u8(at::BRIGHTNESS, a);
+                let a = self.game.display().brightness + 1;
+                self.game.display_mut().brightness = a;
                 if a == 15 {
                     self.bird_travel_finish_doit();
                 } else {
@@ -2217,10 +2166,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn flute_handle_selection(&mut self) {
         const BIRD_CHAR: [u8; 8] = [0x7f, 0x79, 0x6c, 0x6d, 0x6e, 0x6f, 0x7c, 0x7d];
         let timer = self.game.get_u8(at::SEQUENCE_COUNTER);
-        if timer == 0
-            && (self.game.get_u8(at::BUTTONS_HELD_2) | self.game.get_u8(at::BUTTONS_HELD)) & 0xc0
-                != 0
-        {
+        if timer == 0 && (self.game.buttons().held_more | self.game.buttons().held) & 0xc0 != 0 {
             self.game.set_u8(at::OVERWORLD_MAP_STATE, 6);
             return;
         }
@@ -2228,16 +2174,16 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.set_u8(at::SEQUENCE_COUNTER, timer - 1)
         }
         let mut choice = self.game.get_u8(at::BIRDTRAVEL_VAR1);
-        if self.game.get_u8(at::BUTTONS_PRESSED) & 10 != 0 {
+        if self.game.buttons().pressed & 10 != 0 {
             choice = choice.wrapping_sub(1);
-            self.game.set_u8(at::SOUND_EFFECT_2, 32)
+            self.game.sounds_mut().effect_b = 32
         }
-        if self.game.get_u8(at::BUTTONS_PRESSED) & 5 != 0 {
+        if self.game.buttons().pressed & 5 != 0 {
             choice = choice.wrapping_add(1);
-            self.game.set_u8(at::SOUND_EFFECT_2, 32)
+            self.game.sounds_mut().effect_b = 32
         }
         self.game.set_u8(at::BIRDTRAVEL_VAR1, choice & 7);
-        if self.game.get_u8(at::FRAME_COUNTER) & 0x10 != 0
+        if self.game.scene().frame & 0x10 != 0
             && let Some((x, y)) = self.world_map_cel_coordinates()
         {
             self.world_map_add_sprite(16, 2, 0x3e, 0, x.wrapping_sub(4), y.wrapping_sub(4));
@@ -2256,7 +2202,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.set_u16(at::LINK_Y_COORD_SPEXIT, birds[i].y);
             if let Some((x, y)) = self.world_map_cel_coordinates() {
                 let flags = if i == usize::from(choice & 7) {
-                    0x30 + (self.game.get_u8(at::FRAME_COUNTER) & 6)
+                    0x30 + (self.game.scene().frame & 6)
                 } else {
                     0x32
                 };
@@ -2276,7 +2222,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         mut x: u16,
         mut y: u16,
     ) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 0x10 == 0 && ch == 100 {
+        if self.game.scene().frame & 0x10 == 0 && ch == 100 {
             assert!(sprite >= 8);
             ch = OVERWORLD_MAP_CHARS[sprite - 8];
             flags = 0x32;
@@ -2320,8 +2266,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.runtime.transfer_map_characters(self.game);
     }
     pub fn module0e_interface(&mut self) {
-        let indoors = self.game.get_u8(at::PLAYER_IS_INDOORS) != 0;
-        let submodule = self.game.get_u8(at::SUBMODULE_INDEX);
+        let indoors = self.game.scene().indoors != 0;
+        let submodule = self.game.scene().step;
         let map_state = self.game.get_u8(at::OVERWORLD_MAP_STATE);
         let skip_world = if indoors {
             submodule == 3 && map_state != 0 && map_state != 7
@@ -2344,7 +2290,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.run_submodule();
     }
     pub fn module0e_05_prayer(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self
                 .runtime
                 .reset_transition_props_and_advance_reset_interface(self.game),
@@ -2377,21 +2323,21 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn module0e_0b_save_menu(&mut self) {
         self.render_text();
-        self.game.set_u8(at::HUD_CHANGED, 0);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
-        let ss = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        self.game.display_mut().hud_changed = 0;
+        self.game.display_mut().hold_updates = 0;
+        let ss = self.game.scene().substep;
         if ss < 3 {
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, ss + 1);
+            self.game.scene_mut().substep = ss + 1;
         } else {
-            self.game.set_u8(at::PENDING_MAP_STRIPES, 0);
+            self.game.display_mut().pending_map_stripes = 0;
         }
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-            self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        if self.game.scene().step == 0 {
+            self.game.scene_mut().substep = 0;
+            self.game.display_mut().pending_map_stripes = 1;
             if self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) != 0 {
-                self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 15);
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 23);
-                self.game.set_u8(at::SUBMODULE_INDEX, 1);
+                self.game.sounds_mut().ambient = 15;
+                self.game.scene_mut().module = 23;
+                self.game.scene_mut().step = 1;
                 self.game.set_u16(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
             } else {
                 self.game.set_u8(
@@ -2403,26 +2349,20 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn module1b_spawn_select(&mut self) {
         self.render_text();
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
-            self.game.set_u8(at::PENDING_MAP_STRIPES, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        if self.game.scene().step == 0 {
+            self.game.display_mut().pending_map_stripes = 0;
+            self.game.scene_mut().substep = 0;
             self.runtime.display_select_menu(self.game);
         }
     }
     pub fn clean_up_and_prep_prayer_raster(&mut self) {
         self.runtime.prayer_setup_raster(self.game);
-        self.game.set_u8(at::SCENERY_WINDOW, 0x33);
-        self.game.set_u8(at::TEXT_WINDOW, 3);
-        self.game.set_u8(at::SPRITE_WINDOW, 0x33);
-        self.game.set_u8(
-            at::WINDOWED_VISIBLE_LAYERS,
-            self.game.get_u8(at::VISIBLE_LAYERS),
-        );
-        self.game.set_u8(
-            at::WINDOWED_BLEND_LAYERS,
-            self.game.get_u8(at::VISIBLE_LAYERS + 1),
-        );
-        self.game.set_u8(at::RASTER_EFFECTS, 0x80);
+        self.game.display_mut().scenery_window = 0x33;
+        self.game.display_mut().text_window = 3;
+        self.game.display_mut().sprite_window = 0x33;
+        self.game.display_mut().windowed_visible_layers = self.game.display().visible_layers;
+        self.game.display_mut().windowed_blend_layers = self.game.get_u8(at::VISIBLE_LAYERS + 1);
+        self.game.display_mut().raster_effects = 0x80;
         for i in 0..240 {
             self.game.set_u16(at::RASTER_LINES + i * 2, 0);
         }
@@ -2432,10 +2372,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(at::SPOTLIGHT_VAR1, 0x26);
         self.game.set_u8(at::SPOTLIGHT_VAR2, 0);
         self.prayer_build_iris_raster_table();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
     pub fn prayer_calculate_iris_shape_line(&self) -> (u8, u16) {
         let radius = self.game.get_u8(at::SPOTLIGHT_VAR1);
@@ -2536,14 +2473,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
         self.game.set_u16(at::SPOTLIGHT_VAR4, shape_line);
 
-        if self.game.get_u8(at::SUBSUBMODULE_INDEX) != 4 {
+        if self.game.scene().substep != 4 {
             return;
         }
         let mut expanding = self.game.get_u8(at::SPOTLIGHT_VAR2);
         if expanding != 1
-            && (self.game.get_u8(at::BUTTONS_PRESSED) | self.game.get_u8(at::BUTTONS_PRESSED_2))
-                & 0xc0
-                != 0
+            && (self.game.buttons().pressed | self.game.buttons().pressed_more) & 0xc0 != 0
         {
             expanding = 1;
             self.game.set_u8(at::SPOTLIGHT_VAR2, 1);
@@ -2560,28 +2495,22 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     at::SWITCH_ACTIVATION,
                     self.game.get_u8(at::SWITCH_ACTIVATION) ^ 1,
                 );
-                self.game.set_u8(at::MUSIC_CONTROL, 0xf3);
-                self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
+                self.game.sounds_mut().song = 0xf3;
+                self.game.sounds_mut().ambient = 0;
                 self.game.set_u8(at::FLAG_UNK1, 0);
                 self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
                 self.game.hero_mut().tool_buttons = 0;
                 self.game.hero_mut().carries = 0;
                 self.game.hero_mut().keeps_facing &= !1;
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-                self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                self.game.set_u8(
-                    at::MAIN_MODULE_INDEX,
-                    self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-                );
-                for address in [
-                    at::WINDOWED_VISIBLE_LAYERS,
-                    at::WINDOWED_BLEND_LAYERS,
-                    at::SCENERY_WINDOW,
-                    at::TEXT_WINDOW,
-                    at::SPRITE_WINDOW,
-                ] {
-                    self.game.set_u8(address, 0);
-                }
+                self.game.scene_mut().substep = 0;
+                self.game.scene_mut().step = 0;
+                self.game.scene_mut().module = self.game.scene().interrupted;
+                let display = self.game.display_mut();
+                display.windowed_visible_layers = 0;
+                display.windowed_blend_layers = 0;
+                display.scenery_window = 0;
+                display.text_window = 0;
+                display.sprite_window = 0;
                 self.runtime.iris_spotlight_reset_table(self.game);
                 return;
             }
@@ -2613,21 +2542,18 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.module_game_over();
     }
     pub fn game_over_advance_immediately(&mut self) {
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
         self.death_func1();
     }
     pub fn death_func1(&mut self) {
         self.game
-            .set_u8(at::MUSIC_UNK1_DEATH, self.game.get_u8(at::MUSIC_UNK1));
+            .set_u8(at::MUSIC_UNK1_DEATH, self.game.sounds().playing);
         self.game.set_u8(
             at::SOUND_EFFECT_AMBIENT_LAST_DEATH,
-            self.game.get_u8(at::SOUND_EFFECT_AMBIENT_LAST),
+            self.game.sounds().last_ambient,
         );
-        self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+        self.game.sounds_mut().song = 0xf1;
+        self.game.sounds_mut().ambient = 5;
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 5);
         self.game.hero_mut().on_conveyor_belt = 0;
         self.game.set_u8(at::MOVE_CHECK_FLAGS, 0);
@@ -2658,14 +2584,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.camera_mut().shake_y = 0;
         self.game.set_u8(at::HUD_FLOOR_CHANGED_TIMER, 0);
         self.runtime.hud_floor_indicator(self.game);
-        self.game.set_u8(
-            at::HUD_CHANGED,
-            self.game.get_u8(at::HUD_CHANGED).wrapping_add(1),
-        );
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.display_mut().hud_changed = self.game.display().hud_changed.wrapping_add(1);
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
     }
     pub fn death_func6(&mut self) {
         self.death_load_game_over_gfx();
@@ -2689,16 +2609,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn game_over_animate_choice_fairy(&mut self) {
         const Y: [u8; 3] = [0x94, 0xa4, 0xb4];
         const CH: [u8; 2] = [0x29, 0x2a];
-        let choice = usize::from(self.game.get_u8(at::SUBSUBMODULE_INDEX).min(2));
-        let frame = usize::from((self.game.get_u8(at::FRAME_COUNTER) >> 3) & 1);
+        let choice = usize::from(self.game.scene().substep.min(2));
+        let frame = usize::from((self.game.scene().frame >> 3) & 1);
         crate::cel::set_plain(self.game, 0x14, 0x34, Y[choice], CH[frame], 0x78, 2);
     }
     pub fn game_over_initialize_revival_fairy(&mut self) {
         self.game.set_amount(Amount::HealthRefill, 56);
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
         self.runtime.death_step(self.game, 10);
     }
@@ -2707,10 +2624,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn game_over_restore0e(&mut self) {
         self.runtime.death_step(self.game, 14);
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
     }
 
     pub fn module0e_0a_flute_menu(&mut self) {
@@ -2726,8 +2640,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.runtime.flute_load_overlay(self.game);
     }
     pub fn flute_menu_fade_in_and_quack(&mut self) {
-        let value = self.game.get_u8(at::BRIGHTNESS).wrapping_add(1);
-        self.game.set_u8(at::BRIGHTNESS, value);
+        let value = self.game.display().brightness.wrapping_add(1);
+        self.game.display_mut().brightness = value;
         if value == 15 {
             self.bird_travel_finish_doit();
         } else {
@@ -2736,16 +2650,10 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn bird_travel_finish_doit(&mut self) {
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        self.game.set_u8(
-            at::MAIN_MODULE_INDEX,
-            self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-        );
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
-        self.game.set_u8(
-            at::RASTER_EFFECTS,
-            self.game.get_u8(at::MAPBAK_RASTER_EFFECTS),
-        );
+        self.game.scene_mut().substep = 0;
+        self.game.scene_mut().module = self.game.scene().interrupted;
+        self.game.scene_mut().step = 0;
+        self.game.display_mut().raster_effects = self.game.get_u8(at::MAPBAK_RASTER_EFFECTS);
         self.runtime.flute_finish(self.game);
     }
     pub fn messaging_overworld_map(&mut self) {
@@ -2762,9 +2670,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn attract_set_up_conclusion_raster(&mut self) {
         self.runtime.overworld_map_setup_raster(self.game, false);
-        self.game.set_u8(at::RASTER_EFFECTS, 0x80);
-        self.game.set_u8(at::LAYER_MODE, 9);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        self.game.display_mut().raster_effects = 0x80;
+        self.game.display_mut().layer_mode = 9;
+        self.game.display_mut().hold_updates = 0;
     }
     pub fn world_map_exit_map(&mut self) {
         self.runtime.world_map_exit(self.game);
@@ -2776,7 +2684,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.runtime.transfer_map_characters(self.game);
     }
     pub fn world_map_handle_sprites(&mut self) {
-        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        let frame = self.game.scene().frame;
         if frame & 0x10 != 0
             && let Some((x, y)) = self.world_map_cel_coordinates()
         {
@@ -2962,7 +2870,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             at::OVERWORLD_MAP_STATE,
             self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
         );
-        self.game.set_u8(at::BRIGHTNESS, 0);
+        self.game.display_mut().brightness = 0;
         self.game.set_u8(at::DUNGMAP_INIT_STATE, 0);
     }
     pub fn dungeon_map_handle_input_and_sprites(&mut self) {
@@ -3035,7 +2943,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.get_u8(at::DUNGMAP_VAR3).wrapping_sub(3),
             y.wrapping_sub(3),
             0x34,
-            DUNG_TAB38[usize::from((self.game.get_u8(at::FRAME_COUNTER) >> 2) & 3)],
+            DUNG_TAB38[usize::from((self.game.scene().frame >> 2) & 3)],
             0,
         );
         sprite + 1
@@ -3047,7 +2955,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .get_u8(at::DUNGMAP_VAR6)
             .wrapping_add(DUNG_TAB24[marker as usize] as u8);
         for i in (0..4).rev() {
-            let mut frame = usize::from((self.game.get_u8(at::FRAME_COUNTER) >> 2) & 1);
+            let mut frame = usize::from((self.game.scene().frame >> 2) & 1);
             if self.game.get_u8(at::DUNGMAP_VAR5).wrapping_add(1) & 0xf0 == base_y.wrapping_add(1)
                 && self.game.get_u16(at::DUNGMAP_VAR5) < 256
             {
@@ -3088,7 +2996,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             }
             count -= 1;
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 0x10 == 0 {
+        if self.game.scene().frame & 0x10 == 0 {
             return;
         }
         let y = DUNG_TAB33[usize::from(row)].wrapping_sub(4);
@@ -3136,7 +3044,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             return sprite;
         }
         let sprite = self.dungeon_map_draw_boss_icon_by_floor(sprite);
-        if self.game.get_u8(at::FRAME_COUNTER) & 0xf >= 10 {
+        if self.game.scene().frame & 0xf >= 10 {
             return sprite;
         }
         let xy = self.dungeon_facts().boss_offset as u16;
@@ -3169,7 +3077,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 row = row.wrapping_sub(above);
             }
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 0xf >= 10 {
+        if self.game.scene().frame & 0xf >= 10 {
             return sprite;
         }
         crate::cel::set_plain(
@@ -3333,7 +3241,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
         self.game.hero_mut().bunny_for = 0;
         let pan = self.runtime.calculate_link_sfx_pan(self.game);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0x27 | pan);
+        self.game.sounds_mut().effect_a = 0x27 | pan;
         if (0..4).any(|i| self.game.pack().bottles[i] == 6) {
             return;
         }
@@ -3351,13 +3259,13 @@ pub fn display_select_menu_core(game: &mut Game<'_>) {
     );
     let message = game.quest().system_message(SystemMessage::PauseMenu);
     game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
-    let module = game.get_u8(at::MAIN_MODULE_INDEX);
+    let module = game.scene().module;
     crate::frame_support::main_show_text_message(game);
-    game.set_u8(at::MAIN_MODULE_INDEX, module);
-    game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-    game.set_u8(at::SUBMODULE_INDEX, 11);
-    game.set_u8(at::SAVED_MODULE_FOR_MENU, module);
-    game.set_u8(at::MAIN_MODULE_INDEX, 14);
+    game.scene_mut().module = module;
+    game.scene_mut().substep = 0;
+    game.scene_mut().step = 11;
+    game.scene_mut().interrupted = module;
+    game.scene_mut().module = 14;
 }
 
 #[cfg(test)]
@@ -3426,12 +3334,12 @@ mod tests {
     fn three_way_choice_wraps_and_reloads_message() {
         fixture(|m| {
             m.game.set_u8(at::CHOICE_IN_MULTISELECT_BOX, 0);
-            m.game.set_u8(at::BUTTONS_PRESSED, 8);
+            m.game.buttons_mut().pressed = 8;
             m.choose_three();
             assert_eq!(m.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX), 2);
             assert_eq!(m.game.get_u16(at::DIALOGUE_MESSAGE_INDEX), 8);
             assert_eq!(m.game.bytes_at(at::MESSAGING_TEXT_BUFFER, 2), b"C\x7f");
-            assert_eq!(m.game.get_u8(at::SOUND_EFFECT_2), 32);
+            assert_eq!(m.game.sounds().effect_b, 32);
         });
     }
     #[test]
@@ -3513,7 +3421,7 @@ mod tests {
             let offset = usize::from(m.game.get_u16(at::TILE_EDITS_LENGTH));
             assert_eq!(m.game.get_u8(at::TILE_EDITS + offset), 0xff);
             assert_eq!(m.game.get_u8(at::DUNGMAP_INIT_STATE), 1);
-            assert_eq!(m.game.get_u8(at::PENDING_MAP_STRIPES), 1);
+            assert_eq!(m.game.display().pending_map_stripes, 1);
         });
     }
 
@@ -3535,16 +3443,16 @@ mod tests {
     #[test]
     fn save_menu_accepts_save_and_quit_like_the_c_state_machine() {
         fixture(|m| {
-            m.game.set_u8(at::SUBMODULE_INDEX, 0);
-            m.game.set_u8(at::SUBSUBMODULE_INDEX, 3);
+            m.game.scene_mut().step = 0;
+            m.game.scene_mut().substep = 3;
             m.game.set_u8(at::CHOICE_IN_MULTISELECT_BOX, 1);
             m.game.set_u8(at::MESSAGING_MODULE, 0xff);
             m.module0e_0b_save_menu();
-            assert_eq!(m.game.get_u8(at::MAIN_MODULE_INDEX), 23);
-            assert_eq!(m.game.get_u8(at::SUBMODULE_INDEX), 1);
-            assert_eq!(m.game.get_u8(at::SUBSUBMODULE_INDEX), 0);
-            assert_eq!(m.game.get_u8(at::PENDING_MAP_STRIPES), 1);
-            assert_eq!(m.game.get_u8(at::SOUND_EFFECT_AMBIENT), 15);
+            assert_eq!(m.game.scene().module, 23);
+            assert_eq!(m.game.scene().step, 1);
+            assert_eq!(m.game.scene().substep, 0);
+            assert_eq!(m.game.display().pending_map_stripes, 1);
+            assert_eq!(m.game.sounds().ambient, 15);
         });
     }
 }

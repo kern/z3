@@ -162,7 +162,7 @@ pub fn handle_item_tile_action_overworld<H: MiscHooks>(
     x: u16,
     y: u16,
 ) -> u8 {
-    if r.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+    if r.scene().indoors != 0 {
         hooks.dungeon_item_tile_action(r, x, y)
     } else {
         hooks.overworld_item_tile_action(r, x, y)
@@ -255,19 +255,19 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
     let x = tilemap & 0x3fff;
     room_draw_adjust_torch_lighting_change(r, hooks, x, 0xeca, x);
     let pan = calculate_sfx_pan_arbitrary(r, ((x & 0x7f) * 2) as u8);
-    r.set_u8(at::SOUND_EFFECT_1, 42 | pan);
-    r.set_u8(at::PENDING_TILE_EDITS, 1);
+    r.sounds_mut().effect_a = 42 | pan;
+    r.display_mut().pending_tile_edits = 1;
     if r.get_u8(at::DUNG_WANT_LIGHTS_OUT) != 0 {
         let old = r.get_u8(at::DUNG_NUM_LIT_TORCHES);
         r.set_u8(at::DUNG_NUM_LIT_TORCHES, old.wrapping_add(1));
         if old < 3 {
-            r.set_u8(at::BLEND_LAYERS, 0);
+            r.display_mut().blend_layers = 0;
             r.set_u8(
                 at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
                 LIT_TORCH_COLORS[usize::from(old.wrapping_add(1))],
             );
-            r.set_u8(at::SUBMODULE_INDEX, 10);
-            r.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            r.scene_mut().step = 10;
+            r.scene_mut().substep = 0;
         }
     }
     r.set_u8(at::DUNG_TORCH_TIMERS + usize::from(selector & 0xf), timer);
@@ -284,8 +284,8 @@ pub fn init_load_default_tile_attr(r: &mut Game<'_>) {
 }
 
 pub fn load_dungeon_room_rebuild_hud<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    r.set_u8(at::MOSAIC_LEVEL, 0);
-    r.set_u8(at::MOSAIC, 7);
+    r.display_mut().mosaic_level = 0;
+    r.display_mut().mosaic = 7;
     for call in [
         MiscCall::HudSearchEquipped,
         MiscCall::HudRebuild,
@@ -325,9 +325,9 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         r.set_u8(at::SPRITE_GFX_SUBSET_0 + i, 70);
     }
     r.set_u16(at::FOLLOWER_MESSAGE_TIMER, 0x200);
-    r.set_u8(at::SPLIT_LINE, 48);
+    r.display_mut().split_line = 48;
     if r.world_state().world != 0 {
-        if r.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if r.scene().indoors != 0 {
             load_dungeon_room_rebuild_hud(r, hooks);
             return;
         }
@@ -340,24 +340,24 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         }
         r.set_u8(at::DEATH_VAR5, 0);
         r.set_u16(at::DUNGEON_ROOM_INDEX, r.quest().second_world_room());
-        r.set_u8(at::MAIN_MODULE_INDEX, 8);
-        r.set_u8(at::SUBMODULE_INDEX, 0);
-        r.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        r.scene_mut().module = 8;
+        r.scene_mut().step = 0;
+        r.scene_mut().substep = 0;
         r.set_u8(at::DEATH_VAR4, 0);
     } else {
         let died = r.get_u8(at::DEATH_VAR5) != 0 && r.get_u8(at::DEATH_VAR4) == 0;
         let question = r.quest().start_choice_message(r.memory());
-        let Some(question) = question.filter(|_| r.get_u8(at::MOSAIC_LEVEL) == 0 && !died) else {
+        let Some(question) = question.filter(|_| r.display().mosaic_level == 0 && !died) else {
             load_dungeon_room_rebuild_hud(r, hooks);
             return;
         };
         r.set_u16(at::DIALOGUE_MESSAGE_INDEX, question);
         main_show_text_message(r);
         hooks.call(r, MiscCall::DungeonLoadPalettes);
-        r.set_u8(at::BRIGHTNESS, 15);
-        r.set_u8(at::VISIBLE_LAYERS, 4);
-        r.set_u8(at::BLEND_LAYERS, 0);
-        r.set_u8(at::MAIN_MODULE_INDEX, 27);
+        r.display_mut().brightness = 15;
+        r.display_mut().visible_layers = 4;
+        r.display_mut().blend_layers = 0;
+        r.scene_mut().module = 27;
     }
 }
 
@@ -373,9 +373,9 @@ pub fn boss_victory_heal<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         hooks.call(r, MiscCall::DungeonResetTorchAndPlayer);
         r.hero_mut().facing = 2;
         r.hero_mut().last_direction = 4;
-        inc8(r, at::HUD_CHANGED);
-        inc8(r, at::SUBMODULE_INDEX);
-        r.set_u8(at::SUBSUBMODULE_INDEX, 16);
+        at::count(&mut r.display_mut().hud_changed);
+        at::count(&mut r.scene_mut().step);
+        r.scene_mut().substep = 16;
         r.hero_mut().is_held = r.hero().is_held.wrapping_add(1);
     }
     r.set_u8(at::OVERWORLD_MAP_STATE, 0);
@@ -383,8 +383,8 @@ pub fn boss_victory_heal<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
 }
 
 pub fn dungeon_start_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    let v = r.get_u8(at::SUBSUBMODULE_INDEX).wrapping_sub(1);
-    r.set_u8(at::SUBSUBMODULE_INDEX, v);
+    let v = r.scene().substep.wrapping_sub(1);
+    r.scene_mut().substep = v;
     if v != 0 {
         return;
     }
@@ -393,7 +393,7 @@ pub fn dungeon_start_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H)
     hooks.call(r, MiscCall::LinkAnimateVictorySpin);
     hooks.call(r, MiscCall::TerminateInteractives(0));
     hooks.call(r, MiscCall::AddVictorySpin);
-    inc8(r, at::SUBMODULE_INDEX);
+    at::count(&mut r.scene_mut().step);
 }
 
 pub fn dungeon_run_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
@@ -402,27 +402,27 @@ pub fn dungeon_run_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         return;
     }
     if r.pack().sword.wrapping_add(1) & 0xfe != 0 {
-        r.set_u8(at::SOUND_EFFECT_1, 0x2c);
+        r.sounds_mut().effect_a = 0x2c;
     }
     r.hero_mut().holds_sword_up = 1;
-    r.set_u8(at::SUBSUBMODULE_INDEX, 32);
-    inc8(r, at::SUBMODULE_INDEX);
+    r.scene_mut().substep = 32;
+    at::count(&mut r.scene_mut().step);
 }
 
 pub fn dungeon_close_victory_spin(r: &mut Game<'_>) {
-    let v = r.get_u8(at::SUBSUBMODULE_INDEX).wrapping_sub(1);
-    r.set_u8(at::SUBSUBMODULE_INDEX, v);
+    let v = r.scene().substep.wrapping_sub(1);
+    r.scene_mut().substep = v;
     if v != 0 {
         return;
     }
-    inc8(r, at::SUBMODULE_INDEX);
+    at::count(&mut r.scene_mut().step);
     r.hero_mut().step_y = 0;
     r.hero_mut().step_x = 0;
     r.set_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS, 0);
 }
 
 pub fn module13_boss_victory_first_prize<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    match r.get_u8(at::SUBMODULE_INDEX) {
+    match r.scene().step {
         0 => boss_victory_heal(r, hooks),
         1 => dungeon_start_victory_spin(r, hooks),
         2 => dungeon_run_victory_spin(r, hooks),
@@ -436,7 +436,7 @@ pub fn module13_boss_victory_first_prize<H: MiscHooks>(r: &mut Game<'_>, hooks: 
 }
 
 pub fn module16_boss_victory_second_prize<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    match r.get_u8(at::SUBMODULE_INDEX) {
+    match r.scene().step {
         0 => boss_victory_heal(r, hooks),
         1 => dungeon_start_victory_spin(r, hooks),
         2 => dungeon_run_victory_spin(r, hooks),
@@ -449,8 +449,8 @@ pub fn module16_boss_victory_second_prize<H: MiscHooks>(r: &mut Game<'_>, hooks:
 }
 
 pub fn module16_04_fade_and_end<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    let v = r.get_u8(at::BRIGHTNESS).wrapping_sub(1);
-    r.set_u8(at::BRIGHTNESS, v);
+    let v = r.display().brightness.wrapping_sub(1);
+    r.display_mut().brightness = v;
     if v != 0 {
         return;
     }
@@ -463,9 +463,9 @@ pub fn module16_04_fade_and_end<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.set_u8(at::LINK_RECEIVEITEM_INDEX, 0);
     r.hero_mut().receive_pose = 0;
     r.hero_mut().untouchable = 0;
-    r.set_u8(at::MAIN_MODULE_INDEX, r.get_u8(at::SAVED_MODULE_FOR_MENU));
-    r.set_u8(at::SUBMODULE_INDEX, 0);
-    r.set_u8(at::SUBSUBMODULE_INDEX, 0);
+    r.scene_mut().module = r.scene().interrupted;
+    r.scene_mut().step = 0;
+    r.scene_mut().substep = 0;
     hooks.call(r, MiscCall::OpenSpotlightNext2);
 }
 
@@ -557,7 +557,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
             hooks.call(r, MiscCall::RefreshIcon);
         } else if j == 0x17 {
             r.set_inventory_byte(p, r.inventory_byte(p).wrapping_add(1) & 3);
-            r.set_u8(at::SOUND_EFFECT_2, 0x2d | link_calculate_sfx_pan(r));
+            r.sounds_mut().effect_b = 0x2d | link_calculate_sfx_pan(r);
         } else if quest.receipt_is_scene(j as u8) {
             hooks.call(r, MiscCall::OverworldSetSongList);
         } else {
@@ -605,12 +605,12 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
         (x, y)
     } else {
         if r.ancilla(ancilla).step() == 0 && quest.receipt_is_scene(j as u8) {
-            r.set_u8(at::SOUND_EFFECT_1, link_calculate_sfx_pan(r) | 0x2c);
+            r.sounds_mut().effect_a = link_calculate_sfx_pan(r) | 0x2c;
         } else if is_prize {
             let song = quest.song_for(crate::quest::Moment::PrizeWon);
-            r.set_u8(at::MUSIC_CONTROL, link_calculate_sfx_pan(r) | song);
+            r.sounds_mut().song = link_calculate_sfx_pan(r) | song;
         } else if !matches!(j, 0x3e | 0x17) {
-            r.set_u8(at::SOUND_EFFECT_2, link_calculate_sfx_pan(r) | 0xf);
+            r.sounds_mut().effect_b = link_calculate_sfx_pan(r) | 0xf;
         }
         let effective_method = if method == 3 { 0 } else { method };
         let xoff = if effective_method != 0 {
@@ -648,7 +648,7 @@ fn drop_everything<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         r.hero_mut().untouchable = 0;
         r.hero_mut().wears_cape = 0;
         hooks.call(r, MiscCall::CapePoof(0x23, 4));
-        r.set_u8(at::SOUND_EFFECT_1, 0x15 | link_calculate_sfx_pan(r));
+        r.sounds_mut().effect_a = 0x15 | link_calculate_sfx_pan(r);
     }
 }
 
@@ -683,7 +683,7 @@ fn receive_new_item<H: MiscHooks>(
                 - 4,
         )
     } else {
-        r.set_u8(at::SOUND_EFFECT_2, link_calculate_sfx_pan(r) | 0xf);
+        r.sounds_mut().effect_b = link_calculate_sfx_pan(r) | 0xf;
         (
             i32::from(r.hero().x) + 6 + inset,
             i32::from(r.hero().y) - 14,
@@ -693,15 +693,15 @@ fn receive_new_item<H: MiscHooks>(
 }
 
 pub fn module17_save_and_quit<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    if r.get_u8(at::SUBMODULE_INDEX) == 0 {
-        inc8(r, at::SUBMODULE_INDEX);
+    if r.scene().step == 0 {
+        at::count(&mut r.scene_mut().step);
     }
-    if r.get_u8(at::SUBMODULE_INDEX) == 1 {
-        let v = r.get_u8(at::BRIGHTNESS).wrapping_sub(1);
-        r.set_u8(at::BRIGHTNESS, v);
+    if r.scene().step == 1 {
+        let v = r.display().brightness.wrapping_sub(1);
+        r.display_mut().brightness = v;
         if v == 0 {
-            r.set_u8(at::MOSAIC, 15);
-            r.set_u8(at::SUBSUBMODULE_INDEX, 1);
+            r.display_mut().mosaic = 15;
+            r.scene_mut().substep = 1;
             hooks.call(r, MiscCall::DeathFunc15(false));
         }
     }
@@ -718,9 +718,9 @@ pub fn wallmaster_send_player_to_last_entrance<H: MiscHooks>(r: &mut Game<'_>, h
         hooks.call(r, call);
     }
     r.set_u8(at::DEATH_VAR4, 0);
-    r.set_u8(at::MAIN_MODULE_INDEX, 17);
-    r.set_u8(at::SUBMODULE_INDEX, 0);
-    r.set_u8(at::PENDING_MAP_STRIPES, 0);
+    r.scene_mut().module = 17;
+    r.scene_mut().step = 0;
+    r.display_mut().pending_map_stripes = 0;
     hooks.call(r, MiscCall::ResetAfterDeath(17));
 }
 
@@ -826,9 +826,9 @@ mod tests {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
         r.set_u8(at::RANDOM_STATE, 0xfe);
-        r.set_u8(at::FRAME_COUNTER, 3);
+        r.scene_mut().frame = 3;
         assert_eq!(get_random_number(&mut r), 0);
-        r.set_u8(at::FRAME_COUNTER, 0);
+        r.scene_mut().frame = 0;
         assert_eq!(get_random_number(&mut r), 0xb8);
     }
 

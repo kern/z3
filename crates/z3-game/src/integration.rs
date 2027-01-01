@@ -507,7 +507,7 @@ impl<S: StoryServices> EndingRuntime for EndingAdapter<'_, '_, '_, S> {
     }
     fn credits_raster_setup(&mut self, game: &mut Game<'_>) {
         self.screen.set_line_effect(LineEffect::CreditsBackdrop);
-        game.set_u8(at::RASTER_EFFECTS, 0x80);
+        game.display_mut().raster_effects = 0x80;
     }
     fn canvas_write_word(&mut self, word_address: usize, value: u16) {
         self.screen.pictures_mut()[word_address] = value;
@@ -654,7 +654,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         let mut runtime = DungeonRuntime;
         run_dungeon_module(&mut game, &mut runtime, MainModule::DungeonFallingEntrance);
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
+        assert_eq!(game.scene().substep, 1);
     }
 
     #[test]
@@ -668,7 +668,7 @@ mod tests {
         let mut services = NativeGameServices::new(&assets);
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::MAIN_MODULE_INDEX, 26);
+        game.scene_mut().module = 26;
         for call in [
             EndingCall::EnableForceBlank,
             EndingCall::EraseTileMapsNormal,
@@ -676,8 +676,8 @@ mod tests {
             EndingRuntime::call(&mut services, call, &mut game);
         }
         EndingRuntime::call(&mut services, EndingCall::MainShowTextMessage, &mut game);
-        assert_eq!(game.get_u8(at::MAIN_MODULE_INDEX), 14);
-        assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 2);
+        assert_eq!(game.scene().module, 14);
+        assert_eq!(game.scene().step, 2);
         EndingRuntime::call(&mut services, EndingCall::RenderText, &mut game);
         assert_eq!(
             services.take_host_actions(),
@@ -726,7 +726,7 @@ mod tests {
             assert_eq!(word, expected, "CANVAS word {index:#x}");
         }
         assert_eq!(game.get_u16(at::TILE_EDITS_LENGTH), 0);
-        assert_eq!(game.get_u8(at::HOLD_SCREEN_UPDATES), 0);
+        assert_eq!(game.display().hold_updates, 0);
     }
 
     #[test]
@@ -1137,7 +1137,7 @@ mod tests {
     fn integrated_game_is_a_core_frame_route_closure_replacement() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::MAIN_MODULE_INDEX, StoryModule::FileSelect as u8);
+        game.scene_mut().module = StoryModule::FileSelect as u8;
         let mut save_file = vec![0; 0x2000];
         let mut transfer = z3_snes::dma::Dma::new();
         let mut display = Ppu::new();
@@ -1173,9 +1173,9 @@ mod tests {
             services: &mut services,
         };
         module_main_routing(&mut game, &mut runner);
-        assert_eq!(game.get_u8(at::BRIGHTNESS), 0x80);
+        assert_eq!(game.display().brightness, 0x80);
         assert!(display.vram.iter().any(|&word| word != 0));
-        assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 1);
+        assert_eq!(game.scene().step, 1);
     }
 
     #[test]
@@ -1204,7 +1204,7 @@ mod tests {
         let mut transfer = z3_snes::dma::Dma::new();
         let mut display = Ppu::new();
         let mut services = Services::default();
-        game.set_u8(at::MAIN_MODULE_INDEX, StoryModule::Intro as u8);
+        game.scene_mut().module = StoryModule::Intro as u8;
         let mut runner = IntegratedGame {
             save_file: &mut save_file,
             screen: &mut ConsoleScreen {
@@ -1218,10 +1218,10 @@ mod tests {
             services: &mut services,
         };
         module_main_routing(&mut game, &mut runner);
-        assert_eq!(game.get_u8(at::BRIGHTNESS), 15);
-        assert_eq!(game.get_u8(at::RASTER_EFFECTS), 0);
-        assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 1);
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
+        assert_eq!(game.display().brightness, 15);
+        assert_eq!(game.display().raster_effects, 0);
+        assert_eq!(game.scene().step, 1);
+        assert_eq!(game.scene().substep, 1);
         assert!(
             game.bytes_at(at::WIDE_PICTURES, 0x400)
                 .iter()
@@ -1235,12 +1235,12 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::CHOICE_IN_MULTISELECT_BOX, 2);
         game.world_state_mut().starting_point = 4;
-        game.set_u8(at::SUBSUBMODULE_INDEX, 9);
+        game.scene_mut().substep = 9;
         let mut services = Services::default();
         run_spawn_select(&mut game, &mut services);
         assert_eq!(services.seen_starting_points, [6]);
         assert_eq!(game.world_state().starting_point, 4);
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 0);
+        assert_eq!(game.scene().substep, 0);
     }
 
     #[test]
@@ -1305,21 +1305,21 @@ mod tests {
         let assets = RuntimeAssets::parse(&asset_bytes).unwrap();
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::MAIN_MODULE_INDEX, MainModule::Overworld as u8);
-        game.set_u8(at::SUBMODULE_INDEX, 2);
+        game.scene_mut().module = MainModule::Overworld as u8;
+        game.scene_mut().step = 2;
         let mut services = Services::default();
         run_overworld(&mut game, &assets, &mut services);
-        assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 3);
-        assert_eq!(game.get_u8(at::PENDING_PICTURE_JOB), 10);
-        assert_eq!(game.get_u8(at::HOLD_SCREEN_UPDATES), 10);
+        assert_eq!(game.scene().step, 3);
+        assert_eq!(game.display().pending_picture_job, 10);
+        assert_eq!(game.display().hold_updates, 10);
     }
 
     #[test]
     fn interface_wrapper_runs_gameplay_before_the_selected_submodule() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::SUBMODULE_INDEX, 7);
-        game.set_u8(at::BRIGHTNESS, 5);
+        game.scene_mut().step = 7;
+        game.display_mut().brightness = 5;
         game.camera_mut().front_x = 0x1000;
         game.camera_mut().back_x = 0x2000;
         game.camera_mut().front_y = 0x3000;
@@ -1350,7 +1350,7 @@ mod tests {
         );
 
         assert_eq!(services.interface_steps, [true]);
-        assert_eq!(game.get_u8(at::BRIGHTNESS), 4);
+        assert_eq!(game.display().brightness, 4);
         assert_eq!(game.camera().shown_back_x, 0x2012);
         assert_eq!(game.camera().shown_front_x, 0x1012);
         assert_eq!(game.camera().shown_back_y, 0x4034);

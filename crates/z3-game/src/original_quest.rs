@@ -217,7 +217,7 @@ impl Quest for OriginalQuest {
     fn outdoor_arrival(&self, memory: &GameState, screen: u8, room: u8) -> OutdoorArrival {
         const KEEP_FADED_SONG: u8 = 0xf3;
         let progress = memory.story().progress;
-        let faded = memory.get_u8(at::QUEUED_MUSIC_CONTROL) == 0xf2;
+        let faded = memory.sounds().next_song == 0xf2;
         let from_house = room != 0 && room != 0xe1;
         let (light_song, animated_tiles) = match screen {
             3 | 5 | 7 => (2, 0x58),
@@ -895,7 +895,7 @@ impl Quest for OriginalQuest {
         const LETTER_SOUND: u8 = 9;
         let room = memory.get_u16(at::DUNGEON_ROOM_INDEX);
         let in_shop = matches!(room, 0xff | 0x10f | 0x110 | 0x112 | 0x11f);
-        if memory.get_u8(at::PLAYER_IS_INDOORS) != 0 && in_shop {
+        if memory.scene().indoors != 0 && in_shop {
             return None;
         }
         let text = match item {
@@ -995,17 +995,20 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
                 LW_TURTLE_ROCK_PEG_POSITIONS.get(usize::from(progress >> 1))
             };
             if expected.copied() == Some(position) {
-                game.set_u16(at::SOUND_EFFECT_1, 0x2d00);
+                let sounds = game.sounds_mut();
+                (sounds.effect_a, sounds.effect_b) = (0x0, 0x2d);
                 let progress = progress.wrapping_add(2);
                 game.set_u16(at::AREA_PUZZLE_PROGRESS, progress);
                 if progress == 6 {
-                    game.set_u16(at::SOUND_EFFECT_1, 0x1b00);
+                    let sounds = game.sounds_mut();
+                    (sounds.effect_a, sounds.effect_b) = (0x0, 0x1b);
                     let event = game.get_u8(at::SAVE_OW_EVENT_INFO + 7) | 0x20;
                     game.set_u8(at::SAVE_OW_EVENT_INFO + 7, event);
-                    game.set_u8(at::SUBMODULE_INDEX, 47);
+                    game.scene_mut().step = 47;
                 }
             } else {
-                game.set_u16(at::SOUND_EFFECT_1, 0x003c);
+                let sounds = game.sounds_mut();
+                (sounds.effect_a, sounds.effect_b) = (0x3c, 0x0);
                 game.set_u16(at::AREA_PUZZLE_PROGRESS, 0xffff);
             }
         }
@@ -1015,7 +1018,7 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
             if progress == 22 {
                 let event = game.get_u8(at::SAVE_OW_EVENT_INFO + 0x62) | 0x20;
                 game.set_u8(at::SAVE_OW_EVENT_INFO + 0x62, event);
-                game.set_u8(at::SOUND_EFFECT_2, 27);
+                game.sounds_mut().effect_b = 27;
                 game.set_u16(at::DOOR_OPEN_CLOSED_COUNTER, 0x50);
                 game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0xd20);
                 return true;

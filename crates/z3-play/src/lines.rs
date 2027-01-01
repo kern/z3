@@ -60,7 +60,7 @@ impl Lines {
 
     pub fn apply(&self, game: &Game<'_>, line: usize, state: &mut LineState) {
         const FIRST: u8 = 0x40;
-        let switches = game.get_u8(at::RASTER_EFFECTS);
+        let switches = game.display().raster_effects;
         for (change, switch) in self.0.into_iter().zip([FIRST, FIRST << 1]) {
             if switches & switch != 0
                 && let Some(change) = change

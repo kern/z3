@@ -22,7 +22,7 @@ fn a_second_quest_plays_from_start_to_finish() {
         if chapters.last().unwrap().1 != chapter {
             chapters.push((frame, chapter));
         }
-        message_shown |= player.state.get_u8(at::MAIN_MODULE_INDEX) == 14;
+        message_shown |= player.state.scene().module == 14;
         if message_shown && lit_pixels == 0 {
             let dots = player.draw().dots.iter();
             lit_pixels = dots.filter(|&&dot| dot != [0; 3]).count();
@@ -56,7 +56,7 @@ fn the_lamp_stays_cold_until_the_player_uses_it() {
         run_frame(&mut player, &mut services, &assets, buttons);
     }
     assert_eq!(
-        player.state.get_u8(at::MAIN_MODULE_INDEX),
+        player.state.scene().module,
         7,
         "back in the room after the message"
     );

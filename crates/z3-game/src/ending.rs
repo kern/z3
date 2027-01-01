@@ -245,9 +245,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     fn joy_skip(&self) -> bool {
-        (((self.game.get_u8(at::BUTTONS_PRESSED_2) & 0xc0) | self.game.get_u8(at::BUTTONS_PRESSED))
-            & 0xd0)
-            != 0
+        (((self.game.buttons().pressed_more & 0xc0) | self.game.buttons().pressed) & 0xd0) != 0
     }
     fn external(&mut self, call: EndingCall) {
         self.runtime.call(call, self.game);
@@ -256,16 +254,16 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     pub fn credits_load_scene_overworld_prep_gfx(&mut self) {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
-        self.game.set_u8(at::BLEND_CONTROL, 0x82);
-        let k = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        self.game.display_mut().blend_control = 0x82;
+        let k = (self.game.scene().step >> 1) as usize;
         self.game.set_u16(at::DUNGEON_ROOM_INDEX, ENDING_TAB1[k]);
         self.external(if k == 6 || k == 15 {
             EndingCall::OverworldEnterSpecialArea
         } else {
             EndingCall::LoadOverworldFromDungeon
         });
-        self.game.set_u8(at::MUSIC_CONTROL, 0);
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
+        self.game.sounds_mut().song = 0;
+        self.game.sounds_mut().ambient = 0;
         let screen = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & !0x40;
         self.runtime.decompress_animated_overworld_tiles(
             self.game,
@@ -286,7 +284,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             .overworld_load_palettes(self.game, bg, ENDING_SPRITE_PAL[k]);
         self.game.set_u8(at::HUD_PALETTE, 1);
         self.external(EndingCall::PaletteLoadHud);
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        if self.game.scene().step == 0 {
             self.external(EndingCall::TransferFontToCanvas)
         }
         self.external(EndingCall::OverworldLoadPalettesInner);
@@ -294,23 +292,23 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) >= 128 {
             self.external(EndingCall::PaletteSetOwBgColor)
         }
-        self.game.set_u8(at::LAYER_MODE, 9);
-        self.inc8(at::SUBSUBMODULE_INDEX);
+        self.game.display_mut().layer_mode = 9;
+        at::count(&mut self.game.scene_mut().substep);
     }
 
     pub fn credits_load_scene_overworld_overlay(&mut self) {
         self.external(EndingCall::OverworldLoadOverlays2);
-        self.game.set_u8(at::MUSIC_CONTROL, 0);
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
-        self.dec8(at::SUBMODULE_INDEX);
-        self.inc8(at::SUBSUBMODULE_INDEX);
+        self.game.sounds_mut().song = 0;
+        self.game.sounds_mut().ambient = 0;
+        at::count_down(&mut self.game.scene_mut().step);
+        at::count(&mut self.game.scene_mut().substep);
     }
 
     pub fn credits_load_scene_overworld_load_map(&mut self) {
         self.external(EndingCall::OverworldLoadAndBuildScreen);
         self.credits_prep_and_load_sprites();
         self.game.set_u16(at::SEQUENCE_COUNTER, 0);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
     }
 
     pub fn credits_load_cool_background(&mut self) {
@@ -327,13 +325,13 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::OverworldLoadOverlays2);
         self.game.camera_mut().front_y = 0;
         self.game.camera_mut().front_x = 0;
-        self.dec8(at::SUBMODULE_INDEX);
+        at::count_down(&mut self.game.scene_mut().step);
     }
 
     pub fn credits_load_scene_dungeon(&mut self) {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
-        let k = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let k = (self.game.scene().step >> 1) as usize;
         self.game.set_u16(at::WHICH_ENTRANCE, ENDING_TAB1[k]);
         self.external(EndingCall::DungeonLoadEntrance);
         self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
@@ -355,15 +353,15 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::InitializeTilesets);
         self.game.set_u8(at::PALETTE_SP6R_INDOORS, 10);
         self.external(EndingCall::DungeonLoadPalettes);
-        self.game.set_u8(at::LAYER_MODE, 9);
+        self.game.display_mut().layer_mode = 9;
         self.game.set_u16(at::SEQUENCE_COUNTER, 0);
-        self.game.set_u8(at::BRIGHTNESS, 0);
-        self.inc8(at::SUBMODULE_INDEX);
+        self.game.display_mut().brightness = 0;
+        at::count(&mut self.game.scene_mut().step);
         self.credits_prep_and_load_sprites();
     }
 
     pub fn credits_load_next_scene_overworld(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self.credits_load_scene_overworld_prep_gfx(),
             1 => self.credits_load_scene_overworld_overlay(),
             2 => self.credits_load_scene_overworld_load_map(),
@@ -381,7 +379,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u16(at::CEL_REGION_BASE, 0x30);
         self.game.set_u16(at::CEL_REGION_BASE + 0x2, 0x1d0);
         self.game.set_u16(at::CEL_REGION_BASE + 0x4, 0);
-        match self.game.get_u8(at::SUBMODULE_INDEX) {
+        match self.game.scene().step {
             0 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 24 | 26 | 28 | 30 => {
                 self.credits_load_next_scene_overworld()
             }
@@ -437,17 +435,17 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             1 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
-                if self.game.get_u8(at::SUBMODULE_INDEX) == 10 {
+                if self.game.scene().step == 10 {
                     self.game.set_u16(at::OVERWORLD_SCREEN_INDEX, 91);
-                    self.game.set_u8(at::PLAYER_IS_INDOORS, 0);
-                    self.game.set_u8(at::MAIN_MODULE_INDEX, 24);
-                    self.game.set_u8(at::SUBMODULE_INDEX, 0);
+                    self.game.scene_mut().indoors = 0;
+                    self.game.scene_mut().module = 24;
+                    self.game.scene_mut().step = 0;
                     self.game.set_u8(at::OVERWORLD_MAP_STATE, 2)
                 }
             }
             2 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
-                if self.dec8(at::BRIGHTNESS) == 0 {
+                if at::count_down(&mut self.game.display_mut().brightness) == 0 {
                     self.external(EndingCall::EnableForceBlank);
                     self.inc8(at::OVERWORLD_MAP_STATE);
                     self.external(EndingCall::HudRebuildIndoor);
@@ -460,27 +458,27 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.set_u8(at::BIRDTRAVEL_VAR1 + 0x1, 0);
                 self.external(EndingCall::FluteMenuLoadSelectedScreen);
                 self.external(EndingCall::LoadOwMusicIfNeeded);
-                self.game.set_u8(at::MUSIC_CONTROL, 9);
+                self.game.sounds_mut().song = 9;
             }
             4 => {
                 self.external(EndingCall::OverworldLoadOverlayAndMap);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0)
+                self.game.scene_mut().substep = 0
             }
             5 => {
-                if self.inc8(at::BRIGHTNESS) == 15 {
+                if at::count(&mut self.game.display_mut().brightness) == 15 {
                     self.game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
                     self.game.set_u8(at::FLAG_UNK1, 0);
                     self.external(EndingCall::SpriteSpawnBatCrashCutscene);
                     self.game.hero_mut().facing = 2;
-                    self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 9);
-                    self.game.set_u8(at::PLAYER_IS_INDOORS, 0);
+                    self.game.scene_mut().interrupted = 9;
+                    self.game.scene_mut().indoors = 0;
                     self.inc8(at::OVERWORLD_MAP_STATE);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 128);
+                    self.game.scene_mut().substep = 128;
                     self.game.set_u8(at::CUR_PALACE_INDEX_X2, 255)
                 }
             }
             7 => {
-                if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
+                if at::count_down(&mut self.game.scene_mut().substep) == 0 {
                     self.inc8(at::OVERWORLD_MAP_STATE);
                 }
             }
@@ -491,11 +489,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
 
     pub fn module19_triforce_room(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => {
                 self.external(EndingCall::LinkResetPropertiesA);
                 self.game.hero_mut().moves_towards = 0;
-                self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+                self.game.sounds_mut().song = 0xf1;
                 self.external(EndingCall::ResetTransitionPropsAndAdvanceResetInterface)
             }
             1 => {
@@ -510,9 +508,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.external(EndingCall::PaletteRevertTranslucencySwap);
                 self.external(EndingCall::OverworldEnterSpecialArea);
                 self.external(EndingCall::OverworldLoadOverlays2);
-                self.inc8(at::SUBSUBMODULE_INDEX);
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
-                self.game.set_u8(at::SUBMODULE_INDEX, 0)
+                at::count(&mut self.game.scene_mut().substep);
+                self.game.scene_mut().module = 25;
+                self.game.scene_mut().step = 0
             }
             3 => {
                 self.game.set_u8(at::MAIN_TILE_THEME_INDEX, 36);
@@ -522,25 +520,25 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.runtime.overworld_load_area_palettes_ex(self.game, 4);
                 self.runtime.overworld_load_palettes(self.game, 14, 0);
                 self.external(EndingCall::SpecialOverworldCopyPalettesToCache);
-                self.inc8(at::SUBSUBMODULE_INDEX);
+                at::count(&mut self.game.scene_mut().substep);
             }
             4 => {
-                let s = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+                let s = self.game.scene().substep;
                 self.external(EndingCall::Module0802LoadAndAdvance);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, s + 1);
-                self.game.set_u8(at::BRIGHTNESS, 15);
+                self.game.scene_mut().substep = s + 1;
+                self.game.display_mut().brightness = 15;
                 self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
                 self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
-                self.game.set_u8(at::BLEND_CONTROL, 2);
-                self.game.set_u8(at::BLEND_MODE, 50);
-                self.game.set_u8(at::MOSAIC_LEVEL, 240);
+                self.game.display_mut().blend_control = 2;
+                self.game.display_mut().blend_mode = 50;
+                self.game.display_mut().mosaic_level = 240;
                 self.game.set_u8(at::FRONT_SCROLL_X + 1, 1);
                 self.game.hero_mut().set_y_low(236);
                 self.game.hero_mut().set_x_low(120);
                 self.game.hero_mut().layer = 2;
-                self.game.set_u8(at::MUSIC_CONTROL, 32);
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
-                self.game.set_u8(at::SUBMODULE_INDEX, 0)
+                self.game.sounds_mut().song = 32;
+                self.game.scene_mut().module = 25;
+                self.game.scene_mut().step = 0
             }
             5 => {
                 self.game.hero_mut().direction = 8;
@@ -550,18 +548,17 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.game.hero_mut().direction = 0;
                     self.game.hero_mut().last_direction = 0;
                     self.game.hero_mut().pose_step = 0;
-                    self.inc8(at::SUBSUBMODULE_INDEX);
+                    at::count(&mut self.game.scene_mut().substep);
                 }
             }
             6 => {
                 if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) & 1 == 0
-                    && self.game.get_u8(at::MOSAIC_LEVEL) != 0
+                    && self.game.display().mosaic_level != 0
                 {
                     self.add8(at::MOSAIC_LEVEL, 0xf0)
                 }
-                self.game.set_u8(at::LAYER_MODE, 9);
-                self.game
-                    .set_u8(at::MOSAIC, self.game.get_u8(at::MOSAIC_LEVEL) | 7);
+                self.game.display_mut().layer_mode = 9;
+                self.game.display_mut().mosaic = self.game.display().mosaic_level | 7;
                 self.external(EndingCall::ApplyPaletteFilterBounce)
             }
             7 => {
@@ -570,32 +567,32 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.external(EndingCall::MainShowTextMessage);
                 self.external(EndingCall::RenderText);
                 self.game.set_u8(at::SEQUENCE_COUNTER, 0x80);
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
-                self.inc8(at::SUBSUBMODULE_INDEX);
+                self.game.scene_mut().module = 25;
+                at::count(&mut self.game.scene_mut().substep);
             }
             8 | 10 => {
                 self.advance_polyhedral();
-                if self.game.get_u8(at::SUBSUBMODULE_INDEX) == 11 {
-                    self.game.set_u8(at::MUSIC_CONTROL, 33);
-                    self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
+                if self.game.scene().substep == 11 {
+                    self.game.sounds_mut().song = 33;
+                    self.game.scene_mut().module = 25;
                     self.game.hero_mut().direction = 0;
                     self.game.hero_mut().last_direction = 0;
-                    self.inc8(at::SUBMODULE_INDEX);
+                    at::count(&mut self.game.scene_mut().step);
                 }
             }
             9 => {
                 self.advance_polyhedral();
                 self.external(EndingCall::RenderText);
-                if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+                if self.game.scene().step == 0 {
                     self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-                    self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
-                    self.inc8(at::SUBSUBMODULE_INDEX);
+                    self.game.scene_mut().module = 25;
+                    at::count(&mut self.game.scene_mut().substep);
                 }
             }
             11 => {
                 self.advance_polyhedral();
                 self.external(EndingCall::TriforceRoomLinkApproachTriforce);
-                if self.game.get_u8(at::SUBSUBMODULE_INDEX) == 12 {
+                if self.game.scene().substep == 12 {
                     self.game.hero_mut().direction = 0;
                     self.game.hero_mut().last_direction = 0
                 }
@@ -604,22 +601,22 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.advance_polyhedral();
                 if self.dec8(at::SEQUENCE_COUNTER) == 0 {
                     self.external(EndingCall::PaletteAnimGetMasterSword2);
-                    self.inc8(at::SUBMODULE_INDEX);
+                    at::count(&mut self.game.scene_mut().step);
                 }
             }
             13 => {
                 self.advance_polyhedral();
                 self.external(EndingCall::PaletteFilterBlindingWhiteTriforce);
                 if self.game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN) == 255 {
-                    self.inc8(at::SUBSUBMODULE_INDEX);
+                    at::count(&mut self.game.scene_mut().substep);
                 }
             }
             14 => {
-                if self.dec8(at::BRIGHTNESS) == 0 {
-                    self.game.set_u8(at::MAIN_MODULE_INDEX, 26);
-                    self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-                    self.game.set_u8(at::SPLIT_LINE_FLAG, 255);
+                if at::count_down(&mut self.game.display_mut().brightness) == 0 {
+                    self.game.scene_mut().module = 26;
+                    self.game.scene_mut().step = 0;
+                    self.game.scene_mut().substep = 0;
+                    self.game.display_mut().split_line_flag = 255;
                     self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
                     self.game.set_u8(at::POLYHEDRAL_CHANGED, 0);
                     self.game.world_state_mut().world = 0
@@ -628,7 +625,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             _ => {}
         }
         self.copy_scroll();
-        let s = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let s = self.game.scene().substep;
         if !(7..11).contains(&s) {
             self.external(EndingCall::LinkHandleVelocity);
             self.external(EndingCall::LinkHandleMovingAnimationFullLongEntry)
@@ -637,15 +634,15 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
 
     pub fn intro_initialize_background_settings(&mut self) {
-        self.game.set_u8(at::LAYER_MODE, 9);
-        self.game.set_u8(at::MOSAIC, 0);
+        self.game.display_mut().layer_mode = 9;
+        self.game.display_mut().mosaic = 0;
         self.runtime
             .set_layer_map(Layer::Front, LayerMap::large(0x1000));
         self.runtime.set_layer_map(Layer::Back, LayerMap::large(0));
         self.runtime
             .set_layer_map(Layer::Text, LayerMap::large(0x6000));
-        self.game.set_u8(at::BLEND_MODE, 32);
-        self.game.set_u8(at::TINT_RED, 32);
+        self.game.display_mut().blend_mode = 32;
+        self.game.display_mut().tint_red = 32;
         self.game.set_u8(at::TINT_RED + 1, 64);
         self.game.set_u8(at::TINT_RED + 2, 128);
     }
@@ -661,12 +658,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.game
                 .set_u16(at::MAIN_PALETTE_BUFFER + 0x1a0 + i * 2, v)
         }
-        self.inc8(at::COLORS_CHANGED);
+        at::count(&mut self.game.display_mut().colors_changed);
     }
     pub fn intro_init_gfx_helper(&mut self) {
         self.polyhedral_initialize_thread();
         self.load_triforce_sprite_palette();
-        self.game.set_u8(at::SPLIT_LINE, 0x90);
+        self.game.display_mut().split_line = 0x90;
         self.game.set_u8(at::POLY_CONFIG1, 255);
         self.game.set_u8(at::POLY_BASE_X, 32);
         self.game.set_u8(at::POLY_BASE_Y, 32);
@@ -680,12 +677,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.bytes_at_mut(at::INTRO_STEP_INDEX, 112).fill(0);
     }
     pub fn intro_setup_screen(&mut self) {
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0x80);
+        self.game.display_mut().hold_updates = 0x80;
         self.external(EndingCall::EnableForceBlank);
-        self.game.set_u8(at::VISIBLE_LAYERS, 16);
-        self.game.set_u8(at::BLEND_LAYERS, 0);
+        self.game.display_mut().visible_layers = 16;
+        self.game.display_mut().blend_layers = 0;
         self.intro_initialize_background_settings();
-        self.game.set_u8(at::BLEND_CONTROL, 0x20);
+        self.game.display_mut().blend_control = 0x20;
         self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 20);
         self.external(EndingCall::GraphicsLoadChrHalfSlot);
         self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
@@ -706,7 +703,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn module00_intro(&mut self, enhanced_features0: u32) {
         let skip = if enhanced_features0 & 128 != 0 { 4 } else { 8 };
-        let sm = self.game.get_u8(at::SUBMODULE_INDEX);
+        let sm = self.game.scene().step;
         if sm >= skip && self.joy_skip() {
             self.fade_music_and_reset_save_file_mirror();
             return;
@@ -725,19 +722,19 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn intro_init(&mut self) {
         self.intro_setup_screen();
-        self.game.set_u8(at::BRIGHTNESS, 15);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        self.inc8(at::COLORS_CHANGED);
-        self.inc8(at::SUBMODULE_INDEX);
-        self.game.set_u8(at::SOUND_EFFECT_2, 10);
+        self.game.display_mut().brightness = 15;
+        self.game.scene_mut().substep = 0;
+        at::count(&mut self.game.display_mut().colors_changed);
+        at::count(&mut self.game.scene_mut().step);
+        self.game.sounds_mut().effect_b = 10;
         self.intro_init_continue();
     }
     pub fn intro_init_continue(&mut self) {
         self.intro_display_logo();
-        let t = self.game.get_u8(at::SUBSUBMODULE_INDEX);
-        self.inc8(at::SUBSUBMODULE_INDEX);
+        let t = self.game.scene().substep;
+        at::count(&mut self.game.scene_mut().substep);
         if t >= 11 {
-            if self.dec8(at::BRIGHTNESS) == 0 {
+            if at::count_down(&mut self.game.display_mut().brightness) == 0 {
                 self.intro_initialize_memory_darken();
             }
             return;
@@ -785,35 +782,35 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
         self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
         self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
-        self.inc8(at::SUBMODULE_INDEX);
+        at::count(&mut self.game.scene_mut().step);
     }
     pub fn intro_zelda_fadein(&mut self) {
         self.intro_handle_all_triforce_animations();
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if self.game.scene().frame & 1 == 0 {
             return;
         }
         self.external(EndingCall::PaletteFadeIntroOneStep);
         let p = self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN);
         if p == 0 {
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 42);
-            self.inc8(at::SUBMODULE_INDEX);
+            self.game.scene_mut().substep = 42;
+            at::count(&mut self.game.scene_mut().step);
             self.intro_setup_sword_and_intro_flash();
         } else if p == 13 {
-            self.game.set_u8(at::VISIBLE_LAYERS, 0x15);
-            self.game.set_u8(at::BLEND_LAYERS, 0)
+            self.game.display_mut().visible_layers = 0x15;
+            self.game.display_mut().blend_layers = 0
         }
     }
     pub fn intro_fade_in_bg(&mut self, features: u32) {
         self.intro_periodic_sword_and_intro_flash(features);
         self.intro_handle_all_triforce_animations();
         if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
-            if self.game.get_u8(at::FRAME_COUNTER) & 1 != 0 {
+            if self.game.scene().frame & 1 != 0 {
                 self.external(EndingCall::PaletteFadeIntro2)
             }
         } else if self.joy_skip() {
             self.fade_music_and_reset_save_file_mirror()
-        } else if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
-            self.inc8(at::SUBMODULE_INDEX);
+        } else if at::count_down(&mut self.game.scene_mut().substep) == 0 {
+            at::count(&mut self.game.scene_mut().step);
         }
     }
     pub fn intro_sword_coming_down(&mut self, features: u32) {
@@ -821,12 +818,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u8(at::INTRO_DID_RUN_STEP, 0);
         self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
         self.intro_periodic_sword_and_intro_flash(features);
-        if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
-            self.inc8(at::SUBMODULE_INDEX);
-            self.game.set_u8(at::BLEND_CONTROL, 2);
-            self.game.set_u8(at::BLEND_MODE, 0x22);
+        if at::count_down(&mut self.game.scene_mut().substep) == 0 {
+            at::count(&mut self.game.scene_mut().step);
+            self.game.display_mut().blend_control = 2;
+            self.game.display_mut().blend_mode = 0x22;
             self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
-            self.game.set_u8(at::BLEND_LAYERS, 2)
+            self.game.display_mut().blend_layers = 2
         }
     }
     pub fn intro_wait_player(&mut self, features: u32) {
@@ -834,25 +831,25 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u8(at::INTRO_DID_RUN_STEP, 0);
         self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
         self.intro_periodic_sword_and_intro_flash(features);
-        if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
-            self.inc8(at::SUBMODULE_INDEX);
-            self.game.set_u8(at::MAIN_MODULE_INDEX, 20);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        if at::count_down(&mut self.game.scene_mut().substep) == 0 {
+            at::count(&mut self.game.scene_mut().step);
+            self.game.scene_mut().module = 20;
+            self.game.scene_mut().step = 0;
             self.game.hero_mut().set_x_low(0)
         }
     }
     pub fn fade_music_and_reset_save_file_mirror(&mut self) {
-        self.game.set_u8(at::SPLIT_LINE_FLAG, 255);
-        self.game.set_u8(at::VISIBLE_LAYERS, 0x15);
-        self.game.set_u8(at::BLEND_LAYERS, 0);
-        self.game.set_u8(at::PLAYER_IS_INDOORS, 0);
-        self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+        self.game.display_mut().split_line_flag = 255;
+        self.game.display_mut().visible_layers = 0x15;
+        self.game.display_mut().blend_layers = 0;
+        self.game.scene_mut().indoors = 0;
+        self.game.sounds_mut().song = 0xf1;
         self.external(EndingCall::SetBackdropcolorBlack);
         self.game.clear_hero_working_state();
         self.game.bytes_mut().clear_save_block();
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 1);
+        self.game.scene_mut().module = 1;
         self.game.set_u8(at::DEATH_VAR4, 1);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.scene_mut().step = 0;
     }
     pub fn intro_initialize_triforce_poly_thread(&mut self) {
         self.external(EndingCall::LoadCommonSprites);
@@ -863,8 +860,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
         self.game.set_u8(at::INTRO_INITED + 4, 1);
         self.game.set_u8(at::INTRO_SUBTYPE + 4, 2);
-        self.game.set_u8(at::BRIGHTNESS, 15);
-        self.inc8(at::SUBMODULE_INDEX);
+        self.game.display_mut().brightness = 15;
+        at::count(&mut self.game.scene_mut().step);
     }
     pub fn intro_handle_all_triforce_animations(&mut self) {
         self.inc8(at::INTRO_FRAME_CTR);
@@ -905,10 +902,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.add8(at::POLY_A, 3);
                 let p = self.game.get_u8(at::POLY_CONFIG1);
                 if p < 225 {
-                    self.game.set_u8(at::SUBMODULE_INDEX, 4)
+                    self.game.scene_mut().step = 4
                 }
                 if p == 113 {
-                    self.game.set_u8(at::MUSIC_CONTROL, 1)
+                    self.game.sounds_mut().song = 1
                 }
             }
             2 => {
@@ -935,14 +932,14 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.set_u8(at::INTRO_INITED + 5, 1);
                     self.game.set_u8(at::INTRO_SUBTYPE + 5, 3);
-                    self.game.set_u8(at::VISIBLE_LAYERS, 0x10);
-                    self.game.set_u8(at::BLEND_LAYERS, 5);
-                    self.game.set_u8(at::BLEND_CONTROL, 2);
-                    self.game.set_u8(at::BLEND_MODE, 0x31);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-                    self.inc8(at::COLORS_CHANGED);
-                    self.game.set_u8(at::PENDING_MAP_STRIPES, 3);
-                    self.inc8(at::SUBMODULE_INDEX);
+                    self.game.display_mut().visible_layers = 0x10;
+                    self.game.display_mut().blend_layers = 5;
+                    self.game.display_mut().blend_control = 2;
+                    self.game.display_mut().blend_mode = 0x31;
+                    self.game.scene_mut().substep = 0;
+                    at::count(&mut self.game.display_mut().colors_changed);
+                    self.game.display_mut().pending_map_stripes = 3;
+                    at::count(&mut self.game.scene_mut().step);
                 }
             }
             _ => {}
@@ -1246,7 +1243,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.load_triforce_sprite_palette();
         self.intro_copy_sprite_type4_to_cel(k);
         self.animate_scene_sprite_move_triangle(k);
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 36 {
+        if self.game.scene().step != 36 {
             self.game.set_u8(at::INTRO_STATE + k, 0)
         } else if self.game.get_u8(at::INTRO_STATE + k) != 80 {
             self.inc8(at::INTRO_STATE + k);
@@ -1262,8 +1259,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.game.set_u8(at::INTRO_INITED + k, 1);
             self.game.set_u8(at::INTRO_SUBTYPE + k, (4 + k) as u8)
         }
-        self.game.set_u8(at::BRIGHTNESS, 15);
-        self.inc8(at::SUBMODULE_INDEX);
+        self.game.display_mut().brightness = 15;
+        at::count(&mut self.game.scene_mut().step);
     }
     pub fn credits_initialize_polyhedral(&mut self) {
         self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
@@ -1274,8 +1271,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.game.set_u8(at::INTRO_INITED + k, 1);
             self.game.set_u8(at::INTRO_SUBTYPE + k, 7)
         }
-        self.game.set_u8(at::BRIGHTNESS, 15);
-        self.inc8(at::SUBMODULE_INDEX);
+        self.game.display_mut().brightness = 15;
+        at::count(&mut self.game.scene_mut().step);
     }
     pub fn advance_polyhedral(&mut self) {
         self.triforce_room_handle_poly();
@@ -1293,13 +1290,13 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 if self.game.get_u8(at::POLY_CONFIG1) < 2 {
                     self.game.set_u8(at::POLY_CONFIG1, 0);
                     self.inc8(at::INTRO_STEP_INDEX);
-                    self.inc8(at::SUBSUBMODULE_INDEX);
+                    at::count(&mut self.game.scene_mut().substep);
                 }
                 self.add8(at::POLY_B, 2);
                 self.add8(at::POLY_A, 1)
             }
             1 => {
-                if self.game.get_u8(at::SUBSUBMODULE_INDEX) >= 10 {
+                if self.game.scene().substep >= 10 {
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.set_u8(at::INTRO_Y_VEL + 1, 5)
                 }
@@ -1316,11 +1313,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 {
                     self.game.set_u8(at::POLY_A, 0);
                     self.game.set_u8(at::POLY_B, 0);
-                    self.inc8(at::SUBSUBMODULE_INDEX);
+                    at::count(&mut self.game.scene_mut().substep);
                     self.inc8(at::INTRO_STEP_INDEX);
-                    self.game.set_u8(at::SOUND_EFFECT_1, 44);
+                    self.game.sounds_mut().effect_a = 44;
                     self.game.set_u16(at::MAIN_PALETTE_BUFFER + 0x1ae, 0x7fff);
-                    self.inc8(at::COLORS_CHANGED);
+                    at::count(&mut self.game.display_mut().colors_changed);
                     self.game.set_u8(at::INTRO_STEP_TIMER, 6);
                     finished = true;
                 }
@@ -1333,7 +1330,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 if self.dec8(at::INTRO_STEP_TIMER) == 0 {
                     self.game
                         .set_u16(at::MAIN_PALETTE_BUFFER + 0x1ae, POLYHEDRAL_PALETTE[7]);
-                    self.inc8(at::COLORS_CHANGED);
+                    at::count(&mut self.game.display_mut().colors_changed);
                     self.inc8(at::INTRO_STEP_INDEX);
                 }
             }
@@ -1406,11 +1403,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
         if yp != 30 {
             if yp == 0xffbe {
-                self.game.set_u8(at::SOUND_EFFECT_1, 1)
+                self.game.sounds_mut().effect_a = 1
             } else if yp == 14 {
                 self.game.set_u16(at::INTRO_SWORD_24, 0);
                 self.game.set_u8(at::INTRO_TIMES_PAL_FLASH, 0x20);
-                self.game.set_u8(at::SOUND_EFFECT_1, 0x2c)
+                self.game.sounds_mut().effect_a = 0x2c
             }
             self.game.set_u16(at::SEQUENCE_COUNTER, yp.wrapping_add(16))
         }
@@ -1480,7 +1477,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.game.set_sprite_flags5(k, 0);
             self.game.set_sprite_deflection_bits(k, 0)
         }
-        let scene = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let scene = (self.game.scene().step >> 1) as usize;
         let idx = ENDING_SPRITES_IDX[scene] as usize;
         let num = ENDING_SPRITES_IDX[scene + 1] as usize - idx;
         let dungeon = matches!(scene, 1 | 10 | 11);
@@ -1600,7 +1597,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.dec8_sprite(SpriteField::MainDelay, k);
             }
         }
-        let i = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let i = (self.game.scene().step >> 1) as usize;
         self.game.hero_mut().step_x = 0;
         self.game.hero_mut().step_y = 0;
         let r = self.game.get_u16(at::SEQUENCE_COUNTER);
@@ -1621,7 +1618,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.dec8_sprite(SpriteField::MainDelay, k);
             }
         }
-        let i = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let i = (self.game.scene().step >> 1) as usize;
         let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= 0x40 && r & 1 == 0 {
             if self.game.camera().back_y != ENDING_TARGET_Y[i] {
@@ -1647,25 +1644,25 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             0x480, 0x400, 0x250, 0x500,
         ];
         self.credits_draw_scene_sprites();
-        let k = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let k = (self.game.scene().step >> 1) as usize;
         let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= LIMIT[k] {
-            if r & 1 == 0 && self.dec8(at::BRIGHTNESS) == 0 {
-                self.inc8(at::SUBMODULE_INDEX);
+            if r & 1 == 0 && at::count_down(&mut self.game.display_mut().brightness) == 0 {
+                at::count(&mut self.game.scene_mut().step);
             } else {
                 self.game.set_u16(at::SEQUENCE_COUNTER, r.wrapping_add(1))
             }
         } else {
-            if r & 1 == 0 && self.game.get_u8(at::BRIGHTNESS) != 15 {
-                self.inc8(at::BRIGHTNESS);
+            if r & 1 == 0 && self.game.display().brightness != 15 {
+                at::count(&mut self.game.display_mut().brightness);
             }
             self.game.set_u16(at::SEQUENCE_COUNTER, r.wrapping_add(1))
         }
         self.copy_scroll()
     }
     fn credits_draw_scene_sprites(&mut self) {
-        let scene = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
-        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        let scene = (self.game.scene().step >> 1) as usize;
+        let frame = self.game.scene().frame;
         let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         match scene {
             0 => {
@@ -1791,9 +1788,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             5 => {
                 if r == 0x200 {
-                    self.game.set_u8(at::SOUND_EFFECT_1, 1)
+                    self.game.sounds_mut().effect_a = 1
                 } else if r == 0x208 {
-                    self.game.set_u8(at::SOUND_EFFECT_1, 0x2c)
+                    self.game.sounds_mut().effect_a = 0x2c
                 }
                 if r.wrapping_sub(0x208) < 0x30 {
                     self.credits_sprite_draw_add_sparkle(2, 10, r.wrapping_sub(0x208) as u8)
@@ -1827,7 +1824,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.game.set_sprite_ai_state(k, [3, 1, 1][k]);
                     let j = if r >= 0x26f { k + 3 } else { k };
                     if r == 0x26f {
-                        self.game.set_u8(at::SOUND_EFFECT_2, 0x21)
+                        self.game.sounds_mut().effect_b = 0x21
                     }
                     self.game.set_sprite_graphics(k, [0, 5, 5, 1, 6, 6][j]);
                     self.game.set_sprite_cel_flags(k, 0x33);
@@ -2312,12 +2309,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_sprite_graphics(
             k,
             if a == 255 {
-                self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1
+                self.game.scene().frame >> 3 & 1
             } else {
                 a
             },
         );
-        if (j < 5 || (10..15).contains(&j)) && self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if (j < 5 || (10..15).contains(&j)) && self.game.scene().frame & 1 == 0 {
             self.inc8_sprite(SpriteField::YLow, k);
         }
     }
@@ -2388,7 +2385,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         if self.game.sprite(k).velocity_x() == [0x20, 0xe0][j] {
             self.inc8_sprite(SpriteField::ScratchD, k);
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if self.game.scene().frame & 1 == 0 {
             let j = (self.game.sprite(k).head_direction() & 1) as usize;
             self.add8_sprite(SpriteField::VelocityY, k, if j != 0 { 255 } else { 1 });
             if self.game.sprite(k).velocity_y() == [0x10, 0xf0][j] {
@@ -2401,11 +2398,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
         self.runtime.cel_allocate_region_a(self.game, bytes);
         self.runtime.sprite_get_16_bit_coords(self.game, k);
-        let saved = self.game.get_u8(at::SUBMODULE_INDEX);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        let saved = self.game.scene().step;
+        self.game.scene_mut().step = 0;
         self.game.set_sprite_state(k, 9);
         self.runtime.sprite_active_main(self.game, k);
-        self.game.set_u8(at::SUBMODULE_INDEX, saved);
+        self.game.scene_mut().step = saved;
     }
     pub fn credits_sprite_draw_preexisting_sprite_draw(&mut self, k: usize, bytes: u8) {
         self.runtime.cel_allocate_region_a(self.game, bytes);
@@ -2435,11 +2432,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::TransferFontToCanvas);
         self.credits_load_cool_background();
         self.credits_initialize_polyhedral();
-        self.game.set_u8(at::BRIGHTNESS, 128);
+        self.game.display_mut().brightness = 128;
         self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
         self.game.set_u8(at::HUD_PALETTE, 1);
         self.external(EndingCall::PaletteLoadHud);
-        self.inc8(at::COLORS_CHANGED);
+        at::count(&mut self.game.display_mut().colors_changed);
         self.game.set_u16(at::DEATHS_PER_PALACE + 4 * 2, 0);
         let ds = self.game.get_u16(at::DEATH_SAVE_COUNTER);
         self.game.set_u16(
@@ -2466,8 +2463,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         ] {
             self.game.set_u16(a, 0);
         }
-        self.game.set_u8(at::VISIBLE_LAYERS, 0x16);
-        self.game.set_u8(at::BLEND_LAYERS, 0);
+        self.game.display_mut().visible_layers = 0x16;
+        self.game.display_mut().blend_layers = 0;
         self.game.set_u16(at::SEQUENCE_COUNTER, 0x6800);
         self.game.set_u16(at::SEQUENCE_TIMER, 0);
         self.game.set_u16(at::INTRO_SWORD_20, 0);
@@ -2476,25 +2473,25 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.camera_mut().text_y = 0;
         self.game.camera_mut().text_x = 0;
         self.credits_add_next_attribution();
-        self.game.set_u8(at::MUSIC_CONTROL, 0x22);
-        self.game.set_u8(at::BLEND_CONTROL, 0);
-        self.game.set_u8(at::BLEND_MODE, 162);
+        self.game.sounds_mut().song = 0x22;
+        self.game.display_mut().blend_control = 0;
+        self.game.display_mut().blend_mode = 162;
         self.runtime
             .set_layer_map(Layer::Back, LayerMap::large(0x1000));
-        self.game.set_u8(at::TINT_RED, 0x3f);
+        self.game.display_mut().tint_red = 0x3f;
         self.game.set_u8(at::TINT_RED + 1, 0x5f);
         self.game.set_u8(at::TINT_RED + 2, 0x9f);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 64);
-        self.game.set_u8(at::BRIGHTNESS, 0);
+        self.game.scene_mut().substep = 64;
+        self.game.display_mut().brightness = 0;
         self.runtime.credits_raster_setup(self.game);
-        self.game.set_u8(at::RASTER_EFFECTS, 0x80);
+        self.game.display_mut().raster_effects = 0x80;
         self.copy_scroll();
     }
     pub fn credits_fade_color_and_begin_animating(&mut self) {
         self.credits_fade_out_fixed_col();
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
+        self.game.display_mut().hold_updates = 1;
         self.credits_animate_the_triangles();
-        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+        if self.game.scene().frame & 3 == 0 {
             let x = self.game.camera().back_x.wrapping_add(1);
             self.game.camera_mut().back_x = x;
             if x == 0xc00 {
@@ -2510,7 +2507,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             let y = self.game.camera().text_y;
             if y == 3288 {
                 self.game.set_u16(at::SEQUENCE_COUNTER, 0x80);
-                self.inc8(at::SUBMODULE_INDEX);
+                at::count(&mut self.game.scene_mut().step);
             } else {
                 let y = y.wrapping_add(1);
                 self.game.camera_mut().text_y = y;
@@ -2584,13 +2581,13 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game
             .set_u16(at::TILE_EDITS_LENGTH, d.offset_from(at::TILE_EDITS) as u16);
         self.game.set_u8(d, 0xff);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
     pub fn credits_add_ending_sequence_text(&mut self) {
         let map = self.runtime.ending_map_data().to_vec();
         let text = self.runtime.ending_scene_text().to_vec();
         let offs = self.runtime.ending_scene_offsets().to_vec();
-        let scene = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
+        let scene = (self.game.scene().step >> 1) as usize;
         if map.len() <= 159 || scene + 1 >= offs.len() {
             return;
         }
@@ -2618,11 +2615,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game
             .set_u16(at::TILE_EDITS_LENGTH, d.offset_from(at::TILE_EDITS) as u16);
         self.game.set_u8(d, 0xff);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
     pub fn credits_fade_out_fixed_col(&mut self) {
-        if self.dec8(at::SUBSUBMODULE_INDEX) == 0 {
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 16);
+        if at::count_down(&mut self.game.scene_mut().substep) == 0 {
+            self.game.scene_mut().substep = 16;
             for (i, target) in [32, 64, 128].iter().enumerate() {
                 if self.game.get_u8(at::TINT_RED + i) != *target {
                     self.dec8(at::TINT_RED + i);
@@ -2632,8 +2629,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn credits_brighten_triangles(&mut self) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 15 == 0 && self.inc8(at::BRIGHTNESS) == 15 {
-            self.inc8(at::SUBMODULE_INDEX);
+        if self.game.scene().frame & 15 == 0
+            && at::count(&mut self.game.display_mut().brightness) == 15
+        {
+            at::count(&mut self.game.scene_mut().step);
         }
         self.credits_animate_the_triangles()
     }
@@ -2642,7 +2641,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
             self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
             self.game.set_u16(at::MOSAIC_TARGET_LEVEL, 0x1f);
-            self.inc8(at::SUBMODULE_INDEX);
+            at::count(&mut self.game.scene_mut().step);
             self.game.set_u16(at::SEQUENCE_COUNTER, 0xc0);
             self.game.set_u16(at::SEQUENCE_TIMER, 0)
         }
@@ -2662,14 +2661,14 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.credits_animate_the_triangles();
             return;
         }
-        self.inc8(at::SUBMODULE_INDEX);
+        at::count(&mut self.game.scene_mut().step);
         self.external(EndingCall::PaletteFilterWishPondsInner)
     }
     pub fn credits_fade_in_the_end(&mut self) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+        if self.game.scene().frame & 7 == 0 {
             self.external(EndingCall::PaletteFilterSp5F);
             if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 0 {
-                self.inc8(at::SUBMODULE_INDEX);
+                at::count(&mut self.game.scene_mut().step);
             }
         }
         self.credits_hang_forever()
@@ -2697,8 +2696,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u8(at::POLY_VAR1, 32);
         self.game.set_u8(at::POLY_WHICH_MODEL, 0);
         self.game.set_u8(at::POLY_A, 16);
-        self.game.set_u8(at::BLEND_LAYERS, 0);
-        self.game.set_u8(at::VISIBLE_LAYERS, 0x16)
+        self.game.display_mut().blend_layers = 0;
+        self.game.display_mut().visible_layers = 0x16
     }
 }
 
@@ -2957,7 +2956,7 @@ mod tests {
         struct Spy(Vec<(EndingCall, u8)>);
         impl EndingRuntime for Spy {
             fn call(&mut self, call: EndingCall, game: &mut Game<'_>) {
-                self.0.push((call, game.get_u8(at::BLEND_CONTROL)));
+                self.0.push((call, game.display().blend_control));
                 if matches!(
                     call,
                     EndingCall::LoadOverworldFromDungeon | EndingCall::OverworldEnterSpecialArea
@@ -2975,7 +2974,7 @@ mod tests {
         ] {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
-            game.set_u8(at::SUBMODULE_INDEX, submodule);
+            game.scene_mut().step = submodule;
             let mut spy = Spy(Vec::new());
             Ending {
                 game: &mut game,
@@ -2999,7 +2998,7 @@ mod tests {
                 (EndingCall::PaletteSetOwBgColor, 0x82),
             ]);
             assert_eq!(spy.0, expected);
-            assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
+            assert_eq!(game.scene().substep, 1);
         }
     }
 
@@ -3008,7 +3007,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBMODULE_INDEX, 2);
+        game.scene_mut().step = 2;
         game.set_u16(at::LINK_TRANSFER_VAR2 + 0x2, 0x1234);
         Ending {
             game: &mut game,
@@ -3023,7 +3022,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBMODULE_INDEX, 2);
+        game.scene_mut().step = 2;
         game.set_u16(at::DUNGEON_ROOM_INDEX2, 0x12);
         Ending {
             game: &mut game,
@@ -3050,7 +3049,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBMODULE_INDEX, 5);
+        game.scene_mut().step = 5;
         Ending {
             game: &mut game,
             runtime: &mut rt,
@@ -3064,7 +3063,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBMODULE_INDEX, 11);
+        game.scene_mut().step = 11;
         game.set_u8(at::LINK_TRANSFER_VAR3, 3);
         game.set_u8(at::LINK_TRANSFER_VAR4, 2);
         Ending {
@@ -3080,21 +3079,21 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBMODULE_INDEX, 12);
-        game.set_u8(at::SOUND_EFFECT_AMBIENT, 0x15);
+        game.scene_mut().step = 12;
+        game.sounds_mut().ambient = 0x15;
         Ending {
             game: &mut game,
             runtime: &mut rt,
         }
         .credits_load_scene_overworld_overlay();
-        assert_eq!(game.get_u8(at::SOUND_EFFECT_AMBIENT), 0);
+        assert_eq!(game.sounds().ambient, 0);
     }
     #[test]
     fn credits_scene_six_updates_current_object_for_each_sprite() {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBMODULE_INDEX, 13);
+        game.scene_mut().step = 13;
         game.set_u8(at::CUR_OBJECT_INDEX, 4);
         Ending {
             game: &mut game,
@@ -3119,7 +3118,7 @@ mod tests {
         }
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
-        game.set_u8(at::SUBMODULE_INDEX, 15);
+        game.scene_mut().step = 15;
         let mut spy = Spy(Vec::new());
         Ending {
             game: &mut game,
@@ -3133,7 +3132,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBMODULE_INDEX, 25);
+        game.scene_mut().step = 25;
         Ending {
             game: &mut game,
             runtime: &mut rt,
@@ -3215,8 +3214,8 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::SUBSUBMODULE_INDEX, 1);
-        game.set_u8(at::TINT_RED, 0x3f);
+        game.scene_mut().substep = 1;
+        game.display_mut().tint_red = 0x3f;
         {
             let mut e = Ending {
                 game: &mut game,
@@ -3224,8 +3223,8 @@ mod tests {
             };
             e.credits_fade_out_fixed_col()
         }
-        assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 16);
-        assert_eq!(game.get_u8(at::TINT_RED), 0x3e)
+        assert_eq!(game.scene().substep, 16);
+        assert_eq!(game.display().tint_red, 0x3e)
     }
     #[test]
     fn all_credit_draw_tables_have_exact_c_lengths() {

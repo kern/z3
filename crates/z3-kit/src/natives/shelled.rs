@@ -228,13 +228,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         {
             self.game.set_sprite_main_delay(k, 255);
             self.game.set_sprite_ai_state(k, 255);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x22);
+            self.game.sounds_mut().effect_b = 0x22;
             return;
         }
         self.shell_wags(k);
         self.shell_bumps(k);
         self.check_damage_to_and_from_link(k);
-        if self.game.get_u8(at::FRAME_COUNTER) & 63 == 0 {
+        if self.game.scene().frame & 63 == 0 {
             let (a, b) = self.beside_link(k);
             self.game.set_sprite_graphics(
                 k,
@@ -248,7 +248,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             );
         }
         if self.game.shell_startup_delay() != 0 {
-            if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+            if self.game.scene().frame & 1 == 0 {
                 self.game
                     .set_shell_startup_delay(self.game.shell_startup_delay().wrapping_sub(1));
             }
@@ -361,7 +361,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_ai_state(k, 3);
                     self.apply_speed_towards_link(k, 48);
                     self.game.set_sprite_main_delay(k, 64);
-                    self.game.set_u8(at::SOUND_EFFECT_2, 0x26);
+                    self.game.sounds_mut().effect_b = 0x26;
                 }
             }
             3 => {
@@ -528,8 +528,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         !j.wrapping_add(0x80)
                     },
                 );
-                if j >= 64 && self.game.get_u8(at::FRAME_COUNTER) & M[((j - 64) >> 3) as usize] == 0
-                {
+                if j >= 64 && self.game.scene().frame & M[((j - 64) >> 3) as usize] == 0 {
                     let x = (self.random() & 15) as i8 - 3;
                     let y = (self.random() & 15) as i8 + 12;
                     does(self, k, Head::Breathes(x, y));
@@ -602,7 +601,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             return;
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+        if self.game.scene().frame & 7 == 0 {
             self.sfx3(k, 0x31);
         }
         let s = self.game.sprite(k).subtype2().wrapping_add(1);
@@ -638,9 +637,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             let d = self.game.sprite(k).scratch_d() as usize;
             self.game.set_sprite_velocity_x(k, XV[d] as u8);
             self.game.set_sprite_velocity_y(k, YV[d] as u8);
-        } else if self.game.sprite(k).ai_state() == 1
-            && self.game.get_u8(at::FRAME_COUNTER) & 1 == 0
-        {
+        } else if self.game.sprite(k).ai_state() == 1 && self.game.scene().frame & 1 == 0 {
             let (x, y) = self.aim(k, 31);
             self.approach_target_speed(k, x, y);
         }

@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::fields as at;
 use crate::game_state::GameState;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -63,8 +62,8 @@ impl GameState {
     pub(crate) fn run_clocks(&mut self) {
         const HERO_ACTS: [u8; 3] = [7, 9, 11];
         if self.facts.clocks.is_empty()
-            || !HERO_ACTS.contains(&self.get_u8(at::MAIN_MODULE_INDEX))
-            || self.get_u8(at::SUBMODULE_INDEX) != 0
+            || !HERO_ACTS.contains(&self.scene().module)
+            || self.scene().step != 0
         {
             return;
         }
@@ -96,7 +95,7 @@ mod tests {
         state.set_clock(8, 2);
         state.run_clocks();
         assert_eq!(state.clock(7), 1 << 40, "nobody is playing yet");
-        state.set_u8(at::MAIN_MODULE_INDEX, 9);
+        state.scene_mut().module = 9;
         state.run_clocks();
         state.run_clocks();
         state.run_clocks();

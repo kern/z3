@@ -368,7 +368,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             let index = self.runtime.allocate_cel(self.game, k, size);
             self.set_cel_index(k, index);
         }
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        if self.game.scene().step == 0 {
             let timer = self.timer(k);
             if timer != 0 {
                 self.set_timer(k, timer - 1)
@@ -575,13 +575,13 @@ mod tests {
     #[test]
     fn show_text_message_uses_the_translated_misc_state_transition() {
         fixture(|a| {
-            a.game.set_u8(at::MAIN_MODULE_INDEX, 9);
-            a.game.set_u8(at::SUBMODULE_INDEX, 0xaa);
+            a.game.scene_mut().module = 9;
+            a.game.scene_mut().step = 0xaa;
             a.game.set_u8(at::MESSAGING_MODULE, 0xbb);
             a.runtime.main_show_text_message(a.game);
-            assert_eq!(a.game.get_u8(at::MAIN_MODULE_INDEX), 14);
-            assert_eq!(a.game.get_u8(at::SUBMODULE_INDEX), 2);
-            assert_eq!(a.game.get_u8(at::SAVED_MODULE_FOR_MENU), 9);
+            assert_eq!(a.game.scene().module, 14);
+            assert_eq!(a.game.scene().step, 2);
+            assert_eq!(a.game.scene().interrupted, 9);
             assert_eq!(a.game.get_u8(at::MESSAGING_MODULE), 0);
         });
     }

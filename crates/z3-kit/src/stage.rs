@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use z3_engine::artwork::{Depth, Image, Origin, Placed};
+use z3_engine::buttons::Buttons;
 use z3_engine::cel::CelCursor;
 use z3_engine::content::{ContentPack, POINTER, POINTER_MESSAGES};
 use z3_engine::cues::Cue;
@@ -135,8 +136,8 @@ pub fn begin<S: QuestScenes>(
     let state = game.bytes_mut();
     state.set_number(facts::SONG, 0);
     state.set_number(facts::SEEN_HEALTH, full);
-    state.set_u8(at::MAIN_MODULE_INDEX, LOAD_FILE);
-    state.set_u8(at::SUBMODULE_INDEX, 0);
+    state.scene_mut().module = LOAD_FILE;
+    state.scene_mut().step = 0;
     is_new
 }
 
@@ -274,15 +275,13 @@ pub fn win(game: &mut Game<'_>, message: u16) {
 /// Whether the hero is out on the land, and not reading or falling.
 #[must_use]
 pub fn is_playing(state: &GameState) -> bool {
-    state.get_u8(at::MAIN_MODULE_INDEX) == LAND
-        && state.get_u8(at::SUBMODULE_INDEX) == 0
-        && state.current_land().is_some()
+    state.scene().module == LAND && state.scene().step == 0 && state.current_land().is_some()
 }
 
 /// What every quest does at the end of a turn: music, the hero, their hearts,
 /// and waking up again after fainting.
 pub fn end_turn(game: &mut Game<'_>, beginning: &Beginning) {
-    if game.get_u8(at::MAIN_MODULE_INDEX) == FAINTING {
+    if game.scene().module == FAINTING {
         wake_up(game);
     }
     if game.memory().current_land().is_none() {
@@ -307,7 +306,7 @@ pub fn end_turn(game: &mut Game<'_>, beginning: &Beginning) {
         play(state, sounds::HURT);
     }
     state.set_number(facts::SEEN_HEALTH, health);
-    let module = state.get_u8(at::MAIN_MODULE_INDEX);
+    let module = state.scene().module;
     if module == LAND || module == MESSAGE_MODULE {
         show_hero(state);
         show_effects(state);
@@ -316,7 +315,7 @@ pub fn end_turn(game: &mut Game<'_>, beginning: &Beginning) {
     if module == MESSAGE_MODULE {
         show_panel(state);
     }
-    if playing && !game.memory().flag(facts::GREETED) && game.get_u8(at::BRIGHTNESS) == 15 {
+    if playing && !game.memory().flag(facts::GREETED) && game.display().brightness == 15 {
         game.bytes_mut().set_flag(facts::GREETED, true);
         game.bytes_mut().set_flag(facts::SAVE, true);
         say(game, beginning.greeting);
@@ -329,8 +328,8 @@ fn wake_up(game: &mut Game<'_>) {
     let full = state.amount(Amount::MaxHealth);
     state.set_amount(Amount::Health, full);
     state.set_number(facts::SEEN_HEALTH, full);
-    state.set_u8(at::MAIN_MODULE_INDEX, LAND);
-    state.set_u8(at::SUBMODULE_INDEX, 0);
+    state.scene_mut().module = LAND;
+    state.scene_mut().step = 0;
     state.return_to_land();
 }
 
@@ -399,7 +398,7 @@ fn hero_depth(state: &GameState) -> Depth {
 /// Shows the hero of the chosen pictures, if they have one.
 pub fn show_chosen_hero(state: &mut GameState) {
     if let Some(hero) = &sheet::chosen().hero
-        && matches!(state.get_u8(at::MAIN_MODULE_INDEX), 7 | MESSAGE_MODULE)
+        && matches!(state.scene().module, 7 | MESSAGE_MODULE)
     {
         show_posed_hero(state, hero);
     }
@@ -619,16 +618,16 @@ pub const fn standing_on((column, row): (i64, i64)) -> WidePlace {
 
 /// The buttons, as the engine tells which were pressed just now.
 #[derive(Clone, Copy, Debug)]
-pub struct Button(at::Field, u8);
-pub const USE: Button = Button(at::BUTTONS_PRESSED, 0x40);
-pub const TALK: Button = Button(at::BUTTONS_PRESSED_2, 0x80);
-pub const NEXT: Button = Button(at::BUTTONS_PRESSED_2, 0x40);
-pub const DRINK: Button = Button(at::BUTTONS_PRESSED_2, 0x20);
-pub const BACK: Button = Button(at::BUTTONS_PRESSED_2, 0x10);
+pub struct Button(fn(&Buttons) -> u8, u8);
+pub const USE: Button = Button(|buttons| buttons.pressed, 0x40);
+pub const TALK: Button = Button(|buttons| buttons.pressed_more, 0x80);
+pub const NEXT: Button = Button(|buttons| buttons.pressed_more, 0x40);
+pub const DRINK: Button = Button(|buttons| buttons.pressed_more, 0x20);
+pub const BACK: Button = Button(|buttons| buttons.pressed_more, 0x10);
 
 #[must_use]
-pub fn presses(state: &GameState, Button(place, bit): Button) -> bool {
-    state.get_u8(place) & bit != 0
+pub fn presses(state: &GameState, Button(group, bit): Button) -> bool {
+    group(state.buttons()) & bit != 0
 }
 
 /// Gives the hero one more heart, and fills all.

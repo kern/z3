@@ -185,7 +185,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 const G: [u8; 8] = [4, 8, 11, 10, 0, 6, 3, 7];
                 let d = self.game.sprite(k).scratch_d();
                 self.game.set_sprite_graphics(k, G[d as usize]);
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+                if self.game.scene().frame & 7 == 0 {
                     let target = T[self.game.sprite(k).scratch_a() as usize];
                     if d != target {
                         self.game.set_sprite_scratch_d(
@@ -909,13 +909,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(k).aux1_delay() == 8 {
             spits(self, k);
         }
-        if self.game.hero().pushes != 0 || self.game.get_u8(at::BUTTONS_HELD) & 0xf == 0 {
+        if self.game.hero().pushes != 0 || self.game.buttons().held & 0xf == 0 {
             self.game.set_sprite_scratch_a(k, 0);
             self.check_damage_to_and_from_link(k);
             self.check_tile_collision(k);
             return;
         }
-        let j = (self.game.get_u8(at::BUTTONS_HELD) & 0xf) as usize
+        let j = (self.game.buttons().held & 0xf) as usize
             + if self.game.sprite(k).kind() == 0x84 {
                 16
             } else {
@@ -1088,7 +1088,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.move_xy(slot);
         let _ = self.check_damage_to_link(slot);
 
-        let frame_matches = (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 0xf) == 0;
+        let frame_matches = (((slot as u8) ^ self.game.scene().frame) & 0xf) == 0;
         let mut x_difference = 0;
         let mut y_difference = 0;
         if frame_matches {
@@ -1179,7 +1179,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_flags2(slot, self.game.sprite(slot).flags2() & !0x80);
                 self.game.set_sprite_cel_flags(slot, 0xb);
             } else {
-                if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3) == 0
+                if (((slot as u8) ^ self.game.scene().frame) & 3) == 0
                     && self
                         .game
                         .hero()
@@ -1251,7 +1251,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         let _ = self.check_tile_collision(slot);
         let _ = self.check_damage_to_link(slot);
-        if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 15) == 0 {
+        if (((slot as u8) ^ self.game.scene().frame) & 15) == 0 {
             let direction = self.direction_to_face_link(slot);
             self.game.set_sprite_scratch_d(slot, direction);
             self.game.set_sprite_head_direction(slot, direction);
@@ -1384,7 +1384,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             1 => {
                 let mut advance = self.game.sprite(k).main_delay() == 0;
                 if !advance {
-                    if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0 {
+                    if ((k as u8) ^ self.game.scene().frame) & 3 == 0 {
                         let x = u16::from_le_bytes([
                             self.game.sprite(k).scratch_a(),
                             self.game.sprite(k).scratch_b(),
@@ -1549,7 +1549,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game
                         .set_sprite_scratch_d(k, self.game.sprite(k).head_direction());
                 }
-                if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0 {
+                if ((k as u8) ^ self.game.scene().frame) & 3 == 0 {
                     // With nothing left to steal, the original takes the kind
                     // and timers of the last character for a position.
                     let (x, y) = target.map_or_else(
@@ -1569,7 +1569,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             _ => {}
         }
         if common {
-            if self.game.get_u8(at::FRAME_COUNTER) & 31 == 0 {
+            if self.game.scene().frame & 31 == 0 {
                 self.game
                     .set_sprite_scratch_d(k, self.game.sprite(k).head_direction());
             }
@@ -1617,12 +1617,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         match self.game.sprite(k).ai_state() {
             0 => {
-                self.game.set_sprite_graphics(
-                    k,
-                    ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) >> 3 & 1,
-                );
+                self.game
+                    .set_sprite_graphics(k, ((k as u8) ^ self.game.scene().frame) >> 3 & 1);
                 let j = self.game.sprite(k).head_direction() as usize;
-                if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 0x1f == 0 {
+                if ((k as u8) ^ self.game.scene().frame) & 0x1f == 0 {
                     let (x, y) = self.aim_at_signed(k, self.sprite_x(j), self.sprite_y(j), 14);
                     self.game
                         .set_sprite_signed_field(k, SpriteField::VelocityY, y);
@@ -1696,10 +1694,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         let f = self.game.sprite(k).scratch_f();
-        if f == 0
-            && self.check_damage_from_link(k) & 1 != 0
-            && self.game.get_u8(at::SOUND_EFFECT_1) == 0
-        {
+        if f == 0 && self.check_damage_from_link(k) & 1 != 0 && self.game.sounds().effect_a == 0 {
             self.sfx2(k, 0x0b);
         }
         if self.check_damage_same_layer(k) {
@@ -1763,7 +1758,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_deflection_bits(k, self.game.sprite(k).deflection_bits() | 4);
                 self.game
                     .set_sprite_flags3(k, self.game.sprite(k).flags3() | 0x40);
-                if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+                if self.game.scene().frame & 1 == 0 {
                     let aux1 = self.game.sprite(k).aux1_delay();
                     if aux1 == 0 {
                         self.game.set_sprite_ai_state(k, 0);
@@ -1800,7 +1795,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         self.check_damage_to_and_from_link(k);
         self.chain_follows(k);
-        if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0
+        if ((k as u8) ^ self.game.scene().frame) & 3 == 0
             && (self.game.sprite(k).velocity_x() | self.game.sprite(k).velocity_y()) != 0
         {
             let a = Self::convert_velocity_to_angle(
@@ -2003,7 +1998,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         const X_VELOCITY: [i8; 4] = [8, -8, 0, 0];
         const PATROL_DELAY: [u8; 4] = [0x60, 0xc0, 0xff, 0x40];
         if self.game.sprite(slot).state() == 5 {
-            if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+            if self.game.scene().step == 0 {
                 self.game
                     .set_sprite_subtype2(slot, self.game.sprite(slot).subtype2().wrapping_add(1));
                 self.guard_steps(slot);
@@ -2163,7 +2158,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Runs after the hero, and around what is in the way.
     pub fn guard_chases(&mut self, slot: usize) {
-        if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 0x1f) == 0 {
+        if (((slot as u8) ^ self.game.scene().frame) & 0x1f) == 0 {
             if self.game.sprite(slot).scratch_g() == 0 {
                 self.game.set_sprite_scratch_g(slot, 1);
                 self.sfx3(slot, 4);
@@ -2199,7 +2194,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Sends a look out now and then, to and fro.
     pub fn guard_looks(&mut self, slot: usize, looks: &mut impl FnMut(&mut Self, usize, u8)) {
         const STAGGER: [u8; 4] = [0x10, 0x30, 0, 0x20];
-        if ((((slot as u8).wrapping_add(self.game.get_u8(at::FRAME_COUNTER))) & 3)
+        if ((((slot as u8).wrapping_add(self.game.scene().frame)) & 3)
             | self.game.sprite(slot).pause())
             != 0
         {

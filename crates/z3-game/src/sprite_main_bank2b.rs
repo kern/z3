@@ -336,7 +336,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 return;
             }
             self.game
-                .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 1 & 1);
+                .set_sprite_graphics(k, self.game.scene().frame >> 1 & 1);
             self.body().sprite_check_damage_to_link(k);
             self.body().sprite_move_xy(k);
             if self.body().sprite_check_tile_collision(k) != 0 {
@@ -467,12 +467,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             Warlock::Strikes => self.runtime.spawn_lightning(self.game, k),
             Warlock::ShowsItself => {
                 self.runtime.spawn_phantom_ganon(self.game, k);
-                self.game.set_u8(at::MUSIC_CONTROL, 0x1d);
+                self.game.sounds_mut().song = 0x1d;
             }
             Warlock::Dims => {
-                self.game.set_u8(at::BLEND_MODE, 0x7f);
-                self.game.set_u8(at::VISIBLE_LAYERS, 6);
-                self.game.set_u8(at::BLEND_LAYERS, 0x10);
+                self.game.display_mut().blend_mode = 0x7f;
+                self.game.display_mut().visible_layers = 6;
+                self.game.display_mut().blend_layers = 0x10;
                 self.runtime.palette_filter_sp5f(self.game);
             }
             Warlock::Leaves => self
@@ -525,7 +525,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if g < 12 {
             self.runtime.draw_shadow_custom(self.game, k, 18);
         }
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+        if self.game.scene().step != 0 {
             self.body().sprite_correct_cel_entries(k, 3, 0xff);
         }
         let Some((x, y, _)) = self.runtime.prep_cel_coords(self.game, k) else {
@@ -562,7 +562,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             0, 2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 0, 2, 2, 2, 2,
             2, 0, 2, 2, 2, 2, 2,
         ];
-        let flags = ((((self.game.get_u8(at::FRAME_COUNTER) >> 1) & 2) + 2) + 0x31) as u16;
+        let flags = ((((self.game.scene().frame >> 1) & 2) + 2) + 0x31) as u16;
         let first = crate::cel::current_index(self.game);
         for (entry, i) in (0..2).rev().enumerate() {
             let j = q * 2 + i;
@@ -586,7 +586,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             self.game.set_sprite_cel_flags(k, 5);
         } else {
             self.game
-                .set_sprite_cel_flags(k, (self.game.get_u8(at::FRAME_COUNTER) >> 1 & 2) + 3);
+                .set_sprite_cel_flags(k, (self.game.scene().frame >> 1 & 2) + 3);
         }
         if self.game.sprite(k).ai_state() != 0 {
             if self.game.sprite(k).graphics() != 2 {
@@ -654,10 +654,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                         if self.game.sprite(k).main_delay() == 0 {
                             self.game.set_sprite_ai_state(k, 2);
                         }
-                        self.game.set_sprite_graphics(
-                            k,
-                            ((k as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) >> 3) & 1,
-                        );
+                        self.game
+                            .set_sprite_graphics(k, ((k as u8 ^ self.game.scene().frame) >> 3) & 1);
                     }
                     2 => {
                         self.game.set_sprite_head_direction(k, 0);
@@ -685,7 +683,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                                 .set_sprite_signed_field(k, SpriteField::VelocityX, xv);
                             self.game.set_sprite_graphics(
                                 k,
-                                ((k as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) >> 3) & 1,
+                                ((k as u8 ^ self.game.scene().frame) >> 3) & 1,
                             );
                             self.old_man_enable_cutscene();
                         }
@@ -1102,7 +1100,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             0 => {
                 self.game.set_sprite_graphics(
                     k,
-                    if self.game.get_u8(at::FRAME_COUNTER) & 0x18 != 0 {
+                    if self.game.scene().frame & 0x18 != 0 {
                         0
                     } else {
                         3
@@ -1412,7 +1410,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             },
         );
         self.game
-            .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
+            .set_sprite_graphics(k, self.game.scene().frame >> 3 & 1);
     }
 
     pub fn kiki_offer_initial_service(&mut self, k: usize) {
@@ -1437,7 +1435,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             self.game.set_sprite_z(k, 0);
         }
         self.game
-            .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
+            .set_sprite_graphics(k, self.game.scene().frame >> 3 & 1);
         match self.game.sprite(k).ai_state() {
             0 => {
                 self.runtime.show_message(self.game, 0x11e);
@@ -1528,7 +1526,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 const X: [u16; 3] = [0xf4f, 0xf70, 0xf5d];
                 const Y: [u16; 3] = [0x661, 0x64c, 0x624];
                 self.game
-                    .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
+                    .set_sprite_graphics(k, self.game.scene().frame >> 3 & 1);
                 let j = (state as usize / 2) - 1;
                 if (X[j]
                     .wrapping_sub(self.game.sprite(k).x_low() as u16)
@@ -1565,12 +1563,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 } else {
                     self.game.set_sprite_scratch_d(k, (state >> 1 & 1) | 6);
                     self.game
-                        .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
+                        .set_sprite_graphics(k, self.game.scene().frame >> 3 & 1);
                 }
             }
             7 => {
                 self.game
-                    .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
+                    .set_sprite_graphics(k, self.game.scene().frame >> 3 & 1);
                 if self.game.sprite(k).z() != 0 || self.game.sprite(k).main_delay() != 0 {
                     return;
                 }
@@ -1597,7 +1595,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     self.game
                         .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
                     self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 1);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                    self.game.scene_mut().substep = 0;
                     self.game.set_u8(at::SEQUENCE_COUNTER, 0);
                     self.game.set_sprite_scratch_d(k, 0);
                     self.game.hero_mut().is_held = 0;
@@ -1691,8 +1689,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             if self.body().sprite_return_if_inactive(k) {
                 return;
             }
-            let f = self.game.sprite(k).cel_flags() & 63
-                | (self.game.get_u8(at::FRAME_COUNTER) << 3 & 64);
+            let f = self.game.sprite(k).cel_flags() & 63 | (self.game.scene().frame << 3 & 64);
             self.game.set_sprite_cel_flags(k, f);
         } else {
             self.game.set_sprite_cel_flags(k, 7);
@@ -1701,7 +1698,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 return;
             }
             self.game
-                .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 4 & 1);
+                .set_sprite_graphics(k, self.game.scene().frame >> 4 & 1);
         }
         self.body().sprite_behave_as_barrier(k);
         let msg = if dark { 0x15f } else { 0x165 };
@@ -1738,8 +1735,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         self.body().sprite_behave_as_barrier(k);
-        let f =
-            self.game.sprite(k).cel_flags() & 63 | (self.game.get_u8(at::FRAME_COUNTER) << 3 & 64);
+        let f = self.game.sprite(k).cel_flags() & 63 | (self.game.scene().frame << 3 & 64);
         self.game.set_sprite_cel_flags(k, f);
         self.mind().chest_host(
             k,
@@ -1883,7 +1879,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 let d = self.game.sprite(k).scratch_d();
                 self.game.set_sprite_graphics(
                     k,
-                    (self.game.get_u8(at::FRAME_COUNTER) >> 1 & 1) + [18, 14, 12, 16][d as usize],
+                    (self.game.scene().frame >> 1 & 1) + [18, 14, 12, 16][d as usize],
                 );
                 if self.game.sprite(k).main_delay() == 0
                     && self.body().sprite_check_tile_collision(k) != 0
@@ -1948,16 +1944,16 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             .set_sprite_scratch_e(k, self.game.sprite(k).scratch_e().wrapping_add(1));
         self.game
             .set_u8(at::POLY_B, self.game.get_u8(at::POLY_B).wrapping_add(6));
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+        if self.game.scene().step != 0 {
             return;
         }
         match self.game.sprite(k).ai_state() {
             0 => {
-                self.game.set_u8(at::BLEND_LAYERS, 0);
+                self.game.display_mut().blend_layers = 0;
                 self.game.set_sprite_ai_state(k, 1);
             }
             1 => {
-                self.game.set_u8(at::BLEND_LAYERS, 1);
+                self.game.display_mut().blend_layers = 1;
                 self.game.set_sprite_ai_state(k, 2);
             }
             2 => {
@@ -2021,7 +2017,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 }
             }
             8 => {
-                self.game.set_u8(at::BLEND_LAYERS, 0);
+                self.game.display_mut().blend_layers = 0;
                 self.runtime
                     .bank2b_prepare_dungeon_exit_from_boss_fight(self.game);
                 self.game.set_sprite_state(k, 0);
@@ -2736,7 +2732,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 }
                 self.bee_bzzt(k);
                 self.body().sprite_move_xy(k);
-                let f = (k as u8) ^ self.game.get_u8(at::FRAME_COUNTER);
+                let f = (k as u8) ^ self.game.scene().frame;
                 self.game.set_sprite_graphics(k, f >> 1 & 1);
                 if self.game.sprite(k).head_direction() != 0 {
                     self.runtime.spawn_bee_sparkle(self.game, k);
@@ -2801,10 +2797,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.game.hero().facing != 0 || !self.body().sprite_check_damage_to_link_same_layer(k) {
             return;
         }
-        let book = self.game.get_u8(at::HUD_CUR_ITEM) == 15
-            && self.game.get_u8(at::BUTTONS_PRESSED) & 0x40 != 0;
+        let book =
+            self.game.get_u8(at::HUD_CUR_ITEM) == 15 && self.game.buttons().pressed & 0x40 != 0;
         if !book {
-            if self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 == 0 {
+            if self.game.buttons().pressed_more & 0x80 == 0 {
                 return;
             }
             self.runtime
@@ -2812,7 +2808,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         } else {
             self.game.hero_mut().action_step = 0;
             self.game.hero_mut().item_pose = 32;
-            self.game.set_u8(at::SOUND_EFFECT_1, 0);
+            self.game.sounds_mut().effect_a = 0;
             if desert {
                 self.game.hero_mut().sword_step = 1;
                 self.game.hero_mut().swing_delay = 0;
@@ -2840,7 +2836,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
     }
     pub fn bee_handle_interactions(&mut self, k: usize) {
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 2
+        if self.game.scene().step == 2
             && matches!(self.game.get_u16(at::DIALOGUE_MESSAGE_INDEX), 0xc8 | 0xca)
         {
             self.game.set_sprite_aux4_delay(k, 40);
@@ -2935,7 +2931,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         Mind::new(self.game, self.runtime).flap(k);
     }
     pub fn nice_thief_animate(&mut self, k: usize) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+        if self.game.scene().frame & 3 == 0 {
             self.game.set_sprite_graphics(k, 2);
             let d = self.body().sprite_direction_to_face_link(k).0;
             self.game
@@ -3135,8 +3131,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             );
         }
         self.body().sprite_correct_cel_entries(k, 3, 0xff);
-        if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0
-            && self.game.get_u8(at::SUBMODULE_INDEX) == 0
+        if ((k as u8) ^ self.game.scene().frame) & 3 == 0
+            && self.game.scene().step == 0
             && self.game.get_u8(at::FLAG_UNK1) == 0
         {
             let lx = self.game.hero().x;
@@ -3213,13 +3209,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_sprite_z(k, 16);
         if self.game.sprite(k).head_direction() != 0 {
             let flags = self.game.sprite(k).cel_flags() & 0xf1;
-            let palette = (((self.game.get_u8(at::FRAME_COUNTER) >> 4) & 3) + 1) << 1;
+            let palette = (((self.game.scene().frame >> 4) & 3) + 1) << 1;
             self.game.set_sprite_cel_flags(k, flags | palette);
         }
     }
 
     pub fn bee_bzzt(&mut self, k: usize) {
-        if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 31 == 0 {
+        if (k ^ self.game.scene().frame as usize) & 31 == 0 {
             self.runtime.queue_sfx3(self.game, k, 0x2c);
         }
     }
@@ -3240,7 +3236,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         let flags = self.game.sprite(k).cel_flags() & 0x30
-            | FLAGS[(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3) as usize];
+            | FLAGS[(self.game.scene().frame >> 2 & 3) as usize];
         self.game.set_sprite_cel_flags(k, flags);
         self.game
             .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_add(1));
@@ -3310,7 +3306,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
     pub fn kholdstare_spawn_puff_cloud_garnish(&mut self, k: usize) {
         const O: [i8; 8] = [-8, -6, -4, -2, 0, 2, 4, 6];
-        if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 != 0 {
+        if (k ^ self.game.scene().frame as usize) & 3 != 0 {
             return;
         }
         let Some(j) = self.runtime.garnish_alloc_low(self.game) else {
@@ -3358,7 +3354,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
     pub fn pirogusu_spawn_splash(&mut self, k: usize) {
         const T: [u8; 4] = [3, 4, 5, 4];
-        if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 != 0 {
+        if (k ^ self.game.scene().frame as usize) & 3 != 0 {
             return;
         }
         let x = T[(self.runtime.random(self.game) & 3) as usize];
@@ -3507,7 +3503,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn firesnake_spawn_fireball(&mut self, j: usize) {
-        if (j ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 != 0 {
+        if (j ^ self.game.scene().frame as usize) & 7 != 0 {
             return;
         }
         let Some(k) = self.runtime.garnish_alloc(self.game) else {
@@ -3537,7 +3533,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
 
     pub fn spike_block_check_statue_collision(&self, k: usize) -> bool {
         for j in (0..16).rev() {
-            if (j ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 1 == 0
+            if (j ^ self.game.scene().frame as usize) & 1 == 0
                 && self.game.sprite(j).state() != 0
                 && self.game.sprite(j).kind() == 0x1c
                 && self
@@ -3773,14 +3769,14 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
 
     pub fn sprite_apple(&mut self, k: usize) {
         let a = self.game.sprite(k).scratch_a();
-        if a >= 16 || self.game.get_u8(at::FRAME_COUNTER) & 2 != 0 {
+        if a >= 16 || self.game.scene().frame & 2 != 0 {
             self.runtime.draw_single_large(self.game, k);
         }
         Mind::new(self.game, self.runtime).apple(k);
     }
 
     pub fn shop_item_check_for_a_press(&mut self, k: usize) -> bool {
-        self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
+        self.game.buttons().pressed_more & 0x80 != 0
             && self.body().sprite_check_damage_to_link_same_layer(k)
     }
 
@@ -4100,7 +4096,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     pub fn somaria_platform_handle_junctions(&mut self, k: usize) {
         let e = self.game.sprite(k).scratch_e();
         let mut d = self.game.sprite(k).scratch_d();
-        let keys = self.game.get_u8(at::BUTTONS_HELD);
+        let keys = self.game.buttons().held;
         let mut ai = 0;
         match e {
             0xb2 | 0xb5 => d ^= 3,
@@ -4382,9 +4378,9 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn faerie_handle_movement(&mut self, k: usize) {
-        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        let frame = self.game.scene().frame;
         self.game.set_sprite_graphics(k, frame >> 3 & 1);
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 && self.game.sprite(k).aux1_delay() == 0 {
+        if self.game.scene().indoors != 0 && self.game.sprite(k).aux1_delay() == 0 {
             if self.body().sprite_check_tile_collision(k) & 3 != 0 {
                 self.game.set_sprite_signed_field(
                     k,
@@ -4560,7 +4556,7 @@ mod tests {
         with_bank(|b| {
             b.game.set_sprite_state(0, 9);
             // Open floor all around.
-            b.game.set_u8(at::PLAYER_IS_INDOORS, 1);
+            b.game.scene_mut().indoors = 1;
             b.sprite_85_yellow_stalfos(0);
             assert_eq!(b.game.sprite(0).scratch_a(), 1);
             assert_eq!(b.game.sprite(0).scratch_c(), 10);

@@ -176,12 +176,6 @@ impl Hero {
     }
 }
 
-/// Counts one of the hero's numbers up and gives the new one.
-pub const fn count(number: &mut u8) -> u8 {
-    *number = number.wrapping_add(1);
-    *number
-}
-
 macro_rules! halves {
     ($($whole:ident: $low:ident, $set_low:ident, $high:ident, $set_high:ident;)*) => {
         /// Rules that know places only within a screen of 256 dots.

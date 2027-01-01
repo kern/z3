@@ -1835,8 +1835,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.load_subtype3_wet_stairs(&source, dst, dsto);
                 } else {
                     if self.game.get_u8(at::DUNG_HDR_TAG + 0x1) == 27 {
-                        self.game.set_u8(at::BLEND_CONTROL, 2);
-                        self.game.set_u8(at::BLEND_MODE, 0x62);
+                        self.game.display_mut().blend_control = 2;
+                        self.game.display_mut().blend_mode = 0x62;
                     }
                     let count = self.game.get_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER);
                     self.game
@@ -1943,11 +1943,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     fn load_subtype3_chest(&mut self, dst: Field, dsto: u16) {
-        if self
-            .game
-            .quest()
-            .is_credits(self.game.get_u8(at::MAIN_MODULE_INDEX))
-        {
+        if self.game.quest().is_credits(self.game.scene().module) {
             return;
         }
         let count = self.game.get_u16(at::DUNG_NUM_CHESTS_X2).wrapping_add(2);
@@ -2723,8 +2719,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::PENDING_PICTURE_TARGET,
             UPLOAD_BG_DSTS[table_index].wrapping_add(target_adjustment),
         );
-        self.game.set_u8(at::PENDING_PICTURE_JOB, 1);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
+        self.game.display_mut().pending_picture_job = 1;
+        self.game.display_mut().hold_updates = 1;
     }
 
     pub fn dungeon_prepare_next_room_quadrant_upload(&mut self) {
@@ -3207,7 +3203,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.dungeon_prep_sprite_induced_transfer(x.wrapping_add(16), y, value.wrapping_add(2));
         }
         self.dungeon_prep_sprite_induced_transfer(x, y, value);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
 
     pub fn dungeon_delete_rupee_tile(&mut self, x: u16, y: u16) {
@@ -3234,7 +3230,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::DUNG_SAVEGAME_STATE_BITS,
             self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x1000,
         );
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
 
     pub fn open_big_chest(&mut self, location: u16, chest_position: &mut u16) {
@@ -3258,8 +3254,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
         }
         self.dungeon_flag_room_data_quadrants();
-        self.game.set_u8(at::SOUND_EFFECT_2, 14);
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+        self.game.sounds_mut().effect_b = 14;
+        self.game.display_mut().pending_tile_edits = 1;
         self.game.set_u8(at::TRAP_TRIGGERED, 1);
     }
 
@@ -3340,8 +3336,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
         };
         self.game.set_u8(at::SEQUENCE_COUNTER, choice);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
-        self.game.set_u8(at::SOUND_EFFECT_2, 14);
+        self.game.display_mut().pending_map_stripes = 1;
+        self.game.sounds_mut().effect_b = 14;
         prize
     }
 
@@ -3369,8 +3365,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 at::DUNG_SAVEGAME_STATE_BITS,
                 self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | CHEST_OPEN_MASKS[original_index],
             );
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x29);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x15);
+            self.game.sounds_mut().effect_a = 0x29;
+            self.game.sounds_mut().effect_b = 0x15;
             let source = self.object_data::<4>(usize::from(
                 self.game.get_u16(at::DUNG_FLOOR_2_FILLER_TILES),
             ));
@@ -3441,10 +3437,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::TILE_EDITS_LENGTH,
             self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
         );
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
         self.dungeon_flag_room_data_quadrants();
-        if self.game.get_u8(at::SOUND_EFFECT_2) == 0 {
-            self.game.set_u8(at::SOUND_EFFECT_2, 14);
+        if self.game.sounds().effect_b == 0 {
+            self.game.sounds_mut().effect_b = 14;
         }
         *chest_position = location & 0x7fff;
         data
@@ -3495,7 +3491,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::TILE_EDITS_LENGTH,
             self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
         );
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
 
     pub fn door_up_entrance_door(&self, _destination: u16) {
@@ -4263,7 +4259,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
         self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
         self.game.set_u8(at::DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED, 0);
-        let submodule = self.game.get_u8(at::SUBMODULE_INDEX);
+        let submodule = self.game.scene().step;
         let (horizontal, vertical) = if submodule == 0 {
             (
                 self.game.camera().back_x & !0x1ff,
@@ -4448,12 +4444,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::AUX_PALETTE_BUFFER + 0x7c * 2, color2);
             self.game
                 .set_u16(at::MAIN_PALETTE_BUFFER + 0x7c * 2, color2);
-            self.game.set_u8(
-                at::COLORS_CHANGED,
-                self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-            );
+            self.game.display_mut().colors_changed =
+                self.game.display().colors_changed.wrapping_add(1);
         }
-        self.game.set_u8(at::BLEND_LAYERS, 2);
+        self.game.display_mut().blend_layers = 2;
     }
 
     pub fn layer_effect_water_rapids(&mut self) {
@@ -5174,8 +5168,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 let down = self.game.get_u8(at::DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED) ^ 1;
                 if down != self.game.get_u8(at::DUNG_FLAG_TRAPDOORS_DOWN) {
                     self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, down);
-                    self.game.set_u8(at::SOUND_EFFECT_2, 37);
-                    self.game.set_u8(at::SUBMODULE_INDEX, 5);
+                    self.game.sounds_mut().effect_b = 37;
+                    self.game.scene_mut().step = 5;
                     self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
                     self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
                 }
@@ -5190,8 +5184,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
             self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
             self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-            self.game.set_u8(at::SUBMODULE_INDEX, 5);
+            self.game.sounds_mut().effect_b = 0x1b;
+            self.game.scene_mut().step = 5;
         }
     }
 
@@ -5219,7 +5213,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
             self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
             self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-            self.game.set_u8(at::SUBMODULE_INDEX, 5);
+            self.game.scene_mut().step = 5;
         }
     }
 
@@ -5233,7 +5227,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
             self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
             self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-            self.game.set_u8(at::SUBMODULE_INDEX, 5);
+            self.game.scene_mut().step = 5;
             self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
         }
     }
@@ -5243,7 +5237,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             && self.game.hero().x & 0x100 != 0
             && self.hooks.sprite_check_if_screen_is_clear(&self.game)
         {
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
+            self.game.sounds_mut().effect_b = 0x1b;
             self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
         }
     }
@@ -5272,7 +5266,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_push_block_for_chest(&mut self, slot: usize) {
-        if self.game.get_u8(at::PENDING_MAP_STRIPES) == 0
+        if self.game.display().pending_map_stripes == 0
             && self.game.get_u8(at::DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED) != 0
         {
             self.room_tag_operate_chest_reveal(slot);
@@ -5290,7 +5284,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             if let Some(attribute) = self.room_tag_maybe_check_shutters() {
                 self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
                 self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-                self.game.set_u8(at::SOUND_EFFECT_2, 0x25);
+                self.game.sounds_mut().effect_b = 0x25;
                 self.push_pressure_plate(attribute);
                 self.game.set_u16(
                     at::DUNG_FLAG_TRAPDOORS_DOWN,
@@ -5331,21 +5325,21 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
             self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
             if state == 0 {
-                self.game.set_u8(at::SOUND_EFFECT_2, 0x25);
+                self.game.sounds_mut().effect_b = 0x25;
             }
-            self.game.set_u8(at::SUBMODULE_INDEX, 5);
+            self.game.scene_mut().step = 5;
         }
     }
 
     pub fn push_pressure_plate(&mut self, attribute: u8) {
-        self.game.set_u8(at::SUBMODULE_INDEX, 5);
+        self.game.scene_mut().step = 5;
         let position = self.game.get_u16(at::LAST_FLOOR_TILE);
         if attribute == 0x23 || position == 0 {
             return;
         }
-        self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 5);
-        self.game.set_u8(at::SUBMODULE_INDEX, 23);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 32);
+        self.game.scene_mut().interrupted = 5;
+        self.game.scene_mut().step = 23;
+        self.game.scene_mut().substep = 32;
         self.game.hero_mut().y = self.game.hero().y.wrapping_add(2);
         let mut position = position;
         if self.collision_attribute_pair(TileWordIndex::new(usize::from(position))) & 0xfe00
@@ -5405,8 +5399,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             );
         }
         self.game.set_u16(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(at::SOUND_EFFECT_2, 26);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.sounds_mut().effect_b = 26;
+        self.game.display_mut().pending_map_stripes = 1;
     }
 
     pub fn room_tag_torch_puzzle_door(&mut self, _slot: usize) {
@@ -5420,8 +5414,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, down);
             self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
             self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-            self.game.set_u8(at::SUBMODULE_INDEX, 5);
+            self.game.sounds_mut().effect_b = 0x1b;
+            self.game.scene_mut().step = 5;
         }
     }
 
@@ -5479,7 +5473,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             ((position & 0x1f80) >> 4)
                 .wrapping_add(self.game.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY)),
         );
-        self.game.set_u8(at::SOUND_EFFECT_2, 27);
+        self.game.sounds_mut().effect_b = 27;
         self.game.set_u8(at::DUNG_UNK_BLAST_WALLS_2, 1);
         self.hooks.ancilla_add_blast_wall(&mut self.game);
     }
@@ -5496,7 +5490,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_moving_wall_shake_it_up(&mut self, slot: usize) {
-        let horizontal = if self.game.get_u8(at::FRAME_COUNTER) & 1 != 0 {
+        let horizontal = if self.game.scene().frame & 1 != 0 {
             0xffff
         } else {
             1
@@ -5529,7 +5523,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::DUNG_SAVEGAME_STATE_BITS,
             self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | (0x1000 >> slot),
         );
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
+        self.game.sounds_mut().ambient = 7;
         self.game.hero_mut().is_held = 1;
         self.game.set_u8(at::FLAG_UNK1, 1);
     }
@@ -5560,7 +5554,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             {
                 self.finish_moving_wall(slot);
             }
-            self.game.set_u8(at::PENDING_PICTURE_JOB, 5);
+            self.game.display_mut().pending_picture_job = 5;
             let displacement = (offset.wrapping_neg() & 0x1f8) >> 3;
             self.game.set_u16(
                 at::PENDING_PICTURE_TARGET,
@@ -5596,7 +5590,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             {
                 self.finish_moving_wall(slot);
             }
-            self.game.set_u8(at::PENDING_PICTURE_JOB, 5);
+            self.game.display_mut().pending_picture_job = 5;
             let mut target = self
                 .game
                 .get_u16(at::MOVING_WALL_VAR1)
@@ -5609,8 +5603,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     fn finish_moving_wall(&mut self, slot: usize) {
-        self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+        self.game.sounds_mut().effect_b = 0x1b;
+        self.game.sounds_mut().ambient = 5;
         self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
         self.game.hero_mut().is_held = 0;
         self.game.set_u8(at::FLAG_UNK1, 0);
@@ -5629,7 +5623,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let mut index = self.game.get_u8(at::MOVING_WALL_VAR2);
         if self.game.get_u8(at::DUNG_HDR_TAG + slot) < 0x20 {
             self.game.set_u8(at::DUNG_HDR_COLLISION, 0);
-            self.game.set_u8(at::VISIBLE_LAYERS, 0x16);
+            self.game.display_mut().visible_layers = 0x16;
             index = index.wrapping_add(8);
         }
         index
@@ -5637,10 +5631,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn room_tag_water_on(&mut self, _slot: usize) {
         if self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) != 0 {
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x2f);
-            self.game.set_u8(at::SUBMODULE_INDEX, 12);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.sounds_mut().effect_b = 0x1b;
+            self.game.sounds_mut().effect_a = 0x2f;
+            self.game.scene_mut().step = 12;
+            self.game.scene_mut().substep = 0;
             self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 1);
             self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
             self.game.set_u16(
@@ -5656,21 +5650,18 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) == 0 {
             return;
         }
-        self.game.set_u8(at::SCENERY_WINDOW, 3);
-        self.game.set_u8(at::TEXT_WINDOW, 0);
-        self.game.set_u8(at::SPRITE_WINDOW, 0);
-        self.game.set_u8(at::WINDOWED_VISIBLE_LAYERS, 22);
-        self.game.set_u8(at::WINDOWED_BLEND_LAYERS, 1);
+        self.game.display_mut().scenery_window = 3;
+        self.game.display_mut().text_window = 0;
+        self.game.display_mut().sprite_window = 0;
+        self.game.display_mut().windowed_visible_layers = 22;
+        self.game.display_mut().windowed_blend_layers = 1;
         self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 1);
         self.hooks.adjust_water_raster_window(&mut self.game);
-        self.game.set_u8(at::SUBMODULE_INDEX, 11);
+        self.game.scene_mut().step = 11;
         self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
         self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
         self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 31);
-        self.game.set_u8(
-            at::COLORS_CHANGED,
-            self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
+        self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
         self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
         self.game.set_u16(
             at::DUNG_SAVEGAME_STATE_BITS,
@@ -5687,9 +5678,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0,
             destination.wrapping_mul(2),
         );
-        self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0x2e);
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+        self.game.sounds_mut().effect_b = 0x1b;
+        self.game.sounds_mut().effect_a = 0x2e;
+        self.game.display_mut().pending_tile_edits = 1;
     }
 
     pub fn room_tag_water_gate(&mut self, _slot: usize) {
@@ -5698,8 +5689,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         {
             return;
         }
-        self.game.set_u8(at::SUBMODULE_INDEX, 13);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().step = 13;
+        self.game.scene_mut().substep = 0;
         self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
         self.game.set_u16(
             at::DUNG_SAVEGAME_STATE_BITS,
@@ -5708,13 +5699,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
         self.game.set_u8(at::WATER_RASTER_VAR2, 0);
         self.game.set_u8(at::SPOTLIGHT_VAR4, 0);
-        self.game.set_u8(at::SCENERY_WINDOW, 3);
-        self.game.set_u8(at::TEXT_WINDOW, 0);
-        self.game.set_u8(at::SPRITE_WINDOW, 0);
-        self.game.set_u8(at::WINDOWED_VISIBLE_LAYERS, 0x16);
-        self.game.set_u8(at::WINDOWED_BLEND_LAYERS, 1);
-        self.game.set_u8(at::BLEND_CONTROL, 2);
-        self.game.set_u8(at::BLEND_MODE, 0x62);
+        self.game.display_mut().scenery_window = 3;
+        self.game.display_mut().text_window = 0;
+        self.game.display_mut().sprite_window = 0;
+        self.game.display_mut().windowed_visible_layers = 0x16;
+        self.game.display_mut().windowed_blend_layers = 1;
+        self.game.display_mut().blend_control = 2;
+        self.game.display_mut().blend_mode = 0x62;
         let quest = self.game.quest();
         quest.on_dam_opened(self.game.bytes_mut());
         self.room_tag_operate_water_flooring();
@@ -5736,8 +5727,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             upper.wrapping_add(self.game.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY)),
         );
         self.game.set_u16(at::WATER_RASTER_VAR3, 0);
-        self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0x2f);
+        self.game.sounds_mut().effect_b = 0x1b;
+        self.game.sounds_mut().effect_a = 0x2f;
     }
 
     pub fn dungeon_load_basic_attribute_full(&mut self, loops: u16) {
@@ -5789,9 +5780,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
             self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, overlay);
             self.game.set_u16(at::DUNG_LOAD_PTR_OFFS, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-            self.game.set_u8(at::SUBMODULE_INDEX, 3);
+            self.game.scene_mut().substep = 0;
+            self.game.sounds_mut().effect_b = 0x1b;
+            self.game.scene_mut().step = 3;
         }
     }
 
@@ -5859,9 +5850,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             if overlay != self.game.get_u8(at::DUNG_OVERLAY_TO_LOAD) {
                 self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, overlay);
                 self.game.set_u16(at::DUNG_LOAD_PTR_OFFS, 0);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-                self.game.set_u8(at::SOUND_EFFECT_2, 27);
-                self.game.set_u8(at::SUBMODULE_INDEX, 3);
+                self.game.scene_mut().substep = 0;
+                self.game.sounds_mut().effect_b = 27;
+                self.game.scene_mut().step = 3;
                 self.game.set_u8(
                     at::FLOOR_PATTERN_SWAPPED,
                     self.game.get_u8(at::FLOOR_PATTERN_SWAPPED) ^ 1,
@@ -5916,9 +5907,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
             self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, 5);
             self.game.set_u16(at::DUNG_LOAD_PTR_OFFS, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-            self.game.set_u8(at::SUBMODULE_INDEX, 3);
+            self.game.scene_mut().substep = 0;
+            self.game.sounds_mut().effect_b = 0x1b;
+            self.game.scene_mut().step = 3;
         }
     }
 
@@ -6015,7 +6006,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_handle_room_tags(&mut self) {
         if self.game.get_u8(at::FLAG_SKIP_CALL_TAG_ROUTINES) == 0 {
             self.dungeon_detect_staircase();
-            if self.hooks.misc_bug_fixes_enabled() && self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+            if self.hooks.misc_bug_fixes_enabled() && self.game.scene().step != 0 {
                 return;
             }
             for slot in 0..2 {
@@ -6094,7 +6085,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 0
             },
         );
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
         self.game.hero_mut().pushes = 0;
         self.game.hero_mut().swing_delay = 0;
         self.game.hero_mut().tool_buttons = 0;
@@ -6102,24 +6093,21 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.hero_mut().keeps_facing &= !1;
         match attribute {
             0x26 => {
-                self.game.set_u8(at::SUBMODULE_INDEX, 6);
-                self.game.set_u8(
-                    at::SOUND_EFFECT_1,
+                self.game.scene_mut().step = 6;
+                self.game.sounds_mut().effect_a =
                     if self.game.get_u8(at::CUR_STAIRCASE_PLANE) < 0x34 {
                         22
                     } else {
                         24
-                    },
-                );
+                    };
             }
             0x38 | 0x39 => {
-                self.game
-                    .set_u8(at::SUBMODULE_INDEX, if attribute == 0x38 { 18 } else { 19 });
+                self.game.scene_mut().step = if attribute == 0x38 { 18 } else { 19 };
                 self.game.hero_mut().push_delay = 7;
             }
             _ => {
                 self.used_for_straight_inter_room_staircase();
-                self.game.set_u8(at::SUBMODULE_INDEX, 14);
+                self.game.scene_mut().step = 14;
             }
         }
     }
@@ -6466,8 +6454,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 let position = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
                 self.hooks
                     .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-                self.game.set_u8(at::SOUND_EFFECT_2, 21);
-                self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+                self.game.sounds_mut().effect_b = 21;
+                self.game.display_mut().pending_tile_edits = 1;
                 return;
             }
         }
@@ -6492,8 +6480,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             let position = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
             self.hooks
                 .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-            self.game.set_u8(at::SOUND_EFFECT_2, 21);
-            self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+            self.game.sounds_mut().effect_b = 21;
+            self.game.display_mut().pending_tile_edits = 1;
         }
         if self.game.get_u16(at::DOOR_ANIMATION_STEP_INDICATOR) == 16 {
             let door = usize::from(door_attribute & 0xf);
@@ -6504,7 +6492,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.draw_completely_open_door();
                 }
             }
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+            self.game.scene_mut().step = 0;
         }
     }
 
@@ -6530,8 +6518,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 if step as u8 != 0x10 {
                     return;
                 }
-                self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                self.game.set_u8(at::PENDING_TILE_EDITS, 0);
+                self.game.scene_mut().step = 0;
+                self.game.display_mut().pending_tile_edits = 0;
                 return;
             }
         }
@@ -6548,8 +6536,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 let opened = self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) & mask != 0;
                 if down == opened {
                     if step == 8 {
-                        self.game
-                            .set_u8(at::SOUND_EFFECT_2, if down { 22 } else { 21 });
+                        self.game.sounds_mut().effect_b = if down { 22 } else { 21 };
                         self.game.set_u16(
                             at::DUNG_DOOR_OPENED_INCL_ADJACENT,
                             self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) ^ mask,
@@ -6572,14 +6559,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game
             .set_u16(at::DUNG_CUR_DOOR_POS, current.wrapping_sub(2));
         if transfer != 0 {
-            self.game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
-            self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+            self.game.display_mut().hold_updates = 1;
+            self.game.display_mut().pending_tile_edits = 1;
             if step as u8 != 0x10 {
                 return;
             }
         }
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
-        self.game.set_u8(at::PENDING_TILE_EDITS, 0);
+        self.game.scene_mut().step = 0;
+        self.game.display_mut().pending_tile_edits = 0;
     }
 
     pub fn door_blast_wall_exploding_draw(&mut self, destination: usize) {
@@ -6661,7 +6648,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().is_held = 0;
             self.game.set_u8(at::FLAG_UNK1, 0);
         }
-        self.game.set_u8(at::PENDING_TILE_EDITS, 3);
+        self.game.display_mut().pending_tile_edits = 3;
     }
 
     pub fn dungeon_draw_room_overlay_apply(&mut self, mut position: usize) {
@@ -6682,7 +6669,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn apply_grayscale_fixed_incremental(&mut self) {
-        let value = self.game.get_u8(at::TINT_RED) & 0x1f;
+        let value = self.game.display().tint_red & 0x1f;
         let target = self.game.get_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS);
         if value != target {
             self.dungeon_approach_fixed_color_variable(if value < target {
@@ -6694,9 +6681,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_approach_fixed_color_variable(&mut self, value: u8) {
-        self.game.set_u8(at::TINT_RED, value | 0x20);
-        self.game.set_u8(at::TINT_GREEN, value | 0x40);
-        self.game.set_u8(at::TINT_BLUE, value | 0x80);
+        self.game.display_mut().tint_red = value | 0x20;
+        self.game.display_mut().tint_green = value | 0x40;
+        self.game.display_mut().tint_blue = value | 0x80;
     }
 
     pub fn change_door_to_switch(&mut self) {
@@ -6756,26 +6743,26 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().tool_buttons = 0;
             self.game.hero_mut().holds_sword_up = 0;
             self.game.hero_mut().is_held = 1;
-            self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 8);
-            self.game.set_u8(at::MAIN_MODULE_INDEX, 21);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.scene_mut().interrupted = 8;
+            self.game.scene_mut().module = 21;
+            self.game.scene_mut().step = 0;
+            self.game.scene_mut().substep = 0;
         } else if exit.sequence == BossExitSequence::FinalBattle {
-            self.game.set_u8(at::MAIN_MODULE_INDEX, 24);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+            self.game.scene_mut().module = 24;
+            self.game.scene_mut().step = 0;
             self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-            self.game.set_u8(at::BLEND_MODE, 0x20);
+            self.game.display_mut().blend_mode = 0x20;
         } else {
             if exit.sequence == BossExitSequence::GrandPrize {
-                self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
-                self.game.set_u8(at::MUSIC_UNK1, 0xf1);
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 22);
+                self.game.sounds_mut().song = 0xf1;
+                self.game.sounds_mut().playing = 0xf1;
+                self.game.scene_mut().module = 22;
             } else {
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 19);
+                self.game.scene_mut().module = 19;
             }
-            self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 8);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.scene_mut().interrupted = 8;
+            self.game.scene_mut().step = 0;
+            self.game.scene_mut().substep = 0;
         }
     }
 
@@ -6790,12 +6777,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn mirror_save_room_data(&mut self) {
         if self.game.get_u8(at::CUR_PALACE_INDEX_X2) == 0xff {
-            self.game.set_u8(at::SOUND_EFFECT_1, 60);
+            self.game.sounds_mut().effect_a = 60;
             return;
         }
-        self.game.set_u8(at::SUBMODULE_INDEX, 25);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        self.game.set_u8(at::SOUND_EFFECT_1, 51);
+        self.game.scene_mut().step = 25;
+        self.game.scene_mut().substep = 0;
+        self.game.sounds_mut().effect_a = 51;
         self.dungeon_flag_room_data_quadrants();
         self.save_dungeon_keys();
     }
@@ -7032,7 +7019,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_play_blip_and_cache_quadrant_visits(&mut self) {
         self.game.set_u8(at::HUD_FLOOR_CHANGED_TIMER, 1);
-        self.game.set_u8(at::SOUND_EFFECT_2, 36);
+        self.game.sounds_mut().effect_b = 36;
         self.set_and_save_visited_quadrant_flags();
     }
 
@@ -7057,10 +7044,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_set_attr_for_activated_water_off(&mut self) {
-        self.game.set_u8(at::BLEND_CONTROL, 2);
-        self.game.set_u8(at::BLEND_MODE, 0x32);
-        self.game.set_u8(at::BLEND_LAYERS, 0);
-        self.game.set_u8(at::SCENERY_WINDOW, 0);
+        self.game.display_mut().blend_control = 2;
+        self.game.display_mut().blend_mode = 0x32;
+        self.game.display_mut().blend_layers = 0;
+        self.game.display_mut().scenery_window = 0;
         self.game.set_u8(at::DUNG_HDR_COLLISION, 0);
         self.game.set_u16(at::WINDOWED_VISIBLE_LAYERS, 0);
 
@@ -7076,14 +7063,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.write_attr2(destination + xy(1, 1), 0x1d1d);
             self.write_attr2(destination + xy(1, 2), 0x1d1d);
         }
-        self.game.set_u8(
-            at::COLORS_CHANGED,
-            self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn dungeon_adjust_water_vomit(&mut self, source: &[u16], depth: usize) {
@@ -7112,7 +7093,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             destination += 1;
         }
         self.w16(upload, 0xffff);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
 
     pub fn dungeon_set_attr_for_activated_water(&mut self) {
@@ -7146,9 +7127,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.write_attr1(destination + xy(2, row), 0x808);
             }
         }
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
-        self.game.set_u8(at::TURN_FINISHED, 0);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().step = 0;
+        self.game.scene_mut().turn_finished = 0;
+        self.game.scene_mut().substep = 0;
     }
 
     pub fn flood_dam_fill(&mut self) {
@@ -7156,10 +7137,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::WATER_RASTER_VAR2, water);
         if water.wrapping_add(self.game.get_u8(at::SPOTLIGHT_Y_UPPER)) >= 225 {
             self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-            self.game.set_u8(at::WINDOWED_VISIBLE_LAYERS, 0);
-            self.game.set_u8(at::WINDOWED_BLEND_LAYERS, 0);
+            self.game.scene_mut().step = 0;
+            self.game.scene_mut().substep = 0;
+            self.game.display_mut().windowed_visible_layers = 0;
+            self.game.display_mut().windowed_blend_layers = 0;
             self.hooks.iris_spotlight_reset_table(&mut self.game);
         }
     }
@@ -7182,10 +7163,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             return;
         }
         if watergate == 64 {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
         let source_offset = WATERGATE_SRCS1[usize::from((watergate >> 4).wrapping_sub(1))];
         let source = self.object_data::<40>(usize::from(source_offset));
@@ -7203,7 +7181,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             );
             position = position.wrapping_add(6);
         }
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+        self.game.display_mut().pending_tile_edits = 1;
     }
 
     pub fn dungeon_extinguish_torch(&mut self) {
@@ -7232,7 +7210,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0xec2,
             position,
         );
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+        self.game.display_mut().pending_tile_edits = 1;
 
         if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) != 0
             && self.game.get_u8(at::DUNG_NUM_LIT_TORCHES) != 0
@@ -7241,14 +7219,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, lit);
             if lit < 3 {
                 if lit == 0 {
-                    self.game.set_u8(at::BLEND_LAYERS, 1);
+                    self.game.display_mut().blend_layers = 1;
                 }
                 self.game.set_u8(
                     at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
                     LIT_TORCHES_COLOR_PLUS[usize::from(lit)],
                 );
-                self.game.set_u8(at::SUBMODULE_INDEX, 10);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                self.game.scene_mut().step = 10;
+                self.game.scene_mut().substep = 0;
             }
         }
         self.game.set_u8(at::DUNG_TORCH_TIMERS + torch, 0);
@@ -7259,7 +7237,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         const X_OFFSETS: [i16; 4] = [0, 0, -1, 17];
         const Y_OFFSETS: [i16; 4] = [7, 24, 8, 8];
         const POS_OFFSETS: [u16; 4] = [2, 2, 0x80, 0x80];
-        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0
+        if self.game.scene().frame & 3 == 0
             && self.game.get_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE) == 0
         {
             for torch in 0..16 {
@@ -7318,8 +7296,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                                         .wrapping_add((address & 0x1f80) >> 4),
                                 );
                             }
-                            self.game.set_u8(at::SOUND_EFFECT_2, 27);
-                            self.game.set_u8(at::SUBMODULE_INDEX, 9);
+                            self.game.sounds_mut().effect_b = 27;
+                            self.game.scene_mut().step = 9;
                             self.hooks.sprite_repel_dash(&mut self.game);
                             return;
                         }
@@ -7374,8 +7352,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.hooks
                     .dungeon_prep_overlay_transfer_next(&mut self.game, 0, position);
                 self.dungeon_load_toggle_door_attr_other_entry(door);
-                self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
-                self.game.set_u8(at::SOUND_EFFECT_2, 21);
+                self.game.display_mut().pending_map_stripes = 1;
+                self.game.sounds_mut().effect_b = 21;
                 return;
             }
         }
@@ -7444,7 +7422,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             if self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 != 0x32 {
                 return;
             }
-            self.game.set_u8(at::SOUND_EFFECT_2, 27);
+            self.game.sounds_mut().effect_b = 27;
             address = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
             self.game.set_u16(
                 at::DUNG_DOOR_OPENED_INCL_ADJACENT,
@@ -7467,22 +7445,20 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .hooks
             .dungeon_calculate_sfx_pan(&self.game, (address & 0x7f) * 2);
         SoundPort::EffectsA.overwrite(&mut self.game, SoundRequest::with_pan(30, pan));
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+        self.game.display_mut().pending_tile_edits = 1;
     }
 
     fn open_key_door(&mut self, door: usize, position: u16) {
         self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
         self.game.set_u16(at::DUNG_CUR_DOOR_POS, position);
-        self.game.set_u8(at::SUBMODULE_INDEX, 4);
-        self.game.set_u8(
-            at::SOUND_EFFECT_2,
-            20 | [0, 0, 0x80, 0x40]
-                [usize::from(self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) & 3)],
-        );
+        self.game.scene_mut().step = 4;
+        self.game.sounds_mut().effect_b = 20
+            | [0, 0, 0x80, 0x40]
+                [usize::from(self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) & 3)];
     }
 
     pub fn bomb_check_for_destructibles(&mut self, x: u16, y: u16, debris: u8) {
-        if self.game.get_u8(at::MAIN_MODULE_INDEX) != 7 {
+        if self.game.scene().module != 7 {
             self.hooks.overworld_bomb_tiles_32x32(&mut self.game, x, y);
             return;
         }
@@ -7504,7 +7480,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     }
                     let mut point = (0, 0);
                     self.draw_lightened_hole(0, 0, &mut point);
-                    self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
+                    self.game.sounds_mut().effect_b = 0x1b;
                     return;
                 }
                 if attribute & 0xf0 == 0xf0 {
@@ -7530,8 +7506,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         at::DOOR_DEBRIS_DIRECTION + debris,
                         self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) as u8 & 3,
                     );
-                    self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
-                    self.game.set_u8(at::SUBMODULE_INDEX, 9);
+                    self.game.sounds_mut().effect_b = 0x1b;
+                    self.game.scene_mut().step = 9;
                     return;
                 }
                 if probe != 2 {
@@ -7575,7 +7551,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             transfer,
             (position as u16).wrapping_mul(2).wrapping_add(8),
         );
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
+        self.game.display_mut().pending_tile_edits = 1;
     }
 
     pub fn dungeon_draw_room_overlay(&mut self, source: &[u8]) {
@@ -7677,12 +7653,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)
                 .wrapping_add(4),
         );
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, state);
+        let state = self.game.scene().substep.wrapping_add(1);
+        self.game.scene_mut().substep = state;
         if state == 6 {
             self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+            self.game.scene_mut().substep = 0;
+            self.game.scene_mut().step = 0;
         }
     }
 
@@ -7696,10 +7672,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)
                 .wrapping_add(4),
         );
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn watergate_main_state1(&mut self) {
@@ -7711,17 +7684,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)
                 .wrapping_add(4),
         );
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn reset_then_cache_room_entry_properties(&mut self) {
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
         self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.scene_mut().step = 0;
         self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
         self.game.set_u8(at::DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED, 0);
         self.hooks.cache_camera_properties(&mut self.game);
@@ -7729,40 +7699,34 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_transition_trigger_bgc34_update_and_advance(&mut self) {
         self.hooks.prep_trans_aux_gfx(&mut self.game);
-        self.game.set_u8(at::PENDING_PICTURE_JOB, 9);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 9);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.display_mut().pending_picture_job = 9;
+        self.game.display_mut().hold_updates = 9;
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn dungeon_transition_trigger_bgc56_update_and_advance(&mut self) {
-        self.game.set_u8(at::PENDING_PICTURE_JOB, 10);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 10);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.display_mut().pending_picture_job = 10;
+        self.game.display_mut().hold_updates = 10;
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module_pre_dungeon_set_ambient_sfx(&mut self) {
         if self.game.quest().is_raining(self.game.memory()) {
-            self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+            self.game.sounds_mut().ambient = 5;
             if self.game.get_u8(at::DUNG_CUR_FLOOR) & 0x80 == 0
                 && !self
                     .game
                     .quest()
                     .rain_is_loud_on_entry(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
             {
-                self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 3);
+                self.game.sounds_mut().ambient = 3;
             }
         }
     }
 
     pub fn module_pre_dungeon(&mut self) {
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0);
+        self.game.sounds_mut().ambient = 5;
+        self.game.sounds_mut().effect_a = 0;
         self.game.set_u16(at::DUNGEON_ROOM_INDEX, 0);
         self.game.set_u16(at::DUNGEON_ROOM_INDEX_PREV, 0);
         self.game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
@@ -7803,19 +7767,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::DUNG_WANT_LIGHTS_OUT, 0);
         }
         self.set_and_save_visited_quadrant_flags();
-        self.game.set_u8(at::BLEND_CONTROL, 2);
-        self.game.set_u8(at::BLEND_MODE, 0xb3);
+        self.game.display_mut().blend_control = 2;
+        self.game.display_mut().blend_mode = 0xb3;
         let mut lit = self.game.get_u8(at::DUNG_NUM_LIT_TORCHES);
         if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) == 0 {
             lit = 3;
-            self.game.set_u8(
-                at::BLEND_MODE,
-                match self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES) {
-                    7 => 0x32,
-                    4 => 0x62,
-                    _ => 0x20,
-                },
-            );
+            self.game.display_mut().blend_mode = match self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES)
+            {
+                7 => 0x32,
+                4 => 0x62,
+                _ => 0x20,
+            };
         }
         self.game.set_u8(
             at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
@@ -7843,7 +7805,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::SAVED_FOLLOWER_Y, 0);
             self.hooks.hud_remove_super_bomb_indicator(&mut self.game);
         }
-        self.game.set_u8(at::LAYER_MODE, 9);
+        self.game.display_mut().layer_mode = 9;
         self.hooks.follower_initialize(&mut self.game);
         self.hooks.sprite_reset_all(&mut self.game);
         self.hooks.dungeon_reset_sprites(&mut self.game);
@@ -7855,23 +7817,23 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .wrapping_add(1),
         );
         if self.game.quest().wakes_in_bed(self.game.memory()) {
-            self.game.set_u8(at::TINT_RED, 0x30);
-            self.game.set_u8(at::TINT_GREEN, 0x50);
-            self.game.set_u8(at::TINT_BLUE, 0x80);
+            self.game.display_mut().tint_red = 0x30;
+            self.game.display_mut().tint_green = 0x50;
+            self.game.display_mut().tint_blue = 0x80;
             self.game.set_u16(at::DUNG_WANT_LIGHTS_OUT, 0);
             self.game.set_u8(at::DUNG_WANT_LIGHTS_OUT_COPY, 0);
             self.hooks.link_tuck_into_bed(&mut self.game);
         }
-        self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 7);
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 7);
-        self.game.set_u8(at::SUBMODULE_INDEX, 15);
+        self.game.scene_mut().interrupted = 7;
+        self.game.scene_mut().module = 7;
+        self.game.scene_mut().step = 15;
         self.dungeon_load_song_bank_if_needed();
         self.module_pre_dungeon_set_ambient_sfx();
     }
 
     pub fn module07_dungeon(&mut self) {
         self.dungeon_handle_layer_effect();
-        match self.game.get_u8(at::SUBMODULE_INDEX) {
+        match self.game.scene().step {
             0 => self.module07_00_player_control(),
             1 => self.module07_01_subtile_transition(),
             2 => self.module07_02_supertile_transition(),
@@ -7898,15 +7860,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             submodule @ (24 | 26) => self.hooks.run_scene_submodule(&mut self.game, submodule),
             state => panic!("invalid dungeon submodule {state}"),
         }
-        if !self.hooks.misc_bug_fixes_enabled() || self.game.get_u8(at::MAIN_MODULE_INDEX) == 7 {
+        if !self.hooks.misc_bug_fixes_enabled() || self.game.scene().module == 7 {
             self.game.set_u16(at::DUNG_MISC_OBJS_INDEX, 0);
             self.dungeon_push_block_handler();
-            if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+            if self.game.scene().step == 0 {
                 self.hooks.graphics_load_chr_half_slot(&mut self.game);
                 self.dungeon_handle_camera();
-                if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+                if self.game.scene().step == 0 {
                     self.dungeon_handle_room_tags();
-                    if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+                    if self.game.scene().step == 0 {
                         self.dungeon_process_torches_and_doors();
                         if self.game.get_u16(at::DUNG_UNK_BLAST_WALLS_2) != 0 {
                             self.dungeon_clear_away_exploding_wall();
@@ -7960,7 +7922,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_load_song_bank_if_needed(&mut self) {
-        let music = self.game.get_u8(at::QUEUED_MUSIC_CONTROL);
+        let music = self.game.sounds().next_song;
         if music == 0xff || music == 0xf2 {
             return;
         }
@@ -7979,18 +7941,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u16(at::UNUSED_CONFIG_GFX, 0);
         self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
         self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn dungeon_transition_subtile_apply_filter(&mut self) {
         if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) == 0 {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         } else {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
             if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
@@ -8002,15 +7958,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_transition_subtile_reset_shutters(&mut self) {
         self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
         self.game.set_u8(at::DOOR_ANIMATION_STEP_INDICATOR, 7);
-        let submodule = self.game.get_u8(at::SUBMODULE_INDEX);
+        let submodule = self.game.scene().step;
         self.operate_shutter_doors();
-        self.game.set_u8(at::SUBMODULE_INDEX, submodule);
+        self.game.scene_mut().step = submodule;
         self.game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 31);
         self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_01_subtile_transition(&mut self) {
@@ -8018,7 +7971,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u16(at::LINK_X_COORD_PREV, self.game.hero().x);
         self.hooks
             .link_handle_moving_animation_full_long_entry(&mut self.game);
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self.dungeon_transition_subtile_prep_transition(),
             1 | 6 => self.dungeon_transition_subtile_apply_filter(),
             2 => self.dungeon_transition_subtile_reset_shutters(),
@@ -8037,18 +7990,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             == 0
         {
             let mut handled = false;
-            if self.game.get_u8(at::BUTTONS_PRESSED) & 0x10 != 0 {
+            if self.game.buttons().pressed & 0x10 != 0 {
                 self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-                self.game.set_u8(at::SUBMODULE_INDEX, 1);
-                self.game.set_u8(
-                    at::SAVED_MODULE_FOR_MENU,
-                    self.game.get_u8(at::MAIN_MODULE_INDEX),
-                );
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 14);
+                self.game.scene_mut().step = 1;
+                self.game.scene_mut().interrupted = self.game.scene().module;
+                self.game.scene_mut().module = 14;
                 return;
             } else if self.hooks.did_press_button_for_map(&self.game) {
                 handled = self.try_open_dungeon_map();
-            } else if self.game.get_u8(at::BUTTONS_HELD) & 0x20 != 0 {
+            } else if self.game.buttons().held & 0x20 != 0 {
                 handled = self.try_open_select_menu();
             }
             if handled {
@@ -8067,12 +8017,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             return false;
         }
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(at::SUBMODULE_INDEX, 3);
-        self.game.set_u8(
-            at::SAVED_MODULE_FOR_MENU,
-            self.game.get_u8(at::MAIN_MODULE_INDEX),
-        );
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 14);
+        self.game.scene_mut().step = 3;
+        self.game.scene_mut().interrupted = self.game.scene().module;
+        self.game.scene_mut().module = 14;
         true
     }
 
@@ -8091,12 +8038,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, 1);
             self.game.set_u8(at::DUNG_CUR_DOOR_POS, 0);
             self.game.set_u8(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-            self.game.set_u8(at::SUBMODULE_INDEX, 5);
+            self.game.scene_mut().step = 5;
         }
     }
 
     pub fn dungeon_inter_room_trans_state12(&mut self) {
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 2 {
+        if self.game.scene().step == 2 {
             if self.game.get_u8(at::OVERWORLD_MAP_STATE) != 5 {
                 return;
             }
@@ -8108,18 +8055,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.hooks.apply_palette_filter_bounce(&mut self.game);
             }
         }
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         self.dungeon_reset_torch_background_and_player();
     }
 
     pub fn dungeon_staircase14(&mut self) {
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         self.dungeon_reset_torch_background_and_player();
     }
 
@@ -8133,8 +8074,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES) == 2 {
             sub = 3;
         }
-        self.game.set_u8(at::VISIBLE_LAYERS, main);
-        self.game.set_u8(at::BLEND_LAYERS, sub);
+        self.game.display_mut().visible_layers = main;
+        self.game.display_mut().blend_layers = sub;
         self.hooks.hud_restore_torch_background(&mut self.game);
         self.dungeon_reset_torch_background_and_player_inner();
     }
@@ -8189,15 +8130,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 } else {
                     0x16
                 };
-            let current = u16::from(self.game.get_u8(at::VISIBLE_LAYERS))
-                | (u16::from(self.game.get_u8(at::BLEND_LAYERS)) << 8);
+            let current = u16::from(self.game.display().visible_layers)
+                | (u16::from(self.game.display().blend_layers) << 8);
             if layers != current
-                && (self.game.get_u8(at::VISIBLE_LAYERS) == 0x17
-                    || self.game.get_u8(at::VISIBLE_LAYERS) | self.game.get_u8(at::BLEND_LAYERS)
+                && (self.game.display().visible_layers == 0x17
+                    || self.game.display().visible_layers | self.game.display().blend_layers
                         != 0x17)
             {
-                self.game.set_u8(at::VISIBLE_LAYERS, layers as u8);
-                self.game.set_u8(at::BLEND_LAYERS, (layers >> 8) as u8);
+                self.game.display_mut().visible_layers = layers as u8;
+                self.game.display_mut().blend_layers = (layers >> 8) as u8;
             }
         }
         self.dungeon_transition_run_filtering();
@@ -8214,7 +8155,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, 1);
             self.game.set_u8(at::DUNG_CUR_DOOR_POS, 0);
             self.game.set_u8(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-            self.game.set_u8(at::SUBMODULE_INDEX, 5);
+            self.game.scene_mut().step = 5;
         }
         self.dungeon_play_music_if_defeated();
     }
@@ -8229,10 +8170,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.hooks.apply_palette_filter_bounce(&mut self.game);
             }
         } else {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
     }
 
@@ -8251,16 +8189,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
             != 0
         {
-            self.game.set_u8(at::BLEND_LAYERS, 0);
+            self.game.display_mut().blend_layers = 0;
         }
         self.dungeon_adjust_for_room_layout();
         self.hooks.load_new_sprite_gfx_set(&mut self.game);
         self.hooks.mirror_bg1_bg2_offsets(&mut self.game);
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_02_00_initialize_transition(&mut self) {
@@ -8272,7 +8207,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_02_supertile_transition(&mut self) {
         self.game.set_u16(at::LINK_Y_COORD_PREV, self.game.hero().y);
         self.game.set_u16(at::LINK_X_COORD_PREV, self.game.hero().x);
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         if state != 0 {
             if state >= 7 {
                 self.hooks
@@ -8305,10 +8240,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::FLOOR_PATTERN_SWAPPED, 0);
         self.hooks.dungeon_restore_star_tile_chr(&mut self.game);
         self.hooks.dungeon_transition_aux_gfx_sprite(&mut self.game);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
         self.game.set_u8(
             at::DUNGEON_ROOM_INDEX2,
@@ -8333,14 +8265,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u8(at::DUNGEON_ROOM_INDEX),
         );
         self.hooks.follower_initialize(&mut self.game);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_06_fat_inter_room_stairs(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         if state >= 3 {
             self.dungeon_load_attribute_selectable();
         }
@@ -8403,7 +8332,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_07_falling_transition(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         if state >= 6 {
             self.hooks
                 .graphics_incremental_canvas_upload(&mut self.game);
@@ -8443,13 +8372,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             main = 0x17;
             sub = 0;
         }
-        self.game.set_u8(at::VISIBLE_LAYERS, main);
-        self.game.set_u8(at::BLEND_LAYERS, sub);
+        self.game.display_mut().visible_layers = main;
+        self.game.display_mut().blend_layers = sub;
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_07_11_cache_room_and_set_music(&mut self) {
@@ -8489,11 +8415,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_07_10_land_link_from_falling(&mut self) {
         self.hooks.handle_dungeon_landing_from_pit(&mut self.game);
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+        if self.game.scene().step != 0 {
             return;
         }
-        self.game.set_u8(at::SUBMODULE_INDEX, 7);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 17);
+        self.game.scene_mut().step = 7;
+        self.game.scene_mut().substep = 17;
         self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 1);
         self.hooks.graphics_load_chr_half_slot(&mut self.game);
     }
@@ -8501,10 +8427,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_spiral_staircase11(&mut self) {
         self.hooks.apply_palette_filter_bounce(&mut self.game);
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn dungeon_inter_room_trans_state9(&mut self) {
@@ -8520,10 +8443,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_spiral_staircase12(&mut self) {
         self.hooks.apply_palette_filter_bounce(&mut self.game);
         self.dungeon_prepare_next_room_quadrant_upload();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn dungeon_spiral_staircase17(&mut self) {
@@ -8539,10 +8459,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     24
                 },
             );
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
     }
 
@@ -8551,10 +8468,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let timer = self.game.get_u8(at::STAIRCASE_VAR1).wrapping_sub(1);
         self.game.set_u8(at::STAIRCASE_VAR1, timer);
         if timer == 0 {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
             self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
         }
     }
@@ -8563,12 +8477,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let plane = usize::from(self.game.get_u8(at::CUR_STAIRCASE_PLANE));
         self.game.hero_mut().collision_layer = TELEPORT_PIT_LEVEL1[plane] as u8;
         self.game.hero_mut().layer = TELEPORT_PIT_LEVEL2[plane] as u8;
-        self.game.set_u8(
-            at::VISIBLE_LAYERS,
-            self.game.get_u8(at::VISIBLE_LAYERS) | 0x10,
-        );
-        self.game
-            .set_u8(at::BLEND_LAYERS, self.game.get_u8(at::BLEND_LAYERS) & 0x0f);
+        self.game.display_mut().visible_layers |= 0x10;
+        self.game.display_mut().blend_layers &= 0x0f;
         if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 == 0 {
             self.spiral_stairs_make_nearby_walls_low_priority();
         }
@@ -8614,8 +8524,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES) == 2 {
             sub = 3;
         }
-        self.game.set_u8(at::VISIBLE_LAYERS, main);
-        self.game.set_u8(at::BLEND_LAYERS, sub);
+        self.game.display_mut().visible_layers = main;
+        self.game.display_mut().blend_layers = sub;
         self.game.set_u8(
             at::DUNG_CUR_FLOOR,
             self.game
@@ -8638,8 +8548,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             main = 0x17;
             sub = 0;
         }
-        self.game.set_u8(at::VISIBLE_LAYERS, main);
-        self.game.set_u8(at::BLEND_LAYERS, sub);
+        self.game.display_mut().visible_layers = main;
+        self.game.display_mut().blend_layers = sub;
         self.game.hero_mut().gait_change = 1;
         if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
             self.game.set_u8(
@@ -8647,16 +8557,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.get_u8(at::DUNG_CUR_FLOOR).wrapping_sub(1),
             );
             self.game.set_u8(at::STAIRCASE_VAR1, 32);
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x19);
+            self.game.sounds_mut().effect_a = 0x19;
         } else {
             self.game.set_u8(
                 at::DUNG_CUR_FLOOR,
                 self.game.get_u8(at::DUNG_CUR_FLOOR).wrapping_add(1),
             );
             self.game.set_u8(at::STAIRCASE_VAR1, 48);
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x17);
+            self.game.sounds_mut().effect_a = 0x17;
         }
-        self.game.set_u8(at::SOUND_EFFECT_2, 0x24);
+        self.game.sounds_mut().effect_b = 0x24;
         self.dungeon_play_blip_and_cache_quadrant_visits();
         self.dungeon_inter_room_trans_not_dark_room();
     }
@@ -8673,12 +8583,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             (0x3c, 25)
         };
         self.game.set_u8(at::STAIRCASE_VAR1, timer);
-        self.game.set_u8(at::SOUND_EFFECT_1, sound);
+        self.game.sounds_mut().effect_a = sound;
         self.game.hero_mut().gait_change = 1;
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_08_01_climb_stairs(&mut self) {
@@ -8691,9 +8598,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.hero_mut().layer = 1;
             }
         }
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
         self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.scene_mut().step = 0;
         self.set_and_save_visited_quadrant_flags();
     }
 
@@ -8708,12 +8615,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             (0x3c, 25)
         };
         self.game.set_u8(at::STAIRCASE_VAR1, timer);
-        self.game.set_u8(at::SOUND_EFFECT_1, sound);
+        self.game.sounds_mut().effect_a = sound;
         self.game.hero_mut().gait_change = 1;
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_10_01_climb_stairs(&mut self) {
@@ -8726,9 +8630,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.hero_mut().layer ^= 1;
             }
         }
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
         self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.scene_mut().step = 0;
         self.set_and_save_visited_quadrant_flags();
     }
 
@@ -8745,7 +8649,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.hooks
                 .link_handle_moving_animation_full_long_entry(&mut self.game);
         }
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self.module07_08_00_init_stairs(),
             1 => self.module07_08_01_climb_stairs(),
             _ => panic!("invalid north intra-room stair state"),
@@ -8765,7 +8669,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.hooks
                 .link_handle_moving_animation_full_long_entry(&mut self.game);
         }
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self.module07_10_00_init_stairs(),
             1 => self.module07_10_01_climb_stairs(),
             _ => panic!("invalid south intra-room stair state"),
@@ -8779,8 +8683,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             main = 0x17;
             sub = 0;
         }
-        self.game.set_u8(at::VISIBLE_LAYERS, main);
-        self.game.set_u8(at::BLEND_LAYERS, sub);
+        self.game.display_mut().visible_layers = main;
+        self.game.display_mut().blend_layers = sub;
         self.game.hero_mut().gait_change = 1;
         let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
         self.game.set_u8(
@@ -8791,10 +8695,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         );
         self.game
             .set_u8(at::STAIRCASE_VAR1, if descending { 0x32 } else { 0x3c });
-        self.game
-            .set_u8(at::SOUND_EFFECT_1, if descending { 25 } else { 23 });
+        self.game.sounds_mut().effect_a = if descending { 25 } else { 23 };
         let mut changed_layer = false;
-        let direction_adjust = if self.game.get_u8(at::SUBMODULE_INDEX) == 18 {
+        let direction_adjust = if self.game.scene().step == 18 {
             0xffe0
         } else {
             32
@@ -8811,7 +8714,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             changed_layer = true;
         }
         if !changed_layer {
-            let adjustment = if self.game.get_u8(at::SUBMODULE_INDEX) == 18 {
+            let adjustment = if self.game.scene().step == 18 {
                 if descending { 0xffe8 } else { 0xfff8 }
             } else {
                 12
@@ -8825,7 +8728,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_0d_flood_dam(&mut self) {
         self.hooks.flood_dam_prep_flood_raster(&mut self.game);
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self.flood_dam_prep_tiles_init(),
             1..=3 => self.watergate_main_state1(),
             4 => self.flood_dam_expand(),
@@ -8835,7 +8738,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_0f_landing_wipe(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self.module07_0f_00_init_spotlight(),
             1 => self.module07_0f_01_operate_spotlight(),
             _ => panic!("invalid landing-wipe state"),
@@ -8856,7 +8759,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             && approach.cleared == Some(false)
             && !(approach.keep_if_playing && self.hooks.is_playing_music_track_here(approach.song))
         {
-            self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+            self.game.sounds_mut().song = 0xf1;
         }
         self.game.set_u8(
             at::STAIRCASE_VAR1,
@@ -8878,16 +8781,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u16(at::UNUSED_CONFIG_GFX, 0);
         self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
         if self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) != 0 {
-            self.game.set_u8(at::BLEND_CONTROL, 2);
-            self.game.set_u8(at::BLEND_MODE, 0xb3);
+            self.game.display_mut().blend_control = 2;
+            self.game.display_mut().blend_mode = 0xb3;
         }
         self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
         self.dungeon_reset_torch_background_and_player_inner();
         self.hooks.overworld_copy_palettes_to_cache(&mut self.game);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_07_00_handle_music_and_reset_room(&mut self) {
@@ -8898,7 +8798,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .approach_song(self.game.memory(), room)
             .is_some()
         {
-            self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+            self.game.sounds_mut().song = 0xf1;
         }
         self.reset_transition_props_and_advance_reset_interface();
     }
@@ -8915,7 +8815,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x15
         };
-        self.game.set_u8(at::MUSIC_CONTROL, music);
+        self.game.sounds_mut().song = music;
     }
 
     pub fn module07_03_overlay_change(&mut self) {
@@ -8937,8 +8837,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             );
             self.dungeon_draw_room_overlay_apply(position);
         }
-        self.game.set_u8(at::PENDING_TILE_EDITS, 1);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
+        self.game.display_mut().pending_tile_edits = 1;
+        self.game.scene_mut().step = 0;
     }
 
     pub fn module07_04_unlock_door(&mut self) {
@@ -8956,16 +8856,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_0a_change_brightness(&mut self) {
         self.hooks.orient_lamp_light_cone(&mut self.game);
         self.apply_grayscale_fixed_incremental();
-        if self.game.get_u8(at::TINT_RED) & 0x1f
+        if self.game.display().tint_red & 0x1f
             == self.game.get_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS)
         {
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.scene_mut().step = 0;
+            self.game.scene_mut().substep = 0;
         }
     }
 
     pub fn module07_0b_drain_pool(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => {
                 let counter = self.game.get_u8(at::DUNG_FLOOR_Y_OFFS);
                 if counter & 7 == 0 {
@@ -8996,10 +8896,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.set_bg1(position, tile);
                 }
                 self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
-                self.game.set_u8(
-                    at::SUBSUBMODULE_INDEX,
-                    self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-                );
+                self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
             }
             2..=5 => self.dungeon_flood_prep_tile_map(),
             _ => {}
@@ -9007,7 +8904,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_0c_flood_room(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         match state {
             0..=3 => self.dungeon_flood_prep_tile_map(),
             4..=8 => {
@@ -9016,7 +8913,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 if counter == 0 {
                     self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 4);
                     let next_state = state.wrapping_add(1);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, next_state);
+                    self.game.scene_mut().substep = next_state;
                     let depth = usize::from(next_state - 4);
                     self.game.set_u16(at::WATER_RASTER_VAR3, 8);
                     self.game.set_u16(at::WATER_RASTER_VAR5, 0);
@@ -9028,16 +8925,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             9 | 10 => {
                 if state == 9 {
-                    self.game.set_u8(at::SCENERY_WINDOW, 3);
-                    self.game.set_u8(at::TEXT_WINDOW, 0);
-                    self.game.set_u8(at::SPRITE_WINDOW, 0);
-                    self.game.set_u8(at::WINDOWED_VISIBLE_LAYERS, 22);
-                    self.game.set_u8(at::WINDOWED_BLEND_LAYERS, 1);
-                    self.game.set_u8(at::BLEND_LAYERS, 1);
-                    self.game.set_u8(at::BLEND_CONTROL, 2);
-                    self.game.set_u8(at::BLEND_MODE, 98);
+                    self.game.display_mut().scenery_window = 3;
+                    self.game.display_mut().text_window = 0;
+                    self.game.display_mut().sprite_window = 0;
+                    self.game.display_mut().windowed_visible_layers = 22;
+                    self.game.display_mut().windowed_blend_layers = 1;
+                    self.game.display_mut().blend_layers = 1;
+                    self.game.display_mut().blend_control = 2;
+                    self.game.display_mut().blend_mode = 98;
                     self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 0);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 10);
+                    self.game.scene_mut().substep = 10;
                 }
                 let counter = self.game.get_u8(at::DUNG_FLOOR_Y_OFFS);
                 let index = usize::from(counter & 3);
@@ -9057,10 +8954,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.set_u16(at::WATER_RASTER_VAR5, height);
                 if height >= target {
                     self.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 7);
-                    self.game.set_u8(
-                        at::SUBSUBMODULE_INDEX,
-                        self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-                    );
+                    self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
                 }
                 self.game
                     .set_u8(at::DUNG_FLOOR_Y_OFFS, counter.wrapping_add(1));
@@ -9120,10 +9014,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_advance_then_set_boss_music_unorthodox(&mut self) {
         self.dungeon_reset_torch_background_and_player_inner();
         self.game.set_u8(at::STAIRCASE_VAR1, 0x38);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         self.dungeon_set_boss_music_unorthodox();
     }
 
@@ -9133,11 +9024,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             return;
         };
         if approach.keep_if_playing && self.hooks.is_playing_music_track_here(approach.song)
-            || approach.cleared == Some(true) && self.game.get_u8(at::MUSIC_UNK1) != 0xf1
+            || approach.cleared == Some(true) && self.game.sounds().playing != 0xf1
         {
             return;
         }
-        self.game.set_u8(at::MUSIC_CONTROL, approach.song);
+        self.game.sounds_mut().song = approach.song;
     }
 
     pub fn module07_0e_02_apply_filter_if(&mut self) {
@@ -9158,7 +9049,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_0e_spiral_stairs(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         if state >= 7 {
             self.hooks
                 .graphics_incremental_canvas_upload(&mut self.game);
@@ -9190,38 +9081,28 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_0e_00_init_priority_and_screens(&mut self) {
         self.spiral_stairs_make_nearby_walls_high_priority_entering();
         if self.game.hero().layer != 0 {
-            self.game.set_u8(
-                at::VISIBLE_LAYERS,
-                self.game.get_u8(at::VISIBLE_LAYERS) & 0xf,
-            );
-            self.game
-                .set_u8(at::BLEND_LAYERS, self.game.get_u8(at::BLEND_LAYERS) | 0x10);
+            self.game.display_mut().visible_layers &= 0xf;
+            self.game.display_mut().blend_layers |= 0x10;
             self.game.hero_mut().layer = 3;
         }
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_0f_00_init_spotlight(&mut self) {
         self.hooks.spotlight_open(&mut self.game);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_0f_01_operate_spotlight(&mut self) {
         self.hooks.sprite_main(&mut self.game);
         self.hooks.iris_spotlight_configure_table(&mut self.game);
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
-            self.game.set_u8(at::SCENERY_WINDOW, 0);
-            self.game.set_u8(at::TEXT_WINDOW, 0);
-            self.game.set_u8(at::SPRITE_WINDOW, 0);
-            self.game.set_u8(at::WINDOWED_VISIBLE_LAYERS, 0);
-            self.game.set_u8(at::WINDOWED_BLEND_LAYERS, 0);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        if self.game.scene().step == 0 {
+            self.game.display_mut().scenery_window = 0;
+            self.game.display_mut().text_window = 0;
+            self.game.display_mut().sprite_window = 0;
+            self.game.display_mut().windowed_visible_layers = 0;
+            self.game.display_mut().windowed_blend_layers = 0;
+            self.game.scene_mut().substep = 0;
         }
     }
 
@@ -9349,7 +9230,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_start_inter_room_trans_left(&mut self) {
-        assert_eq!(self.game.get_u8(at::SUBMODULE_INDEX), 0);
+        assert_eq!(self.game.scene().step, 0);
         self.game.set_u8(
             at::LINK_QUADRANT_X,
             self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
@@ -9359,7 +9240,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_x(self.game.get_u8(at::LINK_QUADRANT_X) ^ 1);
         self.handle_edge_transition_adjust_camera_boundaries(3);
-        self.game.set_u8(at::SUBMODULE_INDEX, 1);
+        self.game.scene_mut().step = 1;
         if self.game.get_u8(at::LINK_QUADRANT_X) != 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_x, 1, 0xfe00);
             self.game.set_u8(
@@ -9385,7 +9266,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_sub(1),
                 );
             }
-            self.game.set_u8(at::SUBMODULE_INDEX, 2);
+            self.game.scene_mut().step = 2;
             self.finish_room_edge_plane_change();
         }
         self.game.set_u8(at::ROOM_TRANSITIONING_FLAGS, 0);
@@ -9398,7 +9279,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_start_inter_room_trans_up(&mut self) {
-        assert_eq!(self.game.get_u8(at::SUBMODULE_INDEX), 0);
+        assert_eq!(self.game.scene().step, 0);
         self.game.set_u8(
             at::LINK_QUADRANT_Y,
             self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
@@ -9408,7 +9289,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_y(self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2);
         self.handle_edge_transition_adjust_camera_boundaries(1);
-        self.game.set_u8(at::SUBMODULE_INDEX, 1);
+        self.game.scene_mut().step = 1;
         if self.game.get_u8(at::LINK_QUADRANT_Y) != 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_y, 1, 0xfe00);
             self.game.set_u8(
@@ -9425,9 +9306,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .north_exit_module(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
             {
                 self.save_dungeon_keys();
-                self.game.set_u8(at::MAIN_MODULE_INDEX, module);
-                self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                self.game.scene_mut().module = module;
+                self.game.scene_mut().step = 0;
+                self.game.scene_mut().substep = 0;
                 return;
             }
             if self.game.get_u8(at::DUNGEON_ROOM_INDEX2) == self.game.get_u8(at::DUNGEON_ROOM_INDEX)
@@ -9442,7 +9323,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 at::DUNGEON_ROOM_INDEX,
                 self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_sub(0x10),
             );
-            self.game.set_u8(at::SUBMODULE_INDEX, 2);
+            self.game.scene_mut().step = 2;
             self.finish_room_edge_plane_change();
         }
         self.game.set_u8(at::ROOM_TRANSITIONING_FLAGS, 0);
@@ -9450,7 +9331,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_start_inter_room_trans_down(&mut self) {
-        assert_eq!(self.game.get_u8(at::SUBMODULE_INDEX), 0);
+        assert_eq!(self.game.scene().step, 0);
         self.game.set_u8(
             at::LINK_QUADRANT_Y,
             self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
@@ -9460,7 +9341,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_y(self.game.get_u8(at::LINK_QUADRANT_Y));
         self.handle_edge_transition_adjust_camera_boundaries(0);
-        self.game.set_u8(at::SUBMODULE_INDEX, 1);
+        self.game.scene_mut().step = 1;
         if self.game.get_u8(at::LINK_QUADRANT_Y) == 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_y, 1, 0x200);
             self.game.set_u8(
@@ -9483,7 +9364,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 at::DUNGEON_ROOM_INDEX,
                 self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_add(0x10),
             );
-            self.game.set_u8(at::SUBMODULE_INDEX, 2);
+            self.game.scene_mut().step = 2;
             self.finish_room_edge_plane_change();
         }
         self.game.set_u8(at::ROOM_TRANSITIONING_FLAGS, 0);
@@ -9491,7 +9372,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_start_inter_room_trans_right(&mut self) {
-        assert_eq!(self.game.get_u8(at::SUBMODULE_INDEX), 0);
+        assert_eq!(self.game.scene().step, 0);
         self.game.set_u8(
             at::LINK_QUADRANT_X,
             self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
@@ -9501,7 +9382,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dung_save_data_for_current_room();
         self.dungeon_transition_adjust_camera_x(self.game.get_u8(at::LINK_QUADRANT_X));
         self.handle_edge_transition_adjust_camera_boundaries(2);
-        self.game.set_u8(at::SUBMODULE_INDEX, 1);
+        self.game.scene_mut().step = 1;
         if self.game.get_u8(at::LINK_QUADRANT_X) == 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_x, 1, 0x200);
             self.game.set_u8(
@@ -9527,7 +9408,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_add(1),
                 );
             }
-            self.game.set_u8(at::SUBMODULE_INDEX, 2);
+            self.game.scene_mut().step = 2;
             self.finish_room_edge_plane_change();
         }
         self.game.set_u8(at::ROOM_TRANSITIONING_FLAGS, 0);
@@ -9586,11 +9467,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             && !self
                 .hooks
                 .link_check_for_edge_screen_transition(&mut self.game)
-            && self.game.get_u8(at::MAIN_MODULE_INDEX) == 7
+            && self.game.scene().module == 7
         {
             self.dungeon_handle_edge_transition_movement(direction);
-            if self.game.get_u8(at::MAIN_MODULE_INDEX) == 7 {
-                self.game.set_u8(at::SUBMODULE_INDEX, 2);
+            if self.game.scene().module == 7 {
+                self.game.scene_mut().step = 2;
             }
         }
     }
@@ -9703,10 +9584,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dung_handle_exit_to_overworld(&mut self) {
         self.hooks.save_dungeon_keys(&mut self.game);
         self.save_quadrants_to_save_file();
-        self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 8);
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 15);
-        self.game.set_u8(at::SUBMODULE_INDEX, 0);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().interrupted = 8;
+        self.game.scene_mut().module = 15;
+        self.game.scene_mut().step = 0;
+        self.game.scene_mut().substep = 0;
         self.dungeon_reset_torch_background_and_player_inner();
     }
 
@@ -9736,12 +9617,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         };
         if value & 0x1fc == self.game.camera().targets[direction] {
             self.set_and_save_visited_quadrant_flags();
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
             self.game.set_u8(at::TRANSITION_COUNTER, 0);
-            if self.game.get_u8(at::SUBMODULE_INDEX) == 2 {
+            if self.game.scene().step == 2 {
                 self.water_flood_build_one_quadrant_for_canvas();
             }
         }
@@ -9760,7 +9638,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.camera_mut().front_y = value;
         self.game.camera_mut().back_y = value;
         if value & 0x1fc == self.game.camera().targets[direction] {
-            if self.game.get_u8(at::SUBMODULE_INDEX) >= 18 {
+            if self.game.scene().step >= 18 {
                 direction += 2;
             }
             self.game.hero_mut().y = self
@@ -9770,20 +9648,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .wrapping_add(STAIRCASE_TAB5[direction] as u16);
             self.game.hero_mut().hidden = 0;
             self.game.set_u8(at::FOLLOWER_VAR5, 0);
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
     }
 
     pub fn dungeon_transition_find_subtile_landing(&mut self) {
         self.dungeon_reset_torch_background_and_player_inner();
         self.subtile_transition_calculate_landing();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
         self.game.set_u16(
             at::SAVE_DUNG_INFO + room * 2,
@@ -9814,18 +9686,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::FORCE_MOVE_ANY_DIRECTION, 0);
         self.game.set_u8(at::DOOR_EDGE, 0);
         self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_11_11_keep_sliding(&mut self) {
         if self.game.get_u8(at::STAIRCASE_VAR1) == 0 {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         } else {
             self.apply_grayscale_fixed_incremental();
         }
@@ -9836,27 +9702,24 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().is_running = 0;
             self.game.hero_mut().gait = 2;
         }
-        self.game.set_u8(
-            at::SOUND_EFFECT_1,
-            if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
-                24
-            } else {
-                22
-            },
-        );
+        self.game.sounds_mut().effect_a = if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+            24
+        } else {
+            22
+        };
         if self
             .game
             .quest()
             .staircase_song(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
             .is_some()
         {
-            self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+            self.game.sounds_mut().song = 0xf1;
         }
         self.reset_transition_props_and_advance_reset_interface();
     }
 
     pub fn module07_11_straight_interroom_stairs(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         if state >= 3 {
             self.dungeon_load_attribute_selectable();
         }
@@ -9870,11 +9733,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             if timer == 16 {
                 self.game.hero_mut().gait_change = 2;
             }
-            self.game.hero_mut().direction = if self.game.get_u8(at::SUBMODULE_INDEX) == 18 {
-                8
-            } else {
-                4
-            };
+            self.game.hero_mut().direction = if self.game.scene().step == 18 { 8 } else { 4 };
             self.hooks.link_handle_velocity(&mut self.game);
         }
         self.hooks
@@ -9908,20 +9767,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dungeon_load_custom_tile_attr();
         self.dungeon_adjust_for_room_layout();
         self.hooks.follower_initialize(&mut self.game);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_11_01_fade_out(&mut self) {
         if self.game.get_u8(at::STAIRCASE_VAR1) < 9 {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
             if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 23 {
-                self.game.set_u8(
-                    at::SUBSUBMODULE_INDEX,
-                    self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-                );
+                self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
             }
         }
     }
@@ -9943,10 +9796,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_11_09_load_sprite_graphics(&mut self) {
         self.hooks.apply_palette_filter_bounce(&mut self.game);
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_sub(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_sub(1);
         self.hooks.load_new_sprite_gfx_set(&mut self.game);
         self.hooks
             .dungeon_handle_translucency_and_palette(&mut self.game);
@@ -9956,16 +9806,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::OVERWORLD_MAP_STATE) == 5
             && self.game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN) == 0
         {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
             if let Some(song) = self
                 .game
                 .quest()
                 .staircase_song(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
             {
-                self.game.set_u8(at::MUSIC_CONTROL, song);
+                self.game.sounds_mut().song = song;
             }
         }
         self.apply_grayscale_fixed_incremental();
@@ -9985,10 +9832,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.camera().back_x == self.game.get_u16(at::BACK_SCROLL_X_CACHED)
             && self.game.camera().back_y == self.game.get_u16(at::BACK_SCROLL_Y_CACHED)
         {
-            self.game.set_u8(
-                at::SUBSUBMODULE_INDEX,
-                self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
         if self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) == 0 {
             self.hooks.mirror_bg1_bg2_offsets(&mut self.game);
@@ -9996,7 +9840,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_14_recover_from_fall(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => self.module07_14_00_scroll_camera(),
             1 => self.hooks.recover_position_after_drowning(&mut self.game),
             _ => {}
@@ -10019,13 +9863,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_15_01_apply_mosaic_and_filter(&mut self) {
         self.hooks.conditional_mosaic_control(&mut self.game);
-        self.game
-            .set_u8(at::MOSAIC, self.game.get_u8(at::MOSAIC_LEVEL) | 3);
+        self.game.display_mut().mosaic = self.game.display().mosaic_level | 3;
         self.hooks.apply_palette_filter_bounce(&mut self.game);
     }
 
     pub fn module07_15_warp_pad(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         if state >= 3 {
             self.hooks
                 .graphics_incremental_canvas_upload(&mut self.game);
@@ -10063,41 +9906,35 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             main = 0x17;
             sub = 0;
         }
-        self.game.set_u8(at::VISIBLE_LAYERS, main);
-        self.game.set_u8(at::BLEND_LAYERS, sub);
+        self.game.display_mut().visible_layers = main;
+        self.game.display_mut().blend_layers = sub;
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_15_0e_fade_in_from_warp(&mut self) {
         if self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN) & 1 != 0
-            && self.game.get_u8(at::MOSAIC_LEVEL) != 0
+            && self.game.display().mosaic_level != 0
         {
-            self.game.set_u8(
-                at::MOSAIC_LEVEL,
-                self.game.get_u8(at::MOSAIC_LEVEL).wrapping_sub(0x10),
-            );
+            self.game.display_mut().mosaic_level =
+                self.game.display().mosaic_level.wrapping_sub(0x10);
         }
-        self.game.set_u8(at::LAYER_MODE, 9);
-        self.game
-            .set_u8(at::MOSAIC, self.game.get_u8(at::MOSAIC_LEVEL) | 3);
+        self.game.display_mut().layer_mode = 9;
+        self.game.display_mut().mosaic = self.game.display().mosaic_level | 3;
         self.hooks.apply_palette_filter_bounce(&mut self.game);
     }
 
     pub fn module07_15_0f_finalize_and_cache_entry(&mut self) {
         if self.game.get_u8(at::OVERWORLD_MAP_STATE) == 5 {
             self.set_and_save_visited_quadrant_flags();
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+            self.game.scene_mut().step = 0;
             self.reset_then_cache_room_entry_properties();
         }
     }
 
     pub fn module07_17_pressure_plate(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_sub(1);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, state);
+        let state = self.game.scene().substep.wrapping_sub(1);
+        self.game.scene_mut().substep = state;
         if state != 0 {
             return;
         }
@@ -10108,23 +9945,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             (position >> 3) & 0x1f8,
             0xe,
         );
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-        );
+        self.game.scene_mut().step = self.game.scene().interrupted;
     }
 
     pub fn module07_19_mirror_fade(&mut self) {
         self.hooks
             .overworld_reset_mosaic_always_increase(&mut self.game);
-        let brightness = self.game.get_u8(at::BRIGHTNESS).wrapping_sub(1);
-        self.game.set_u8(at::BRIGHTNESS, brightness);
+        let brightness = self.game.display().brightness.wrapping_sub(1);
+        self.game.display_mut().brightness = brightness;
         if brightness == 0 {
-            self.game.set_u8(at::MAIN_MODULE_INDEX, 5);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::PENDING_MAP_STRIPES, 0);
-            self.game
-                .set_u8(at::LAST_MUSIC_CONTROL, self.game.get_u8(at::MUSIC_UNK1));
+            self.game.scene_mut().module = 5;
+            self.game.scene_mut().step = 0;
+            self.game.display_mut().pending_map_stripes = 0;
+            self.game.sounds_mut().last_sent = self.game.sounds().playing;
             if self.game.get_u8(at::PALETTE_SWAP_FLAG) != 0 {
                 self.hooks.palette_revert_translucency_swap(&mut self.game);
             }
@@ -10132,8 +9965,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_16_update_pegs(&mut self) {
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, state);
+        let state = self.game.scene().substep.wrapping_add(1);
+        self.game.scene_mut().substep = state;
         if state & 3 != 0 {
             return;
         }
@@ -10143,8 +9976,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             3 => self.hooks.recover_peg_gfx_from_mapping(&mut self.game),
             4 => {
                 self.dungeon_flip_crystal_peg_attribute();
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-                self.game.set_u8(at::SUBMODULE_INDEX, 0);
+                self.game.scene_mut().substep = 0;
+                self.game.scene_mut().step = 0;
             }
             _ => {}
         }
@@ -10350,7 +10183,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn push_block_slide(&mut self, object_x2: u8) {
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+        if self.game.scene().step != 0 {
             return;
         }
         let index = usize::from(
@@ -10468,7 +10301,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let position = usize::from((tilemap & 0x3fff) >> 1);
         let attribute = self.collision_attribute(TileWordIndex::new(position));
         if attribute == 0x20 {
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x20);
+            self.game.sounds_mut().effect_a = 0x20;
             let movable = usize::from(
                 self.game
                     .get_u16(at::DUNG_OBJECT_POS_IN_OBJDATA + index * 2)
@@ -10609,7 +10442,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game
                 .set_u16(at::DUNG_MISC_OBJS_INDEX, (index * 2) as u16);
             self.room_draw_16x16_single(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) as u8);
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x11);
+            self.game.sounds_mut().effect_a = 0x11;
         } else if replacement & 0xf0f0 == 0x1010 {
             self.game
                 .set_u16(at::DUNG_MISC_OBJS_INDEX, (index * 2) as u16);
@@ -10687,7 +10520,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             ));
             self.game
                 .set_u16(at::DUNG_MISC_OBJS_INDEX, (first * 2) as u16);
-            self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
+            self.game.sounds_mut().effect_b = 0x1b;
             let source = self.object_data::<16>(0x5ba);
             for i in 0..4 {
                 self.game
@@ -10764,26 +10597,18 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.hero_mut().x = self.game.hero().x.wrapping_add_signed(X[index]);
         self.game.hero_mut().y = self.game.hero().y.wrapping_add_signed(Y[index]);
 
-        if self.game.get_u8(at::VISIBLE_LAYERS) & 0x10 != 0 {
+        if self.game.display().visible_layers & 0x10 != 0 {
             if plane == 2 {
                 self.game.hero_mut().layer = 3;
-                self.game.set_u8(
-                    at::VISIBLE_LAYERS,
-                    self.game.get_u8(at::VISIBLE_LAYERS) & 0x0f,
-                );
-                self.game
-                    .set_u8(at::BLEND_LAYERS, self.game.get_u8(at::BLEND_LAYERS) | 0x10);
+                self.game.display_mut().visible_layers &= 0x0f;
+                self.game.display_mut().blend_layers |= 0x10;
                 if shape != 2 {
                     self.game.hero_mut().y = self.game.hero().y.wrapping_add(24);
                 }
             }
         } else if plane != 2 {
-            self.game.set_u8(
-                at::VISIBLE_LAYERS,
-                self.game.get_u8(at::VISIBLE_LAYERS) | 0x10,
-            );
-            self.game
-                .set_u8(at::BLEND_LAYERS, self.game.get_u8(at::BLEND_LAYERS) & 0x0f);
+            self.game.display_mut().visible_layers |= 0x10;
+            self.game.display_mut().blend_layers &= 0x0f;
             if shape != 2 {
                 self.game.hero_mut().y = self.game.hero().y.wrapping_sub(24);
             }
@@ -10892,18 +10717,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_inter_room_trans_not_dark_room(&mut self) {
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn dungeon_inter_room_trans_state4(&mut self) {
         self.dungeon_prepare_next_room_quadrant_upload();
-        self.game.set_u8(
-            at::SUBSUBMODULE_INDEX,
-            self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn link_check_bunny_status(&mut self) {
@@ -10920,32 +10739,29 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module11_dungeon_falling_entrance(&mut self) {
-        match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
+        match self.game.scene().substep {
             0 => {
                 let entrance = usize::from(self.game.get_u8(at::WHICH_ENTRANCE));
                 if self.game.quest().falling_entrance_fades_song(
                     self.game.memory(),
                     self.hooks.dungeon_entrance_music_track(entrance),
                 ) {
-                    self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+                    self.game.sounds_mut().song = 0xf1;
                 }
                 self.reset_transition_props_and_advance_reset_interface();
             }
             1 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+                if self.game.scene().frame & 1 == 0 {
                     self.hooks.apply_palette_filter_bounce(&mut self.game);
                 }
             }
             2 => self.module11_02_load_entrance(),
             3 => self.dungeon_transition_load_sprite_gfx(),
             4 => {
-                let brightness = self.game.get_u8(at::BRIGHTNESS).wrapping_add(1) & 0xf;
-                self.game.set_u8(at::BRIGHTNESS, brightness);
+                let brightness = self.game.display().brightness.wrapping_add(1) & 0xf;
+                self.game.display_mut().brightness = brightness;
                 if brightness == 15 {
-                    self.game.set_u8(
-                        at::SUBSUBMODULE_INDEX,
-                        self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
-                    );
+                    self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
                 }
                 self.finish_dungeon_falling_entrance();
             }
@@ -10956,10 +10772,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     fn finish_dungeon_falling_entrance(&mut self) {
         self.hooks.handle_dungeon_landing_from_pit(&mut self.game);
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+        if self.game.scene().step != 0 {
             return;
         }
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 7);
+        self.game.scene_mut().module = 7;
         self.game.set_u8(
             at::FLAG_SKIP_CALL_TAG_ROUTINES,
             self.game
@@ -10968,17 +10784,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         );
         self.dungeon_play_blip_and_cache_quadrant_visits();
         self.reset_then_cache_room_entry_properties();
-        self.game.set_u8(
-            at::MUSIC_CONTROL,
-            self.game.get_u8(at::QUEUED_MUSIC_CONTROL),
-        );
-        self.game
-            .set_u8(at::LAST_MUSIC_CONTROL, self.game.get_u8(at::MUSIC_UNK1));
+        self.game.sounds_mut().song = self.game.sounds().next_song;
+        self.game.sounds_mut().last_sent = self.game.sounds().playing;
     }
 
     pub fn module11_02_load_entrance(&mut self) {
         self.hooks.enable_force_blank(&mut self.game);
-        self.game.set_u8(at::BLEND_CONTROL, 2);
+        self.game.display_mut().blend_control = 2;
         self.dungeon_load_entrance();
         let palace = self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8;
         take_keys(&mut self.game, palace);
@@ -10998,7 +10810,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game
             .set_u16(at::TILEDETECT_WHICH_Y_POS, self.game.hero().y);
         self.game.hero_mut().y = self.game.hero().y.wrapping_sub(u16::from(relative_y) + 16);
-        let state = self.game.get_u8(at::SUBSUBMODULE_INDEX);
+        let state = self.game.scene().substep;
         self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
         self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
         self.dungeon_load_and_draw_room();
@@ -11007,8 +10819,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.hooks
             .decompress_animated_dungeon_tiles(&mut self.game, DUNG_ANIMATED_TILES[theme]);
         self.dungeon_load_attribute_table();
-        self.game
-            .set_u8(at::SUBSUBMODULE_INDEX, state.wrapping_add(1));
+        self.game.scene_mut().substep = state.wrapping_add(1);
         self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 10);
         self.hooks.initialize_tilesets(&mut self.game);
         self.game.set_u8(at::PALETTE_SP6R_INDOORS, 10);
@@ -11020,16 +10831,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.hero().looks_like_bunny != 0 {
             self.hooks.load_gear_palettes_bunny(&mut self.game);
         }
-        self.game.set_u8(at::RASTER_EFFECTS, 0x80);
+        self.game.display_mut().raster_effects = 0x80;
         self.hooks.hud_refill_logic(&mut self.game);
         self.module_pre_dungeon_set_ambient_sfx();
-        self.game.set_u8(at::SUBMODULE_INDEX, 7);
+        self.game.scene_mut().step = 7;
         self.dungeon_load_song_bank_if_needed();
     }
 
     pub fn dungeon_load_and_draw_room(&mut self) {
-        let raster = self.game.get_u8(at::RASTER_EFFECTS);
-        self.game.set_u8(at::RASTER_EFFECTS, 0);
+        let raster = self.game.display().raster_effects;
+        self.game.display_mut().raster_effects = 0;
         self.dungeon_load_room();
         self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
@@ -11040,14 +10851,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.dungeon_prepare_next_room_quadrant_upload();
             self.hooks.dungeon_refresh_upload_tilemap(&mut self.game);
         }
-        self.game.set_u8(at::RASTER_EFFECTS, raster);
-        self.game.set_u8(at::PENDING_PICTURE_JOB, 0);
+        self.game.display_mut().raster_effects = raster;
+        self.game.display_mut().pending_picture_job = 0;
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
     }
 
     pub fn dungeon_load_entrance(&mut self) {
-        self.game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        self.game.scene_mut().indoors = 1;
         if self.game.get_u8(at::DEATH_VAR5) != 0 {
             self.game.set_u8(at::DEATH_VAR5, 0);
         } else {
@@ -11187,7 +10998,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .game
                 .quest()
                 .resume_song(self.game.memory(), index, entrance.music);
-            self.game.set_u8(at::QUEUED_MUSIC_CONTROL, song);
+            self.game.sounds_mut().next_song = song;
             self.game.set_u16(at::DEATH_VAR4, 0);
         } else {
             self.game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0);
@@ -11195,7 +11006,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .game
                 .quest()
                 .entrance_song(self.game.memory(), entrance.music);
-            self.game.set_u8(at::QUEUED_MUSIC_CONTROL, music);
+            self.game.sounds_mut().next_song = music;
             if self.game.get_u16(at::DUNGEON_ROOM_INDEX) >= 0x100 {
                 self.game.set_u8(at::DUNG_CUR_FLOOR, 0);
             }
@@ -11509,9 +11320,9 @@ mod tests {
         let mut hooks = RuntimeHooks::default();
         {
             let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-            dungeon.game.set_u8(at::MAIN_MODULE_INDEX, 9);
+            dungeon.game.scene_mut().module = 9;
             dungeon.bomb_check_for_destructibles(0x123, 0x456, 2);
-            assert_eq!(dungeon.game.get_u8(at::SUBMODULE_INDEX), 0);
+            assert_eq!(dungeon.game.scene().step, 0);
         }
         assert_eq!(hooks.overworld_bombs, [(0x123, 0x456)]);
     }
@@ -11522,9 +11333,9 @@ mod tests {
         let mut hooks = RuntimeHooks::default();
         {
             let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-            dungeon.game.set_u8(at::SUBSUBMODULE_INDEX, 1);
+            dungeon.game.scene_mut().substep = 1;
             dungeon.module07_15_warp_pad();
-            assert_eq!(dungeon.game.get_u8(at::SUBSUBMODULE_INDEX), 1);
+            assert_eq!(dungeon.game.scene().substep, 1);
         }
         assert_eq!((hooks.mosaics, hooks.filters), (1, 1));
     }
@@ -11535,11 +11346,11 @@ mod tests {
         let mut hooks = RuntimeHooks::default();
         {
             let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-            dungeon.game.set_u8(at::SUBSUBMODULE_INDEX, 4);
-            dungeon.game.set_u8(at::BRIGHTNESS, 13);
-            dungeon.game.set_u8(at::SUBMODULE_INDEX, 1);
+            dungeon.game.scene_mut().substep = 4;
+            dungeon.game.display_mut().brightness = 13;
+            dungeon.game.scene_mut().step = 1;
             dungeon.module11_dungeon_falling_entrance();
-            assert_eq!(dungeon.game.get_u8(at::BRIGHTNESS), 14);
+            assert_eq!(dungeon.game.display().brightness, 14);
         }
         assert_eq!(hooks.landings, 1);
     }
@@ -11804,7 +11615,7 @@ mod tests {
         }
         assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 0x18), 0xffff);
         assert_eq!(dungeon.game.get_u16(at::TILE_EDITS_LENGTH), 24);
-        assert_eq!(dungeon.game.get_u8(at::PENDING_MAP_STRIPES), 1);
+        assert_eq!(dungeon.game.display().pending_map_stripes, 1);
     }
 
     #[test]
@@ -11984,9 +11795,9 @@ mod tests {
         dungeon.game.set_u16(at::DUNG_NUM_STAIRS_WET, 2);
         dungeon.game.set_u16(at::DUNG_STAIRS_TABLE_1, 0x120);
         dungeon.game.set_u16(at::DUNG_STAIRS_TABLE_2, 0x320);
-        dungeon.game.set_u8(at::SUBMODULE_INDEX, 7);
-        dungeon.game.set_u8(at::TURN_FINISHED, 7);
-        dungeon.game.set_u8(at::SUBSUBMODULE_INDEX, 7);
+        dungeon.game.scene_mut().step = 7;
+        dungeon.game.scene_mut().turn_finished = 7;
+        dungeon.game.scene_mut().substep = 7;
         dungeon.dungeon_set_attr_for_activated_water();
         assert_eq!(
             dungeon.game.get_u16(at::DUNG_BG2_ATTR_TABLE + 0x120),
@@ -12010,9 +11821,9 @@ mod tests {
         );
         assert_eq!(
             (
-                dungeon.game.get_u8(at::SUBMODULE_INDEX),
-                dungeon.game.get_u8(at::TURN_FINISHED),
-                dungeon.game.get_u8(at::SUBSUBMODULE_INDEX)
+                dungeon.game.scene().step,
+                dungeon.game.scene().turn_finished,
+                dungeon.game.scene().substep
             ),
             (0, 0, 0)
         );
@@ -12041,7 +11852,7 @@ mod tests {
         assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 0x2), 0x980);
         assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 0x4), 0x4000);
         assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 56), 0xffff);
-        assert_eq!(dungeon.game.get_u8(at::PENDING_MAP_STRIPES), 1);
+        assert_eq!(dungeon.game.display().pending_map_stripes, 1);
     }
 
     #[test]

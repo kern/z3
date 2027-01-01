@@ -269,7 +269,7 @@ impl Game<'_> {
     pub fn enter_group(&mut self, number: usize) -> EnteredGroup {
         let group = EnteredGroup {
             number,
-            indoors: self.get_u8(at::PLAYER_IS_INDOORS) != 0,
+            indoors: self.scene().indoors != 0,
         };
         self.leave_group(group);
         group

@@ -139,21 +139,20 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         self.game.set_u16(at::SELECTFILE_ARR1 + slot * 2, value);
     }
     fn joy(&self, mask: u8) -> u8 {
-        ((self.game.get_u8(at::BUTTONS_PRESSED_2) & 0xc0) | self.game.get_u8(at::BUTTONS_PRESSED))
-            & mask
+        ((self.game.buttons().pressed_more & 0xc0) | self.game.buttons().pressed) & mask
     }
     fn sound1(&mut self, value: u8) {
-        self.game.set_u8(at::SOUND_EFFECT_1, value);
+        self.game.sounds_mut().effect_a = value;
     }
     fn sound2(&mut self, value: u8) {
-        self.game.set_u8(at::SOUND_EFFECT_2, value);
+        self.game.sounds_mut().effect_b = value;
     }
 
     /// `Module01_FileSelect`.
     pub fn run_file_select_module(&mut self) {
         self.game.camera_mut().text_x = 0;
         self.game.camera_mut().text_y = 0;
-        match self.game.get_u8(at::SUBMODULE_INDEX) {
+        match self.game.scene().step {
             0 => self.initialize_file_select(),
             1 => {
                 self.game.bytes_at_mut(at::SELECTFILE_ARR1, 6).fill(0);
@@ -171,11 +170,11 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         self.runtime.force_blank(self.game);
         self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
         self.game.set_u8(at::POLYHEDRAL_CHANGED, 0);
-        self.game.set_u8(at::MUSIC_CONTROL, 11);
-        self.game.set_u8(at::SUBMODULE_INDEX, 1);
+        self.game.sounds_mut().song = 11;
+        self.game.scene_mut().step = 1;
         self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
         self.game.set_u8(at::PALETTE_MAIN_INDOORS, 6);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 6);
+        self.game.display_mut().hold_updates = 6;
         self.game.set_u8(at::HUD_PALETTE, 0);
         self.game.set_u8(at::HUD_CUR_ITEM, 0);
         self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 1);
@@ -200,11 +199,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             offset += 6;
         }
         self.game.set_u8(at::TILE_EDITS + offset, 0xff);
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
 
     pub fn trigger_file_select_stripes(&mut self) {
@@ -212,33 +208,27 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             at::SEQUENCE_COUNTER,
             self.game.get_u8(at::PREVIOUS_SELECTION),
         );
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 6);
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
+        self.game.display_mut().pending_map_stripes = 6;
     }
 
     pub fn trigger_name_stripes(&mut self) {
         self.write_stripe_hex(0, "61290025e718a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a91861490025f7189118a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a91861a90025e818a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a91861c90025f8189118a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a91862290025e918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a91862490025f9189118a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918a918ff");
-        self.game.set_u8(at::BRIGHTNESS, 0xf);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 6);
+        self.game.display_mut().brightness = 0xf;
+        self.game.display_mut().hold_updates = 0;
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
+        self.game.display_mut().pending_map_stripes = 6;
     }
 
     pub fn return_to_file_select(&mut self) {
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 1);
-        self.game.set_u8(at::SUBMODULE_INDEX, 1);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().module = 1;
+        self.game.scene_mut().step = 1;
+        self.game.scene_mut().substep = 0;
         self.game.set_u8(at::SEQUENCE_COUNTER, 0);
     }
 
     pub fn draw_fairy(&mut self, x: u8, y: u8) {
-        let chr = if self.game.get_u8(at::FRAME_COUNTER) & 8 != 0 {
+        let chr = if self.game.scene().frame & 8 != 0 {
             0xaa
         } else {
             0xa8
@@ -375,19 +365,13 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     }
 
     pub fn erase_triforce(&mut self) {
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 128);
+        self.game.display_mut().hold_updates = 128;
         self.runtime.force_blank(self.game);
         self.runtime.erase_triforce_tilemaps(self.game);
         self.runtime
             .load_file_select_palettes(self.game, self.save_file);
-        self.game.set_u8(
-            at::COLORS_CHANGED,
-            self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
+        self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
     }
 
     pub fn file_select_main(&mut self) {
@@ -406,7 +390,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         }
         let selected = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
         self.draw_fairy(0x1c, FY[selected]);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
         let a = self.joy(0xfc);
         if a & 0x2c != 0 {
             let k = self.game.get_u8(at::SEQUENCE_COUNTER);
@@ -425,11 +409,11 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             if selected < 3 {
                 self.game.set_u8(at::SEQUENCE_COUNTER + 0x1, 0);
                 if self.arr1(selected) == 0 {
-                    self.game.set_u8(at::MAIN_MODULE_INDEX, 4);
-                    self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                    self.game.scene_mut().module = 4;
+                    self.game.scene_mut().step = 0;
+                    self.game.scene_mut().substep = 0;
                 } else {
-                    self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+                    self.game.sounds_mut().song = 0xf1;
                     write_u16(self.save_file, SAVE_FILE_VAR1, selected as u16 * 2 + 2);
                     self.game
                         .set_u16(at::WORK, selected as u16 * SAVE_SIZE as u16);
@@ -437,11 +421,10 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                         .copy_selected_save_to_memory(self.game, self.save_file, selected);
                 }
             } else if (0..3).any(|slot| self.arr1(slot) != 0) {
-                self.game
-                    .set_u8(at::MAIN_MODULE_INDEX, if selected == 3 { 2 } else { 3 });
+                self.game.scene_mut().module = if selected == 3 { 2 } else { 3 };
                 self.game.set_u8(at::SEQUENCE_COUNTER, 0);
-                self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                self.game.scene_mut().step = 0;
+                self.game.scene_mut().substep = 0;
             } else {
                 self.sound1(0x3c);
             }
@@ -491,10 +474,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.game.set_u16(at::TILE_EDITS + offset + 52, 0x2762);
                 self.game.set_u16(at::TILE_EDITS + offset + 58, 0x4762);
             }
-            self.game.set_u8(
-                at::SUBMODULE_INDEX,
-                self.game.get_u8(at::SUBMODULE_INDEX) + 1,
-            );
+            self.game.scene_mut().step = self.game.scene().step + 1;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
     }
@@ -550,10 +530,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.game.set_u16(at::TILE_EDITS + 52, 0x1462);
                 self.game.set_u16(at::TILE_EDITS + 58, 0x3462);
             }
-            self.game.set_u8(
-                at::SUBMODULE_INDEX,
-                self.game.get_u8(at::SUBMODULE_INDEX) + 1,
-            );
+            self.game.scene_mut().step = self.game.scene().step + 1;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
     }
@@ -588,7 +565,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             0x1c,
             [175, 191][usize::from(self.game.get_u8(at::SEQUENCE_COUNTER))],
         );
-        if self.game.get_u8(at::BUTTONS_PRESSED) & 0x2c != 0 {
+        if self.game.buttons().pressed & 0x2c != 0 {
             self.game.set_u8(
                 at::SEQUENCE_COUNTER,
                 self.game.get_u8(at::SEQUENCE_COUNTER) ^ 1,
@@ -600,13 +577,13 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             if self.game.get_u8(at::SEQUENCE_COUNTER) == 0 {
                 self.sound2(0x22);
                 self.sound1(0);
-                let slot = usize::from(self.game.get_u8(at::SUBSUBMODULE_INDEX));
+                let slot = usize::from(self.game.scene().substep);
                 self.set_arr1(slot, 0);
                 erase_save(self.save_file, slot);
                 self.runtime.persist_save_file(self.save_file);
             }
             self.return_to_file_select();
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.scene_mut().substep = 0;
         }
     }
 
@@ -621,8 +598,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         }
         let mut k = self.game.get_u8(at::SEQUENCE_COUNTER);
         self.draw_fairy(X[usize::from(k)], Y[usize::from(k)]);
-        if self.game.get_u8(at::BUTTONS_PRESSED) & 0x2c != 0 {
-            if self.game.get_u8(at::BUTTONS_PRESSED) & 0x24 == 0 {
+        if self.game.buttons().pressed & 0x2c != 0 {
+            if self.game.buttons().pressed & 0x24 == 0 {
                 loop {
                     if k == 0 {
                         k = 3;
@@ -653,24 +630,21 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.return_to_file_select();
                 return;
             }
-            self.game.set_u8(
-                at::SUBMODULE_INDEX,
-                self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-            );
+            self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
             self.write_stripe_hex(0, "61a74024a90061c74024a90062074024a90062274024a90062c6002104182118001822180418a91823180718af182218a9180f180b18001828180418211862e6002114183118101832181418a91833181718bf183218a9181f181b181018381814183118ff");
             if k != 2 {
                 let offset = usize::from(k) * 12;
                 self.game.set_u16(at::TILE_EDITS + offset, 0x6762);
                 self.game.set_u16(at::TILE_EDITS + offset + 6, 0x8762);
             }
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, k);
+            self.game.scene_mut().substep = k;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
     }
 
     pub fn run_copy_module(&mut self) {
         self.game.set_u8(at::PREVIOUS_SELECTION, 0);
-        let entry_submodule = self.game.get_u8(at::SUBMODULE_INDEX);
+        let entry_submodule = self.game.scene().step;
         match entry_submodule {
             0 => self.erase_triforce(),
             1 => self.build_file_select_screen(),
@@ -681,18 +655,18 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             _ => {}
         }
         if (3..=5).contains(&entry_submodule) {
-            self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+            self.game.display_mut().pending_map_stripes = 1;
         }
         if (entry_submodule == 3 || entry_submodule == 4)
-            && self.game.get_u8(at::SUBMODULE_INDEX) == entry_submodule
-            && self.game.get_u8(at::FRAME_COUNTER) & 0x30 == 0
+            && self.game.scene().step == entry_submodule
+            && self.game.scene().frame & 0x30 == 0
         {
             self.delete_picker_header_stripe();
         }
     }
 
     pub fn run_erase_module(&mut self) {
-        match self.game.get_u8(at::SUBMODULE_INDEX) {
+        match self.game.scene().step {
             0 => self.erase_triforce(),
             1 => self.build_file_select_screen(),
             2 => self.setup_picker(8),
@@ -704,24 +678,21 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                     );
                 }
                 self.choose_erase_target();
-                self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+                self.game.display_mut().pending_map_stripes = 1;
             }
             4 => {
                 self.confirm_erase();
-                self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+                self.game.display_mut().pending_map_stripes = 1;
             }
             _ => {}
         }
     }
 
     fn setup_picker(&mut self, bg_index: u8) {
-        self.game.set_u8(at::PENDING_MAP_STRIPES, bg_index);
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
-        self.game.set_u8(at::BRIGHTNESS, 0xf);
-        self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        self.game.display_mut().pending_map_stripes = bg_index;
+        self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
+        self.game.display_mut().brightness = 0xf;
+        self.game.display_mut().hold_updates = 0;
         let slot = (0..3).find(|&slot| self.arr1(slot) != 0).unwrap_or(0);
         self.game.set_u8(at::SEQUENCE_COUNTER, slot as u8);
     }
@@ -747,7 +718,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
 
     pub fn erase_save_for_naming(&mut self) {
         self.erase_triforce();
-        self.game.set_u8(at::SPLIT_LINE_FLAG, 1);
+        self.game.display_mut().split_line_flag = 1;
         self.game.set_u8(at::NAME_COLUMN, 0);
         self.game.set_u8(at::NAME_POSITION, 0);
         self.game.set_u8(at::NAME_ROW, 0);
@@ -765,19 +736,19 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     }
 
     pub fn run_name_module(&mut self) {
-        match self.game.get_u8(at::SUBMODULE_INDEX) {
+        match self.game.scene().step {
             0 => self.erase_save_for_naming(),
             1 => {
                 let offset = self.build_checkerboard_stripe();
                 self.game.set_u16(at::TILE_EDITS + offset, 0xffff);
-                self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
-                self.game.set_u8(at::SUBMODULE_INDEX, 2);
+                self.game.display_mut().pending_map_stripes = 1;
+                self.game.scene_mut().step = 2;
             }
             2 => {
-                self.game.set_u8(at::PENDING_MAP_STRIPES, 5);
-                self.game.set_u8(at::SUBMODULE_INDEX, 3);
-                self.game.set_u8(at::BRIGHTNESS, 15);
-                self.game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+                self.game.display_mut().pending_map_stripes = 5;
+                self.game.scene_mut().step = 3;
+                self.game.display_mut().brightness = 15;
+                self.game.display_mut().hold_updates = 0;
             }
             3 => self.do_the_naming(),
             _ => {}
@@ -822,7 +793,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             if COLUMN_X[column] == self.game.get_u16(at::NAME_SCROLL_X) {
                 self.game.set_u8(
                     at::NAME_X_MOTION,
-                    if self.game.get_u8(at::BUTTONS_HELD) & 3 != 0 {
+                    if self.game.buttons().held & 3 != 0 {
                         0x30
                     } else {
                         0
@@ -878,9 +849,9 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         if self.game.get_u8(at::NAME_X_MOTION) | self.game.get_u8(at::NAME_Y_MOTION) != 0 {
             return;
         }
-        if self.game.get_u8(at::BUTTONS_PRESSED) & 0x10 == 0 {
-            if self.game.get_u8(at::BUTTONS_PRESSED) & 0xc0 == 0
-                && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0xc0 == 0
+        if self.game.buttons().pressed & 0x10 == 0 {
+            if self.game.buttons().pressed & 0xc0 == 0
+                && self.game.buttons().pressed_more & 0xc0 == 0
             {
                 return;
             }
@@ -914,7 +885,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     }
 
     pub fn name_scroll_input_x(&mut self) {
-        let input = self.game.get_u8(at::BUTTONS_HELD) & 3;
+        let input = self.game.buttons().held & 3;
         if input == 0 {
             return;
         }
@@ -936,7 +907,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     }
 
     pub fn name_scroll_input_y(&mut self) {
-        let input = self.game.get_u8(at::BUTTONS_HELD) & 0x0c;
+        let input = self.game.buttons().held & 0x0c;
         if input == 0 {
             self.game.set_u8(at::SEQUENCE_TIMER, 0);
             return;
@@ -978,7 +949,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             self.game.set_u16(at::TILE_EDITS + offset * 2, value);
         }
         self.game.set_u8(at::TILE_EDITS + 12, 0xff);
-        self.game.set_u8(at::PENDING_MAP_STRIPES, 1);
+        self.game.display_mut().pending_map_stripes = 1;
     }
 
     pub fn finish_name(&mut self) -> bool {
@@ -1002,7 +973,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         fix_checksum(&mut self.save_file[save..save + SAVE_SIZE]);
         self.runtime.persist_save_file(self.save_file);
         self.return_to_file_select();
-        self.game.set_u8(at::SPLIT_LINE_FLAG, 0xff);
+        self.game.display_mut().split_line_flag = 0xff;
         self.sound1(0x2c);
         true
     }
@@ -1078,7 +1049,7 @@ mod tests {
         let mut s = [0; SAVE_FILE_SIZE];
         let mut rt = TestRuntime::default();
         r.set_u8(at::NAME_COLUMN, 31);
-        r.set_u8(at::BUTTONS_HELD, 1);
+        r.buttons_mut().held = 1;
         let mut f = FileSelect {
             game: &mut r,
             save_file: &mut s,
@@ -1087,11 +1058,11 @@ mod tests {
         f.name_scroll_input_x();
         assert_eq!(f.game.get_u8(at::NAME_COLUMN), 0);
         f.game.set_u8(at::NAME_ROW, 3);
-        f.game.set_u8(at::BUTTONS_HELD, 4);
+        f.game.buttons_mut().held = 4;
         f.name_scroll_input_y();
         assert_eq!(f.game.get_u8(at::NAME_ROW), 3);
         f.game.set_u8(at::NAME_ROW, 0);
-        f.game.set_u8(at::BUTTONS_HELD, 8);
+        f.game.buttons_mut().held = 8;
         f.name_scroll_input_y();
         assert_eq!(f.game.get_u8(at::NAME_ROW), 0);
         assert_eq!(f.game.get_u8(at::SEQUENCE_TIMER + 1), 8);
@@ -1105,7 +1076,7 @@ mod tests {
         let mut rt = TestRuntime::default();
         r.set_u8(at::NAME_COLUMN, 0);
         r.set_u16(at::NAME_SCROLL_X, 0x1f0);
-        r.set_u8(at::BUTTONS_HELD, 1);
+        r.buttons_mut().held = 1;
         let mut f = FileSelect {
             game: &mut r,
             save_file: &mut s,
@@ -1113,7 +1084,7 @@ mod tests {
         };
         for _ in 0..20 {
             f.do_the_naming();
-            f.game.set_u8(at::BUTTONS_HELD, 0);
+            f.game.buttons_mut().held = 0;
         }
         assert_eq!(f.game.get_u8(at::NAME_COLUMN), 1);
         assert_eq!(f.game.get_u16(at::NAME_SCROLL_X), 0);
@@ -1129,7 +1100,7 @@ mod tests {
         r.set_u16(at::NAME_SAVE_OFFSET, SAVE_SIZE as u16);
         r.set_u8(at::NAME_COLUMN, 0);
         r.set_u8(at::NAME_ROW, 0);
-        r.set_u8(at::BUTTONS_PRESSED, 0x80);
+        r.buttons_mut().pressed = 0x80;
         let mut f = FileSelect {
             game: &mut r,
             save_file: &mut s,
@@ -1197,8 +1168,8 @@ mod tests {
         assert_eq!(f.game.get_u16(tail + 2), 0x3240);
         assert_eq!(f.game.get_u16(tail + 4), 0x347f);
         assert_eq!(f.game.get_u8(tail + 18 * 6), 0xff);
-        assert_eq!(f.game.get_u8(at::SUBMODULE_INDEX), 1);
-        assert_eq!(f.game.get_u8(at::PENDING_MAP_STRIPES), 1);
+        assert_eq!(f.game.scene().step, 1);
+        assert_eq!(f.game.display().pending_map_stripes, 1);
     }
 
     #[test]

@@ -80,9 +80,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         match self.game.sprite(k).ai_state() {
             0 => {
                 self.game.set_sprite_flags4(k, 7);
-                if self.check_damage_same_layer(k)
-                    && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
-                {
+                if self.check_damage_same_layer(k) && self.game.buttons().pressed_more & 0x80 != 0 {
                     self.game.set_sprite_ai_state(k, 1);
                     let bubble = usize::from(self.game.sprite(k).scratch_e());
                     self.game.set_sprite_main_delay(bubble, 4);
@@ -237,7 +235,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game
                         .set_sprite_main_delay(k, DELAY[usize::from(a)] as u8);
                 } else {
-                    self.game.set_u8(at::MUSIC_CONTROL, 0xf3);
+                    self.game.sounds_mut().song = 0xf3;
                     self.game.set_sprite_ai_state(k, 5);
                     self.game.hero_mut().is_held = 0;
                 }
@@ -359,13 +357,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.set_sprite_main_delay(k, 255);
                     self.game.camera_mut().shake_x = 0;
-                    self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+                    self.game.sounds_mut().ambient = 5;
                     self.game.set_sprite_velocity_z(k, 48);
                     self.game.set_sprite_velocity_x(k, 0);
                     does(self, k, GreatFish::Plops);
                 } else if j < 0xc0 {
                     if j == 0xbf {
-                        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
+                        self.game.sounds_mut().ambient = 7;
                     }
                     self.game.camera_mut().shake_x = if j & 1 != 0 { u16::MAX } else { 1 };
                     self.game.hero_mut().is_held = 1;

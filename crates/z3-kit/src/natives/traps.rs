@@ -152,7 +152,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.return_if_inactive(slot) {
             return;
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if self.game.scene().frame & 1 == 0 {
             self.game
                 .set_sprite_cel_flags(slot, self.game.sprite(slot).cel_flags() ^ 6);
         }
@@ -178,7 +178,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_cel_flags(
             slot,
             (self.game.sprite(slot).cel_flags() & 0x3f)
-                | CEL_FLAGS[usize::from(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3)],
+                | CEL_FLAGS[usize::from(self.game.scene().frame >> 2 & 3)],
         );
         self.move_xy(slot);
         let _ = self.check_damage_to_link(slot);
@@ -228,7 +228,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     if b == 0 {
                         self.game.set_sprite_ai_state(k, 1);
                     }
-                    if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+                    if self.game.scene().frame & 3 == 0 {
                         self.sfx2(k, 0x22);
                     }
                 } else {
@@ -347,7 +347,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game
             .set_sprite_signed_field(slot, SpriteField::VelocityY, Y_VELOCITY[movement]);
         self.move_xy(slot);
-        if ((slot << 2).wrapping_add(usize::from(self.game.get_u8(at::FRAME_COUNTER)))) & 31 == 0 {
+        if ((slot << 2).wrapping_add(usize::from(self.game.scene().frame))) & 31 == 0 {
             self.game.set_sprite_aux2_delay(slot, 16);
         }
         if self.game.sprite(slot).aux2_delay() != 1 || self.game.sprite(slot).pause() != 0 {
@@ -406,7 +406,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if self.game.sprite(slot).graphics() < 3 && self.check_damage_same_layer(slot) {
             self.link_cancel_dash();
-            if self.game.get_u8(at::BUTTONS_PRESSED_2) & 16 == 0 {
+            if self.game.buttons().pressed_more & 16 == 0 {
                 self.game.set_u8(at::LINK_PREVENT_FROM_MOVING, 1);
             }
             self.apply_speed_towards_link(slot, 16);
@@ -458,7 +458,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             2 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 15 == 0 {
+                if self.game.scene().frame & 15 == 0 {
                     let graphics = self.game.sprite(slot).graphics().wrapping_add(1);
                     self.game
                         .set_sprite_graphics(slot, if graphics >= 3 { 0 } else { graphics });
@@ -496,7 +496,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let _ = self.check_damage_to_link(slot);
         match self.game.sprite(slot).ai_state() {
             0 => {
-                if ((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0 {
+                if ((slot as u8) ^ self.game.scene().frame) & 3 == 0 {
                     looks_out(self, slot, self.game.sprite(slot).scratch_d());
                     self.game.set_sprite_scratch_d(
                         slot,
@@ -566,7 +566,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_aux1_delay(j, 31);
             self.game.set_sprite_flags2(j, 3);
             let pan = hears_from(self, k);
-            self.game.set_u8(at::SOUND_EFFECT_1, pan | 12);
+            self.game.sounds_mut().effect_a = pan | 12;
         }
     }
 
@@ -586,7 +586,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             stops_dash(self);
         }
         if self.game.sprite(k).main_delay() == 0 {
-            let a = self.game.get_u8(at::FRAME_COUNTER) & 7;
+            let a = self.game.scene().frame & 7;
             let b = self.random() & 7;
             sparkles(self, k, a, b);
             self.game.set_sprite_main_delay(k, 31);
@@ -603,7 +603,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     at::ORANGE_BLUE_BARRIER_STATE,
                     self.game.get_u16(at::ORANGE_BLUE_BARRIER_STATE) ^ 1,
                 );
-                self.game.set_u8(at::SUBMODULE_INDEX, 22);
+                self.game.scene_mut().step = 22;
                 self.sfx3(k, 0x25);
             }
         }
@@ -663,7 +663,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_u8(at::LINK_IS_NEAR_MOVEABLE_STATUE, 1);
                 self.game.set_sprite_scratch_a(k, 1);
                 if self.game.hero().grabs_wall & 2 == 0
-                    || JOY[j] & self.game.get_u8(at::BUTTONS_HELD) == 0
+                    || JOY[j] & self.game.buttons().held == 0
                     || self.game.hero().step_y | self.game.hero().step_x == 0
                 {
                     return;
@@ -693,7 +693,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// A head of stone that spits.
     pub fn gorgon(&mut self, k: usize, spits: &mut impl FnMut(&mut Self, usize) -> Option<usize>) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if self.game.scene().indoors == 0 {
             self.game.set_sprite_velocity_x(k, 255);
             self.game.set_sprite_subtype(k, 255);
             if !(self.check_tile_collision(k) != 0) || self.return_if_inactive(k) {
@@ -806,7 +806,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.link_cancel_dash();
             self.game.set_sprite_main_delay(k, 32);
             let (x, y) = self.aim_signed(k, 0x30);
-            let joy = self.game.get_u8(at::BUTTONS_HELD);
+            let joy = self.game.buttons().held;
             self.game.hero_mut().speed_y = y.wrapping_add(V[(joy >> 2 & 3) as usize]);
             self.game.hero_mut().speed_x = x.wrapping_add(V[(joy & 3) as usize]);
             self.game.hero_mut().knocked_back_for = 20;
@@ -814,7 +814,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.sfx3(k, 0x32)
         }
         for j in (0..16).rev() {
-            if (j ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 != 0
+            if (j ^ self.game.scene().frame as usize) & 3 != 0
                 || self.game.sprite(j).z() != 0
                 || self.game.sprite(j).state() < 9
                 || (self.game.sprite(j).flags3() | self.game.sprite(j).flags4()) & 0x40 != 0
@@ -874,9 +874,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .wrapping_sub(self.game.hero().y)
                 .wrapping_add(0xf);
             if x < 0x51 && y < 0x12 {
-                self.game.set_u8(at::SUBMODULE_INDEX, 35);
+                self.game.scene_mut().step = 35;
                 self.game.set_u8(at::LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE, 1);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                self.game.scene_mut().substep = 0;
                 self.game.hero_mut().speed_y = 0;
                 self.game.hero_mut().speed_x = 0;
                 self.game.hero_mut().action = 20;
@@ -889,7 +889,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_cel_flags(
                 k,
                 self.game.sprite(k).cel_flags() & 0x3f
-                    | FLAGS[(self.game.get_u8(at::FRAME_COUNTER) >> 3 & 3) as usize],
+                    | FLAGS[(self.game.scene().frame >> 3 & 3) as usize],
             );
             makes_room(self, 4);
             self.game.set_u16(
@@ -902,8 +902,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             if self.check_damage_same_layer(k) {
                 if self.game.sprite(k).scratch_a() == 0 {
-                    self.game.set_u8(at::SUBMODULE_INDEX, 46);
-                    self.game.set_u8(at::SUBSUBMODULE_INDEX, 0)
+                    self.game.scene_mut().step = 46;
+                    self.game.scene_mut().substep = 0
                 }
             } else {
                 self.game.set_sprite_scratch_a(k, 0)
@@ -979,7 +979,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let s = self.game.sprite(k).subtype2().wrapping_add(1);
         self.game.set_sprite_subtype2(k, s);
         self.game.set_sprite_graphics(k, s >> 2 & 1);
-        if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0 {
+        if (k ^ self.game.scene().frame as usize) & 7 == 0 {
             self.sfx2(k, 7)
         }
     }

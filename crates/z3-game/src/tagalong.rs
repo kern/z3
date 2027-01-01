@@ -209,7 +209,7 @@ pub fn main<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
     }
     let j = TIMED_TYPES.iter().position(|&v| v == follower);
     if let Some(j) = j
-        && r.get_u8(at::SUBMODULE_INDEX) == 0
+        && r.scene().step == 0
         && !(j == 2 && r.get_u16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0)
     {
         let timer = r.get_u16(at::MESSAGE_TIMER).wrapping_sub(1);
@@ -244,13 +244,13 @@ pub fn no_timed_message<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         false
     };
     let input_drop = may_drop
-        && r.get_u8(at::SUBMODULE_INDEX) == 0
+        && r.scene().step == 0
         && aux != 1
         && r.hero().carries & 0x80 == 0
         && r.get_u8(at::FOLLOWER_VAR5) == 0
         && r.get_u8(at::FOLLOWER_VAR3) == 0
         && r.get_i8(at::FOLLOWER_Z + usize::from(r.get_u8(at::FOLLOWER_VAR2))) <= 0
-        && r.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0;
+        && r.buttons().pressed_more & 0x80 != 0;
     let forced_bomb_drop = follower == 13 && (aux == 2 || r.hero().pit_state == 2);
     if input_drop || forced_bomb_drop {
         drop_follower(r, hooks);
@@ -260,7 +260,7 @@ pub fn no_timed_message<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
 }
 
 fn drop_follower<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    if r.get_u8(at::FOLLOWER_INDICATOR) == 13 && r.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+    if r.get_u8(at::FOLLOWER_INDICATOR) == 13 && r.scene().indoors == 0 {
         if matches!(r.hero().action, 8..=10) {
             check_game_mode(r, hooks);
             return;
@@ -326,27 +326,26 @@ pub fn old_man_unused_state(r: &mut Game<'_>) {
 }
 
 pub fn handle_trigger<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    if r.get_u8(at::SUBMODULE_INDEX) != 0 {
+    if r.scene().step != 0 {
         return;
     }
-    let (infos, start, end): (&[TagalongMessageInfo], usize, usize) =
-        if r.get_u8(at::PLAYER_IS_INDOORS) != 0 {
-            let Some(j) = INDOOR_ROOMS
-                .iter()
-                .position(|&v| v == r.get_u16(at::DUNGEON_ROOM_INDEX))
-            else {
-                return;
-            };
-            (&INDOOR_INFOS, INDOOR_OFFSETS[j], INDOOR_OFFSETS[j + 1])
-        } else {
-            let Some(j) = OUTDOOR_ROOMS
-                .iter()
-                .position(|&v| v == r.get_u16(at::OVERWORLD_SCREEN_INDEX))
-            else {
-                return;
-            };
-            (&OUTDOOR_INFOS, OUTDOOR_OFFSETS[j], OUTDOOR_OFFSETS[j + 1])
+    let (infos, start, end): (&[TagalongMessageInfo], usize, usize) = if r.scene().indoors != 0 {
+        let Some(j) = INDOOR_ROOMS
+            .iter()
+            .position(|&v| v == r.get_u16(at::DUNGEON_ROOM_INDEX))
+        else {
+            return;
         };
+        (&INDOOR_INFOS, INDOOR_OFFSETS[j], INDOOR_OFFSETS[j + 1])
+    } else {
+        let Some(j) = OUTDOOR_ROOMS
+            .iter()
+            .position(|&v| v == r.get_u16(at::OVERWORLD_SCREEN_INDEX))
+        else {
+            return;
+        };
+        (&OUTDOOR_INFOS, OUTDOOR_OFFSETS[j], OUTDOOR_OFFSETS[j + 1])
+    };
     let st = usize::from(next_history(r.get_u8(at::FOLLOWER_VAR2)));
     for info in &infos[start..end] {
         if info.tagalong != u16::from(r.get_u8(at::FOLLOWER_INDICATOR))
@@ -409,32 +408,32 @@ pub fn animate_movement<H: TagalongHooks>(
         av = if r.swim_axis(SwimAxis::Vertical).speed() | r.swim_axis(SwimAxis::Horizontal).speed()
             != 0
         {
-            r.get_u8(at::FRAME_COUNTER) >> 1 & 4
+            r.scene().frame >> 1 & 4
         } else {
-            r.get_u8(at::FRAME_COUNTER) >> 2 & 4
+            r.scene().frame >> 2 & 4
         };
-    } else if matches!(r.get_u8(at::SUBMODULE_INDEX), 8 | 14 | 16) {
+    } else if matches!(r.scene().step, 8 | 14 | 16) {
         av = if r.hero().is_running != 0 {
-            r.get_u8(at::FRAME_COUNTER) & 4
+            r.scene().frame & 4
         } else {
-            r.get_u8(at::FRAME_COUNTER) >> 1 & 4
+            r.scene().frame >> 1 & 4
         };
     } else if follower == 11 {
-        av = r.get_u8(at::FRAME_COUNTER) >> 1 & 4;
+        av = r.scene().frame >> 1 & 4;
     } else if (matches!(follower, 12 | 13) && r.get_u8(at::FOLLOWER_DROPPED) != 0)
         || r.hero().is_held != 0
-        || r.get_u8(at::SUBMODULE_INDEX) == 10
-        || (r.get_u8(at::MAIN_MODULE_INDEX) == 9 && r.get_u8(at::SUBMODULE_INDEX) == 0x23)
-        || (r.get_u8(at::MAIN_MODULE_INDEX) == 14 && matches!(r.get_u8(at::SUBMODULE_INDEX), 1 | 2))
+        || r.scene().step == 10
+        || (r.scene().module == 9 && r.scene().step == 0x23)
+        || (r.scene().module == 14 && matches!(r.scene().step, 1 | 2))
         || r.hero().step_y | r.hero().step_x == 0
     {
         av = 4;
         sc = 4;
     } else {
         av = if r.hero().is_running != 0 {
-            r.get_u8(at::FRAME_COUNTER) & 4
+            r.scene().frame & 4
         } else {
-            r.get_u8(at::FRAME_COUNTER) >> 1 & 4
+            r.scene().frame >> 1 & 4
         };
     }
     let frame = usize::from((ain & 3).wrapping_add(av).wrapping_add(yt));
@@ -501,7 +500,7 @@ pub fn animate_movement<H: TagalongHooks>(
             bomb == 1
         };
         if colorful {
-            pal = r.get_u8(at::FRAME_COUNTER) & 7;
+            pal = r.scene().frame & 7;
         }
     }
     let si = frame + usize::from(DRAW_OFFS[usize::from(follower)] >> 3);
@@ -533,7 +532,7 @@ pub fn animate_movement<H: TagalongHooks>(
 }
 
 fn bump_draw_state(r: &mut Game<'_>) {
-    if r.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+    if r.scene().frame & 7 == 0 {
         let v = r.get_u8(at::DRAW_STATE).wrapping_add(1);
         r.set_u8(at::DRAW_STATE, if v == 3 { 0 } else { v });
     }
@@ -654,8 +653,8 @@ pub fn basic_mover<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         );
         r.set_u8(at::DUNG_CUR_DOOR_POS, 0);
         r.set_u8(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-        r.set_u8(at::SUBMODULE_INDEX, 5);
-        r.set_u8(at::MUSIC_CONTROL, 21);
+        r.scene_mut().step = 5;
+        r.sounds_mut().song = 21;
         return;
     }
     companion::follows(r);
@@ -663,12 +662,12 @@ pub fn basic_mover<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
 }
 
 pub fn not_following<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    if r.get_u8(at::SAVED_FOLLOWER_INDOORS) != r.get_u8(at::PLAYER_IS_INDOORS) {
+    if r.get_u8(at::SAVED_FOLLOWER_INDOORS) != r.scene().indoors {
         return;
     }
     if r.hero().is_running == 0 && !check_proximity_to_link(r) {
         initialize(r, hooks);
-        r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.get_u8(at::PLAYER_IS_INDOORS));
+        r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.scene().indoors);
         if r.get_u8(at::FOLLOWER_INDICATOR) == 13 {
             r.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 254);
             r.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 0);
@@ -677,7 +676,7 @@ pub fn not_following<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         draw(r, hooks);
     } else {
         if r.get_u8(at::FOLLOWER_INDICATOR) == 13
-            && r.get_u8(at::PLAYER_IS_INDOORS) == 0
+            && r.scene().indoors == 0
             && r.get_u8(at::SUPER_BOMB_INDICATOR_UNK2) == 0
         {
             if hooks.add_super_bomb_explosion(r, 0x3a, 0) >= 0 {
@@ -893,7 +892,7 @@ mod tests {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
         let mut hooks = Hooks::default();
-        r.set_u8(at::PLAYER_IS_INDOORS, 1);
+        r.scene_mut().indoors = 1;
         r.set_u16(at::DUNGEON_ROOM_INDEX, 0xf1);
         r.set_u8(at::FOLLOWER_INDICATOR, 4);
         r.hero_mut().y = 0x1ef0 - 4;

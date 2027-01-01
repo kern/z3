@@ -168,7 +168,7 @@ fn places(bytes: &[u8], recording: u16) -> Result<Vec<Place>, String> {
             Ok(())
         };
         if state[1] != 0 {
-            if seen_steps.insert((state, memory.get_u8(at::SUBSUBMODULE_INDEX))) {
+            if seen_steps.insert((state, memory.scene().substep)) {
                 take(Some(state[1]))?;
             }
             continue;

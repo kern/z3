@@ -41,14 +41,12 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         const CHAR: [u8; 8] = [0xc0, 0xff, 0xac, 0xac, 0xae, 0xae, 0xbf, 0xbf];
         const FLAGS: [u8; 8] = [0x84, 0xff, 0x84, 0xc4, 0x84, 0xc4, 0x84, 0xc4];
         const EXT: [u8; 8] = [2, 0xff, 2, 2, 2, 2, 0, 0];
-        let indoors = self.game.get_u8(at::PLAYER_IS_INDOORS) != 0;
+        let indoors = self.game.scene().indoors != 0;
         if !self.stands_in_waterfall(indoors) {
             self.clear(k);
             return;
         }
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0
-            && self.game.get_u8(at::FRAME_COUNTER) & 7 == 0
-        {
+        if self.game.scene().step == 0 && self.game.scene().frame & 7 == 0 {
             frame_support::ancilla_sfx2_near(self.game, 0x1c);
         }
         self.game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 1);
@@ -113,7 +111,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.set_u16(at::WEATHERVANE_VAR2, 1);
         if self.game.get_u8(at::WEATHERVANE_VAR1) == 0 {
             self.game.set_u8(at::WEATHERVANE_VAR1, 1);
-            self.game.set_u8(at::MUSIC_CONTROL, 0xf3);
+            self.game.sounds_mut().song = 0xf3;
         }
         let cycle = self.state_g(k).wrapping_sub(1);
         self.set_state_g(k, cycle);
@@ -194,22 +192,22 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 self.game.set_u16(at::BREAKTOWERSEAL_X, x.wrapping_add(8));
                 self.set_y(k, self.game.camera().back_y.wrapping_add(0x38));
                 self.set_step(k, self.step(k).wrapping_add(1));
-                self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
-                self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
+                self.game.sounds_mut().ambient = 5;
+                self.game.sounds_mut().song = 0xf1;
                 self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x13b);
                 self.runtime.main_show_text_message(self.game);
                 central_only = true;
             }
         }
         if !central_only {
-            if self.step(k) == 1 && self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+            if self.step(k) == 1 && self.game.scene().step == 0 {
                 let radius = self.gt_cutscene_advance_radius(k, 16);
                 if radius >= 48 {
                     self.game.set_u8(at::BREAKTOWERSEAL_VAR4, 48);
                     self.set_step(k, self.step(k).wrapping_add(1));
                 }
             }
-            if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+            if self.game.scene().step == 0 {
                 match self.step(k) {
                     0 => central_only = true,
                     1 => {}
@@ -218,7 +216,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         self.game.set_u8(at::BREAKTOWERSEAL_VAR5, timer);
                         if timer == 0 {
                             self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 5);
-                            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                            self.game.scene_mut().substep = 0;
                             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
                             self.set_step(k, self.step(k).wrapping_add(1));
                         }
@@ -230,10 +228,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                             self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
                             self.runtime
                                 .palette_load_sprite_environment_dungeon(self.game);
-                            self.game.set_u8(
-                                at::COLORS_CHANGED,
-                                self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-                            );
+                            self.game.display_mut().colors_changed =
+                                self.game.display().colors_changed.wrapping_add(1);
                             self.clear(k);
                             return;
                         }
@@ -246,9 +242,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     index = self.gt_cutscene_sparkle_a_lot(index);
                 }
                 for slot in (0..7).rev() {
-                    if self.game.get_u8(at::SUBMODULE_INDEX) == 0
-                        && step != 1
-                        && self.game.get_u8(at::FRAME_COUNTER) & 1 == 0
+                    if self.game.scene().step == 0 && step != 1 && self.game.scene().frame & 1 == 0
                     {
                         self.game.set_u8(
                             at::BREAKTOWERSEAL_VAR3 + slot,
@@ -313,7 +307,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.gt_cutscene_draw_crystal(index, x, y);
         if self.step(k) == 0 {
             self.add_occasional_sparkle(k);
-        } else if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        } else if self.game.scene().step == 0 {
             self.gt_cutscene_activate_sparkle();
         }
     }
@@ -388,11 +382,11 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let scroll = self.game.camera().back_y;
         if self.get_y(k).wrapping_sub(scroll) < 0x49 {
             self.set_y(k, scroll.wrapping_add(0x49));
-            if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+            if self.game.scene().step == 0 {
                 let palace = usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) >> 1);
                 self.game.pack_mut().crystals |= CRYSTAL_BITS[palace];
-                self.game.set_u8(at::SUBMODULE_INDEX, 0x18);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                self.game.scene_mut().step = 0x18;
+                self.game.scene_mut().substep = 0;
                 for offset in 0x40..0x100 {
                     self.game.set_u8(at::AUX_PALETTE_BUFFER + offset, 0);
                 }
@@ -440,10 +434,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
         self.runtime
             .palette_load_sprite_environment_dungeon(self.game);
-        self.game.set_u8(
-            at::COLORS_CHANGED,
-            self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
+        self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
         self.game.hero_mut().is_held = 1;
         self.set_y_fraction(k, 0);
         self.set_x_fraction(k, 0);
@@ -485,9 +476,9 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.set_state_g(k, 128);
         self.set_step(k, 0);
         self.set_arr3(k, 0);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0);
-        self.game.set_u8(at::MUSIC_CONTROL, 0xf2);
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0x17);
+        self.game.sounds_mut().effect_a = 0;
+        self.game.sounds_mut().song = 0xf2;
+        self.game.sounds_mut().ambient = 0x17;
         self.game.set_u8(at::WEATHERVANE_VAR1, 0);
         self.game.set_u16(at::WEATHERVANE_VAR2, 0x280);
         for i in (0..12).rev() {
@@ -507,15 +498,13 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
 
     fn add_dwarf_poof(&mut self, kind: u8, limit: u8) -> Option<usize> {
         let k = self.add_ancilla(kind, limit)?;
-        self.game.set_u8(
-            at::SOUND_EFFECT_1,
+        self.game.sounds_mut().effect_a =
             frame_support::calculate_sfx_pan(self.game, self.game.hero().x)
                 | if self.game.get_u8(at::FOLLOWER_INDICATOR) == 8 {
                     0x14
                 } else {
                     0x15
-                },
-        );
+                };
         self.set_item_to_link(k, 0);
         self.set_step(k, 0);
         self.set_aux_timer(k, 7);
@@ -537,7 +526,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         const DIRECTION_FLAGS: [u8; 2] = [0x40, 0];
         const LIMIT: [u8; 2] = [28, 60];
         const TRANSFER: [u8; 4] = [0, 0x20, 0x40, 0xe0];
-        if self.game.get_u8(at::FRAME_COUNTER) & 31 == 0 {
+        if self.game.scene().frame & 31 == 0 {
             self.sfx3_pan(k, 0x1e);
         }
         let animation_timer = self.arr3(k).wrapping_sub(1);
@@ -622,7 +611,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.draw_shadow(index + 1, 1, x, y.wrapping_add(48), 0x30);
         if (x as i16) >= 0 && x >= 248 {
             self.clear(k);
-            self.game.set_u8(at::SUBMODULE_INDEX, 0);
+            self.game.scene_mut().step = 0;
             self.game.pack_mut().flute = 3;
         }
     }
@@ -683,7 +672,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                                 0x98_u8.wrapping_sub(self.game.camera().back_x.to_le_bytes()[0])
                                     >> 5,
                             );
-                            self.game.set_u8(at::SOUND_EFFECT_1, PAN[pan] | 0x0c);
+                            self.game.sounds_mut().effect_a = PAN[pan] | 0x0c;
                         }
                         if y < 168 {
                             self.game.set_u8(at::SKULLWOODSFIRE_VAR0 + slot, 128);
@@ -691,10 +680,10 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         let x = self.game.get_u16(at::SKULLWOODSFIRE_VAR11);
                         self.game.set_u16(at::SKULLWOODSFIRE_X_ARR + slot * 2, x);
                         self.game.set_u16(at::SKULLWOODSFIRE_Y_ARR + slot * 2, y);
-                        if self.game.get_u8(at::SOUND_EFFECT_1) == 0 {
+                        if self.game.sounds().effect_a == 0 {
                             let pan =
                                 usize::from(x.wrapping_sub(self.game.camera().back_x) as u8 >> 5);
-                            self.game.set_u8(at::SOUND_EFFECT_1, PAN[pan] | 0x2a);
+                            self.game.sounds_mut().effect_a = PAN[pan] | 0x2a;
                         }
                     }
                 }
@@ -881,7 +870,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             self.set_height(k, 0);
             self.add_occasional_sparkle(k);
             if self.runtime.audio_port0() == 0 {
-                self.game.set_u8(at::MUSIC_CONTROL, 0x1a);
+                self.game.sounds_mut().song = 0x1a;
                 self.transmute_to_rising_crystal(k);
                 return true;
             }
@@ -973,30 +962,24 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 self.game
                     .set_u16(at::DOOR_OPEN_CLOSED_COUNTER, u16::from(COUNTER[j]));
                 if COUNTER[j] == 0x58 {
-                    self.game.set_u8(
-                        at::SOUND_EFFECT_2,
-                        frame_support::link_calculate_sfx_pan(self.game) | 0x1b,
-                    );
+                    self.game.sounds_mut().effect_b =
+                        frame_support::link_calculate_sfx_pan(self.game) | 0x1b;
                 } else if COUNTER[j] == 0x38 {
                     let screen = usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_INDEX));
                     self.game.set_u8(
                         at::SAVE_OW_EVENT_INFO + screen,
                         self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
                     );
-                    self.game.set_u8(
-                        at::SOUND_EFFECT_2,
-                        frame_support::link_calculate_sfx_pan(self.game) | 0x1b,
-                    );
+                    self.game.sounds_mut().effect_b =
+                        frame_support::link_calculate_sfx_pan(self.game) | 0x1b;
                 }
                 let debris = position.wrapping_sub(0x80);
                 self.game.set_u8(at::DOOR_DEBRIS_Y + k, debris as u8);
                 self.game.set_u8(at::DOOR_DEBRIS_X + k, (debris >> 8) as u8);
                 self.runtime.overworld_do_map_update_32x32_b(self.game);
-                if self.game.get_u8(at::SOUND_EFFECT_2) & 0x3f != 0x1b {
-                    self.game.set_u8(
-                        at::SOUND_EFFECT_1,
-                        frame_support::link_calculate_sfx_pan(self.game) | 0x22,
-                    );
+                if self.game.sounds().effect_b & 0x3f != 0x1b {
+                    self.game.sounds_mut().effect_a =
+                        frame_support::link_calculate_sfx_pan(self.game) | 0x22;
                 }
                 let y = Y1[j];
                 self.game.hero_mut().pushes = 4;
@@ -1035,7 +1018,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
 
     fn flute(&mut self, k: usize) {
         const Z_VELOCITY: [u8; 4] = [0x18, 0x10, 0x0a, 0];
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        if self.game.scene().step == 0 {
             if self.step(k) != 3 {
                 self.set_z_velocity(k, self.z_velocity(k).wrapping_sub(2));
                 self.move_x(k);
@@ -1073,7 +1056,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
     }
 
     fn fire_rod_shot_become_skull_woods_fire(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
+        if self.game.scene().indoors != 0
             || self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & 0x40 == 0
         {
             return;
@@ -1095,7 +1078,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.set_u16(at::SKULLWOODSFIRE_VAR11, 0x98);
         self.game.set_u16(at::SKULLWOODSFIRE_VAR12, 0x98);
         self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 2);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
         self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         self.set_floor(0, self.game.hero().layer);
         self.set_floor2(0, self.game.hero().collision_layer);

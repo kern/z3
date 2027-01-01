@@ -26,19 +26,19 @@ pub fn module_unknown1() {
 }
 
 fn kill_agahnim_load_music<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    r.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+    r.display_mut().hold_updates = 0;
     inc8(r, at::OVERWORLD_MAP_STATE);
-    inc8(r, at::SUBMODULE_INDEX);
+    at::count(&mut r.scene_mut().step);
     hooks.call(r, MiscCall::LoadOwMusicIfNeeded);
 }
 fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    r.set_u8(at::MUSIC_CONTROL, 8);
+    r.sounds_mut().song = 8;
     r.set_u8(at::OVERWORLD_SCREEN_TRANS_DIR_BITS, 8);
     hooks.call(r, MiscCall::InitializeMirrorRaster);
     r.set_u8(at::OVERWORLD_MAP_STATE, 0);
     hooks.call(r, MiscCall::PaletteWhiteFilter);
     hooks.call(r, MiscCall::OverworldLoadGfx);
-    inc8(r, at::SUBMODULE_INDEX);
+    at::count(&mut r.scene_mut().step);
     r.hero_mut().action = 20;
     r.camera_mut().shake_x = 0;
     r.camera_mut().shake_y = 0;
@@ -50,23 +50,23 @@ fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::LinkResetProperties);
 }
 fn kill_agahnim_func2<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    r.set_u8(at::RASTER_EFFECTS, 192);
+    r.display_mut().raster_effects = 192;
     hooks.call(r, MiscCall::MirrorBuildWaving);
-    inc8(r, at::SUBMODULE_INDEX);
-    r.set_u8(at::SUBSUBMODULE_INDEX, 0);
+    at::count(&mut r.scene_mut().step);
+    r.scene_mut().substep = 0;
 }
 fn kill_agahnim_func3<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::MirrorBuildWaving);
-    if r.get_u8(at::SUBSUBMODULE_INDEX) != 0 {
-        r.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        inc8(r, at::SUBMODULE_INDEX);
+    if r.scene().substep != 0 {
+        r.scene_mut().substep = 0;
+        at::count(&mut r.scene_mut().step);
     }
 }
 fn kill_agahnim_func4<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::MirrorBuildDewaving);
-    if r.get_u8(at::SUBSUBMODULE_INDEX) != 0 {
-        r.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        inc8(r, at::SUBMODULE_INDEX);
+    if r.scene().substep != 0 {
+        r.scene_mut().substep = 0;
+        at::count(&mut r.scene_mut().step);
     }
 }
 fn kill_agahnim_func5<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
@@ -80,45 +80,45 @@ fn kill_agahnim_func5<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     main_show_text_message(r);
     hooks.call(r, MiscCall::ReloadSheets);
     hooks.call(r, MiscCall::HudRebuildIndoor);
-    r.set_u8(at::RASTER_EFFECTS, 0x80);
-    r.set_u8(at::MAIN_MODULE_INDEX, 21);
-    r.set_u8(at::SUBMODULE_INDEX, 6);
-    r.set_u8(at::SUBSUBMODULE_INDEX, 24);
+    r.display_mut().raster_effects = 0x80;
+    r.scene_mut().module = 21;
+    r.scene_mut().step = 6;
+    r.scene_mut().substep = 24;
 }
 fn kill_agahnim_func6(r: &mut Game<'_>) {
-    let v = r.get_u8(at::SUBSUBMODULE_INDEX).wrapping_sub(1);
-    r.set_u8(at::SUBSUBMODULE_INDEX, v);
+    let v = r.scene().substep.wrapping_sub(1);
+    r.scene_mut().substep = v;
     if v == 0 {
-        inc8(r, at::SUBMODULE_INDEX);
-        r.set_u8(at::SOUND_EFFECT_AMBIENT, 9);
+        at::count(&mut r.scene_mut().step);
+        r.sounds_mut().ambient = 9;
     }
 }
 fn kill_agahnim_func7<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::RenderText);
-    if r.get_u8(at::SUBMODULE_INDEX) == 0 {
+    if r.scene().step == 0 {
         r.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        r.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+        r.sounds_mut().ambient = 5;
         if r.pack().moon_pearl == 0 {
             r.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x36);
             main_show_text_message(r);
-            r.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
-            r.set_u8(at::MAIN_MODULE_INDEX, 21);
-            r.set_u8(at::SUBMODULE_INDEX, 8);
+            r.sounds_mut().ambient = 0;
+            r.scene_mut().module = 21;
+            r.scene_mut().step = 8;
         } else {
-            r.set_u8(at::SUBMODULE_INDEX, 9);
+            r.scene_mut().step = 9;
         }
     }
 }
 fn kill_agahnim_func8<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::RenderText);
-    if r.get_u8(at::SUBMODULE_INDEX) == 0 {
-        r.set_u8(at::SUBSUBMODULE_INDEX, 32);
-        r.set_u8(at::SUBMODULE_INDEX, 12);
+    if r.scene().step == 0 {
+        r.scene_mut().substep = 32;
+        r.scene_mut().step = 12;
     }
 }
 fn kill_agahnim_func12<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    let v = r.get_u8(at::SUBSUBMODULE_INDEX).wrapping_sub(1);
-    r.set_u8(at::SUBSUBMODULE_INDEX, v);
+    let v = r.scene().substep.wrapping_sub(1);
+    r.scene_mut().substep = v;
     if v != 0 {
         return;
     }
@@ -129,20 +129,17 @@ fn kill_agahnim_func12<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         r.get_u8(at::SAVE_OW_EVENT_INFO + 0x1b) | 32,
     );
     r.set_u8(at::CUR_PALACE_INDEX_X2, 255);
-    r.set_u8(at::SUBMODULE_INDEX, 0);
+    r.scene_mut().step = 0;
     r.set_u8(at::OVERWORLD_MAP_STATE, 0);
-    r.set_u8(at::HOLD_SCREEN_UPDATES, 0);
-    r.set_u8(at::MAIN_MODULE_INDEX, 9);
+    r.display_mut().hold_updates = 0;
+    r.scene_mut().module = 9;
     r.set_u8(at::FRONT_SCROLL_Y, 0);
-    r.set_u8(
-        at::MUSIC_CONTROL,
-        if r.pack().moon_pearl != 0 { 9 } else { 4 },
-    );
+    r.sounds_mut().song = if r.pack().moon_pearl != 0 { 9 } else { 4 };
     r.story_mut().map_marker = 6;
 }
 
 pub fn module15_mirror_warp_from_aga<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    match r.get_u8(at::SUBMODULE_INDEX) {
+    match r.scene().step {
         0 => kill_agahnim_load_music(r, hooks),
         1 => kill_agahnim_init(r, hooks),
         2 => kill_agahnim_func2(r, hooks),
@@ -158,7 +155,7 @@ pub fn module15_mirror_warp_from_aga<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut
         12 => kill_agahnim_func12(r, hooks),
         _ => panic!("Agahnim state"),
     }
-    let sub = r.get_u8(at::SUBMODULE_INDEX);
+    let sub = r.scene().step;
     if !(2..5).contains(&sub) {
         hooks.call(r, MiscCall::SpriteMain);
         hooks.call(r, MiscCall::LinkCelMain);
@@ -175,7 +172,7 @@ pub fn triforce_room_link_approach_triforce(r: &mut Game<'_>) {
         r.hero_mut().swing_delay = t;
         if t == 0 {
             r.hero_mut().receive_pose = 2;
-            inc8(r, at::SUBSUBMODULE_INDEX);
+            at::count(&mut r.scene_mut().substep);
         }
     } else {
         if y < 169 {

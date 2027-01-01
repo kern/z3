@@ -1,11 +1,15 @@
 //! The engine's view of the state it is working on.
 
 use crate::ancilla_state::{AncillaMut, AncillaRef};
+use crate::buttons::Buttons;
 use crate::camera::Camera;
+use crate::display::Display;
 use crate::fields as at;
 use crate::game_state::GameState;
 use crate::hero::Hero;
 use crate::pack::Pack;
+use crate::scene::Scene;
+use crate::sounds::Sounds;
 
 pub struct Game<'a> {
     bytes: &'a mut GameState,
@@ -55,6 +59,42 @@ impl<'a> Game<'a> {
 
     pub fn camera_mut(&mut self) -> &mut Camera {
         self.bytes.camera_mut()
+    }
+
+    #[must_use]
+    pub fn scene(&self) -> &Scene {
+        self.bytes.scene()
+    }
+
+    pub fn scene_mut(&mut self) -> &mut Scene {
+        self.bytes.scene_mut()
+    }
+
+    #[must_use]
+    pub fn buttons(&self) -> &Buttons {
+        self.bytes.buttons()
+    }
+
+    pub fn buttons_mut(&mut self) -> &mut Buttons {
+        self.bytes.buttons_mut()
+    }
+
+    #[must_use]
+    pub fn sounds(&self) -> &Sounds {
+        self.bytes.sounds()
+    }
+
+    pub fn sounds_mut(&mut self) -> &mut Sounds {
+        self.bytes.sounds_mut()
+    }
+
+    #[must_use]
+    pub fn display(&self) -> &Display {
+        self.bytes.display()
+    }
+
+    pub fn display_mut(&mut self) -> &mut Display {
+        self.bytes.display_mut()
     }
 
     #[must_use]

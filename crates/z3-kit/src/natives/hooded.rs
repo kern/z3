@@ -131,7 +131,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let own = self.game.sprite(k).kind();
         if let Some(j) = self.spawn(k, own) {
             let sound = self.sound_pan(k) | 0x26;
-            self.game.set_u8(at::SOUND_EFFECT_2, sound);
+            self.game.sounds_mut().effect_b = sound;
 
             self.game
                 .set_sprite_x_low(j, self.game.sprite(j).x_low().wrapping_add(4));

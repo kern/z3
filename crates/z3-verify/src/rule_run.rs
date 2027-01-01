@@ -98,8 +98,8 @@ impl<'a> Player<'a> {
     pub fn occasion(&self) -> [u16; 4] {
         let memory = &self.native.memory;
         [
-            u16::from(memory.get_u8(at::MAIN_MODULE_INDEX)),
-            u16::from(memory.get_u8(at::SUBMODULE_INDEX)),
+            u16::from(memory.scene().module),
+            u16::from(memory.scene().step),
             memory.get_u16(at::DUNGEON_ROOM_INDEX),
             memory.get_u16(at::OVERWORLD_SCREEN_INDEX),
         ]

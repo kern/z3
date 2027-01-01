@@ -208,12 +208,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_flags4(slot, 2);
         self.stops_hero(slot);
         self.game.set_sprite_flags4(slot, saved_flags);
-        if self.game.get_u8(at::FRAME_COUNTER) == 0 {
+        if self.game.scene().frame == 0 {
             let animation_rate = (self.random() & 1) + 2;
             self.game.set_sprite_scratch_a(slot, animation_rate);
         }
         let shift = u32::from(self.game.sprite(slot).scratch_a()) + 1;
-        let clock = u32::from(self.game.get_u8(at::FRAME_COUNTER));
+        let clock = u32::from(self.game.scene().frame);
         self.game
             .set_sprite_graphics(slot, (clock >> shift) as u8 & 7);
         if self.check_if_link_is_busy() {
@@ -277,7 +277,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         self.game.set_sprite_ai_state(slot, state.wrapping_add(1));
                     }
                     self.game
-                        .set_sprite_graphics(slot, self.game.get_u8(at::FRAME_COUNTER) >> 4 & 1);
+                        .set_sprite_graphics(slot, self.game.scene().frame >> 4 & 1);
                 } else {
                     self.show_message(says.no);
                     self.game.set_sprite_ai_state(slot, 2);
@@ -343,7 +343,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 {
                     self.link_cancel_dash();
                     self.game.set_sprite_main_delay(slot, 127);
-                    self.game.set_u8(at::SOUND_EFFECT_1, 0x35);
+                    self.game.sounds_mut().effect_a = 0x35;
                     self.game.set_sprite_ai_state(slot, 1);
                     for other in (0..16).rev() {
                         if other != slot && self.game.sprite(other).deflection_bits() & 0x80 == 0 {

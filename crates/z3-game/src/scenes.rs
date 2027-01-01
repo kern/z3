@@ -57,11 +57,11 @@ impl QuestScenes for OriginalScenes {
         for address in [at::MAP_TILT_CENTER_Y, at::MAP_TILT_CENTER_X] {
             game.set_u16(address, 0);
         }
-        game.set_u8(at::MUSIC_CONTROL, 0xf1);
+        game.sounds_mut().song = 0xf1;
         game.set_u8(at::ATTRACT_SEQUENCE, 0);
-        game.set_u8(at::MAIN_MODULE_INDEX, 0);
-        game.set_u8(at::SUBMODULE_INDEX, 10);
-        game.set_u8(at::SUBSUBMODULE_INDEX, 10);
+        game.scene_mut().module = 0;
+        game.scene_mut().step = 10;
+        game.scene_mut().substep = 10;
     }
     fn run_overworld_submodule(
         host: &mut NativeGameServices<'_>,
@@ -100,7 +100,7 @@ impl QuestScenes for OriginalScenes {
             return false;
         }
         game.set_ancilla_timer(slot, 160);
-        game.set_u8(at::SUBMODULE_INDEX, 43);
+        game.scene_mut().step = 43;
         game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 0);
         let _ = crate::ancilla::Ancilla {
             game,

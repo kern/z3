@@ -171,7 +171,7 @@ pub(crate) fn powder_effect(memory: &GameState, kind: u8) -> PowderEffect {
     if kind == kind::BUZZBLOB {
         return PowderEffect::TransformsOnce;
     }
-    if kind != kind::CUCCO || memory.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+    if kind != kind::CUCCO || memory.scene().indoors == 0 {
         return PowderEffect::Damage;
     }
     match memory.get_u16(at::DUNGEON_ROOM_INDEX2) as u8 {
@@ -239,7 +239,7 @@ pub(crate) const fn overlord_start(kind: u8) -> OverlordStart {
 pub(crate) fn uncover(game: &mut Game<'_>, slot: usize, kind: u8) -> bool {
     match kind {
         kind::CUCCO => {
-            game.set_u8(at::SOUND_EFFECT_1, 0x30);
+            game.sounds_mut().effect_a = 0x30;
             if game.get_u8(at::DUNGEON_ROOM_INDEX2) == 1 {
                 game.set_sprite_subtype(slot, 1);
             }
@@ -250,7 +250,7 @@ pub(crate) fn uncover(game: &mut Game<'_>, slot: usize, kind: u8) -> bool {
             false
         }
         kind::BLUE_GUARD | kind::GREEN_GUARD => {
-            game.set_u8(at::SOUND_EFFECT_2, 4);
+            game.sounds_mut().effect_b = 4;
             game.set_sprite_damage(slot, 0);
             game.set_sprite_hit_timer(slot, 160);
             true
@@ -379,7 +379,7 @@ pub(crate) fn arrow_landed(game: &mut Game<'_>, character: Option<usize>) {
         game.set_u8(at::HIT_STREAK, 0);
         return;
     }
-    game.set_u8(at::SOUND_EFFECT_2, 0x2d);
+    game.sounds_mut().effect_b = 0x2d;
     game.set_sprite_aux2_delay(slot, 0x80);
     game.set_sprite_aux4_delay(0, 128);
     let row = game.get_u8(at::HIT_STREAK);

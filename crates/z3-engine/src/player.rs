@@ -4,7 +4,7 @@
 
 use crate::fields::{self as at, Field};
 use crate::game::Game;
-use crate::hero::{Hero, count};
+use crate::hero::Hero;
 use crate::numbers::Amount;
 use crate::quest::{Celebration, MirroredFollower, SystemMessage};
 use crate::swim_state::SwimAxis;
@@ -422,14 +422,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().looks_like_bunny = 0
         }
         self.game.hero_mut().hidden = 0xc;
-        self.game.set_u8(
-            at::SUBMODULE_INDEX,
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
-                20
-            } else {
-                42
-            },
-        )
+        self.game.scene_mut().step = if self.game.scene().indoors != 0 {
+            20
+        } else {
+            42
+        }
     }
     pub fn link_main(&mut self) {
         self.game.set_u16(at::LINK_X_COORD_PREV, self.game.hero().x);
@@ -441,8 +438,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.handle_somaria_and_graves()
     }
     pub fn handle_somaria_and_graves(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
-            && self.game.get_u8(at::LINK_SOMETHING_WITH_HOOKSHOT) != 0
+        if self.game.scene().indoors == 0 && self.game.get_u8(at::LINK_SOMETHING_WITH_HOOKSHOT) != 0
         {
             for k in (0..5).rev() {
                 if self.game.ancilla(k).kind() == 0x24 {
@@ -476,7 +472,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             {
                 return;
             }
-            let input = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+            let input = self.game.buttons().held & 0xf;
             if input == 0 {
                 self.game.set_ancilla_arr3(k, 0);
                 self.game.hero_mut().pushes = 0;
@@ -594,7 +590,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn gravestone_move(&mut self, k: usize) {
-        if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+        if self.game.scene().step != 0 {
             return;
         }
         self.game.set_ancilla_y_velocity(k, (-8i8) as u8);
@@ -777,19 +773,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             3..=5 => {
                 self.game.pack_mut().bottles[index] = 2;
                 self.game.hero_mut().item_in_hand = 0;
-                self.game.set_u8(
-                    at::SUBMODULE_INDEX,
-                    match contents {
-                        3 => 4,
-                        4 => 8,
-                        _ => 9,
-                    },
-                );
-                self.game.set_u8(
-                    at::SAVED_MODULE_FOR_MENU,
-                    self.game.get_u8(at::MAIN_MODULE_INDEX),
-                );
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 14);
+                self.game.scene_mut().step = match contents {
+                    3 => 4,
+                    4 => 8,
+                    _ => 9,
+                };
+                self.game.scene_mut().interrupted = self.game.scene().module;
+                self.game.scene_mut().module = 14;
                 self.game.set_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN, 7);
                 self.runtime.hud_rebuild(self.game);
                 false
@@ -884,7 +874,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().action_step);
+        let phase = at::count(&mut self.game.hero_mut().action_step);
         self.game.hero_mut().swing_delay = ANIMATION_DELAYS[usize::from(phase)];
         if phase == 4 {
             self.runtime.ancilla_add_magic_powder(self.game, 26, 0)
@@ -892,7 +882,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if phase != 9 {
             return;
         }
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        if self.game.scene().step == 0 {
             self.tile_detect_main_handler(1)
         }
         self.link_item_powder_finish()
@@ -918,9 +908,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         self.game.set_u8(at::FLUTE_COUNTDOWN, 128);
         self.runtime.ancilla_sfx2_near(self.game, 19);
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
+        if self.game.scene().indoors != 0
             || self.game.get_u16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0
-            || self.game.get_u8(at::MAIN_MODULE_INDEX) == 11
+            || self.game.scene().module == 11
         {
             return;
         }
@@ -934,7 +924,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             let x = self.game.hero().x;
             let screen = self.game.get_u16(at::OVERWORLD_SCREEN_INDEX);
             if self.game.quest().flute_opens_landmark(screen, x, y) {
-                self.game.set_u8(at::SUBMODULE_INDEX, 45);
+                self.game.scene_mut().step = 45;
                 self.runtime
                     .ancilla_add_exploding_landmark(self.game, 55, 0)
             }
@@ -993,7 +983,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_a_press_pull_object(&mut self) {
         self.game.hero_mut().direction &= !0xf;
         let index = usize::from(self.game.hero().facing >> 1);
-        if self.game.get_u8(at::BUTTONS_HELD) & GRAB_WALL_DIRS[index] == 0 {
+        if self.game.buttons().held & GRAB_WALL_DIRS[index] == 0 {
             self.game.hero_mut().item_step = 0;
             self.set_grab_animation()
         } else {
@@ -1005,7 +995,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.set_grab_animation()
             }
         }
-        if self.game.get_u8(at::BUTTONS_HELD_2) & 0x80 == 0 {
+        if self.game.buttons().held_more & 0x80 == 0 {
             self.game.hero_mut().item_step = 0;
             self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
             self.game.hero_mut().grabs_wall = 0;
@@ -1035,7 +1025,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_a_press_statue_drag(&mut self) {
         self.game.hero_mut().gait = 20;
         let index = usize::from(self.game.hero().facing >> 1);
-        let direction = self.game.get_u8(at::BUTTONS_HELD) & GRAB_WALL_DIRS[index];
+        let direction = self.game.buttons().held & GRAB_WALL_DIRS[index];
         let mut set_animation = true;
         if direction == 0 {
             self.game.hero_mut().direction = 0;
@@ -1057,7 +1047,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if set_animation {
             self.set_grab_animation()
         }
-        if self.game.get_u8(at::BUTTONS_HELD_2) & 0x80 == 0 {
+        if self.game.buttons().held_more & 0x80 == 0 {
             let hero = self.game.hero_mut();
             hero.gait = 0;
             hero.item_step = 0;
@@ -1092,7 +1082,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_perform_read(&mut self) {
-        let message = if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        let message = if self.game.scene().indoors != 0 {
             let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
             self.runtime.dungeon_get_tele_msg(self.game, room)
         } else if self.game.quest().is_raining(self.game.memory()) {
@@ -1115,7 +1105,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().knocked_back_for == 0 && self.game.hero().jump_speed_z == 0 {
             self.runtime.ancilla_sfx2_near(self.game, 32);
             self.link_hop_find_tile_to_land_on_south();
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+            if self.game.scene().indoors == 0 {
                 self.game.hero_mut().layer = 2
             }
         }
@@ -1152,7 +1142,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.hero_mut().speed_z = -1;
                 self.game.hero_mut().z = 0xffff;
                 self.game.hero_mut().knocked_back_for = 0;
-                if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+                if self.game.scene().indoors == 0 {
                     self.game.hero_mut().layer = 0
                 }
             } else {
@@ -1224,10 +1214,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn link_crossing_worlds_restart_mirror(&mut self) {
-        self.game.set_u8(at::SUBMODULE_INDEX, 44);
+        self.game.scene_mut().step = 44;
         self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
         self.game.set_u8(at::LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE, 1);
-        self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        self.game.scene_mut().substep = 0;
         self.game.hero_mut().speed_x = 0;
         self.game.hero_mut().speed_y = 0;
         self.game.hero_mut().action = PlayerState::Mirror as u8
@@ -1296,7 +1286,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().action_step);
+        let phase = at::count(&mut self.game.hero_mut().action_step);
         if phase != 3 {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
             return;
@@ -1328,7 +1318,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().action_step);
+        let phase = at::count(&mut self.game.hero_mut().action_step);
         if phase != 3 {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
             return;
@@ -1390,7 +1380,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
             if result == 0 {
-                self.game.hero_mut().last_direction = self.game.get_u8(at::BUTTONS_HELD) & 0xf
+                self.game.hero_mut().last_direction = self.game.buttons().held & 0xf
             } else {
                 self.game.hero_mut().keeps_facing |= 1
             }
@@ -1406,7 +1396,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
             self.game.hero_mut().swing_delay = 5;
-            if count(&mut self.game.hero_mut().action_step) != 2 {
+            if at::count(&mut self.game.hero_mut().action_step) != 2 {
                 return;
             }
         }
@@ -1420,7 +1410,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.hero().tool_buttons & 0x40 == 0 {
             if self.game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0
-                || self.game.get_u8(at::BUTTONS_PRESSED) & 0x40 == 0
+                || self.game.buttons().pressed & 0x40 == 0
             {
                 return;
             }
@@ -1438,14 +1428,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().action_step);
+        let phase = at::count(&mut self.game.hero_mut().action_step);
         if phase < 3 {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)]
         }
         if phase == 1 {
             self.tile_detect_main_handler(3);
             self.runtime.ancilla_add_hit_stars(self.game, 22, 0);
-            if self.game.get_u8(at::SOUND_EFFECT_1) == 0 {
+            if self.game.sounds().effect_a == 0 {
                 self.runtime.ancilla_sfx2_near(self.game, 16);
                 self.spawn_hammer_water_splash()
             }
@@ -1461,17 +1451,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn spawn_hammer_water_splash(&mut self) {
         const X_OFFSET: [i8; 4] = [0, 12, -8, 24];
         const Y_OFFSET: [i8; 4] = [8, 32, 24, 24];
-        if self.game.get_u8(at::SUBMODULE_INDEX)
-            | self.game.hero().is_held
-            | self.game.get_u8(at::FLAG_UNK1)
-            != 0
+        if self.game.scene().step | self.game.hero().is_held | self.game.get_u8(at::FLAG_UNK1) != 0
         {
             return;
         }
         let direction = usize::from(self.game.hero().facing >> 1);
         let x = add_i8(self.game.hero().x, X_OFFSET[direction]);
         let y = add_i8(self.game.hero().y, Y_OFFSET[direction]);
-        let tile = if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        let tile = if self.game.scene().indoors != 0 {
             let mut index = if self.game.hero().layer >= 1 {
                 0x1000
             } else {
@@ -1722,7 +1709,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0
             || (self.game.get_u8(at::CHEATWALKTHROUGHWALLS) == 0
                 && self.runtime.enhanced_features0() & 8 == 0
-                && self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+                && self.game.scene().indoors == 0
                 && self.game.get_u16(at::OVERWORLD_SCREEN_INDEX) & 0x40 == 0)
         {
             self.runtime.ancilla_sfx2_near(self.game, 60);
@@ -1790,7 +1777,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().action_step);
+        let phase = at::count(&mut self.game.hero_mut().action_step);
         if phase != 3 {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
             return;
@@ -1832,7 +1819,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().action_step);
+        let phase = at::count(&mut self.game.hero_mut().action_step);
         self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
         if phase == 1 {
             self.runtime.ancilla_sfx3_near(self.game, 42)
@@ -1881,7 +1868,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().item_step);
+        let phase = at::count(&mut self.game.hero_mut().item_step);
         self.game.hero_mut().swing_delay = 3;
         // C reads one byte past kBugNetTimers for the final facing/phase,
         // then immediately clears this timer below; that transient read is unobservable.
@@ -1928,7 +1915,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (timer as i8) >= 0 {
             return;
         }
-        let phase = count(&mut self.game.hero_mut().item_step);
+        let phase = at::count(&mut self.game.hero_mut().item_step);
         self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
         self.game.hero_mut().action_step = POSES[usize::from(phase)];
         if self.game.hero().action_step == 1 {
@@ -1979,8 +1966,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             return;
         }
-        let old_down = self.game.get_u8(at::BUTTONS_HELD);
-        let old_pressed = self.game.get_u8(at::BUTTONS_PRESSED);
+        let old_down = self.game.buttons().held;
+        let old_pressed = self.game.buttons().pressed;
         let old_bottle = self.game.pack().bottle;
         if self.game.hero().item_in_hand | self.game.hero().item_pose == 0
             && old_down & 0x40 == 0
@@ -1991,11 +1978,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if let Some(index) = bottle {
                 self.game.pack_mut().bottle = index;
             }
-            self.game.set_u8(at::BUTTONS_HELD, old_down | 0x40);
-            self.game.set_u8(
-                at::BUTTONS_PRESSED,
-                old_pressed | if pressed { 0x40 } else { 0 },
-            );
+            self.game.buttons_mut().held = old_down | 0x40;
+            self.game.buttons_mut().pressed = old_pressed | if pressed { 0x40 } else { 0 };
         }
         if item != self.game.get_u8(at::CURRENT_ITEM_ACTIVE) {
             if self.game.get_u8(at::CURRENT_ITEM_ACTIVE) == 8 && self.game.pack().flute & 2 != 0 {
@@ -2037,8 +2021,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             21 => self.link_item_shovel(),
             _ => panic!("invalid active item"),
         }
-        self.game.set_u8(at::BUTTONS_HELD, old_down);
-        self.game.set_u8(at::BUTTONS_PRESSED, old_pressed);
+        self.game.buttons_mut().held = old_down;
+        self.game.buttons_mut().pressed = old_pressed;
         self.game.pack_mut().bottle = old_bottle;
     }
     pub fn handle_sword_sfx_and_beam(&mut self) {
@@ -2059,10 +2043,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let index = sword.wrapping_sub(1);
         if !matches!(index, 0xfe | 0xff) {
             let pan = self.runtime.calculate_sfx_pan(self.game);
-            self.game.set_u8(
-                at::SOUND_EFFECT_1,
-                FIRE_BEAM_SOUNDS[usize::from(index)] | pan,
-            );
+            self.game.sounds_mut().effect_a = FIRE_BEAM_SOUNDS[usize::from(index)] | pan;
         }
         self.game.hero_mut().swing_delay = 1;
     }
@@ -2091,7 +2072,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             return;
         }
         if self.game.hero().tool_buttons & 0x80 == 0 {
-            if self.game.get_u8(at::BUTTONS_PRESSED) & 0x80 == 0 {
+            if self.game.buttons().pressed & 0x80 == 0 {
                 return;
             }
             let doorway = self.game.get_u8(at::IS_STANDING_IN_DOORWAY);
@@ -2107,7 +2088,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().keeps_facing |= 1;
             self.game.hero_mut().pose_step = 0;
         }
-        if self.game.get_u8(at::BUTTONS_HELD) & 0x80 == 0 {
+        if self.game.buttons().held & 0x80 == 0 {
             self.game.hero_mut().tool_buttons |= 1;
         }
         self.halt_link_when_using_items();
@@ -2115,7 +2096,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = delay;
         if (delay as i8) < 0 {
-            let frame = count(&mut self.game.hero_mut().sword_step);
+            let frame = at::count(&mut self.game.hero_mut().sword_step);
             if frame >= 9 {
                 self.handle_sword_controls();
                 return;
@@ -2132,7 +2113,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 }
             } else if frame >= 4
                 && self.game.hero().tool_buttons & 1 != 0
-                && self.game.get_u8(at::BUTTONS_HELD) & 0x80 != 0
+                && self.game.buttons().held & 0x80 != 0
             {
                 self.game.hero_mut().tool_buttons &= !1;
                 self.handle_sword_sfx_and_beam();
@@ -2143,7 +2124,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn handle_sword_controls(&mut self) {
-        if self.game.get_u8(at::BUTTONS_HELD) & 0x80 != 0 {
+        if self.game.buttons().held & 0x80 != 0 {
             self.player_sword_spin_attack_jerks_hold_down();
         } else if self.game.hero().spin_step < 48 {
             self.link_reset_sword_and_item_usage();
@@ -2272,11 +2253,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 {
                     return;
                 }
-                if self.game.hero().spin_step >= 6 && self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+                if self.game.hero().spin_step >= 6 && self.game.scene().frame & 3 == 0 {
                     self.runtime.ancilla_spawn_sword_charge_sparkle(self.game)
                 }
                 if self.game.hero().spin_step < 64
-                    && count(&mut self.game.hero_mut().spin_step) == 48
+                    && at::count(&mut self.game.hero_mut().spin_step) == 48
                 {
                     self.runtime.ancilla_sfx2_near(self.game, 55);
                     self.runtime
@@ -2342,7 +2323,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         } else {
             2
         };
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if self.game.scene().indoors != 0 {
             let tile = self.runtime.dungeon_check_for_liftable_tile(self.game);
             if tile != 0xff {
                 self.game.set_u8(
@@ -2435,7 +2416,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             ) {
                 self.game.hero_mut().action_step = 1
             } else {
-                let indoors = self.game.get_u8(at::PLAYER_IS_INDOORS) != 0;
+                let indoors = self.game.scene().indoors != 0;
                 let (attribute, x, y) = self.runtime.lift_and_replace_tile(self.game, indoors);
                 let Some(kind) = LIFT_TILES.iter().rposition(|&v| v == attribute) else {
                     return;
@@ -2443,10 +2424,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.set_u8(at::FLAG_IS_SPRITE_TO_PICK_UP, 1);
                 self.runtime
                     .sprite_spawn_throwable_terrain(self.game, kind, x, y);
-                self.game.set_u8(
-                    at::BUTTONS_PRESSED_2,
-                    self.game.get_u8(at::BUTTONS_PRESSED_2) & !0x80,
-                );
+                self.game.buttons_mut().pressed_more &= !0x80;
                 self.game.hero_mut().action_step = 0
             }
         } else {
@@ -2521,7 +2499,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     .set_u8(at::SOME_ANIMATION_TIMER_STEPS, POSE[usize::from(phase)]);
                 if phase == 6 {
                     self.game.set_u8(at::DUNG_SECRETS_UNK1, 0);
-                    let indoors = self.game.get_u8(at::PLAYER_IS_INDOORS) != 0;
+                    let indoors = self.game.scene().indoors != 0;
                     let (kind, x, y) = self.runtime.lift_and_replace_tile(self.game, indoors);
                     self.game.hero_mut().action = 24;
                     self.game.set_u8(at::FLAG_IS_SPRITE_TO_PICK_UP, 1);
@@ -2531,10 +2509,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                         x,
                         y,
                     );
-                    self.game.set_u8(
-                        at::BUTTONS_PRESSED_2,
-                        self.game.get_u8(at::BUTTONS_PRESSED_2) & !0x80,
-                    );
+                    self.game.buttons_mut().pressed_more &= !0x80;
                 }
                 return;
             }
@@ -2642,7 +2617,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.runtime.ancilla_add_splash(self.game, 21, 0);
             self.link_handle_recoil_and_timer(true);
         } else {
-            let recoil = count(&mut self.game.hero_mut().recoil_bounces);
+            let recoil = at::count(&mut self.game.hero_mut().recoil_bounces);
             if recoil != 4 {
                 // Preserve C's unusual `do ... while (!--s)` exactly. It
                 // shifts twice only when the starting counter is one, and
@@ -2692,7 +2667,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                             }
                             if self.game.hero().action == 4 {
                                 self.link_force_unequip_cape_quietly();
-                                if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
+                                if self.game.scene().indoors != 0
                                     && previous != 2
                                     && self.game.pack().flippers != 0
                                 {
@@ -2705,7 +2680,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                                 self.runtime.ancilla_sfx2_near(self.game, 26);
                             }
                             if self.game.get_u16(at::TILEDETECT_SHALLOW_WATER) & 1 != 0
-                                && self.game.get_u8(at::SOUND_EFFECT_1) != 36
+                                && self.game.sounds().effect_a != 36
                             {
                                 self.runtime.ancilla_sfx2_near(self.game, 28);
                             }
@@ -2822,8 +2797,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             {
                 self.link_handle_y_item();
                 if self.runtime.enhanced_features0() & 4096 != 0
-                    && ((self.game.get_u8(at::MAIN_MODULE_INDEX) == 14
-                        && self.game.get_u8(at::SUBMODULE_INDEX) != 2)
+                    && ((self.game.scene().module == 14 && self.game.scene().step != 2)
                         || matches!(self.game.hero().action, 8..=10))
                 {
                     return self.stop_and_follow_with_camera();
@@ -2874,7 +2848,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.reset_all_acceleration();
             let mut direction = self.game.get_u16(at::FORCE_MOVE_ANY_DIRECTION) as u8 & 0xf;
             if direction == 0 && self.game.hero().grabs_wall & 2 == 0 {
-                direction = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+                direction = self.game.buttons().held & 0xf;
                 if direction == 0 {
                     let hero = self.game.hero_mut();
                     hero.step_x = 0;
@@ -3023,7 +2997,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.link_handle_y_item();
         let mut direction = self.game.get_u16(at::FORCE_MOVE_ANY_DIRECTION) as u8 & 0xf;
         if direction == 0 {
-            direction = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+            direction = self.game.buttons().held & 0xf;
         }
         if direction == 0 {
             let hero = self.game.hero_mut();
@@ -3114,7 +3088,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             return;
         }
         self.link_handle_a_press();
-        let direction = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+        let direction = self.game.buttons().held & 0xf;
         if direction == 0 {
             let hero = self.game.hero_mut();
             hero.step_y = 0;
@@ -3176,12 +3150,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.reset_all_acceleration();
             }
             self.game.hero_mut().pose_step &= 1;
-            if count(&mut self.game.hero_mut().pose_delay) >= 16 {
+            if at::count(&mut self.game.hero_mut().pose_delay) >= 16 {
                 self.game.hero_mut().pose_delay = 0;
                 self.game.set_u8(at::SWIM_ARM_FRAME, 0);
                 self.game.hero_mut().pose_step = (self.game.hero().pose_step & 1) ^ 1;
             }
-        } else if count(&mut self.game.hero_mut().pose_delay) >= 8 {
+        } else if at::count(&mut self.game.hero_mut().pose_delay) >= 8 {
             self.game.hero_mut().pose_delay = 0;
             let frame = self.game.hero().pose_step.wrapping_add(1) & 3;
             self.game.hero_mut().pose_step = frame;
@@ -3190,9 +3164,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.hero().swims_hard == 0 {
             // A, not X, beside B and Y.
-            let stroke = (self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80
-                | self.game.get_u8(at::BUTTONS_PRESSED))
-                & 0xc0;
+            let stroke =
+                (self.game.buttons().pressed_more & 0x80 | self.game.buttons().pressed) & 0xc0;
             if self.game.swim_axis(SwimAxis::Vertical).speed()
                 | self.game.swim_axis(SwimAxis::Horizontal).speed()
                 == 0
@@ -3211,7 +3184,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.set_u8(at::SWIMMING_COUNTDOWN, countdown);
         if (countdown as i8) < 0 {
             self.game.set_u8(at::SWIMMING_COUNTDOWN, 7);
-            if count(&mut self.game.hero_mut().swim_stroke) == 5 {
+            if at::count(&mut self.game.hero_mut().swim_stroke) == 5 {
                 self.game.hero_mut().swim_stroke = 0;
                 self.game.hero_mut().swims_hard &= !0xc0;
             }
@@ -3221,7 +3194,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn link_state_exiting_dash(&mut self) {
         self.cache_camera_properties_if_outdoors();
-        if self.game.get_u8(at::BUTTONS_HELD) & 0xf != 0 || self.game.hero().dash_delay >= 16 {
+        if self.game.buttons().held & 0xf != 0 || self.game.hero().dash_delay >= 16 {
             self.game.hero_mut().dash_delay = 0;
             self.game.hero_mut().gait = 0;
             self.game.hero_mut().action = PlayerState::Ground as u8;
@@ -3248,7 +3221,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.hero().grabs_wall != 0 {
             if self.game.hero().tool_buttons == 0 {
-                if self.game.get_u8(at::BUTTONS_HELD_2) & 0x80 == 0 {
+                if self.game.buttons().held_more & 0x80 == 0 {
                     self.game.hero_mut().grabs_wall = 0;
                     self.game.hero_mut().item_step = 0;
                     self.game.set_u8(at::SOME_ANIMATION_TIMER, 2);
@@ -3258,7 +3231,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     self.link_state_default();
                     return;
                 }
-                if self.game.get_u8(at::BUTTONS_HELD) & 4 != 0 {
+                if self.game.buttons().held & 4 != 0 {
                     self.game.hero_mut().tool_buttons = 4;
                     self.runtime.ancilla_sfx2_near(self.game, 0x22);
                 } else {
@@ -3272,7 +3245,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 let timer = self.game.get_u8(at::SOME_ANIMATION_TIMER).wrapping_sub(1);
                 self.game.set_u8(at::SOME_ANIMATION_TIMER, timer);
                 if (timer as i8) < 0 {
-                    let step = count(&mut self.game.hero_mut().item_step);
+                    let step = at::count(&mut self.game.hero_mut().item_step);
                     self.game.set_u8(
                         at::SOME_ANIMATION_TIMER_STEPS,
                         if step == 7 {
@@ -3318,7 +3291,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             return;
         }
         if self.game.hero().item_step == 9 {
-            if self.game.get_u8(at::BUTTONS_PRESSED) & 0xf != 0 {
+            if self.game.buttons().pressed & 0xf != 0 {
                 self.game.hero_mut().action = PlayerState::Ground as u8;
                 self.link_state_default();
                 return;
@@ -3328,7 +3301,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             let timer = self.game.get_u8(at::SOME_ANIMATION_TIMER).wrapping_sub(1);
             self.game.set_u8(at::SOME_ANIMATION_TIMER, timer);
             if (timer as i8) < 0 {
-                let step = count(&mut self.game.hero_mut().item_step);
+                let step = at::count(&mut self.game.hero_mut().item_step);
                 self.game
                     .set_u8(at::SOME_ANIMATION_TIMER_STEPS, STEPS2[usize::from(step)]);
                 self.game.set_u8(at::SOME_ANIMATION_TIMER, 2);
@@ -3417,7 +3390,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().speed_z = -1;
         self.game.hero_mut().z = 0xffff;
         self.game.hero_mut().knocked_back_for = 0;
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if self.game.scene().indoors == 0 {
             self.game.hero_mut().layer = 0;
         }
         self.game.hero_mut().jump_speed_z = self.game.hero().speed_z.cast_unsigned();
@@ -3486,7 +3459,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 0u8.wrapping_sub(velocity)
             })
             .cast_signed();
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+            if self.game.scene().indoors == 0 {
                 self.game.hero_mut().layer = 2;
             }
         }
@@ -3557,7 +3530,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if self.game.hero().speed_y | self.game.hero().speed_x != 0 {
                 self.link_move_position();
                 self.tile_detect_main_handler(5);
-                if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+                if self.game.scene().indoors != 0 {
                     let ledges = (self.game.get_u8(at::TILEDETECT_VERTICAL_LEDGE) >> 4)
                         | self.game.get_u8(at::TILEDETECT_VERTICAL_LEDGE)
                         | self.game.get_u8(at::DETECTION_OF_LEDGE_TILES_HORIZ_UPHORIZ);
@@ -3654,7 +3627,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hero.lift_state = 0;
             hero.grabs_wall = 0;
             hero.gait = 0;
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+            if self.game.scene().indoors != 0 {
                 self.game.hero_mut().layer = 1;
             }
             if self.game.hero().sword_step >= 9 {
@@ -3740,7 +3713,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().dash_delay = countdown;
         if (countdown as i8) >= 0 {
             self.game.set_u8(at::INDEX_OF_DASHING_SFX, 0);
-            if self.game.get_u8(at::BUTTONS_HELD_2) & 0x80 == 0 {
+            if self.game.buttons().held_more & 0x80 == 0 {
                 let hero = self.game.hero_mut();
                 hero.pose_step = 0;
                 hero.dash_delay = 0;
@@ -3757,7 +3730,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().step_x = 0;
             self.game.hero_mut().dash_count = 64;
             self.game.hero_mut().gait = 16;
-            let mut d = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+            let mut d = self.game.buttons().held & 0xf;
             if self.game.hero().tool_buttons & 0x80 != 0
                 || self.game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0
                 || d == 0
@@ -3817,11 +3790,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().knocked_back_for = 0;
         let turning = self.runtime.enhanced_features0() & 4 != 0;
         let stop = if turning {
-            if self.game.get_u8(at::BUTTONS_HELD_2) & 0x80 == 0 {
+            if self.game.buttons().held_more & 0x80 == 0 {
                 self.game.hero_mut().dash_delay = 0x11;
                 true
             } else {
-                let d = TURN[usize::from(self.game.get_u8(at::BUTTONS_HELD) & 0xf)];
+                let d = TURN[usize::from(self.game.buttons().held & 0xf)];
                 if d != 0 && d != self.game.hero().last_direction {
                     self.game.hero_mut().direction = d;
                     self.game.hero_mut().last_direction = d;
@@ -3831,7 +3804,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 false
             }
         } else {
-            let d = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+            let d = self.game.buttons().held & 0xf;
             d != 0 && d != FACING[usize::from(self.game.hero().facing >> 1)]
         };
         if stop {
@@ -3869,12 +3842,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         } else if self.game.hero().is_running != 0 {
             if self.game.hero().dash_delay != 0
                 && (self.runtime.enhanced_features0() & 4096 == 0
-                    || self.game.get_u8(at::BUTTONS_HELD_2) & 0x80 != 0)
+                    || self.game.buttons().held_more & 0x80 != 0)
             {
                 self.link_state_dashing();
                 return;
             }
-            let input = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+            let input = self.game.buttons().held & 0xf;
             if input != 0 {
                 self.link_cancel_dash();
                 if self.game.hero().recoil != 1 {
@@ -3882,7 +3855,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 }
             }
         } else if self.game.hero().recoil != 1 {
-            self.game.hero_mut().direction = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+            self.game.hero_mut().direction = self.game.buttons().held & 0xf;
         }
         self.tile_detect_main_handler(4);
         if self.game.get_u16(at::TILEDETECT_PIT_TILE) & 1 == 0 {
@@ -4001,7 +3974,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (timer as i8) >= 0 {
             return;
         }
-        let frame = count(&mut self.game.hero_mut().fall_step);
+        let frame = at::count(&mut self.game.hero_mut().fall_step);
         self.game.hero_mut().fall_delay = 9;
         if !self
             .game
@@ -4013,7 +3986,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if frame == 6 {
             self.link_cancel_dash();
-            self.game.set_u8(at::SUBMODULE_INDEX, 7);
+            self.game.scene_mut().step = 7;
             self.game.hero_mut().fall_step = 6;
             self.game.hero_mut().pit_state = 3;
             self.game.hero_mut().hidden = 12;
@@ -4024,14 +3997,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hero.lift_state = 0;
             hero.grabs_wall = 0;
             self.game.set_u8(at::SOME_ANIMATION_TIMER, 0);
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+            if self.game.scene().indoors != 0 {
                 self.game.set_u8(
                     at::DUNGEON_ROOM_INDEX_PREV,
                     self.game.get_u8(at::DUNGEON_ROOM_INDEX),
                 );
                 self.runtime.dungeon_flag_room_data_quadrants(self.game);
                 if self.runtime.dungeon_is_pit_that_hurts_player(self.game) {
-                    self.game.set_u8(at::SUBMODULE_INDEX, 20);
+                    self.game.scene_mut().step = 20;
                     self.game.lose_health(8);
                     return;
                 }
@@ -4057,7 +4030,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 .y
                 .wrapping_sub(u16::from(y))
                 .wrapping_sub(0x10);
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+            if self.game.scene().indoors != 0 {
                 self.handle_layer_of_destination();
             } else if !self
                 .game
@@ -4065,9 +4038,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 .pits_only_hurt(self.game.get_u8(at::OVERWORLD_SCREEN_INDEX))
             {
                 self.runtime.overworld_get_pit_destination(self.game);
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 17);
-                self.game.set_u8(at::SUBMODULE_INDEX, 0);
-                self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+                self.game.scene_mut().module = 17;
+                self.game.scene_mut().step = 0;
+                self.game.scene_mut().substep = 0;
             } else {
                 self.runtime.take_damage_from_pit(self.game);
             }
@@ -4078,11 +4051,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.runtime.link_cel_main(self.game);
         self.game.set_u16(at::LINK_X_COORD_PREV, self.game.hero().x);
         self.game.set_u16(at::LINK_Y_COORD_PREV, self.game.hero().y);
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 7 {
+        if self.game.scene().step == 7 {
             self.game.hero_mut().hidden = 0;
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0
-            && count(&mut self.game.hero_mut().fall_step) == 10
+        if self.game.scene().frame & 3 == 0 && at::count(&mut self.game.hero_mut().fall_step) == 10
         {
             self.game.hero_mut().fall_step = 6;
         }
@@ -4109,9 +4081,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         hero.pit_state = 0;
         hero.gait = 0;
         hero.untouchable = 0;
-        for a in [at::SUBSUBMODULE_INDEX, at::SUBMODULE_INDEX] {
-            self.game.set_u8(a, 0);
-        }
+        let scene = self.game.scene_mut();
+        scene.substep = 0;
+        scene.step = 0;
         let follower = self.game.get_u8(at::FOLLOWER_INDICATOR);
         if follower != 0 && !self.game.quest().follower_is_waiting(follower) {
             self.game.set_u8(at::FOLLOWER_VAR5, 0);
@@ -4133,7 +4105,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.runtime.ancilla_sfx2_near(self.game, 0x24);
         }
         self.runtime.player_tile_detect_nearby(self.game);
-        if self.game.get_u8(at::SOUND_EFFECT_1) & 0x3f != 0x24 {
+        if self.game.sounds().effect_a & 0x3f != 0x24 {
             self.runtime.ancilla_sfx2_near(self.game, 0x21);
         }
         if self.game.get_u8(at::DUNG_HDR_COLLISION_2) == 2
@@ -4445,12 +4417,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_perform_prayer(&mut self) {
-        self.game.set_u8(at::SUBMODULE_INDEX, 5);
-        self.game.set_u8(
-            at::SAVED_MODULE_FOR_MENU,
-            self.game.get_u8(at::MAIN_MODULE_INDEX),
-        );
-        self.game.set_u8(at::MAIN_MODULE_INDEX, 14);
+        self.game.scene_mut().step = 5;
+        self.game.scene_mut().interrupted = self.game.scene().module;
+        self.game.scene_mut().module = 14;
         self.game.set_u8(at::FLAG_UNK1, 1);
         self.game.set_u8(at::SOME_ANIMATION_TIMER, 22);
         self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
@@ -4458,8 +4427,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().keeps_facing |= 1;
         self.game.hero_mut().pose_step = 0;
         self.game.hero_mut().direction &= !0xf;
-        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 17);
-        self.game.set_u8(at::MUSIC_CONTROL, 242);
+        self.game.sounds_mut().ambient = 17;
+        self.game.sounds_mut().song = 242;
     }
 
     pub fn link_state_bunny_recache(&mut self) {
@@ -4522,7 +4491,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn dungeon_pit_do_damage(&mut self) {
-        self.game.set_u8(at::SUBMODULE_INDEX, 20);
+        self.game.scene_mut().step = 20;
         self.game.lose_health(8);
     }
 
@@ -4547,7 +4516,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_set_momentum(&mut self) {
-        let joy = self.game.get_u8(at::BUTTONS_HELD) & 0xf;
+        let joy = self.game.buttons().held & 0xf;
         let mut mask = 12;
         let mut bit = 8;
         for axis in SwimAxis::FORWARD {
@@ -4581,7 +4550,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_handle_swim_movements(&mut self) {
         let mut direction = self.game.get_u8(at::FORCE_MOVE_ANY_DIRECTION) & 0xf;
         if direction == 0 {
-            direction = self.game.get_u8(at::BUTTONS_HELD) & 0xf
+            direction = self.game.buttons().held & 0xf
         }
         if direction == 0 {
             self.game.hero_mut().step_x = 0;
@@ -4635,7 +4604,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         const ACCELERATION_STEPS: [u16; 9] = [128, 160, 192, 224, 256, 288, 320, 352, 384];
         let mut mask = 12;
         for axis in SwimAxis::FORWARD {
-            if self.game.get_u8(at::BUTTONS_HELD) & mask != 0 {
+            if self.game.buttons().held & mask != 0 {
                 let velocity = self.game.swim_axis(axis).speed();
                 let maximum = self.game.swim_axis(axis).speed_limit();
                 if velocity != 0 && maximum >= 384 {
@@ -4665,7 +4634,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         let mut mask = 12;
         for axis in SwimAxis::FORWARD {
-            if self.game.get_u8(at::BUTTONS_HELD) & mask != 0
+            if self.game.buttons().held & mask != 0
                 && self.game.swim_axis(axis).acceleration_mode() != 2
             {
                 let velocity = self.game.swim_axis(axis).speed();
@@ -4717,7 +4686,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn check_y_button_press(&mut self) -> bool {
         if self.game.hero().tool_buttons & 0x40 != 0
             || self.game.hero().knocked_back_for != 0
-            || self.game.get_u8(at::BUTTONS_PRESSED) & 0x40 == 0
+            || self.game.buttons().pressed & 0x40 == 0
         {
             false
         } else {
@@ -4763,7 +4732,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_check_new_a_press(&mut self) -> bool {
         if self.game.hero().act_buttons & 0x80 != 0
             || self.game.hero().knocked_back_for != 0
-            || self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 == 0
+            || self.game.buttons().pressed_more & 0x80 == 0
         {
             false
         } else {
@@ -4774,7 +4743,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn link_handle_toss(&mut self) -> bool {
         if self.game.hero().act_buttons & 0x80 == 0
-            || self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 == 0
+            || self.game.buttons().pressed_more & 0x80 == 0
             || self.game.hero().lift_state & 1 != 0
         {
             return false;
@@ -4875,8 +4844,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             32, 21, 0,
         ];
 
-        if (self.game.get_u8(at::SUBMODULE_INDEX) == 2
-            && self.game.get_u8(at::MAIN_MODULE_INDEX) == 14)
+        if (self.game.scene().step == 2 && self.game.scene().module == 14)
             || self.game.get_u8(at::LINK_PREVENT_FROM_MOVING) != 0
         {
             let x = self.game.hero().x;
@@ -4935,7 +4903,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 }
             }
         } else if self.game.hero().gait_change != 0 {
-            speed_index = if matches!(self.game.get_u8(at::SUBMODULE_INDEX), 8 | 16) {
+            speed_index = if matches!(self.game.scene().step, 8 | 16) {
                 10
             } else {
                 2
@@ -5223,7 +5191,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().gait == 6 {
             delay_index = delay_index.wrapping_add(4)
         } else if self.game.hero().on_ice != 0 {
-            if self.game.get_u8(at::BUTTONS_HELD) & 0xf == 0 {
+            if self.game.buttons().held & 0xf == 0 {
                 self.game.hero_mut().pose_step = 0;
                 return;
             }
@@ -5236,10 +5204,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 && state == PlayerState::TempBunny as u8)
         {
             if self.game.hero().pose_step < 4 && self.game.hero().on_platform != 2 {
-                let counter = count(&mut self.game.hero_mut().pose_delay);
+                let counter = at::count(&mut self.game.hero_mut().pose_delay);
                 if counter >= SLOW_DELAYS[delay_index as usize] {
                     self.game.hero_mut().pose_delay = 0;
-                    if count(&mut self.game.hero_mut().pose_step) == 4 {
+                    if at::count(&mut self.game.hero_mut().pose_step) == 4 {
                         self.game.hero_mut().pose_step = 0
                     }
                 }
@@ -5249,9 +5217,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             return;
         }
 
-        if matches!(self.game.get_u8(at::SUBMODULE_INDEX), 18 | 19) {
+        if matches!(self.game.scene().step, 18 | 19) {
             delay_index = 12
-        } else if self.game.get_u8(at::SUBMODULE_INDEX) != PlayerState::JumpOffLedgeDiag as u8
+        } else if self.game.scene().step != PlayerState::JumpOffLedgeDiag as u8
             && self.game.hero().carries & 0x80 == 0
         {
             if self.game.hero().pushes & 0x8d != 0 {
@@ -5269,9 +5237,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 if self.game.hero().on_platform == 2 {
                     return;
                 }
-                if count(&mut self.game.hero_mut().pose_delay) >= WALK_DELAYS[index as usize] {
+                if at::count(&mut self.game.hero_mut().pose_delay) >= WALK_DELAYS[index as usize] {
                     self.game.hero_mut().pose_delay = 0;
-                    if count(&mut self.game.hero_mut().pose_step) == 9 {
+                    if at::count(&mut self.game.hero_mut().pose_step) == 9 {
                         self.game.hero_mut().pose_step = 1
                     }
                 }
@@ -5280,9 +5248,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
 
         if self.game.hero().pose_step < 6 && self.game.hero().on_platform != 2 {
-            if count(&mut self.game.hero_mut().pose_delay) >= SLOW_DELAYS[delay_index as usize] {
+            if at::count(&mut self.game.hero_mut().pose_delay) >= SLOW_DELAYS[delay_index as usize]
+            {
                 self.game.hero_mut().pose_delay = 0;
-                if count(&mut self.game.hero_mut().pose_step) == 6 {
+                if at::count(&mut self.game.hero_mut().pose_step) == 6 {
                     self.game.hero_mut().pose_step = 0
                 }
             }
@@ -5331,22 +5300,22 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.hero().sword_step < 9 && self.game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) == 0
         {
-            if count(&mut self.game.hero_mut().pose_delay) >= DASH_DELAYS[tier * 8] {
+            if at::count(&mut self.game.hero_mut().pose_delay) >= DASH_DELAYS[tier * 8] {
                 self.game.hero_mut().pose_delay = 0;
-                if count(&mut self.game.hero_mut().pose_step) == 9 {
+                if at::count(&mut self.game.hero_mut().pose_step) == 9 {
                     self.game.hero_mut().pose_step = 1
                 }
             }
-        } else if count(&mut self.game.hero_mut().pose_delay) >= FAST_DELAYS[tier] {
+        } else if at::count(&mut self.game.hero_mut().pose_delay) >= FAST_DELAYS[tier] {
             self.game.hero_mut().pose_delay = 0;
-            if count(&mut self.game.hero_mut().pose_step) >= 6 {
+            if at::count(&mut self.game.hero_mut().pose_step) >= 6 {
                 self.game.hero_mut().pose_step = 0
             }
         }
     }
 
     pub fn handle_indoor_camera_and_doors(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if self.game.scene().indoors != 0 {
             if self.game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0 {
                 self.handle_door_transitions()
             } else {
@@ -5359,8 +5328,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().screen_step_x = 0;
         self.game.hero_mut().screen_step_y = 0;
         if self.runtime.enhanced_features0() & 4096 != 0
-            && !(self.game.get_u8(at::MAIN_MODULE_INDEX) == 7
-                && self.game.get_u8(at::SUBMODULE_INDEX) == 0)
+            && !(self.game.scene().module == 7 && self.game.scene().step == 0)
         {
             return;
         }
@@ -5643,7 +5611,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             return;
         }
         self.game.hero_mut().swing_delay = 2;
-        let phase = count(&mut self.game.hero_mut().action_step);
+        let phase = at::count(&mut self.game.hero_mut().action_step);
         if phase & 1 != 0 {
             self.runtime.palette_electro_themed_gear(self.game)
         } else {
@@ -5715,22 +5683,20 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_state_sleeping(&mut self) {
         match self.game.hero().bed_state {
             0 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 0x1f == 0 {
+                if self.game.scene().frame & 0x1f == 0 {
                     self.runtime.ancilla_add_snoring(self.game, 0x21, 1)
                 }
             }
             1 => {
-                if self.game.get_u8(at::SUBMODULE_INDEX) != 0 {
+                if self.game.scene().step != 0 {
                     return;
                 }
                 let countdown = self.game.hero().dash_delay.wrapping_sub(1);
                 self.game.hero_mut().dash_delay = countdown;
                 if (countdown as i8) < 0 {
                     self.game.hero_mut().dash_delay = 0;
-                    let high = self.game.get_u8(at::BUTTONS_PRESSED);
-                    if ((high & 0xe0)
-                        | high.wrapping_shl(4)
-                        | self.game.get_u8(at::BUTTONS_PRESSED_2))
+                    let high = self.game.buttons().pressed;
+                    if ((high & 0xe0) | high.wrapping_shl(4) | self.game.buttons().pressed_more)
                         & 0xf0
                         != 0
                     {
@@ -5810,7 +5776,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().transforms_for = timer;
             if (timer as i8) < 0 {
                 self.game.hero_mut().transforms_for = 0;
-                if self.game.get_u8(at::BUTTONS_PRESSED) & 0x40 != 0 {
+                if self.game.buttons().pressed & 0x40 != 0 {
                     self.link_force_unequip_cape()
                 }
             }
@@ -5888,7 +5854,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn cache_camera_properties_if_outdoors(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if self.game.scene().indoors == 0 {
             self.cache_camera_properties()
         }
     }
@@ -6025,7 +5991,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 (self.game.hero().direction & 0xc) | if (vel as i8) < 0 { 2 } else { 1 }
         }
 
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+        if self.game.scene().indoors == 0
             || self.game.get_u8(at::DUNG_HDR_COLLISION) != 4
             || self.game.hero().action != PlayerState::Swimming as u8
         {
@@ -6095,7 +6061,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         };
         self.game.hero_mut().moves_towards = direction;
         self.runtime.tile_detect_movement_y(self.game, direction);
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if self.game.scene().indoors != 0 {
             self.start_movement_collision_checks_y_handle_indoors()
         } else {
             self.start_movement_collision_checks_y_handle_outdoors()
@@ -6120,7 +6086,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         };
         self.game.hero_mut().moves_towards = direction;
         self.runtime.tile_detect_movement_x(self.game, direction);
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if self.game.scene().indoors != 0 {
             self.start_movement_collision_checks_x_handle_indoors()
         } else {
             self.start_movement_collision_checks_x_handle_outdoors()
@@ -6235,7 +6201,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             && self.game.hero().in_deep_water == 0
         {
             self.link_cancel_dash();
-            if self.game.get_u8(at::BLEND_LAYERS) == 0 {
+            if self.game.display().blend_layers == 0 {
                 self.dungeon_handle_layer_change()
             } else {
                 self.enter_deep_water();
@@ -6350,7 +6316,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.get_u8(at::LINK_X_COORD_SAFE_RETURN_HI),
             ]);
             self.link_cancel_dash();
-            if self.game.get_u8(at::BLEND_LAYERS) == 0 {
+            if self.game.display().blend_layers == 0 {
                 self.dungeon_handle_layer_change()
             } else {
                 self.enter_deep_water()
@@ -6456,9 +6422,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             let stairs = self.game.get_u16(at::TILEDETECT_INROOM_STAIRCASE);
             if stairs & 0x77 != 0 {
-                self.game
-                    .set_u8(at::SUBMODULE_INDEX, if stairs & 0x70 != 0 { 16 } else { 8 });
-                self.game.set_u8(at::MAIN_MODULE_INDEX, 7);
+                self.game.scene_mut().step = if stairs & 0x70 != 0 { 16 } else { 8 };
+                self.game.scene_mut().module = 7;
                 self.link_cancel_dash()
             } else if self.runtime.enhanced_features0() & 4 != 0 {
                 self.link_cancel_dash()
@@ -6779,7 +6744,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.camera_mut().follows_height = 1;
             self.game.hero_mut().pushes = 0;
             self.game.hero_mut().gait = 0;
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+            if self.game.scene().indoors == 0 {
                 self.game.hero_mut().layer = 2
             }
             let saved_x = self.game.hero().x;
@@ -6890,7 +6855,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn handle_moving_push_blocks(&mut self, horizontal: bool) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+        if self.game.scene().indoors == 0
             || !matches!(self.game.get_u8(at::DUNG_HDR_COLLISION), 0 | 4)
                 && self.game.hero().layer != 0
         {
@@ -7055,7 +7020,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if on_edge {
                 self.game.hero_mut().damage = 8;
                 self.link_cancel_dash();
-                if !horizontal || self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+                if !horizontal || self.game.scene().indoors != 0 {
                     self.link_force_unequip_cape_quietly();
                 }
                 self.link_apply_tile_rebound();
@@ -7421,12 +7386,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     fn link_hop_in_or_out_of_water_y(&mut self) {
         const VELOCITY: [i8; 3] = [24, 16, 16];
         const VELOCITY_Z: [u8; 3] = [36, 24, 24];
-        let index = if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        let index = if self.game.scene().indoors == 0 {
             2
         } else if self.game.get_u8(at::ABOUT_TO_JUMP_OFF_LEDGE) != 0 {
             0
         } else {
-            self.game.get_u8(at::BLEND_LAYERS) as usize
+            self.game.display().blend_layers as usize
         };
         let mut velocity = VELOCITY[index];
         if self.game.hero().moves_towards == 0 {
@@ -7448,12 +7413,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     fn link_hop_in_or_out_of_water_x(&mut self) {
         const VELOCITY: [i8; 3] = [28, 24, 16];
         const VELOCITY_Z: [u8; 3] = [32, 24, 24];
-        let index = if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        let index = if self.game.scene().indoors == 0 {
             2
         } else if self.game.get_u8(at::ABOUT_TO_JUMP_OFF_LEDGE) != 0 {
             0
         } else {
-            self.game.get_u8(at::BLEND_LAYERS) as usize
+            self.game.display().blend_layers as usize
         };
         let mut velocity = VELOCITY[index];
         if self.game.hero().moves_towards & 1 == 0 {
@@ -7476,7 +7441,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.link_reset_swimming_state();
             self.runtime.ancilla_add_dash_tremor(self.game);
             self.runtime.prepare_apply_rumble_to_sprites(self.game);
-            if !matches!(self.game.get_u8(at::SOUND_EFFECT_2) & 0x3f, 27 | 50) {
+            if !matches!(self.game.sounds().effect_b & 0x3f, 27 | 50) {
                 self.runtime.ancilla_sfx3_near(self.game, 3)
             }
             self.link_apply_tile_rebound()
@@ -8080,11 +8045,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 && self.game.hero().blinks_for == 0
                 && self.game.hero().recoil == 0
             {
-                if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+                if self.game.scene().indoors != 0 {
                     self.runtime.dungeon_flag_room_data_quadrants(self.game);
                     self.runtime.ancilla_sfx2_near(self.game, 0x33);
                     self.game.hero_mut().gait = 0;
-                    self.game.set_u8(at::SUBMODULE_INDEX, 21);
+                    self.game.scene_mut().step = 21;
                     self.game.set_u8(
                         at::DUNGEON_ROOM_INDEX_PREV,
                         self.game.get_u8(at::DUNGEON_ROOM_INDEX),
@@ -8109,7 +8074,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             if self.game.get_u16(at::TILEDETECT_SHALLOW_WATER) & 1 != 0 {
                 self.game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 1);
-                if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+                if self.game.scene().indoors == 0
                     && self.game.hero().in_deep_water != 0
                     && self.game.hero().looks_like_bunny == 0
                 {
@@ -8131,7 +8096,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 }
                 return;
             }
-            if self.game.get_u8(at::PLAYER_IS_INDOORS) == 0
+            if self.game.scene().indoors == 0
                 && self.game.hero().in_deep_water == 0
                 && self.game.get_u16(at::TILEDETECT_DEEPWATER) & 1 != 0
             {
@@ -8225,9 +8190,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().direction & 0xf == 0 {
             true
         } else if self.game.hero().action != PlayerState::StartDash as u8 {
-            self.game.get_u8(at::FRAME_COUNTER) & 0xf != 0
+            self.game.scene().frame & 0xf != 0
         } else {
-            self.game.get_u8(at::FRAME_COUNTER) & 7 != 0
+            self.game.scene().frame & 7 != 0
         }
     }
 
@@ -8246,17 +8211,17 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     fn do_sword_interaction_with_tiles_mirror(&mut self) {
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if self.game.scene().indoors != 0 {
             if self.game.get_u8(at::FLAG_BLOCK_LINK_MENU) != 0 {
                 return;
             }
             self.runtime.mirror_save_room_data(self.game);
-            if self.game.get_u8(at::SOUND_EFFECT_1) != 60 {
+            if self.game.sounds().effect_a != 60 {
                 self.game.set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
                 self.game
                     .set_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + 0x1, 0)
             }
-        } else if self.game.get_u8(at::MAIN_MODULE_INDEX) != 11 {
+        } else if self.game.scene().module != 11 {
             let world = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & 0x40;
             self.game.set_u8(at::LAST_LIGHT_VS_DARK_WORLD, world);
             if world != 0 {
@@ -8267,10 +8232,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.set_u8(at::BIRD_TRAVEL_X_LO + 0xf, x as u8);
                 self.game.set_u8(at::BIRD_TRAVEL_X_HI + 0xf, (x >> 8) as u8)
             }
-            self.game.set_u8(at::SUBMODULE_INDEX, 35);
+            self.game.scene_mut().step = 35;
             self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
             self.game.set_u8(at::LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE, 1);
-            self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+            self.game.scene_mut().substep = 0;
             self.game.hero_mut().speed_x = 0;
             self.game.hero_mut().speed_y = 0;
             self.game.hero_mut().action = PlayerState::Mirror as u8
@@ -8327,15 +8292,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 );
                 if self.game.lose_health(damage) == 0 {
                     self.game
-                        .set_u8(at::MAPBAK_TM, self.game.get_u8(at::VISIBLE_LAYERS));
+                        .set_u8(at::MAPBAK_TM, self.game.display().visible_layers);
                     self.game
-                        .set_u8(at::MAPBAK_TS, self.game.get_u8(at::BLEND_LAYERS));
-                    self.game.set_u8(
-                        at::SAVED_MODULE_FOR_MENU,
-                        self.game.get_u8(at::MAIN_MODULE_INDEX),
-                    );
-                    self.game.set_u8(at::MAIN_MODULE_INDEX, 18);
-                    self.game.set_u8(at::SUBMODULE_INDEX, 1);
+                        .set_u8(at::MAPBAK_TS, self.game.display().blend_layers);
+                    self.game.scene_mut().interrupted = self.game.scene().module;
+                    self.game.scene_mut().module = 18;
+                    self.game.scene_mut().step = 1;
                     self.game.hero_mut().blinks_for = 0;
                     self.game.set_amount(Amount::HealthRefill, 0);
                 }
@@ -8449,14 +8411,14 @@ mod tests {
         let mut b = GameState::default();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        game.scene_mut().indoors = 1;
         let mut p = Player {
             game: &mut game,
             runtime: &mut rt,
             applied_movement_to_camera: false,
         };
         p.check_ability_to_swim();
-        assert_eq!(p.game.get_u8(at::SUBMODULE_INDEX), 20);
+        assert_eq!(p.game.scene().step, 20);
         assert_eq!(p.game.hero().hidden, 12)
     }
     #[test]
@@ -8704,7 +8666,7 @@ mod tests {
         let mut b = GameState::default();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        game.scene_mut().indoors = 1;
         game.set_u16(at::TILEDETECT_VAR2, 1);
         game.set_u8(at::GRAVESTONE_PUSH_TIMEOUT, 3);
         let mut p = Player {
@@ -8887,7 +8849,7 @@ mod tests {
         let mut rt = Rt;
         game.hero_mut().bed_state = 1;
         game.hero_mut().dash_delay = 3;
-        game.set_u8(at::SUBMODULE_INDEX, 1);
+        game.scene_mut().step = 1;
         let mut p = Player {
             game: &mut game,
             runtime: &mut rt,
@@ -8902,7 +8864,7 @@ mod tests {
         let mut b = GameState::default();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::BUTTONS_HELD, 8);
+        game.buttons_mut().held = 8;
         game.set_u16(at::SWIMCOLL_VAR7, 225);
         game.set_u16(at::SWIMCOLL_VAR9, 384);
         let mut p = Player {
@@ -8963,12 +8925,12 @@ mod tests {
         let mut b = GameState::default();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::BUTTONS_PRESSED, 0x40);
+        game.buttons_mut().pressed = 0x40;
         game.pack_mut().bottle = 1;
         game.pack_mut().bottles[0] = 3;
         game.pack_mut().max_health = 0x50;
         game.pack_mut().health = 0x30;
-        game.set_u8(at::MAIN_MODULE_INDEX, 7);
+        game.scene_mut().module = 7;
         let mut p = Player {
             game: &mut game,
             runtime: &mut rt,
@@ -8976,9 +8938,9 @@ mod tests {
         };
         p.link_item_bottle();
         assert_eq!(p.game.pack().bottles[0], 2);
-        assert_eq!(p.game.get_u8(at::SAVED_MODULE_FOR_MENU), 7);
-        assert_eq!(p.game.get_u8(at::MAIN_MODULE_INDEX), 14);
-        assert_eq!(p.game.get_u8(at::SUBMODULE_INDEX), 4);
+        assert_eq!(p.game.scene().interrupted, 7);
+        assert_eq!(p.game.scene().module, 14);
+        assert_eq!(p.game.scene().step, 4);
         assert_eq!(p.game.get_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN), 7)
     }
 
@@ -9049,7 +9011,7 @@ mod tests {
         let mut b = GameState::default();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::MAIN_MODULE_INDEX, 7);
+        game.scene_mut().module = 7;
         game.hero_mut().keeps_facing = 0x80;
         game.hero_mut().direction = 0xff;
         let mut p = Player {
@@ -9060,9 +9022,9 @@ mod tests {
         p.link_perform_prayer();
         assert_eq!(
             (
-                p.game.get_u8(at::SAVED_MODULE_FOR_MENU),
-                p.game.get_u8(at::MAIN_MODULE_INDEX),
-                p.game.get_u8(at::SUBMODULE_INDEX)
+                p.game.scene().interrupted,
+                p.game.scene().module,
+                p.game.scene().step
             ),
             (7, 14, 5)
         );
@@ -9073,13 +9035,7 @@ mod tests {
             ),
             (22, 2)
         );
-        assert_eq!(
-            (
-                p.game.get_u8(at::SOUND_EFFECT_AMBIENT),
-                p.game.get_u8(at::MUSIC_CONTROL)
-            ),
-            (17, 242)
-        );
+        assert_eq!((p.game.sounds().ambient, p.game.sounds().song), (17, 242));
         assert_eq!(p.game.hero().keeps_facing, 0x81);
         assert_eq!(p.game.hero().direction, 0xf0);
     }

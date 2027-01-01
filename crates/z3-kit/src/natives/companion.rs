@@ -78,10 +78,9 @@ impl<S: QuestScenes> CompanionHooks for Host<'_, S> {
 #[must_use]
 pub fn walks_along(r: &Game<'_>) -> bool {
     r.hero().is_held == 0
-        && r.get_u8(at::SUBMODULE_INDEX) != 10
-        && !(r.get_u8(at::MAIN_MODULE_INDEX) == 9 && r.get_u8(at::SUBMODULE_INDEX) == 0x23)
-        && !(r.get_u8(at::MAIN_MODULE_INDEX) == 14
-            && matches!(r.get_u8(at::SUBMODULE_INDEX), 1 | 2))
+        && r.scene().step != 10
+        && !(r.scene().module == 9 && r.scene().step == 0x23)
+        && !(r.scene().module == 14 && matches!(r.scene().step, 1 | 2))
 }
 
 /// Whether the hero does nothing that keeps them from listening.
@@ -214,7 +213,7 @@ pub fn waits(r: &mut Game<'_>) {
     r.set_u16(at::SAVED_FOLLOWER_Y, HISTORY_Y.pixels(r, k));
     r.set_u16(at::SAVED_FOLLOWER_X, HISTORY_X.pixels(r, k));
     r.set_u8(at::SAVED_FOLLOWER_FLOOR, r.hero().layer);
-    r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.get_u8(at::PLAYER_IS_INDOORS));
+    r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.scene().indoors);
     r.set_u8(at::FOLLOWER_DROPPED, 128)
 }
 
@@ -292,7 +291,7 @@ pub fn follows_slowly(r: &mut Game<'_>) {
         if history_minus(r.get_u8(at::FOLLOWER_VAR1), 20) == r.get_u8(at::FOLLOWER_VAR2) {
             r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
         }
-    } else if r.get_u8(at::FRAME_COUNTER) & 3 == 0
+    } else if r.scene().frame & 3 == 0
         && r.get_u8(at::FOLLOWER_VAR1) != r.get_u8(at::FOLLOWER_VAR2)
         && history_minus(r.get_u8(at::FOLLOWER_VAR1), 9) != r.get_u8(at::FOLLOWER_VAR2)
     {
@@ -339,14 +338,13 @@ pub fn step(r: &Game<'_>) -> Step {
     // the place.
     let priority_k = usize::from(raw_k);
     let k = if (raw_k as i8) < 0 { 0 } else { priority_k };
-    let priority =
-        if r.get_u8(at::FOLLOWER_Z + priority_k) != 0 && r.get_u8(at::PLAYER_IS_INDOORS) == 0 {
-            0x20
-        } else if r.get_u8(at::SUBMODULE_INDEX) == 14 {
-            FLAGS[usize::from(r.hero().layer)]
-        } else {
-            (r.get_u8(at::FOLLOWER_LAYERBITS + priority_k) & 0xc) << 2
-        };
+    let priority = if r.get_u8(at::FOLLOWER_Z + priority_k) != 0 && r.scene().indoors == 0 {
+        0x20
+    } else if r.scene().step == 14 {
+        FLAGS[usize::from(r.hero().layer)]
+    } else {
+        (r.get_u8(at::FOLLOWER_LAYERBITS + priority_k) & 0xc) << 2
+    };
     let x = HISTORY_X.pixels(r, k);
     let y = HISTORY_Y.pixels(r, k);
     Step {

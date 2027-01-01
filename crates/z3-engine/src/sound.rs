@@ -3,7 +3,6 @@
 //! These ports retain the C overwrite/first-writer policies and packed pan bits.
 //! Constructing a request never queues, clears, or changes game state.
 
-use crate::fields::{self as at, Field};
 use crate::{frame_support, game::Game};
 
 /// What the engine and quests ask of the machine that plays sound.
@@ -46,20 +45,26 @@ pub enum SoundPort {
 }
 
 impl SoundPort {
-    const fn latch_address(self) -> Field {
+    fn latch<'a>(self, game: &'a mut Game<'_>) -> &'a mut u8 {
+        let sounds = game.sounds_mut();
         match self {
-            Self::Ambient => at::SOUND_EFFECT_AMBIENT,
-            Self::EffectsA => at::SOUND_EFFECT_1,
-            Self::EffectsB => at::SOUND_EFFECT_2,
+            Self::Ambient => &mut sounds.ambient,
+            Self::EffectsA => &mut sounds.effect_a,
+            Self::EffectsB => &mut sounds.effect_b,
         }
     }
 
     pub fn pending(self, game: &Game<'_>) -> u8 {
-        game.get_u8(self.latch_address())
+        let sounds = game.sounds();
+        match self {
+            Self::Ambient => sounds.ambient,
+            Self::EffectsA => sounds.effect_a,
+            Self::EffectsB => sounds.effect_b,
+        }
     }
 
     pub fn overwrite(self, game: &mut Game<'_>, request: SoundRequest) {
-        game.set_u8(self.latch_address(), request.raw());
+        *self.latch(game) = request.raw();
     }
 
     /// Zero is the idle value, even for a previously requested zero command.
@@ -122,6 +127,7 @@ impl SoundRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fields as at;
     use crate::game_state::GameState;
 
     #[test]

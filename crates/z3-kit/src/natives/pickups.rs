@@ -1,5 +1,4 @@
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
@@ -54,9 +53,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         self.set_sprite_x(j, x);
                         self.set_sprite_y(j, y);
                     }
-                } else if self.game.sprite(k).kind() >= 0xe4
-                    && self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
-                {
+                } else if self.game.sprite(k).kind() >= 0xe4 && self.game.scene().indoors != 0 {
                     self.sfx2(k, 5);
                 }
             }
@@ -84,7 +81,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_state(k, 0);
             return;
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if self.game.scene().frame & 1 == 0 {
             self.game.set_sprite_scratch_a(k, a.wrapping_sub(1));
         }
         if self.game.sprite(k).z().wrapping_sub(1) as i8 >= 0 {

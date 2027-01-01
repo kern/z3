@@ -92,7 +92,7 @@ impl<Q: QuestScenes> LoadGfxHooks for NativeGameServices<'_, Q> {
 
     fn load_warp_destination(&mut self, memory: &mut GameState) {
         let mut game = Game::new(memory);
-        if game.get_u8(at::MAIN_MODULE_INDEX) != 21 {
+        if game.scene().module != 21 {
             return;
         }
         PreOverworldHooks::load_from_dungeon(self, &mut game);
@@ -298,7 +298,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         if game.get_u16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0 {
             game.bytes_at_mut(at::TILE_EDITS_LENGTH, 1024)
                 .copy_from_slice(&self.assets.bytes(68)[..1024]);
-            game.set_u8(at::PENDING_PICTURE_JOB, 21);
+            game.display_mut().pending_picture_job = 21;
         }
         game.set_u8(
             at::OVERWORLD_MAP_STATE,
@@ -323,8 +323,8 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     }
 
     fn world_map_restore_gfx(&mut self, game: &mut Game<'_>) {
-        let brightness = game.get_u8(at::BRIGHTNESS).wrapping_sub(1);
-        game.set_u8(at::BRIGHTNESS, brightness);
+        let brightness = game.display().brightness.wrapping_sub(1);
+        game.display_mut().brightness = brightness;
         if brightness != 0 {
             return;
         }
@@ -350,34 +350,28 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.set_u16(at::VISIBLE_LAYERS, game.get_u16(at::MAPBAK_TM));
         self.pending_host_actions
             .push(NativeHostAction::LineEffect(LineEffect::MapTilting));
-        game.set_u8(at::RASTER_EFFECTS, 0x80);
-        game.set_u8(at::LAYER_MODE, 9);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        game.display_mut().raster_effects = 0x80;
+        game.display_mut().layer_mode = 9;
+        game.display_mut().hold_updates = 0;
     }
 
     fn world_map_exit(&mut self, game: &mut Game<'_>) {
         game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
         self.with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
-        game.set_u8(
-            at::COLORS_CHANGED,
-            game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
+        game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
         game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
         game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        game.set_u8(
-            at::MAIN_MODULE_INDEX,
-            game.get_u8(at::SAVED_MODULE_FOR_MENU),
-        );
-        game.set_u8(at::SUBMODULE_INDEX, 32);
+        game.scene_mut().substep = 0;
+        game.scene_mut().module = game.scene().interrupted;
+        game.scene_mut().step = 32;
         game.set_u16(at::TILE_EDITS_LENGTH, 0);
-        game.set_u8(at::RASTER_EFFECTS, game.get_u8(at::MAPBAK_RASTER_EFFECTS));
+        game.display_mut().raster_effects = game.get_u8(at::MAPBAK_RASTER_EFFECTS);
         let music =
             game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX)));
-        game.set_u8(at::SOUND_EFFECT_AMBIENT, music >> 4);
-        game.set_u8(at::SOUND_EFFECT_2, 0x10);
-        game.set_u8(at::MUSIC_CONTROL, 0xf3);
+        game.sounds_mut().ambient = music >> 4;
+        game.sounds_mut().effect_b = 0x10;
+        game.sounds_mut().song = 0xf3;
     }
 
     fn dungeon_map_step(&mut self, game: &mut Game<'_>, state: u8) {
@@ -488,17 +482,14 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         );
         game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
         overworld::overworld_load_overlays2(game, assets);
-        game.set_u8(
-            at::SUBMODULE_INDEX,
-            game.get_u8(at::SUBMODULE_INDEX).wrapping_sub(1),
-        );
-        game.set_u8(at::SOUND_EFFECT_2, 16);
+        game.scene_mut().step = game.scene().step.wrapping_sub(1);
+        game.sounds_mut().effect_b = 16;
         let music =
             game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX)));
-        game.set_u8(at::SOUND_EFFECT_AMBIENT, music >> 4);
+        game.sounds_mut().ambient = music >> 4;
         let playing =
             OverworldServices::is_playing_music_track(&mut **services.borrow_mut(), music & 0x0f);
-        game.set_u8(at::MUSIC_CONTROL, if playing { 0xf3 } else { music & 0x0f });
+        game.sounds_mut().song = if playing { 0xf3 } else { music & 0x0f };
     }
 
     fn flute_finish(&mut self, game: &mut Game<'_>) {
@@ -527,18 +518,18 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     fn prayer_setup_raster(&mut self, game: &mut Game<'_>) {
         self.pending_host_actions
             .push(NativeHostAction::LineEffect(LineEffect::PrayerLight));
-        game.set_u8(at::SCENERY_WINDOW, 0x33);
-        game.set_u8(at::TEXT_WINDOW, 3);
-        game.set_u8(at::SPRITE_WINDOW, 0x33);
-        game.set_u8(at::WINDOWED_VISIBLE_LAYERS, game.get_u8(at::VISIBLE_LAYERS));
-        game.set_u8(at::WINDOWED_BLEND_LAYERS, game.get_u8(at::BLEND_LAYERS));
-        game.set_u8(at::RASTER_EFFECTS, 0x80);
+        game.display_mut().scenery_window = 0x33;
+        game.display_mut().text_window = 3;
+        game.display_mut().sprite_window = 0x33;
+        game.display_mut().windowed_visible_layers = game.display().visible_layers;
+        game.display_mut().windowed_blend_layers = game.display().blend_layers;
+        game.display_mut().raster_effects = 0x80;
         game.bytes_at_mut(at::RASTER_LINES, 240 * 2).fill(0);
     }
 
     fn dungeon_map_prepare_graphics(&mut self, game: &mut Game<'_>) {
-        let raster = game.get_u8(at::RASTER_EFFECTS);
-        game.set_u8(at::RASTER_EFFECTS, 0);
+        let raster = game.display().raster_effects;
+        game.display_mut().raster_effects = 0;
         game.set_u8(
             at::MAPBAK_MAIN_TILE_THEME_INDEX,
             game.get_u8(at::MAIN_TILE_THEME_INDEX),
@@ -551,16 +542,16 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             at::MAPBAK_AUX_TILE_THEME_INDEX,
             game.get_u8(at::AUX_TILE_THEME_INDEX),
         );
-        game.set_u8(at::MAPBAK_TM, game.get_u8(at::VISIBLE_LAYERS));
-        game.set_u8(at::MAPBAK_TS, game.get_u8(at::BLEND_LAYERS));
+        game.set_u8(at::MAPBAK_TM, game.display().visible_layers);
+        game.set_u8(at::MAPBAK_TS, game.display().blend_layers);
         game.set_u8(at::MAIN_TILE_THEME_INDEX, 32);
         game.set_u8(
             at::SPRITE_GRAPHICS_INDEX,
             0x80 | (game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1) as u8,
         );
         game.set_u8(at::AUX_TILE_THEME_INDEX, 64);
-        game.set_u8(at::VISIBLE_LAYERS, 0x16);
-        game.set_u8(at::BLEND_LAYERS, 1);
+        game.display_mut().visible_layers = 0x16;
+        game.display_mut().blend_layers = 1;
         self.with_graphics_upload(game, |gfx| {
             gfx.erase_tile_maps_dungeonmap();
             gfx.initialize_tilesets();
@@ -575,17 +566,14 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             gfx.palette_load_hud();
             gfx.load_actual_gear_palettes();
         });
-        game.set_u8(
-            at::COLORS_CHANGED,
-            game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
+        game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
         game.set_u8(
             at::DUNGMAP_INIT_STATE,
             game.get_u8(at::DUNGMAP_INIT_STATE).wrapping_add(1),
         );
-        game.set_u8(at::RASTER_EFFECTS, raster);
-        game.set_u8(at::PENDING_MAP_STRIPES, 9);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 9);
+        game.display_mut().raster_effects = raster;
+        game.display_mut().pending_map_stripes = 9;
+        game.display_mut().hold_updates = 9;
     }
 
     fn dungeon_map_recover_graphics(&mut self, game: &mut Game<'_>) {
@@ -593,7 +581,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     }
 
     fn interface_gameplay_step(&mut self, game: &mut Game<'_>, run_world: bool) {
-        if game.get_u8(at::PLAYER_IS_INDOORS) != 0 && game.get_u8(at::SUBMODULE_INDEX) != 3 {
+        if game.scene().indoors != 0 && game.scene().step != 3 {
             crate::dungeon::Dungeon::new(game.bytes_mut(), self).dungeon_push_block_handler();
         }
         if !run_world {
@@ -601,7 +589,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         }
         UnifiedGameplayServices::run_sprite_main(self, game);
         UnifiedGameplayServices::run_link_cel_main(self, game);
-        if game.get_u8(at::PLAYER_IS_INDOORS) == 0 {
+        if game.scene().indoors == 0 {
             overworld::overworld_overlay_handle_rain(game);
         }
         Hud {
@@ -609,7 +597,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             runtime: self,
         }
         .refill_logic();
-        if game.get_u8(at::SUBMODULE_INDEX) != 2 {
+        if game.scene().step != 2 {
             DungeonHooks::orient_lamp_light_cone(self, game);
         }
     }
@@ -635,8 +623,8 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     ) {
         // Death_Func15 is also reached by Module17_SaveAndQuit. Calling back
         // into Messaging::death_func15 here would recurse indefinitely.
-        game.set_u8(at::MUSIC_CONTROL, 0xf1);
-        if game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        game.sounds_mut().song = 0xf1;
+        if game.scene().indoors != 0 {
             crate::dungeon::Dungeon::new(game.bytes_mut(), self).dungeon_flag_room_data_quadrants();
         }
         overworld::adjust_link_bunny_status(game);
@@ -650,7 +638,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             .quest()
             .is_final_arena(game.get_u16(at::DUNGEON_ROOM_INDEX))
         {
-            game.set_u8(at::PLAYER_IS_INDOORS, 0);
+            game.scene_mut().indoors = 0;
         }
         let room = game.get_u8(at::DUNGEON_ROOM_INDEX);
         crate::player::Player {
@@ -695,8 +683,8 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             dungeon_map_floor_layout: &[],
             dungeon_map_info: &[],
         };
-        if game.get_u8(at::SUBSUBMODULE_INDEX) != 1 {
-            if game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+        if game.scene().substep != 1 {
+            if game.scene().indoors != 0 {
                 if !game
                     .quest()
                     .follower_restarts_outside(game.get_u8(at::FOLLOWER_INDICATOR))
@@ -704,15 +692,15 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                 {
                     game.set_u8(at::DEATH_VAR4, 0);
                 } else {
-                    game.set_u8(at::QUEUED_MUSIC_CONTROL, 0);
-                    game.set_u8(at::PLAYER_IS_INDOORS, 0);
+                    game.sounds_mut().next_song = 0;
+                    game.scene_mut().indoors = 0;
                 }
             }
-            if game.get_u8(at::PLAYER_IS_INDOORS) == 0 && game.world_state().world != 0 {
+            if game.scene().indoors == 0 && game.world_state().world != 0 {
                 game.set_u16(at::DUNGEON_ROOM_INDEX, game.quest().second_world_room());
             }
             if game.quest().hero_is_armed(game.memory()) {
-                if game.get_u8(at::SUBSUBMODULE_INDEX) == 0 {
+                if game.scene().substep == 0 {
                     Messaging {
                         game,
                         save_file,
@@ -721,9 +709,9 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                     }
                     .save_game_file();
                 }
-                game.set_u8(at::MAIN_MODULE_INDEX, 5);
-                game.set_u8(at::SUBMODULE_INDEX, 0);
-                game.set_u8(at::PENDING_MAP_STRIPES, 0);
+                game.scene_mut().module = 5;
+                game.scene_mut().step = 0;
+                game.display_mut().pending_map_stripes = 0;
             } else {
                 let slot = u16::from_le_bytes([save_file[0x1ffe], save_file[0x1fff]]);
                 let offset = usize::from((slot >> 1).wrapping_sub(1)) * 0x500;
@@ -747,16 +735,13 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                 }
                 .save_game_file();
             }
-            game.set_u8(at::VISIBLE_LAYERS, 16);
-            game.set_u8(at::PLAYER_IS_INDOORS, 0);
-            game.set_u8(
-                at::HOLD_SCREEN_UPDATES,
-                game.get_u8(at::HOLD_SCREEN_UPDATES).wrapping_add(1),
-            );
+            game.display_mut().visible_layers = 16;
+            game.scene_mut().indoors = 0;
+            game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
             Q::return_to_title(self, game);
             game.set_u8(at::DEATH_VAR4, 0);
             game.set_u8(at::DEATH_VAR5, 0);
-            game.set_u8(at::QUEUED_MUSIC_CONTROL, 0);
+            game.sounds_mut().next_song = 0;
             let camera = game.camera_mut();
             camera.front_x = 0;
             camera.back_x = 0;
@@ -869,7 +854,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             self.scratch_canvas[dst + i] = u16::from_le_bytes([bytes[0], bytes[1]]);
         }
         game.set_u16(at::TILE_EDITS_LENGTH, 0);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        game.display_mut().hold_updates = 0;
     }
     fn dungeon_entrance_music(&self, entrance: usize) -> u8 {
         self.assets.bytes(27)[entrance]
@@ -1081,9 +1066,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         self.with_load_gfx(game, |g| g.overworld_copy_palettes_to_cache());
     }
     fn orient_lamp_light_cone(&mut self, game: &mut Game<'_>) {
-        if game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) == 0
-            || game.get_u8(at::SUBMODULE_INDEX) == 20
-        {
+        if game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) == 0 || game.scene().step == 20 {
             return;
         }
         const T0: [u16; 4] = [0, 256, 0, 256];
@@ -1392,9 +1375,9 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
 
     fn did_press_button_for_map(&self, game: &Game<'_>) -> bool {
         if game.get_u8(at::HUD_CUR_ITEM_X) != 0 {
-            game.get_u8(at::BUTTONS_PRESSED) & 0x20 != 0
+            game.buttons().pressed & 0x20 != 0
         } else {
-            game.get_u8(at::BUTTONS_PRESSED_2) & 0x40 != 0
+            game.buttons().pressed_more & 0x40 != 0
         }
     }
 

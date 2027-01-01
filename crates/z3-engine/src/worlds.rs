@@ -82,8 +82,8 @@ impl GameState {
             self.lands.visit = None;
             self.fill_field(at::WHICH_ENTRANCE, 2, 0);
             self.set_u8(at::WHICH_ENTRANCE, entrance);
-            self.set_u8(at::MAIN_MODULE_INDEX, ENTER);
-            self.set_u8(at::SUBMODULE_INDEX, 0);
+            self.scene_mut().module = ENTER;
+            self.scene_mut().step = 0;
         }
         self.worlds.current
     }
