@@ -889,8 +889,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
     }
 
-    /// Stands until it is touched, then chases.
-    pub fn sentinel(&mut self, k: usize, spits: &mut impl FnMut(&mut Self, usize)) {
+    /// Walks when the hero does, and the other way. One who `spits` is faster, and
+    /// does that once it looks at the hero.
+    pub fn mimic(&mut self, k: usize, spits: bool, fires: &mut impl FnMut(&mut Self, usize)) {
         const XV: [i8; 32] = [
             0, 16, -16, 0, 0, 13, -13, 0, 0, 13, -13, 0, 0, 0, 0, 0, 0, -24, 24, 0, 0, -16, 16, 0,
             0, -16, 16, 0, 0, 0, 0, 0,
@@ -908,7 +909,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         if self.game.sprite(k).aux1_delay() == 8 {
-            spits(self, k);
+            fires(self, k);
         }
         if self.game.hero().pushes != 0 || self.game.buttons().held & 0xf == 0 {
             self.game.set_sprite_scratch_a(k, 0);
@@ -916,12 +917,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.check_tile_collision(k);
             return;
         }
-        let j = (self.game.buttons().held & 0xf) as usize
-            + if self.game.sprite(k).kind() == 0x84 {
-                16
-            } else {
-                0
-            };
+        let j = (self.game.buttons().held & 0xf) as usize + if spits { 16 } else { 0 };
         self.game.set_sprite_scratch_d(k, DIR[j]);
         self.game
             .set_sprite_signed_field(k, SpriteField::VelocityX, XV[j]);
@@ -938,7 +934,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             k,
             GFX[((s & 12) | self.game.sprite(k).scratch_d()) as usize],
         );
-        if self.game.sprite(k).kind() == 0x84 {
+        if spits {
             let dir = self.direction_to_face_link(k);
             let dx = self
                 .game
@@ -1266,10 +1262,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_graphics(slot, GRAPHICS[index]);
     }
 
-    /// Leaps up from a bush, shoots and hides again.
+    /// Leaps up from a bush, shoots and hides again. `row` is the first of its
+    /// pictures for shooting: 0, or 32 for the other weapon.
     pub fn bush_guard(
         &mut self,
         slot: usize,
+        row: usize,
         scatters_leaves: &mut impl FnMut(&mut Self, usize),
         hides: &mut impl FnMut(&mut Self, usize, &[u8; 16]),
         shoots: &mut impl FnMut(&mut Self, usize),
@@ -1329,11 +1327,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
                 let table = usize::from(self.game.sprite(slot).scratch_d()) * 8
                     + usize::from(delay >> 3)
-                    + if self.game.sprite(slot).kind() == 0x49 {
-                        32
-                    } else {
-                        0
-                    };
+                    + row;
                 self.game.set_sprite_graphics(slot, ATTACK_GRAPHICS[table]);
             }
             3 => hides(self, slot, &RETREAT_GRAPHICS),

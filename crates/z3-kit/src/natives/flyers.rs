@@ -811,7 +811,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         &mut self,
         k: usize,
         glitters: &mut impl FnMut(&mut Self, usize),
-        spawns: &mut impl FnMut(&mut Self, usize, u8) -> Option<usize>,
+        spawns: &mut impl FnMut(&mut Self, usize) -> Option<usize>,
         puts_there: &mut impl FnMut(&mut Self, usize),
     ) {
         if self.return_if_inactive(k) {
@@ -829,7 +829,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.dialogue_mut().number = 0x15a;
                 self.show_message_minimal();
                 self.game.hero_mut().is_held = 1;
-                if let Some(j) = spawns(self, k, 0xc8) {
+                if let Some(j) = spawns(self, k) {
                     puts_there(self, j);
                     self.game.set_sprite_head_direction(j, 1);
                     self.game.set_sprite_y_low(

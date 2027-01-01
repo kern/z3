@@ -88,8 +88,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
     }
 
-    /// Follows the walls around a block.
-    pub fn circler(&mut self, k: usize) {
+    /// Flies in circles until the room is clear, and then straight on as another
+    /// kind, `freed`.
+    pub fn circler(&mut self, k: usize, freed: u8) {
         const STEP: [i8; 2] = [1, -1];
         const TARGET: [u8; 2] = [18, (-18i8) as u8];
         if self.return_if_inactive(k) {
@@ -121,7 +122,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         self.move_xy(k);
         if xv != 0 && yv != 0 && self.check_if_room_is_clear() {
-            self.game.set_sprite_kind(k, 0x15);
+            self.game.set_sprite_kind(k, freed);
             self.game.set_sprite_signed_field(
                 k,
                 SpriteField::VelocityX,
@@ -136,8 +137,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.check_damage_to_link(k);
     }
 
-    /// Runs along the walls.
-    pub fn spark(&mut self, slot: usize) {
+    /// Runs along the walls, on its left or its `right` side.
+    pub fn spark(&mut self, slot: usize, right: bool) {
         const CEL_FLAGS: [u8; 4] = [0, 0x40, 0x80, 0xc0];
         const DIRECTIONS: [u8; 8] = [1, 3, 2, 0, 7, 5, 6, 4];
         const X_VELOCITY: [i8; 8] = [1, 1, -1, -1, -1, -1, 1, 1];
@@ -170,7 +171,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             } else {
                 usize::from(if collision & 4 != 0 { 2_u8 } else { 3 })
             };
-            let kind_offset = usize::from(self.game.sprite(slot).kind() != 0x5c) * 4;
+            let kind_offset = usize::from(right) * 4;
             self.game
                 .set_sprite_scratch_d(slot, DIRECTIONS[kind_offset + direction]);
         }
@@ -291,19 +292,16 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
     }
 
-    /// Fires that turn around a middle.
-    pub fn firebar(&mut self, k: usize) {
-        const INC: [i16; 4] = [-2, 2, -1, 1];
+    /// Fires that turn around a middle, by so many of 512 steps at a time.
+    pub fn firebar(&mut self, k: usize, steps: i16) {
         if self.return_if_inactive(k) {
             return;
         }
         self.game
             .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-        let j = (self.game.sprite(k).kind() - 0x7e) as usize
-            + usize::from(self.game.room().dungeon.to_le_bytes()[0] == 18) * 2;
         let angle = (self.game.sprite(k).scratch_a() as i16
             | (self.game.sprite(k).scratch_b() as i16) << 8)
-            .wrapping_add(INC[j])
+            .wrapping_add(steps)
             & 0x1ff;
         self.game.set_sprite_scratch_a(k, angle as u8);
         self.game.set_sprite_scratch_b(k, (angle >> 8) as u8);
@@ -313,7 +311,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn cannon(
         &mut self,
         slot: usize,
-        spawns: &mut impl FnMut(&mut Self, usize, u8, usize) -> Option<(usize, SpriteSpawnInfo)>,
+        spawns: &mut impl FnMut(&mut Self, usize, usize) -> Option<(usize, SpriteSpawnInfo)>,
     ) {
         const X_VELOCITY: [i8; 4] = [0, 0, -16, 16];
         const Y_VELOCITY: [i8; 4] = [-16, 16, 0, 0];
@@ -342,7 +340,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(slot).aux2_delay() != 1 || self.game.sprite(slot).pause() != 0 {
             return;
         }
-        if let Some((spawned, info)) = spawns(self, slot, 0x6b, 13) {
+        if let Some((spawned, info)) = spawns(self, slot, 13) {
             self.sfx3(slot, 7);
             self.game.set_sprite_scratch_c(spawned, 1);
             self.game.set_sprite_graphics(spawned, 1);
@@ -670,15 +668,21 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
     }
 
-    /// A head of stone that spits.
-    pub fn gorgon(&mut self, k: usize, spits: &mut impl FnMut(&mut Self, usize) -> Option<usize>) {
+    /// A head of stone that spits. Outdoors it comes alive as another kind,
+    /// `awake`, when it is thrown against something.
+    pub fn gorgon(
+        &mut self,
+        k: usize,
+        awake: u8,
+        spits: &mut impl FnMut(&mut Self, usize) -> Option<usize>,
+    ) {
         if self.game.scene().indoors == 0 {
             self.game.set_sprite_velocity_x(k, 255);
             self.game.set_sprite_subtype(k, 255);
             if !(self.check_tile_collision(k) != 0) || self.return_if_inactive(k) {
                 return;
             }
-            self.game.set_sprite_kind(k, 0x19);
+            self.game.set_sprite_kind(k, awake);
             self.load_properties(k);
             self.game
                 .set_sprite_scratch_e(k, self.game.sprite(k).scratch_e().wrapping_add(1));

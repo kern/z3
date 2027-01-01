@@ -236,7 +236,7 @@ impl<R: DwellersRuntime> Dwellers<'_, '_, R> {
 
     pub fn sprite_82_antifairy_circle(&mut self, k: usize) {
         self.runtime.draw_antifairy(self.game, k);
-        Mind::new(self.game, self.runtime).circler(k);
+        Mind::new(self.game, self.runtime).circler(k, 0x15);
     }
 
     pub fn sprite_81_hover(&mut self, k: usize) {
@@ -596,7 +596,8 @@ impl<R: DwellersRuntime> Dwellers<'_, '_, R> {
             return;
         }
         self.runtime.goriya_draw(self.game, k);
-        Mind::new(self.game, self.runtime).sentinel(k, &mut |mind, k| {
+        let spits = self.game.sprite(k).kind() == 0x84;
+        Mind::new(self.game, self.runtime).mimic(k, spits, &mut |mind, k| {
             Dwellers::of(mind).sprite_spawn_fire_phlegm(k);
         });
     }

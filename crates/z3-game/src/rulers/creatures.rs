@@ -363,7 +363,7 @@ impl<R: RulersRuntime> Rulers<'_, '_, R> {
 
     pub fn sprite_c5_medusa(&mut self, k: usize) {
         self.runtime.prep_cel(self.game, k);
-        Mind::new(self.game, self.runtime).gorgon(k, &mut |mind, k| {
+        Mind::new(self.game, self.runtime).gorgon(k, 0x19, &mut |mind, k| {
             RulersRuntime::spawn_fireball(mind.host, mind.game, k)
         });
     }

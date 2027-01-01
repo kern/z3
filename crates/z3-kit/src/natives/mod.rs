@@ -16,6 +16,7 @@ mod flyers;
 pub mod gifts;
 mod hooded;
 mod leapers;
+mod lives;
 mod masked;
 pub mod minigames;
 mod missiles;
@@ -34,7 +35,9 @@ mod trident;
 mod walkers;
 mod warlock;
 
+pub use crawlers::Cover;
 pub use hooded::Hooded;
+pub use lives::{Native, Thrower};
 pub use shelled::Head;
 pub use trident::{King, KingsCast};
 pub use warlock::Warlock;

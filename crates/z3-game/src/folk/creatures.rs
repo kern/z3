@@ -180,8 +180,8 @@ impl<R: FolkRuntime> Folk<'_, '_, R> {
             (self.game.sprite(slot).cel_flags() & !0x40) | CEL_FLAGS[direction],
         );
         self.body().sprite_draw_single_large(slot);
-        Mind::new(self.game, self.runtime).cannon(slot, &mut |mind, parent, kind, limit| {
-            FolkRuntime::sprite_spawn_dynamically_ex(mind.host, mind.game, parent, kind, limit)
+        Mind::new(self.game, self.runtime).cannon(slot, &mut |mind, parent, limit| {
+            FolkRuntime::sprite_spawn_dynamically_ex(mind.host, mind.game, parent, 0x6b, limit)
         });
     }
 
@@ -547,7 +547,8 @@ impl<R: FolkRuntime> Folk<'_, '_, R> {
 
     pub fn sprite_5b_spark_clockwise(&mut self, slot: usize) {
         self.body().sprite_draw_single_large(slot);
-        Mind::new(self.game, self.runtime).spark(slot);
+        let right = self.game.sprite(slot).kind() != 0x5c;
+        Mind::new(self.game, self.runtime).spark(slot, right);
     }
 
     pub fn sprite_59_lost_woods_bird(&mut self, slot: usize) {

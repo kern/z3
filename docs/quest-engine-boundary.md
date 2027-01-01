@@ -394,8 +394,8 @@ can play the quest to its end.
 
 For a whole adventure like The Hollow Crown there is more, and `crown/` shows how to
 fill it in: `cast.rs` takes a list of everyone, friend or foe, with their pictures,
-health and habits; `rulers.rs` has moves to put a dungeon's ruler together from, such
-as leaping, swooping, vanishing and spraying; `meadow.rs` has the ground outdoors, and
+health and habits; `rulers.rs` has six rulers of dungeons to name, and moves to put
+others together from, such as looming, vanishing and spraying; `meadow.rs` has the ground outdoors, and
 `island.rs` makes an isle from a small map of letters, roads and buildings;
 `adventure.rs` runs the ways in and out, music, messages and the end; and `guide.rs`
 plays all of it by itself. What stays in the quest is its maps, words, prices,

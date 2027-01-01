@@ -129,7 +129,10 @@ impl<R: DwellersRuntime> Dwellers<'_, '_, R> {
     }
     pub fn sprite_7e_firebar_clockwise(&mut self, k: usize) {
         self.firebar_main(k);
-        Mind::new(self.game, self.runtime).firebar(k);
+        const STEPS: [i16; 4] = [-2, 2, -1, 1];
+        let is_slow = self.game.room().dungeon.to_le_bytes()[0] == 18;
+        let way = usize::from(self.game.sprite(k).kind() - 0x7e) + usize::from(is_slow) * 2;
+        Mind::new(self.game, self.runtime).firebar(k, STEPS[way]);
     }
     pub fn firebar_main(&mut self, k: usize) {
         let Some((x, y, base_flags)) = self.runtime.firebar_prep_cel(self.game, k) else {

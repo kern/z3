@@ -163,7 +163,8 @@ A quest is a small composition: maps, words, prices and story of its own, and
 everything else from the engine and `z3-kit`. Start from
 [`clockwork.rs`](crates/z3-quests/src/clockwork.rs), the shortest. It has:
 
-1. a `Cast`, a list of everyone there and what lies there to find,
+1. a `Cast`, a list of everyone there and what lies there to find. The kit has
+   creatures, throwers and rulers of dungeons to name,
 2. a `Land`, the tiles, usually drawn as a map of letters,
 3. an `Adventure` that names both, the words and when the quest is won,
 4. a `Tale`, the few rules that are only its own.

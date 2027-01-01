@@ -502,7 +502,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         &mut self,
         k: usize,
         splashes: &mut impl FnMut(&mut Self, usize) -> Option<usize>,
-        spawns: &mut impl FnMut(&mut Self, usize, u8) -> Option<usize>,
+        spawns: &mut impl FnMut(&mut Self, usize) -> Option<usize>,
         puts_there: &mut impl FnMut(&mut Self, usize),
     ) {
         const XV: [i8; 8] = [0, 12, 16, 12, 0, -12, -16, -12];
@@ -583,7 +583,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_z(k, 0);
                     splashes(self, k);
                     if self.game.sprite(k).scratch_a() != 0
-                        && let Some(j) = spawns(self, k, 0xdb)
+                        && let Some(j) = spawns(self, k)
                     {
                         puts_there(self, j);
                         self.game

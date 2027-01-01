@@ -2,6 +2,17 @@ use super::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite_state::SpriteField;
 
+/// What a hoarder hides under.
+#[derive(Clone, Copy, Debug)]
+pub struct Cover {
+    /// Only gloves lift it.
+    pub is_heavy: bool,
+    /// How it breaks, as the engine counts that.
+    pub breaks_as: u8,
+    /// The kind of something that is thrown.
+    pub thrown: u8,
+}
+
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Walks slowly up and down, and fast to the sides.
     pub fn crab(&mut self, slot: usize) {
@@ -890,12 +901,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
     }
 
-    /// Hides under a bush until the hero comes near.
+    /// Hides under something until the hero lifts it.
     pub fn hoarder_hidden(
         &mut self,
         k: usize,
+        cover: Cover,
         looks_for_hero: &mut impl FnMut(&mut Self, usize) -> (u8, i8, i8),
-        spawns: &mut impl FnMut(&mut Self, usize, u8) -> Option<usize>,
+        spawns: &mut impl FnMut(&mut Self, usize) -> Option<usize>,
         puts_there: &mut impl FnMut(&mut Self, usize),
     ) {
         const GRAPHICS: [u8; 4] = [3, 4, 5, 4];
@@ -928,18 +940,16 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game
                 .set_sprite_graphics(k, GRAPHICS[usize::from((subtype >> 1) & 3)]);
         }
-        let kind = self.game.sprite(k).kind();
-        if kind != 0x3e || self.game.pack().gloves >= 1 {
+        if !cover.is_heavy || self.game.pack().gloves >= 1 {
             self.return_if_lifted_permissive(k);
         }
         if self.game.sprite(k).state() != 9 {
-            self.game
-                .set_sprite_scratch_c(k, if kind == 0x17 { 2 } else { 1 });
-            self.game.set_sprite_kind(k, 0xec);
+            self.game.set_sprite_scratch_c(k, cover.breaks_as);
+            self.game.set_sprite_kind(k, cover.thrown);
             self.game
                 .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() & !1);
             self.game.set_sprite_graphics(k, 0);
-            if let Some(j) = spawns(self, k, 0x3e) {
+            if let Some(j) = spawns(self, k) {
                 puts_there(self, j);
                 self.game
                     .set_sprite_flags2(j, self.game.sprite(j).flags2() & !0x80);
@@ -950,10 +960,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
     }
 
-    /// Runs away and drops what it has.
+    /// Runs away and drops what it has: one kind of thing, and once another.
     pub fn hoarder(
         &mut self,
         k: usize,
+        [drops, treasure]: [u8; 2],
         spawns: &mut impl FnMut(&mut Self, usize, u8, usize) -> Option<usize>,
         puts_there: &mut impl FnMut(&mut Self, usize),
     ) {
@@ -1001,7 +1012,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_state(k, 6);
             self.game
                 .set_sprite_flags2(k, self.game.sprite(k).flags2().wrapping_add(4));
-            (1usize, 0xd9)
+            (1usize, drops)
         } else {
             if g & 15 != 0 {
                 return;
@@ -1009,9 +1020,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             (
                 0,
                 if self.game.sprite(k).head_direction() == 6 {
-                    0xdb
+                    treasure
                 } else {
-                    0xd9
+                    drops
                 },
             )
         };
