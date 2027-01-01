@@ -1,4 +1,5 @@
 use std::{env, fs, path::Path};
+use z3_mapping::OriginalImage;
 
 use z3_console::driver::step_integrated_raw;
 use z3_core::config::{
@@ -174,7 +175,7 @@ fn verify_enhanced_mode7_from_save(
                 .join(",");
             return Err(format!(
                 "enhanced Mode7 save diverged from C at frame {frame}: {difference:?}; module={:02x}/{:02x}, sub={:02x}/{:02x}, map={:02x}/{:02x}, filtered={:02x}/{:02x}, item_x={:02x}/{:02x}, diffs=[{nearby}]",
-                reference.wram[0x10], native.memory[0x10], reference.wram[0x11], native.memory[0x11], reference.wram[0x200], native.memory[0x200], reference.wram[0xf6], native.memory[0xf6], reference.wram[0x656], native.memory[0x656]
+                reference.wram[0x10], native.memory.legacy_read(0x10), reference.wram[0x11], native.memory.legacy_read(0x11), reference.wram[0x200], native.memory.legacy_read(0x200), reference.wram[0xf6], native.memory.legacy_read(0xf6), reference.wram[0x656], native.memory.legacy_read(0x656)
             )
             .into());
         }

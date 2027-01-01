@@ -11,10 +11,10 @@ use core::any::Any;
 
 use crate::bodies::Gait;
 use crate::characters::{CharacterRules, HiddenFind, OverlordStart, PowderEffect};
+pub use crate::fields::store::Stored;
 use crate::game_state::GameState;
 use crate::land::{Arrival, Land, Tile};
 use crate::numbers::Limits;
-pub use z3_mapping::Stored;
 
 use crate::fields::Place;
 use crate::sprite_state::SpriteInitialProperties;

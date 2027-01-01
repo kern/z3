@@ -4,6 +4,7 @@
 //! intentionally covered by frozen Rust tests, not claimed as portable C.
 
 use crate::game_state::GameState;
+use crate::z3_mapping::{OriginalAccess, OriginalImage};
 use crate::{
     game::Game,
     player::{Player, PlayerRuntime},
@@ -191,9 +192,9 @@ fn swim_axes_match_original_c_whole_wram() {
     for operation in 0..=6 {
         for seed in 0..16 {
             let mut bytes = image(seed);
-            bytes[0x34a] = seed % 3;
-            bytes[0x34f] = seed % 2;
-            bytes[0xf0] = seed;
+            bytes.legacy_write(0x34a, seed % 3);
+            bytes.legacy_write(0x34f, seed % 2);
+            bytes.legacy_write(0xf0, seed);
             oracle.compare(operation, bytes);
         }
     }
@@ -204,10 +205,10 @@ fn swim_axes_match_original_c_whole_wram() {
             for direction in [0, 3, 12, 15] {
                 for previous in [0, 3, 12, 15] {
                     let mut bytes = image(joy);
-                    bytes[0xf0] = joy;
-                    bytes[0x34a] = moving;
-                    bytes[0x67] = direction;
-                    bytes[0x340] = previous;
+                    bytes.legacy_write(0xf0, joy);
+                    bytes.legacy_write(0x34a, moving);
+                    bytes.legacy_write(0x67, direction);
+                    bytes.legacy_write(0x340, previous);
                     oracle.compare(4, bytes);
                 }
             }

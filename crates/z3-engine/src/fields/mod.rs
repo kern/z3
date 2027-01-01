@@ -5,8 +5,12 @@
 //! the quest lays it out inside an area ending in `SCRATCH`, using
 //! [`Field::at`].
 
-pub use z3_mapping::places::*;
-pub use z3_mapping::{Field, Place};
+mod field;
+pub mod layout;
+pub mod store;
+
+pub use field::{Field, Place};
+pub use layout::*;
 
 use crate::game::Game;
 use crate::game_state::GameState;
@@ -68,6 +72,11 @@ impl GameState {
         for offset in 0..length {
             self.set_u8(place + offset, value);
         }
+    }
+
+    /// Clears one field and all that follow it, up to but not including another.
+    pub fn clear_between(&mut self, first: Field, end: Field) {
+        self.fill_field(first.unbounded(), end.offset_from(first), 0);
     }
 
     /// Copies bytes between two buffers that do not overlap.

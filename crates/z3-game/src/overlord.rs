@@ -371,6 +371,7 @@ pub fn armos_coordinator_disable_coercion(game: &mut Game<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_mapping::OriginalImage;
 
     #[test]
     fn split_controller_coordinates_touch_only_selected_low_and_high_bytes() {
@@ -596,13 +597,13 @@ mod tests {
         set_x(&mut game, 6, 0);
         set_y(&mut game, 6, 0);
         let mut expected = game.memory().clone();
-        expected[0xb00 + 2] = 1;
-        expected[0xb00 + 7] = 1;
-        expected[0x11] = 1;
-        expected[0xb30 + 6] = 16;
-        expected[0xb28 + 6] = 1;
-        expected[0xb18 + 6] = 16;
-        expected[0xfde] = 2;
+        expected.legacy_write(0xb00 + 2, 1);
+        expected.legacy_write(0xb00 + 7, 1);
+        expected.legacy_write(0x11, 1);
+        expected.legacy_write(0xb30 + 6, 16);
+        expected.legacy_write(0xb28 + 6, 1);
+        expected.legacy_write(0xb18 + 6, 16);
+        expected.legacy_write(0xfde, 2);
         let mut hooks = Hooks {
             spawn_live_controllers: true,
             ..Hooks::default()
@@ -621,13 +622,13 @@ mod tests {
         expected.legacy_write(0x1f800 + 2, 9);
         expected.legacy_write(0x1f878 + 2, 0x12);
         expected.legacy_write(0x1f83c + 2, 0x55);
-        expected[0xb18] = 0x44;
-        expected[0xb20] = 0x33;
-        expected[0x12e] = 0x9f;
+        expected.legacy_write(0xb18, 0x44);
+        expected.legacy_write(0xb20, 0x33);
+        expected.legacy_write(0x12e, 0x9f);
         expected.legacy_write(0x1f81e + 2, 0x54);
         expected.legacy_write(0x1f85a + 2, 0x33);
         expected.legacy_write(0x1f90e + 2, 31);
-        expected[0xfb4] = 31;
+        expected.legacy_write(0xfb4, 31);
         let mut hooks = Hooks {
             garnish: Some(2),
             garnish_pan_mutation: true,

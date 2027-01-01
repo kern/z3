@@ -1229,6 +1229,7 @@ const LEGEND_3: [u8; 266] = [
 mod tests {
     use super::*;
     use z3_console::console_screen::ConsoleScreen;
+    use z3_mapping::{OriginalImage, OriginalPlace};
     use z3_snes::{dma::Dma, ppu::Ppu};
 
     struct Rt;
@@ -1381,8 +1382,8 @@ mod tests {
                 for flags in [0u8, 1, 8, 9, 10, 0x30, 0x81, 255] {
                     for (x, y, gfx) in [(0u16, 0u16, 0u8), (0x1234, 0xfedc, 3), (0xffff, 1, 244)] {
                         let mut image = crate::new_memory();
-                        for b in image[..0x2000].iter_mut() {
-                            *b = next() as u8;
+                        for address in 0..0x2000 {
+                            image.legacy_write(address, next() as u8);
                         }
                         let mut expected = image.clone();
                         raw_simulate_soldier(
@@ -1421,7 +1422,7 @@ mod tests {
                         }
                         .sprite_simulate_soldier(k, x, y, dir, flags, gfx);
                         assert!(
-                            actual[..] == expected[..],
+                            actual == expected,
                             "k {k} dir {dir} flags {flags} x {x:#x} y {y:#x} gfx {gfx}"
                         );
                     }

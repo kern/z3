@@ -4,6 +4,7 @@
 
 use std::error::Error;
 use std::fs;
+use z3_mapping::OriginalImage;
 
 use z3_console::driver::run_integrated_core_frame;
 use z3_console::runtime::{NativeRuntime, StateRecorder};

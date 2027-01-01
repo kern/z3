@@ -9,6 +9,8 @@ mod upload;
 
 use crate::fields::{self as at, Field};
 use crate::game_state::GameState;
+#[cfg(test)]
+use crate::z3_mapping::{OriginalImage, OriginalPlace};
 pub use cpu::GraphicsCpu;
 pub use upload::GraphicsUpload;
 use z3_core::artwork::*;
@@ -157,8 +159,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
 
     #[cfg(test)]
     fn set_palette(&mut self, base: Field, index: usize, value: u16) {
-        self.memory[(base + index * 2).address()..(base + index * 2 + 2).address()]
-            .copy_from_slice(&value.to_le_bytes());
+        self.memory
+            .copy_legacy_in((base + index * 2).address(), &value.to_le_bytes());
     }
 
     pub fn original_divide(dividend: u16, divisor: u8) -> u16 {
@@ -918,6 +920,7 @@ fn leave_default_graphics_scratch(memory: &mut GameState, source: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     #[test]
     fn decompressor_covers_all_five_commands_and_overlap() {
@@ -978,7 +981,7 @@ mod tests {
         let mut memory = GameState::filled(0xa5);
         leave_default_graphics_scratch(&mut memory, &source);
         assert_eq!(
-            &memory[0xbf..0xcf],
+            &memory.legacy_bytes(0xbf..0xcf)[..],
             &[
                 0x0f, 0, 0x0d, 0, 0x0b, 0, 0x09, 0, 0x07, 0, 0x05, 0, 0x03, 0, 0x01, 0
             ]
@@ -991,10 +994,14 @@ mod tests {
         let mut canvas = vec![0u16; 0x8000];
         let assets = FixtureAssets;
         let mut hooks = NoHooks;
-        memory[(at::AUX_PALETTE_BUFFER + 2).address()..(at::AUX_PALETTE_BUFFER + 4).address()]
-            .copy_from_slice(&0x4210u16.to_le_bytes());
-        memory[(at::MAIN_PALETTE_BUFFER + 2).address()..(at::MAIN_PALETTE_BUFFER + 4).address()]
-            .copy_from_slice(&0x0000u16.to_le_bytes());
+        memory.copy_legacy_in(
+            (at::AUX_PALETTE_BUFFER + 2).address(),
+            &0x4210u16.to_le_bytes(),
+        );
+        memory.copy_legacy_in(
+            (at::MAIN_PALETTE_BUFFER + 2).address(),
+            &0x0000u16.to_le_bytes(),
+        );
         let mut gfx = LoadGfx {
             memory: &mut memory,
             canvas: &mut canvas,
@@ -1017,9 +1024,9 @@ mod tests {
         let mut canvas = vec![0u16; 0x8000];
         let assets = FixtureAssets;
         let mut hooks = NoHooks;
-        memory[0xaa1] = 0;
-        memory[0xaa2] = 0;
-        memory[0xaa3] = 1;
+        memory.legacy_write(0xaa1, 0);
+        memory.legacy_write(0xaa2, 0);
+        memory.legacy_write(0xaa3, 1);
         let mut gfx = LoadGfx {
             memory: &mut memory,
             canvas: &mut canvas,
@@ -1027,8 +1034,14 @@ mod tests {
             hooks: &mut hooks,
         };
         gfx.animate_mirror_warp_decompress_new_tile_sets();
-        assert_eq!(&gfx.memory[0xc2f8..0xc2fc], &[6, 14, 31, 24]);
-        assert_eq!(&gfx.memory[0xc2fc..0xc300], &[70, 73, 12, 29]);
+        assert_eq!(
+            &gfx.memory.legacy_bytes(0xc2f8..0xc2fc)[..],
+            &[6, 14, 31, 24]
+        );
+        assert_eq!(
+            &gfx.memory.legacy_bytes(0xc2fc..0xc300)[..],
+            &[70, 73, 12, 29]
+        );
     }
 
     #[test]
@@ -1038,10 +1051,10 @@ mod tests {
         let assets = FixtureAssets;
         let mut hooks = NoHooks;
         for i in 0..0x300 {
-            memory[0xb340 + i] = i as u8;
+            memory.legacy_write(0xb340 + i, i as u8);
         }
         for i in 0..64 {
-            memory[0xbdc0 + i] = (0x80 + i) as u8;
+            memory.legacy_write(0xbdc0 + i, (0x80 + i) as u8);
         }
         let mut gfx = LoadGfx {
             memory: &mut memory,
@@ -1050,12 +1063,24 @@ mod tests {
             hooks: &mut hooks,
         };
         gfx.reset_star_tile_graphics();
-        assert_eq!(&gfx.memory[0x10000..0x10020], &gfx.memory[0xbdc0..0xbde0]);
-        assert_eq!(&gfx.memory[0x10020..0x10040], &gfx.memory[0xbde0..0xbe00]);
+        assert_eq!(
+            &gfx.memory.legacy_bytes(0x10000..0x10020)[..],
+            &gfx.memory.legacy_bytes(0xbdc0..0xbde0)[..]
+        );
+        assert_eq!(
+            &gfx.memory.legacy_bytes(0x10020..0x10040)[..],
+            &gfx.memory.legacy_bytes(0xbde0..0xbe00)[..]
+        );
         assert_eq!(gfx.memory.get_u8(at::PENDING_PICTURE_JOB), 0x18);
         gfx.dungeon_update_peg_gfx_buffer(0x80, 0x100);
-        assert_eq!(&gfx.memory[0x10000..0x10080], &gfx.memory[0xb3c0..0xb440]);
-        assert_eq!(&gfx.memory[0x10080..0x10100], &gfx.memory[0xb440..0xb4c0]);
+        assert_eq!(
+            &gfx.memory.legacy_bytes(0x10000..0x10080)[..],
+            &gfx.memory.legacy_bytes(0xb3c0..0xb440)[..]
+        );
+        assert_eq!(
+            &gfx.memory.legacy_bytes(0x10080..0x10100)[..],
+            &gfx.memory.legacy_bytes(0xb440..0xb4c0)[..]
+        );
         assert_eq!(gfx.memory.get_u8(at::PENDING_PICTURE_JOB), 23);
     }
 
@@ -1086,8 +1111,8 @@ mod tests {
         let mut canvas = vec![0u16; 0x8000];
         let assets = ZeroPaletteAssets;
         let mut hooks = NoHooks;
-        memory[0xaa8..0xaaa].copy_from_slice(&0x20u16.to_le_bytes());
-        memory[0xab3] = 0;
+        memory.copy_legacy_in(0xaa8, &0x20u16.to_le_bytes());
+        memory.legacy_write(0xab3, 0);
         let mut gfx = LoadGfx {
             memory: &mut memory,
             canvas: &mut canvas,
@@ -1098,8 +1123,10 @@ mod tests {
         for row in 0..5 {
             let first = 0x31 + row * 0x10;
             assert_eq!(
-                &gfx.memory[(at::AUX_PALETTE_BUFFER + first * 2).address()
-                    ..(at::AUX_PALETTE_BUFFER + (first + 7) * 2).address()],
+                &gfx.memory.legacy_bytes(
+                    (at::AUX_PALETTE_BUFFER + first * 2).address()
+                        ..(at::AUX_PALETTE_BUFFER + (first + 7) * 2).address()
+                )[..],
                 &[0; 14]
             );
             assert_eq!(gfx.palette(at::AUX_PALETTE_BUFFER, first + 7), 0xffff);

@@ -1362,7 +1362,6 @@ name = "z3-engine"
 version = "0.1.0"
 dependencies = [
  "z3-core",
- "z3-mapping",
 ]
 
 [[package]]
@@ -1373,6 +1372,7 @@ dependencies = [
  "z3-core",
  "z3-engine",
  "z3-kit",
+ "z3-mapping",
  "z3-snes",
 ]
 
@@ -1391,6 +1391,7 @@ name = "z3-mapping"
 version = "0.1.0"
 dependencies = [
  "z3-core",
+ "z3-engine",
 ]
 
 [[package]]
@@ -1451,6 +1452,7 @@ dependencies = [
  "z3-engine",
  "z3-game",
  "z3-kit",
+ "z3-mapping",
  "z3-play",
  "z3-snes",
 ]

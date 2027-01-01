@@ -9,6 +9,7 @@
 use crate::game_state::GameState;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Once, OnceLock};
+use z3_mapping::{OriginalAccess, OriginalImage};
 
 use super::{DrawMultipleData, Ending, EndingCall, EndingRuntime, IntroSpriteEnt, frozen};
 use crate::game::Game;
@@ -269,9 +270,9 @@ fn sweep_modules(name: &str, new: NewFn<'_>, old: OldFn<'_>) {
         for sub in 0..40u8 {
             for subsub in 0..24u8 {
                 let mut image = base.clone();
-                image[0x10] = [0x00, 0x18, 0x19, 0x1a][n % 4];
-                image[0x11] = sub;
-                image[0xb0] = subsub;
+                image.legacy_write(0x10, [0x00, 0x18, 0x19, 0x1a][n % 4]);
+                image.legacy_write(0x11, sub);
+                image.legacy_write(0xb0, subsub);
                 compare(
                     name,
                     &format!("base {n} sub {sub} subsub {subsub}"),
@@ -289,8 +290,8 @@ fn sweep_args(name: &str, args: &str, new: NewFn<'_>, old: OldFn<'_>) {
     silence_expected_panics();
     for (n, base) in bases(12, 0xe11d_0002).iter().enumerate() {
         let mut image = base.clone();
-        image[0x11] = (n * 3) as u8;
-        image[0xb0] = n as u8;
+        image.legacy_write(0x11, (n * 3) as u8);
+        image.legacy_write(0xb0, n as u8);
         compare(
             name,
             &format!("{args} base {n}"),

@@ -210,6 +210,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     struct RawAssets(Vec<u8>);
     impl GfxAssets for RawAssets {
@@ -237,7 +238,7 @@ mod tests {
         for (pack, high) in [(12, false), (0x52, true)] {
             for source in [0xbf, 0x7800, 0x14000] {
                 let mut memory = GameState::filled(0xa5);
-                let mut expected_memory = memory.to_vec();
+                let mut expected_memory = memory.to_image();
                 expected_memory[source..source + 0x600].copy_from_slice(&assets.0);
                 if high {
                     for row in 0..8 {
@@ -268,7 +269,7 @@ mod tests {
                         .chain(&canvas[0x4800..])
                         .all(|&word| word == 0xbeef)
                 );
-                assert_eq!(memory.as_slice(), expected_memory);
+                assert_eq!(memory.to_image(), expected_memory);
             }
         }
     }

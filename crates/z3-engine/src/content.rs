@@ -634,6 +634,7 @@ fn encode_text(text: &str) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::assets::RuntimeAssets;
+    use crate::z3_mapping::{OriginalAccess, OriginalPlace};
 
     fn base() -> Vec<u8> {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../zelda3_assets.dat");

@@ -141,13 +141,14 @@ byte_fields! {
 mod tests {
     use super::*;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalAccess, OriginalImage};
 
     #[test]
     fn coordinate_words_and_bytes_are_live_aliases() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.player_mut().set_x(0xabcd);
-        assert_eq!(game.slice(0x22, 2), &[0xcd, 0xab]);
+        assert_eq!(game.memory().legacy_bytes(0x22..0x24), [0xcd, 0xab]);
         assert_eq!(game.player().x_low(), 0xcd);
         game.player_mut().set_x_high(0x12);
         assert_eq!(game.player().x(), 0x12cd);
@@ -228,6 +229,6 @@ mod tests {
             player.set_magic(128);
             player.set_rupees(999);
         }
-        assert_eq!(actual.as_slice(), expected.as_slice());
+        assert_eq!(actual, expected);
     }
 }

@@ -8,6 +8,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use z3_mapping::OriginalImage;
 
 pub use answer::Answer;
 pub use rules::{ARGUMENTS, KINDS, Probe, RULES, ask};

@@ -74,6 +74,7 @@ pub(super) fn expand_pair(destination: &mut [u8], source: &[u8], base: usize, co
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     #[test]
     fn direct_word_conversion_matches_byte_planes_for_every_byte_pattern() {
@@ -127,14 +128,13 @@ mod tests {
     #[test]
     fn disjoint_regions_borrow_the_original_allocations_in_either_order() {
         let mut memory = GameState::default();
-        let base = memory.as_ptr();
         for (source, destination) in [(0..16, 64..96), (64..80, 0..32)] {
-            let expected_source = base.wrapping_add(source.start);
-            let expected_destination = base.wrapping_add(destination.start);
             let (from, to) = (
                 Field::original(source.start),
                 Field::original(destination.start),
             );
+            let expected_source = memory.bytes_at(from, 1).as_ptr();
+            let expected_destination = memory.bytes_at(to, 1).as_ptr();
             memory.with_buffers(
                 (from, source.len()),
                 (to, destination.len()),
@@ -154,7 +154,7 @@ mod tests {
                 let mut actual =
                     GameState::from_image(&std::array::from_fn(|index| (index % 0x800 * 37) as u8));
                 let mut expected = actual.to_image();
-                let snapshot = actual[source..source + 8 * 24].to_vec();
+                let snapshot = actual.legacy_bytes(source..source + 8 * 24).to_vec();
                 convert_3_to_4(
                     &mut expected[destination..destination + 8 * 32],
                     &snapshot,
@@ -180,7 +180,7 @@ mod tests {
             let mut actual =
                 GameState::from_image(&std::array::from_fn(|index| (index % 0x2400 * 29) as u8));
             let mut expected = actual.to_image();
-            let source = actual[0x1018..0x1800].to_vec();
+            let source = actual.legacy_bytes(0x1018..0x1800).to_vec();
             expand_3_to_4_high(&mut expected[destination..], &source, 0x14018, 8);
             expand_3_to_4_high(
                 &mut expected[destination + 8 * 32..],

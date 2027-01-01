@@ -8527,6 +8527,7 @@ mod tests {
     use super::*;
     use crate::game::Game;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     #[derive(Default)]
     struct Runtime {

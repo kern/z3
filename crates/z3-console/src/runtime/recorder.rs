@@ -1,6 +1,7 @@
 //! Owned input tape and its lazy playback scheduler.
 
 use z3_engine::game::Game;
+use z3_mapping::OriginalImage;
 mod recording_file;
 mod replay_log;
 pub use recording_file::StateFileError;

@@ -1,6 +1,7 @@
 //! The engine's view of the state it is working on.
 
 use crate::ancilla_state::{AncillaMut, AncillaRef};
+use crate::fields as at;
 use crate::game_state::GameState;
 use crate::player_state::{PlayerMut, PlayerRef};
 
@@ -60,16 +61,23 @@ impl<'a> Game<'a> {
 
     /// Clears the hero's coordinates, speed and other working state.
     pub fn clear_hero_working_state(&mut self) {
-        self.bytes
-            .fill_field(crate::fields::LINK_Y_COORD.unbounded(), 0x70, 0);
+        self.bytes.clear_between(at::LINK_Y_COORD, at::CEL_CUR_PTR);
     }
 
     /// The title screen clears all state from the room tiles on, two bytes in
     /// each of fifteen blocks at a time.
     pub fn clear_startup_block(&mut self, block: usize, offset: u16) {
-        let start = crate::fields::DUNG_BG2.unbounded();
-        self.bytes
-            .set_u16(start + block * 0x2000 + usize::from(offset), 0);
+        // Where pictures end, and where text and effects lie. Some turns have
+        // less to clear, and take as long.
+        const PICTURES: core::ops::Range<usize> = 0..0x16000;
+        const TEXT: core::ops::Range<usize> = 0x1a000..0x1e000;
+        let place = block * 0x2000 + usize::from(offset);
+        let areas = [(PICTURES, at::DUNG_BG2), (TEXT, at::DIALOGUE_OFFSETS)];
+        let Some((area, first)) = areas.into_iter().find(|(area, _)| area.contains(&place)) else {
+            return;
+        };
+        let start = first.unbounded() + (place - area.start);
+        self.bytes.set_u16(start, 0);
     }
 
     /// Reborrows all game memory for translated units whose C entrypoints own

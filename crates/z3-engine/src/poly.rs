@@ -3,6 +3,8 @@
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 
+/// The number that the stored cursor has for the first byte of the picture.
+const FIRST_PIXEL: u16 = 0xe800;
 const POLY_SIN_COS: [i8; 320] = [
     0, 2, 3, 5, 6, 8, 9, 11, 12, 14, 16, 17, 19, 20, 22, 23, 24, 26, 27, 29, 30, 32, 33, 34, 36,
     37, 38, 39, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 56, 57, 58, 59, 59,
@@ -393,7 +395,8 @@ pub fn fill_line(game: &mut Game<'_>) {
     let tmp2 = ((game.get_u16(at::POLY_X0_FRAC) >> 8) & 0x38) as u8;
     game.set_u8(at::POLY_TMP2, tmp2);
     let right_offset = i16::from(((game.get_u16(at::POLY_X1_FRAC) >> 8) & 0x38) as u8);
-    let mut ptr = at::POLYHEDRAL_BUFFER.follow(game.get_u16(at::POLY_RASTER_DST_PTR))
+    let mut ptr = at::POLYHEDRAL_BUFFER
+        .numbered(FIRST_PIXEL, game.get_u16(at::POLY_RASTER_DST_PTR))
         + usize::from(right_offset as u16) * 4;
     let delta = right_offset - i16::from(tmp2);
     if delta == 0 {
@@ -530,7 +533,7 @@ mod tests {
     fn fill_line_writes_masked_edges_and_full_middle_tile() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::POLY_RASTER_DST_PTR, 0xe800);
+        game.set_u16(at::POLY_RASTER_DST_PTR, FIRST_PIXEL);
         game.set_u16(at::POLY_X0_FRAC, 1 << 8);
         game.set_u16(at::POLY_X1_FRAC, 18 << 8);
         game.set_u16(at::POLY_RASTER_COLOR0, 0xffff);

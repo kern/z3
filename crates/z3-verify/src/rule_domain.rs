@@ -2,6 +2,7 @@
 //! the game's state each question comes from.
 
 use std::collections::{HashMap, HashSet};
+use z3_mapping::{OriginalImage, OriginalPlace};
 
 use z3_engine::fields::{self as at, Field};
 use z3_engine::game_state::GameState;

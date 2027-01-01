@@ -802,6 +802,7 @@ fn add_i8(v: u16, delta: i8) -> u16 {
 mod tests {
     use super::*;
     use z3_kit::natives::companion::ProjectSpeed;
+    use z3_mapping::{OriginalImage, OriginalPlace};
 
     const HOOKSHOT: usize = 0x37e;
 

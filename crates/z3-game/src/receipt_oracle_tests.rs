@@ -7,6 +7,7 @@ use std::{
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
 use z3_core::WRAM_SIZE;
+use z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
 
 struct Oracle {
     child: Child,
@@ -46,8 +47,8 @@ impl Oracle {
 }
 fn receipt_image(item: u8, palace: u8) -> GameState {
     let mut bytes = crate::new_memory();
-    bytes[0x2d8] = item;
-    bytes[0x40c] = palace;
+    bytes.legacy_write(0x2d8, item);
+    bytes.legacy_write(0x40c, palace);
     bytes
 }
 fn run_native(bytes: &mut GameState, assets: &RuntimeAssets<'_>) {
@@ -81,7 +82,7 @@ fn receipt_palace_mask_matches_original_c_promoted_shift() {
         // though the unchanged C promoted-int shift is defined and returns0.
         run_native(&mut rust, &assets);
         assert_eq!(
-            &rust[0xf364..0xf366],
+            &rust.legacy_bytes(0xf364..0xf366)[..],
             &reference[0xf364..0xf366],
             "palace{palace}"
         );
@@ -125,7 +126,7 @@ fn inventory_receipts_match_original_c_whole_wram() {
         for method in 0..4 {
             for initial in [0, 1, 2] {
                 let mut rust = receipt_image(item, 12);
-                rust[0x2e9] = method;
+                rust.legacy_write(0x2e9, method);
                 let mut game = Game::new(&mut rust);
                 game.write_u16(0x22, 0x120);
                 game.write_u16(0x20, 0x220);
@@ -168,7 +169,7 @@ fn inventory_receipts_match_original_c_whole_wram() {
     }
     for item in 0..76 {
         let mut rust = receipt_image(item, 0);
-        rust[0xc4a..0xc4f].fill(1);
+        rust.copy_legacy_in(0xc4a, &[1; 5]);
         let reference = oracle.run(0, item, &rust);
         run_native(&mut rust, &assets);
         assert_whole_wram(&rust, &reference, ("allocation failure", item));
@@ -187,7 +188,7 @@ fn inventory_receipts_match_original_c_whole_wram() {
             let mut rust = crate::filled_memory(0xa5);
             let mut code = if count == 1 { 117 } else { pattern };
             for slot in 0..4 {
-                rust[0xf35c + slot] = values[code % 5];
+                rust.legacy_write(0xf35c + slot, values[code % 5]);
                 code /= 5;
             }
             let reference = oracle.run(1, item, &rust);

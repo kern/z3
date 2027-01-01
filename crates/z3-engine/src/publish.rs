@@ -14,6 +14,8 @@ use core::fmt;
 
 /// Decompressed pictures. Animation picks what to show by a stored position here.
 const GRAPHICS: Field = at::ANIMATED_PICTURES;
+/// The number that stored cursors have for its first byte.
+const FIRST_PICTURE: u16 = 0x8000;
 
 const MAP_TARGETS: [u8; 35] = [
     0, 0, 4, 8, 12, 8, 12, 0, 4, 0, 8, 4, 12, 4, 12, 0, 8, 16, 20, 24, 28, 24, 28, 16, 20, 16, 24,
@@ -232,7 +234,7 @@ pub fn do_updates(
             (0x4300, at::TRANSFER_SOURCE_ADDR_18, 0x40),
             (0x4320, at::TRANSFER_SOURCE_ADDR_19, 0x40),
         ] {
-            let source = GRAPHICS.follow(game.get_u16(address));
+            let source = GRAPHICS.numbered(FIRST_PICTURE, game.get_u16(address));
             write_bytes(screen, dst, game.bytes_at(source, len))?;
         }
         for (dst, offset) in [(0x4240, 0x3d40), (0x4340, 0x3d80)] {
@@ -243,11 +245,11 @@ pub fn do_updates(
                 (0x40e0, at::TRANSFER_SOURCE_ADDR_20),
                 (0x41e0, at::TRANSFER_SOURCE_ADDR_21),
             ] {
-                let source = GRAPHICS.follow(game.get_u16(address));
+                let source = GRAPHICS.numbered(FIRST_PICTURE, game.get_u16(address));
                 write_bytes(screen, dst, game.bytes_at(source, 0x40))?;
             }
         }
-        let source = GRAPHICS.follow(game.get_u16(at::ANIMATED_TILE_DATA_SRC));
+        let source = GRAPHICS.numbered(FIRST_PICTURE, game.get_u16(at::ANIMATED_TILE_DATA_SRC));
         let dst = usize::from(game.get_u16(at::ANIMATED_TILE_TARGET));
         write_bytes(screen, dst, game.bytes_at(source, 0x400))?;
     }
@@ -512,6 +514,7 @@ mod tests {
     use super::*;
     use crate::canvas::Canvas;
     use crate::game_state::GameState;
+    use crate::z3_mapping::OriginalImage;
     fn assets() -> ScreenAssets<'static> {
         static EMPTY: [u8; 0] = [];
         ScreenAssets {
@@ -551,8 +554,8 @@ mod tests {
     #[test]
     fn dispatch_character_upload() {
         let mut bytes = GameState::default();
-        for (i, b) in bytes[0x10000..0x11000].iter_mut().enumerate() {
-            *b = i as u8;
+        for i in 0..0x1000 {
+            bytes.legacy_write(0x10000 + i, i as u8);
         }
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::HOLD_SCREEN_UPDATES, 1);

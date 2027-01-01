@@ -2,16 +2,14 @@
 //!
 //! State moves out of here one domain at a time. A domain that has moved is
 //! ordinary Rust data and the **only** authority for its places; this store
-//! keeps everything else. The complete image that C would hold is produced from
-//! both on demand, never kept as a second live copy.
+//! keeps everything else.
 //!
 //! Bytes a domain has taken hold [`VACATED`]. A bypassing write changes the
 //! marker and is reported by `Memory::check_vacated`; a bypassing read sees the
 //! marker instead of a plausible stale value.
 
-use z3_core::WRAM_SIZE;
-
-use crate::field::{Field, Place};
+use super::field::{Field, Place};
+use super::layout::SIZE;
 
 /// Marker left in bytes whose authority moved to a Rust domain.
 pub const VACATED: u8 = 0xc3;
@@ -37,15 +35,14 @@ fn locate(owner: &dyn Stored, position: Field) -> Option<(usize, usize)> {
 /// Everything that Rust data does not own yet.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Memory {
-    bytes: Box<[u8; WRAM_SIZE]>,
+    bytes: Box<[u8]>,
 }
 
 impl Memory {
     #[must_use]
     pub fn filled(value: u8) -> Self {
-        let bytes = vec![value; WRAM_SIZE].into_boxed_slice();
         Self {
-            bytes: bytes.try_into().expect("exactly one image"),
+            bytes: vec![value; SIZE].into_boxed_slice(),
         }
     }
 
@@ -181,90 +178,77 @@ pub fn owner_of<'a>(
         .map(Stored::name)
 }
 
-#[cfg(feature = "original")]
-mod original {
-    use super::{Memory, Stored, VACATED};
-    use core::fmt;
-    use core::ops::{Deref, DerefMut};
-    use z3_core::WRAM_SIZE;
+/// A write reached bytes that belong to a Rust-owned domain.
+#[cfg(any(test, feature = "layout"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VacatedWrite {
+    pub domain: &'static str,
+    pub position: usize,
+    pub value: u8,
+}
 
-    /// A raw write reached bytes that belong to a Rust-owned domain.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-    pub struct VacatedWrite {
-        pub domain: &'static str,
-        pub address: usize,
-        pub value: u8,
-    }
-
-    impl fmt::Display for VacatedWrite {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(
-                f,
-                "raw write of {:#04x} to WRAM {:#07x}, which is owned by the {} state",
-                self.value, self.address, self.domain
-            )
-        }
-    }
-
-    impl std::error::Error for VacatedWrite {}
-
-    impl Memory {
-        #[must_use]
-        pub fn from_image(image: &[u8; WRAM_SIZE]) -> Self {
-            let mut memory = Self::filled(0);
-            memory.bytes.copy_from_slice(image);
-            memory
-        }
-
-        /// The exact bytes C would hold.
-        #[must_use]
-        pub fn image<'a>(
-            &self,
-            owners: impl IntoIterator<Item = &'a dyn Stored>,
-        ) -> Box<[u8; WRAM_SIZE]> {
-            let mut complete = self.clone();
-            complete.take_back(owners);
-            complete.bytes
-        }
-
-        /// Reports code that bypassed a domain by writing its old bytes. The
-        /// image takes those from the domain, so a comparison could miss it.
-        pub fn check_vacated<'a>(
-            &self,
-            owners: impl IntoIterator<Item = &'a dyn Stored>,
-        ) -> Result<(), VacatedWrite> {
-            for owner in owners {
-                for place in owner.places() {
-                    for address in place.field.start()..place.field.start() + place.length {
-                        let value = self.bytes[address];
-                        if value != VACATED {
-                            return Err(VacatedWrite {
-                                domain: owner.name(),
-                                address,
-                                value,
-                            });
-                        }
-                    }
-                }
-            }
-            Ok(())
-        }
-    }
-
-    impl Deref for Memory {
-        type Target = [u8; WRAM_SIZE];
-
-        fn deref(&self) -> &Self::Target {
-            &self.bytes
-        }
-    }
-
-    impl DerefMut for Memory {
-        fn deref_mut(&mut self) -> &mut Self::Target {
-            &mut self.bytes
-        }
+#[cfg(any(test, feature = "layout"))]
+impl core::fmt::Display for VacatedWrite {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "raw write of {:#04x} to position {:#07x}, which is owned by the {} state",
+            self.value, self.position, self.domain
+        )
     }
 }
 
-#[cfg(feature = "original")]
-pub use original::VacatedWrite;
+#[cfg(any(test, feature = "layout"))]
+impl std::error::Error for VacatedWrite {}
+
+/// All bytes at once, in the order of the layout.
+#[cfg(any(test, feature = "layout"))]
+impl Memory {
+    #[must_use]
+    pub fn from_all(bytes: &[u8]) -> Self {
+        assert_eq!(bytes.len(), SIZE);
+        Self {
+            bytes: bytes.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn all<'a>(&self, owners: impl IntoIterator<Item = &'a dyn Stored>) -> Box<[u8]> {
+        let mut complete = self.clone();
+        complete.take_back(owners);
+        complete.bytes
+    }
+
+    #[must_use]
+    pub fn raw_byte(&self, position: Field) -> u8 {
+        self.bytes[position.start()]
+    }
+
+    pub fn set_raw_byte(&mut self, position: Field, value: u8) {
+        self.bytes[position.start()] = value;
+    }
+
+    /// Reports code that bypassed a domain by writing its old bytes. Those are
+    /// taken from the domain, so a comparison could miss it.
+    pub fn check_vacated<'a>(
+        &self,
+        owners: impl IntoIterator<Item = &'a dyn Stored>,
+    ) -> Result<(), VacatedWrite> {
+        for owner in owners {
+            for place in owner.places() {
+                let start = place.field.start();
+                for position in start..start + place.length {
+                    let value = self.bytes[position];
+                    if value != VACATED {
+                        return Err(VacatedWrite {
+                            domain: owner.name(),
+                            position,
+                            value,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}

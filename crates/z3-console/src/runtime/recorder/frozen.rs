@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 // Frozen from 02d83bb runtime.rs, before owned tape migration.
 use z3_engine::game::Game as Ram;
+use z3_mapping::OriginalAccess;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrozenRecorder {

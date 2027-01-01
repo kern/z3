@@ -2,7 +2,7 @@
 
 > Since [the boundary work](quest-engine-boundary.md): `GameMemory` is `GameState`,
 > `LegacyMapped` is `Stored` and works with field names, and the bytes are in
-> `z3-mapping`.
+> the engine's `fields/store.rs`; `z3-mapping` only pairs them with addresses.
 
 Parent baseline: `22d91f1` (batch 13).
 

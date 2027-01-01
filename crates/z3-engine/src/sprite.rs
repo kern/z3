@@ -1018,10 +1018,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game
             .set_u16(at::WORK + 1, (block >> 3).wrapping_add(0xef80));
         if block != 0xffff {
-            // The original's sum is 16 bits wide: a stale number past the end
-            // of the list continues in the tiles waiting to be shown.
-            let list = at::OUTDOOR_CHARACTERS_LOADED.offset_from(at::TILE_STAGING) as u16;
-            let address = at::TILE_STAGING.unbounded() + usize::from(list.wrapping_add(block >> 3));
+            // A stale number past the end of the list goes on through what
+            // follows, and then in the tiles waiting to be shown.
+            const TO_THE_END: usize = 0x1080;
+            let place = usize::from(block >> 3);
+            let address = match place.checked_sub(TO_THE_END) {
+                None => at::OUTDOOR_CHARACTERS_LOADED.unbounded() + place,
+                Some(beyond) => at::TILE_STAGING + beyond,
+            };
             self.game
                 .set_u8(address, self.game.get_u8(address) & !(0x80 >> (block & 7)));
         }
@@ -5679,6 +5683,7 @@ pub const BOMBS_ABSORPTION: [u8; 3] = [1, 4, 8];
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     struct Hooks;
     impl SpriteHooks for Hooks {}
@@ -5723,13 +5728,13 @@ mod tests {
     fn garnish_screen_flash_precedes_gate_and_expiry_keeps_full_memory() {
         for marker in [0, 31] {
             let mut bytes = GameState::default();
-            bytes[0xfa0] = 0xa5;
+            bytes.legacy_write(0xfa0, 0xa5);
             let mut expected = bytes.clone();
-            expected[crate::garnish_state::ACTIVE_MARKER.address()] = marker;
+            expected.legacy_write(crate::garnish_state::ACTIVE_MARKER.address(), marker);
             expected.legacy_write(0x1f800 + 29, if marker == 0 { 5 } else { 0 });
             expected.legacy_write(0x1f90e + 29, if marker == 0 { 1 } else { 0 });
             if marker != 0 {
-                expected[0xfa0] = 15;
+                expected.legacy_write(0xfa0, 15);
             }
             let mut hooks = GarnishHooks {
                 flash_gate: Some(marker),
@@ -5760,12 +5765,12 @@ mod tests {
                         let mut expected = game.memory().clone();
                         if state == 10 {
                             if !matches!(kind, 0xec | 0xd2) {
-                                expected[0x308] = 0;
-                                expected[0x309] = 0;
-                                expected[0xdd0 + slot] = 0;
+                                expected.legacy_write(0x308, 0);
+                                expected.legacy_write(0x309, 0);
+                                expected.legacy_write(0xdd0 + slot, 0);
                             }
                         } else if state != 0 && kind != 0x6c && room_differs {
-                            expected[0xdd0 + slot] = 0;
+                            expected.legacy_write(0xdd0 + slot, 0);
                         }
                         let mut hooks = Hooks;
                         Sprite::new(game.bytes_mut(), &mut hooks).sprite_initialize_slots();

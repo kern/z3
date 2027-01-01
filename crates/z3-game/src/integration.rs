@@ -592,6 +592,7 @@ mod tests {
     use z3_console::console_screen::ConsoleScreen;
     use z3_console::driver::NativeRuntimeIntegratedExt;
     use z3_core::SAVE_FILE_SIZE;
+    use z3_mapping::{OriginalImage, OriginalPlace};
     use z3_snes::ppu::Ppu;
 
     #[test]
@@ -1245,9 +1246,12 @@ mod tests {
     #[test]
     fn integrated_core_frame_routes_a_real_main_module() {
         let mut native = crate::new_runtime();
-        native.memory[0xadc] = 1;
-        native.memory[at::MAIN_MODULE_INDEX.address()] = StoryModule::FileSelect as u8;
-        native.memory[0x94] = 7;
+        native.memory.legacy_write(0xadc, 1);
+        native.memory.legacy_write(
+            at::MAIN_MODULE_INDEX.address(),
+            StoryModule::FileSelect as u8,
+        );
+        native.memory.legacy_write(0x94, 7);
         let empty_bg: [&[u8]; 6] = [&[], &[], &[], &[], &[], &[]];
         let refresh_assets = z3_engine::publish::ScreenAssets {
             link_graphics: &[],
@@ -1285,9 +1289,9 @@ mod tests {
             )
             .unwrap();
         assert!(!replaying);
-        assert_eq!(native.memory[0x13], 0x80);
+        assert_eq!(native.memory.legacy_read(0x13), 0x80);
         assert!(native.ppu.vram.iter().any(|&word| word != 0));
-        assert_eq!(native.memory[0x11], 1);
+        assert_eq!(native.memory.legacy_read(0x11), 1);
         assert_eq!(native.debug_frame_counter, 1);
     }
 

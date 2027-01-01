@@ -1,44 +1,44 @@
-//! Every named place, with its address and length in the original's memory.
+//! Every stored field of the engine, with its address and length in the
+//! original's memory.
 //!
 //! This table is the only pairing of the two. Most names follow
 //! `c/src/variables.h`; one that C names after the console's hardware or after an
 //! address is followed by its C name.
 
-use crate::field::{Field, Place};
+use z3_engine::fields::{self, Field};
+
+/// A field of the engine and where the original keeps it.
+#[derive(Clone, Copy, Debug)]
+pub struct Pair {
+    pub name: &'static str,
+    pub field: Field,
+    pub address: usize,
+    pub length: usize,
+}
 
 macro_rules! places {
-    ($($(#[$doc:meta])* $name:ident = $address:literal, $length:literal;)*) => {
-        $($(#[$doc])* pub const $name: Field = Field::new($address, $length);)*
+    ($($name:ident = $address:literal, $length:literal;)*) => {
+        pub const PAIRS: &[Pair] = &[$(Pair {
+            name: stringify!($name),
+            field: fields::$name,
+            address: $address,
+            length: $length,
+        }),*];
     };
 }
 
-// Areas a quest lays out itself.
 places! {
-    /// The player's working bytes. A scene with no player in it may use them.
     PLAYER_SCRATCH = 0x20, 0x48; // link_y_coord
-    /// Working bytes of whichever main module or scene is running.
     SCENE_SCRATCH = 0xb7, 0x29; // dung_load_ptr
-    /// Working bytes of the map screens, free to a scene without one.
     MAP_SCRATCH = 0x200, 0x10; // overworld_map_state
-    /// Two bytes free outside rooms and outdoor areas.
     NAME_SCRATCH = 0x630, 0x2; // byte_7E0630
-    /// Controllers' bytes, free to a boss or a menu when no controller runs.
     CONTROLLER_SCRATCH = 0xb00, 0x9f; // overlord_type
-    /// Shared by characters that act as a set.
     CHARACTER_SCRATCH = 0xfde, 0x2; // byte_7E0FDE
-    /// Working bytes of opening scenes.
     TITLE_SCRATCH = 0x1e00, 0x100; // intro_step_index
-    /// Last chosen save slot.
     SAVE_SCRATCH = 0x1ffe, 0x2;
-    /// Working bytes of one large effect, shared with text drawing.
     EFFECT_SCRATCH_A = 0x10000, 0x100; // skullwoodsfire_var0
-    /// Working bytes of one large effect.
     EFFECT_SCRATCH_B = 0x15800, 0x100; // breaktowerseal_var3
-    /// Recorded positions of characters made of several parts.
     TRAIL_SCRATCH = 0x1fa5c, 0x5a0; // swamola_x_lo
-}
-
-places! {
     WORK = 0x0, 0x10;
     MAIN_MODULE_INDEX = 0x10, 0x2; // main_module_index
     SUBMODULE_INDEX = 0x11, 0x2;
@@ -1200,10 +1200,6 @@ places! {
     ALT_SPRITE_I = 0x1facc, 0x10;
     ALT_SPRITE_MAYBE_IGNORE_PROJECTILE = 0x1fadc, 0x40;
     SCENE_TABLE = 0x1fd02, 0x100; // word_7FFD02
-}
-
-// Effects, thirty slots each.
-places! {
     GARNISH_KIND = 0x1f800, 0x1e; // garnish_type
     GARNISH_Y_LOW = 0x1f81e, 0x1e; // garnish_y_lo
     GARNISH_X_LOW = 0x1f83c, 0x1e; // garnish_x_lo
@@ -1219,43 +1215,3 @@ places! {
     GARNISH_FLOOR = 0x1f968, 0x1e;
     GARNISH_CEL_FLAGS = 0x1f9fe, 0x1e; // garnish_oam_flags
 }
-
-// Areas that a second group of characters needs its own copy of.
-impl Place {
-    const fn area(start: usize, end: usize) -> Self {
-        Self::new(Field::new(start, end - start), end - start)
-    }
-}
-
-/// Per-slot tables, each a multiple of sixteen bytes. The last three are copies
-/// kept while the screen scrolls between rooms.
-pub const CHARACTER_TABLES: [Place; 13] = [
-    Place::area(0xd00, 0xfa0),
-    Place::area(0xb58, 0xb68),
-    Place::area(0xb6b, 0xb7b),
-    Place::area(0xb89, 0xb99),
-    Place::area(0xba0, 0xbc0),
-    Place::area(0xbe0, 0xbf0),
-    Place::area(0xc9a, 0xcca),
-    Place::area(0xcd2, 0xcf2),
-    Place::area(0x1f9c2, 0x1f9d2),
-    Place::area(0x1fa1c, 0x1fa5c),
-    Place::area(0x1d00, 0x1e00),
-    Place::area(0x1fa5c, 0x1fabc),
-    Place::area(0x1facc, 0x1faec),
-];
-/// Where each character came from. Outdoors two bytes a slot, indoors one.
-pub const CHARACTER_ORIGINS: Place = Place::area(0xbc0, 0xbe0);
-/// Who was defeated in each room. Outdoors this is the area's list instead,
-/// which all groups share.
-pub const DEFEATED_LISTS: Place = Place::area(0x1df80, 0x1e200);
-pub const CEL_REGIONS: Place = Place::area(0xfe0, 0xff8);
-pub const CEL_CURSORS: Place = Place::area(0x90, 0x94);
-
-/// The part of the state that a saved game keeps.
-pub const SAVE_BLOCK_SIZE: usize = 0x500;
-pub const SAVE_BLOCK: Field = Field::new(0xf000, SAVE_BLOCK_SIZE);
-/// Four bytes of the saved block that belong to the quest.
-pub const QUEST_PROGRESS: Field = Field::new(0xf3c5, 5);
-pub const RESUME_POINT: Field = Field::new(0xf3c8, 1);
-pub const CURRENT_WORLD: Field = Field::new(0xf3ca, 1);

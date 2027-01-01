@@ -44,6 +44,8 @@ pub mod world_data;
 
 use game_state::GameState;
 use quest::ActiveQuest;
+#[cfg(test)]
+use z3_mapping::OriginalImage;
 
 /// The original adventure's rules.
 pub const ORIGINAL: ActiveQuest = ActiveQuest::new(&original_quest::OriginalQuest);

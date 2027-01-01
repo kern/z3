@@ -1,6 +1,7 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
 
 use z3_core::LegacyMemory;

@@ -1,5 +1,6 @@
 use crate::game_state::GameState;
 use crate::quest::Celebration;
+use crate::z3_mapping::{OriginalAccess, OriginalImage};
 use crate::{
     game::Game,
     misc::{self, MiscCall, MiscHooks},
@@ -28,20 +29,23 @@ impl crate::quest::Quest for StoryItems {
     }
     fn on_story_item(&self, memory: &mut GameState, item: u8) -> bool {
         match item {
-            0x0d => memory[0xf344] = 2,
+            0x0d => memory.legacy_write(0xf344, 2),
             0x1f => {
-                memory[0xf357] = 1;
-                memory[0x56] = 0;
+                memory.legacy_write(0xf357, 1);
+                memory.legacy_write(0x56, 0);
             }
-            0x29 if memory[0xf344] != 2 => {
-                memory[0xf344] = 1;
+            0x29 if memory.legacy_read(0xf344) != 2 => {
+                memory.legacy_write(0xf344, 1);
                 return true;
             }
             0x37..=0x39 => {
-                memory[0xf374] |= [4, 1, 2][usize::from(item - 0x37)];
+                memory.legacy_write(
+                    0xf374,
+                    memory.legacy_read(0xf374) | ([4, 1, 2][usize::from(item - 0x37)]),
+                );
                 // Owning all three moves the map marker.
-                if memory[0xf374] & 7 == 7 {
-                    memory[0xf3c7] = 4;
+                if memory.legacy_read(0xf374) & 7 == 7 {
+                    memory.legacy_write(0xf3c7, 4);
                 }
             }
             _ => {}
@@ -136,9 +140,9 @@ impl MiscHooks for Hooks {
 
 fn image(item: u8, method: u8, seed: u8) -> GameState {
     let mut bytes = memory(seed);
-    bytes[0x2d8] = item;
-    bytes[0x2e9] = method;
-    bytes[0x40c] = item & 31;
+    bytes.legacy_write(0x2d8, item);
+    bytes.legacy_write(0x2e9, method);
+    bytes.legacy_write(0x40c, item & 31);
     bytes
 }
 fn compare(initial: GameState, hooks: Hooks) {
@@ -219,7 +223,7 @@ fn frozen_receipts_preserve_all_ids_alloc_failure_partial_panics_and_live_hooks(
 fn receipts_outside_every_palace_shift_like_compiled_c() {
     let receive = |item: u8, palace: u8| {
         let mut bytes = image(item, 0, 0xa5);
-        bytes[0x40c] = palace;
+        bytes.legacy_write(0x40c, palace);
         let mut hooks = Hooks {
             allocation: 0,
             replace_item: None,
@@ -227,7 +231,7 @@ fn receipts_outside_every_palace_shift_like_compiled_c() {
             events: Vec::new(),
         };
         misc::ancilla_add_item_receipt(&mut Game::new(&mut bytes), &mut hooks, 0x22, 4, -1);
-        bytes[0x40c] = 0;
+        bytes.legacy_write(0x40c, 0);
         bytes.to_image()
     };
     for item in [0x25, 0x32, 0x33] {
@@ -245,7 +249,7 @@ fn frozen_bottle_helper_keeps_all_raw_ids_and_slot_order() {
             let mut old = memory(0xa5);
             let mut value = code;
             for slot in 0..4 {
-                old[0xf35c + slot] = contents[value % 5];
+                old.legacy_write(0xf35c + slot, contents[value % 5]);
                 value /= 5;
             }
             let mut new = old.clone();
@@ -276,8 +280,8 @@ fn chest_default_query_retains_legacy_ram_zero_semantics() {
     for (item, alternate, target) in [(12, 68, 0xf341), (18, 53, 0xf34a), (42, 70, 0xf341)] {
         for byte in 0..=255 {
             let mut bytes = memory(0);
-            bytes[0] = byte;
-            bytes[target] = u8::from(byte == 0);
+            bytes.legacy_write(0, byte);
+            bytes.legacy_write(target, u8::from(byte == 0));
             let mut game = Game::new(&mut bytes);
             let mut runtime = Chest {
                 item,
@@ -321,7 +325,7 @@ fn semantic_chest_query_keeps_custom_callback_control_and_short_circuit_order() 
     for item in 0..76 {
         for accepted in [false, true] {
             let mut bytes = memory(0);
-            bytes[0] = u8::from(!accepted);
+            bytes.legacy_write(0, u8::from(!accepted));
             let mut game = Game::new(&mut bytes);
             let mut runtime = CustomChest {
                 chest: Chest {

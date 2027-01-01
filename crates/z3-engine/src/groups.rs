@@ -318,11 +318,12 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
 
     const DEFEATED: core::ops::Range<usize> = 0x1df80..0x1e200;
-    const INDOORS: usize = at::PLAYER_IS_INDOORS.address();
-    const CEL_START: usize = at::CEL_BUF.address();
-    const EXTENDED_START: usize = at::BYTEWISE_EXTENDED_CEL.address();
+    const INDOORS: usize = 0x1b;
+    const CEL_START: usize = 0x800;
+    const EXTENDED_START: usize = 0xa20;
     use crate::quest::{ActiveQuest, Quest};
     use crate::sprite::{Sprite, SpriteHooks};
     use crate::sprite_state::layout::*;
@@ -347,11 +348,11 @@ mod tests {
         }
     }
 
-    const KIND: usize = SPRITE_TYPE.address();
+    const KIND: usize = 0xe20;
 
     fn crowd(count: u8) -> (GameState, Hooks) {
         let mut memory = GameState::filled_for(ActiveQuest::new(&Crowded), 0);
-        memory[INDOORS] = 1;
+        memory.legacy_write(INDOORS, 1);
         let mut hooks = Hooks { room: vec![0] };
         for number in 0..count {
             hooks.room.extend([number % 28, number % 28, 1 + number]);
@@ -492,7 +493,7 @@ mod tests {
     #[test]
     fn outdoor_characters_spill_into_other_groups_and_share_one_list() {
         let (mut memory, mut hooks) = crowd(0);
-        memory[INDOORS] = 0;
+        memory.legacy_write(INDOORS, 0);
         let mut sprites = Sprite::new(&mut memory, &mut hooks);
         sprites.game.write_u16(0xfb8, 0x400);
         sprites.game.write_u16(0xfba, 0x400);

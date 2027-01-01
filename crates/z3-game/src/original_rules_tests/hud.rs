@@ -1,4 +1,5 @@
 use crate::game::Game;
+use z3_mapping::OriginalAccess;
 
 const ABILITY_FLAGS: usize = 0xf379;
 const FLASH_TIMER: usize = 0x207;

@@ -41,8 +41,10 @@ fn check(child: &mut Child) -> Result<usize, Error> {
     let mut count = 0;
     for position in [
         0u16, 1, 0x1e, 0x1f, 0x3e, 0x3f, 0x40, 0x3ff, 0x7ff, 0xfbe, 0xfff, 0x1000, 0x1fbe, 0x1fff,
-        0x7fbe, 0xdfbe,
+        0x5fbe,
     ] {
+        // A room's two maps end at 0x1fff. From 0x6000 on, the attributes would be
+        // in memory that only C has, or past the engine's.
         // All upload buffers end below the map itself. This preserves the C
         // helper's normal disjoint-buffer cases while testing both
         // sides of tile row, map page, layer, and image boundaries.
@@ -51,6 +53,7 @@ fn check(child: &mut Child) -> Result<usize, Error> {
                 for (address, byte) in initial.iter_mut().enumerate() {
                     *byte = (address as u8).wrapping_mul(37).wrapping_add(count as u8);
                 }
+                z3_mapping::forget_the_rest(&mut initial);
                 initial[0x1000..0x1002].copy_from_slice(&upload.to_le_bytes());
                 actual.copy_from_slice(initial.as_slice());
                 let attribute = (count as u8).wrapping_mul(3);

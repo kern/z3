@@ -2,6 +2,7 @@
 use std::{error::Error, fs};
 use z3_console::snapshot::{Snapshot, SnapshotRegion};
 use z3_game::host::{SaveLoadKind, save_slot_path};
+use z3_mapping::OriginalImage;
 use z3_verify::legacy_snapshot;
 
 fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
@@ -49,7 +50,8 @@ fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
         return Err(format!("snapshot round trip differs at {offset:#x}").into());
     }
     // A live change must override the template, not re-export stale bytes.
-    runtime.memory[0x1234] ^= 0x5a;
+    let live = runtime.memory.legacy_read(0x1234);
+    runtime.memory.legacy_write(0x1234, live ^ 0x5a);
     runtime.sram[0x456] ^= 0xa5;
     runtime.ppu.vram[0x2345] ^= 0x55aa;
     runtime.audio.player.ram[0x5678] ^= 0x3c;

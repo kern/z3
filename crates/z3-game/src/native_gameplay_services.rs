@@ -2565,6 +2565,7 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
 
 #[cfg(test)]
 mod tests {
+    use z3_mapping::OriginalPlace;
 
     use std::collections::BTreeSet;
 

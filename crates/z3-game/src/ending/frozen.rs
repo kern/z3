@@ -6,6 +6,7 @@
 //! operation that was byte/word sized in C is explicitly wrapping here.
 
 use crate::{cel, game::Game};
+use z3_mapping::OriginalAccess;
 
 const MAIN_MODULE: usize = 0x10;
 const SUBMODULE: usize = 0x11;
@@ -747,11 +748,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.write_u8(COLDATA0 + 2, 128);
     }
     pub fn polyhedral_initialize_thread(&mut self) {
-        self.game.slice_mut(0x1f00, 256).fill(0);
+        self.game.write_bytes(0x1f00, &[0; 256]);
         self.game.write_u16(POLYHEDRAL_RESUME_POINT, 0x1f31);
         self.game
-            .slice_mut(0x1f32, 13)
-            .copy_from_slice(&[9, 0, 0x1f, 0, 0, 0, 0, 0, 0, 0x30, 0x1d, 0xf8, 9]);
+            .write_bytes(0x1f32, &[9, 0, 0x1f, 0, 0, 0, 0, 0, 0, 0x30, 0x1d, 0xf8, 9]);
     }
     pub fn load_triforce_sprite_palette(&mut self) {
         for (i, &v) in POLYHEDRAL_PALETTE.iter().enumerate() {
@@ -773,7 +773,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.write_u8(POLY_MODEL, 1);
         self.game.write_u8(REFRESH_THREAD_ACTIVE, 1);
         self.game.write_u8(INTRO_DID_RUN_STEP, 1);
-        self.game.slice_mut(INTRO_STEP_INDEX, 112).fill(0);
+        self.game.write_bytes(INTRO_STEP_INDEX, &[0; 112]);
     }
     pub fn intro_setup_screen(&mut self) {
         self.game.write_u8(REFRESH_DISABLE_CORE, 0x80);
@@ -943,8 +943,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.write_u8(0x1b, 0);
         self.game.write_u8(MUSIC_CONTROL, 0xf1);
         self.external(EndingCall::SetBackdropcolorBlack);
-        self.game.slice_mut(0x20, 0x70).fill(0);
-        self.game.slice_mut(0xf000, 1280).fill(0);
+        self.game.write_bytes(0x20, &[0; 0x70]);
+        self.game.write_bytes(0xf000, &[0; 1280]);
         self.game.write_u8(MAIN_MODULE, 1);
         self.game.write_u8(0x4aa, 1);
         self.game.write_u8(SUBMODULE, 0);

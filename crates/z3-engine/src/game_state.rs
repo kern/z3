@@ -1,17 +1,16 @@
 //! All live game state: Rust-owned domains plus the fields not migrated yet.
 //!
 //! Each domain is ordinary Rust data and the only authority for what it holds.
-//! [`z3_mapping::Memory`] keeps the remaining fields. To migrate a domain,
+//! [`Memory`] keeps the remaining fields. To migrate a domain,
 //! implement [`Stored`], add a field to [`GameState`], and list it in `owners`
 //! and `split`.
-
-use z3_mapping::memory::owner_of;
-use z3_mapping::{Field, Memory, Place, Stored};
 
 use crate::artwork::Placed;
 use crate::cues::Cue;
 use crate::delays::LargeDelays;
 use crate::facts::Facts;
+use crate::fields::store::{Memory, Stored, owner_of};
+use crate::fields::{Field, Place};
 use crate::garnish_state::GarnishPool;
 use crate::groups::CharacterGroup;
 use crate::land::Lands;
@@ -204,14 +203,14 @@ impl GameState {
 
     /// One byte, wherever its authority lives now.
     #[inline]
-    pub(crate) fn stored_byte(&self, position: Field) -> u8 {
+    pub fn stored_byte(&self, position: Field) -> u8 {
         self.memory
             .byte(position)
             .unwrap_or_else(|| self.memory.owned_byte(self.owners(), position))
     }
 
     #[inline]
-    pub(crate) fn set_stored_byte(&mut self, position: Field, value: u8) {
+    pub fn set_stored_byte(&mut self, position: Field, value: u8) {
         if !self.memory.set_byte(position, value) {
             let (memory, owners) = self.split();
             memory.set_owned_byte(owners, position, value);
