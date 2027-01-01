@@ -1,7 +1,7 @@
 //! Compare every recorded gameplay state, rendered pixel, and PCM sample with the C port.
 
 use std::{env, error::Error, fs, path::Path};
-use z3_mapping::OriginalImage;
+use z3_verify::mapping::OriginalImage;
 
 use z3_game::{assets::RuntimeAssets, integration::NativeGameServices};
 use z3_snes::{

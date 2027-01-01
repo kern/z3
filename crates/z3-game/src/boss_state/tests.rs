@@ -1,6 +1,6 @@
 use super::*;
 use crate::game_state::GameState;
-use z3_mapping::{OriginalAccess, OriginalImage};
+use z3_verify::mapping::{OriginalAccess, OriginalImage};
 fn image() -> GameState {
     crate::memory_from_image(&std::array::from_fn(|i| {
         (i.wrapping_mul(37) ^ (i >> 8)) as u8

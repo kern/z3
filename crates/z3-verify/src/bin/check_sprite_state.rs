@@ -8,8 +8,8 @@ use z3_game::{
     sprite_main_bank2a::SpriteMainBank2aRuntime,
     sprite_main_bank2b::SpriteMainBank2bRuntime,
 };
-use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
+use z3_verify::mapping::OriginalAccess;
 use z3_verify::memory::WRAM_SIZE;
 
 struct Hooks;

@@ -1,7 +1,7 @@
 use crate::fields::Field;
 use crate::story_state::StoryAccess;
 use z3_engine::dungeon::*;
-use z3_mapping::OriginalPlace;
+use z3_verify::mapping::OriginalPlace;
 
 struct EntranceHooks;
 impl DungeonHooks for EntranceHooks {

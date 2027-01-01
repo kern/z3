@@ -1,7 +1,7 @@
 use super::frozen::FrozenRecorder;
 use super::*;
+use crate::mapping::OriginalAccess;
 use z3_engine::game_state::GameState;
-use z3_mapping::OriginalAccess;
 
 fn from_frozen(old: FrozenRecorder) -> StateRecorder {
     StateRecorder {

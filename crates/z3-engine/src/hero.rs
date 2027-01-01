@@ -499,53 +499,10 @@ stored! {
     LINK_TRANSFER_VAR2: second_item_picture, u16;
 }
 
-/// Names that the frozen references from before this struct use.
-#[cfg(test)]
-mod old_names {
-    use super::Hero;
-    use crate::game::Game;
-
-    pub struct PlayerRef<'a>(&'a Hero);
-
-    impl Game<'_> {
-        pub fn player(&self) -> PlayerRef<'_> {
-            PlayerRef(self.hero())
-        }
-    }
-
-    macro_rules! old_names {
-        ($($get:ident, $set:ident: $field:ident, $kind:ty;)*) => {
-            impl PlayerRef<'_> {
-                $(pub fn $get(&self) -> $kind {
-                    self.0.$field as $kind
-                })*
-            }
-            impl Game<'_> {
-                $(pub fn $set(&mut self, value: $kind) {
-                    self.hero_mut().$field = value as _;
-                })*
-            }
-        };
-    }
-
-    old_names! {
-        x, set_player_x: x, u16;
-        y, set_player_y: y, u16;
-        subpixel_x, set_player_subpixel_x: fraction_x, u8;
-        subpixel_y, set_player_subpixel_y: fraction_y, u8;
-        actual_velocity_x, set_player_actual_velocity_x: speed_x, u8;
-        actual_velocity_y, set_player_actual_velocity_y: speed_y, u8;
-        velocity_x, set_player_velocity_x: step_x, u8;
-        velocity_y, set_player_velocity_y: step_y, u8;
-        action_state, set_player_action_state: action, u8;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fields::store::Stored;
-    use crate::game::Game;
 
     #[test]
     fn every_byte_comes_back_and_has_its_own_place() {
@@ -560,44 +517,5 @@ mod tests {
         for (number, (place, offset)) in all().enumerate() {
             assert_eq!(hero.byte(place, offset), (number as u8).wrapping_add(0xf5));
         }
-    }
-
-    /// Values chosen so that a swapped pair or half shows.
-    #[test]
-    fn places_of_the_original_reach_the_right_fields() {
-        use crate::game_state::GameState;
-        use crate::z3_mapping::OriginalAccess;
-        let mut state = GameState::default();
-        let mut game = Game::new(&mut state);
-        for (address, value) in [(0x20, 0xfffe), (0x22, 0x12cd), (0x24, 0x8000)] {
-            game.write_u16(address, value);
-        }
-        let bytes = [
-            (0x2a, 0x78),
-            (0x2b, 0x56),
-            (0x2f, 6),
-            (0x30, 0xfe),
-            (0x31, 2),
-        ];
-        let owned = [
-            (0xf359, 4),
-            (0xf35a, 3),
-            (0xf36c, 160),
-            (0xf36d, 152),
-            (0xf36e, 128),
-        ];
-        for (address, value) in bytes.into_iter().chain(owned) {
-            game.write_u8(address, value);
-        }
-        game.write_u8(0x5d, 0xff);
-        game.write_u16(0xf360, 999);
-        let hero = game.hero();
-        assert_eq!((hero.y, hero.x, hero.z), (0xfffe, 0x12cd, 0x8000));
-        assert_eq!((hero.fraction_y, hero.fraction_x), (0x78, 0x56));
-        assert_eq!((hero.facing, hero.step_y, hero.step_x), (6, -2, 2));
-        assert_eq!(hero.action, 0xff);
-        let pack = game.pack();
-        assert_eq!((pack.sword, pack.shield, pack.money), (4, 3, 999));
-        assert_eq!((pack.max_health, pack.health, pack.magic), (160, 152, 128));
     }
 }

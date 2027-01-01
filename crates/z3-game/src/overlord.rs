@@ -370,7 +370,7 @@ pub fn armos_coordinator_disable_coercion(game: &mut Game<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_mapping::OriginalImage;
+    use z3_verify::mapping::OriginalImage;
 
     #[test]
     fn split_controller_coordinates_touch_only_selected_low_and_high_bytes() {

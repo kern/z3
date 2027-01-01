@@ -3,7 +3,7 @@
 # only place that pairs the two.
 module FieldTable
   ROOT = File.expand_path('..', __dir__)
-  FILES = %w[crates/z3-mapping/src/places.rs].freeze
+  FILES = %w[crates/z3-verify/src/mapping/places.rs].freeze
 
   def self.addresses
     @addresses ||= FILES.flat_map do |path|

@@ -1,8 +1,8 @@
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
+use z3_verify::mapping::OriginalAccess;
 
 use z3_game::{game::Game, overlord};
 use z3_verify::memory::{LegacyMemory, WRAM_SIZE};

@@ -1,13 +1,13 @@
 //! Whole-state valid-program differential against actual exported C recorder
 //! functions. Malformed/overflow domains belong to the frozen Rust tests.
 use super::*;
+use crate::mapping::OriginalImage;
 use std::{
     io::{BufReader, BufWriter, Read, Write},
     path::Path,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
 use z3_engine::game_state::GameState;
-use z3_mapping::OriginalImage;
 
 const WRAM_LEN: usize = 0x20000;
 
@@ -135,7 +135,7 @@ impl Oracle {
         let mut seed =
             std::array::from_fn::<_, WRAM_LEN, _>(|index| (index as u8).wrapping_mul(37));
         // As in the game, where nothing ever uses them.
-        z3_mapping::forget_the_rest(&mut seed);
+        crate::mapping::forget_the_rest(&mut seed);
         self.input.write_all(&seed).unwrap();
         let response = self.receive();
         // Init explicitly executes original Save once to canonicalize HDMA,

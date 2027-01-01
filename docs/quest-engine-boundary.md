@@ -15,14 +15,14 @@ console, had leaked into the engine, and what stands there now.
 | `z3-quests` | Five more adventures | `z3-game`; addresses; the console |
 | `z3-play` | The program: a window for every quest, the original adventure too | Addresses; the console |
 | `z3-synth` | How to play songs and effects from notes and instruments, as `z3-player` and the console both do | Any one adventure; the engine. Its snapshots keep the order of C's, and a little more |
-| `z3-mapping` | Where the original keeps each of the engine's fields, and how a state becomes its memory image and back | What any of them means |
-| `z3-verify` | The console (`console/`): picture and sound chips, transfers, the per-frame update, memory images, recordings, C's save states. And how to compare all of this, `z3-play` too, with the C version | |
+| `z3-verify` | The console (`console/`): picture and sound chips, transfers, the per-frame update, memory images, recordings, C's save states. Where the original keeps each of the engine's fields, and how a state becomes its memory image and back (`mapping/`). And how to compare all of this, `z3-play` too, with the C version | |
 
 Dependencies point one way: quest → kit → player → engine. A quest is a
 small composition of those: what a second quest could use belongs in the engine,
-as a rule with a neutral default, or in `z3-kit`. `z3-mapping` and
-then `z3-verify` stand beside all of that, with `z3-snes`, and nothing that is
-played uses them. `cargo tree -p z3-quests` shows none of the three.
+as a rule with a neutral default, or in `z3-kit`. `z3-verify` stands
+beside all of that, with `z3-snes`, and nothing that is played uses them.
+`cargo tree -p z3-quests` shows neither. The tests that compare the engine with
+the original by address are in `z3-verify` too (`engine_tests/`).
 
 ## What the engine says instead of hardware
 
@@ -31,16 +31,16 @@ played uses them. `cargo tree -p z3-quests` shows none of the three.
 | `Screen` (`screen.rs`): a picture store, where each layer's map is, and one of nine named `LineEffect`s | `console_screen.rs`: VRAM, PPU registers, HDMA channels and their tables | `picture.rs`, `lines.rs` |
 | `SoundOutput` (`sound.rs`): load a song bank, which soundtrack is audible | `audio.rs`: the sound chip in `z3-synth`, MSU and Opus playback | `sound.rs`, `sound_files.rs` |
 | `Turn` (`turn.rs`, `publish.rs`): run one turn and show it | `driver.rs`: also counts frames and keeps recordings | `player.rs` |
-| `Field` names such as `BACK_SCROLL_X`, in a layout of its own (`fields/layout.rs`) | `z3-mapping/src/places.rs`: address, length and C name of each | Nothing more is needed |
+| `Field` names such as `BACK_SCROLL_X`, in a layout of its own (`fields/layout.rs`) | `mapping/places.rs`: address, length and C name of each | Nothing more is needed |
 
 - The engine does not know a single address. It lays its fields out in areas,
-  and `z3-mapping`, which depends on the engine, pairs each field with its
+  and `z3-verify`, which depends on the engine, pairs each field with its
   address. The 16 KB that C has and nothing uses do not exist in the engine.
   The order within an area, and the few spare bytes at the end of some, are part
   of the rules: the original reads some lists past their end.
 - A `Field` cannot be turned into a number, or back, by the engine or a quest.
   The functions that can are compiled only with the engine's `layout` feature,
-  which `z3-mapping` turns on. `cargo check -p z3-engine` and `-p z3-game`, each
+  which `z3-verify` turns on. `cargo check -p z3-engine` and `-p z3-game`, each
   on its own, build without it. In a build of the whole workspace Cargo turns the
   feature on for everyone, which is why the audit runs those two builds.
 - A few stored numbers are positions in a list, and C compares them with its

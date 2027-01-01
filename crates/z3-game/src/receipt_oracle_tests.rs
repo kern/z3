@@ -6,8 +6,8 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
-use z3_mapping::WRAM_SIZE;
-use z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
+use z3_verify::mapping::WRAM_SIZE;
+use z3_verify::mapping::{OriginalAccess, OriginalImage, OriginalPlace};
 
 struct Oracle {
     child: Child,

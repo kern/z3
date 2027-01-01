@@ -1,5 +1,5 @@
 use std::{env, fs, path::Path};
-use z3_mapping::OriginalImage;
+use z3_verify::mapping::OriginalImage;
 
 use z3_engine::features::{
     FEATURE_BREAK_POTS_WITH_SWORD, FEATURE_CANCEL_BIRD_TRAVEL, FEATURE_CARRY_MORE_RUPEES,

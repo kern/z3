@@ -1401,11 +1401,11 @@ impl VolumeTransition {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mapping::OriginalImage;
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::sync::atomic::{AtomicU64, Ordering};
     use z3_engine::game_state::GameState;
-    use z3_mapping::OriginalImage;
 
     static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 

@@ -1,9 +1,9 @@
 //! Cross-check production snapshot views against the independent verifier codec.
 use std::{error::Error, fs};
-use z3_mapping::OriginalImage;
 use z3_verify::console::host::{SaveLoadKind, save_slot_path};
 use z3_verify::console::snapshot::{Snapshot, SnapshotRegion};
 use z3_verify::legacy_snapshot;
+use z3_verify::mapping::OriginalImage;
 
 fn check(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
     let reference = legacy_snapshot::Snapshot::parse(bytes)?;

@@ -6,7 +6,7 @@ require 'digest'
 require_relative 'field_table'
 
 root = File.expand_path('..', __dir__)
-frozen = File.read(File.join(root, 'crates/z3-engine/src/misc/receipt_frozen.rs'))
+frozen = File.read(File.join(root, 'crates/z3-verify/src/engine_tests/receipt_frozen.rs'))
 tables = %w[
   ITEM_TARGETS ITEM_VALUES BOTTLE_LIST POTION_LIST RECEIVE_ITEM_TAB1
   RECEIVE_ITEM_TAB2 RECEIVE_ITEM_TAB3 RECEIVE_ITEM_GFX

@@ -1,6 +1,6 @@
 use crate::game::Game;
 use crate::story_state::StoryAccess;
-use z3_mapping::OriginalAccess;
+use z3_verify::mapping::OriginalAccess;
 
 const ANCILLA_TYPE: usize = 0xc4a;
 const AUX_TILE_THEME_INDEX: usize = 0xaa2;

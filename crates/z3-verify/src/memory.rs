@@ -1,7 +1,7 @@
 //! Canonical memory regions used by the C implementation and its verifier.
 
+pub use crate::mapping::WRAM_SIZE;
 pub use z3_engine::saves::SAVE_FILE_SIZE;
-pub use z3_mapping::WRAM_SIZE;
 
 /// Number of 16-bit VRAM words used by the C reference snapshot verifier.
 pub const VRAM_WORDS: usize = 0x8_000;
