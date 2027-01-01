@@ -6,14 +6,14 @@ use z3_engine::game_state::GameState;
 use z3_kit::dungeon::{Customs, Dungeons, Treasure, Works, build};
 use z3_kit::stage;
 
-use super::foes::FOES;
+use super::cast::CAST;
 use super::hero::GEAR;
 use super::maps;
 use super::{fact, words};
 
 const CUSTOMS: Customs = Customs {
-    kind_of: |letter| FOES.named(letter),
-    counts: |kind| FOES.counts(kind),
+    kind_of: |letter| CAST.named(letter),
+    counts: |kind| CAST.counts(kind),
     give,
     key_messages: [words::GOT_KEY, words::GOT_GREAT_KEY, words::GOT_MAP],
 };

@@ -5,56 +5,79 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
-use z3_engine::characters::sprite_state::SpriteInitialProperties;
-use z3_engine::drawing::artwork::{Depth, Image};
-use z3_engine::game::Game;
+use z3_engine::drawing::artwork::Image;
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{
     Arrival, Ground, Inhabitant, Land, TILE_SIZE, Tile, TileLook, TilePlace,
 };
-use z3_engine::quest::{ActiveQuest, Quest};
-use z3_engine::scenes::QuestScenes;
-use z3_engine::turn::integration::IntegratedGame;
 
-use z3_kit::art::{self, scatter};
-use z3_kit::habits::live;
+use z3_kit::adventure::Adventure;
+use z3_kit::art::scatter;
+use z3_kit::cast::{Act, Cast, Find, Kind, Lift, find, kind};
 use z3_kit::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near};
-use z3_kit::sheet::{flashing, picture};
-use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
+use z3_kit::sheet::picture;
+use z3_kit::stage::{self, Beginning, standing_on};
+use z3_kit::tale::{Tale, Told};
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
 use z3_kit::{panel, pilot, sounds};
 
-pub const QUEST: ActiveQuest = ActiveQuest::new(&FarShores);
 pub const PEARLS: u64 = 7;
 /// Tiles from the corner of the land.
 pub const START: TilePlace = (5_000_000_000, -7_000_000_000);
 
-const GREETING: &str = "Seven pearls lie on the\n\
-shores of this sea. The\n\
-needle shows you the way.";
-const DONE: &str = "All seven pearls! The sea\n\
-goes on forever. Swim as\n\
-far as you like.";
+mod words {
+    z3_kit::words! {
+        GREETING = "Seven pearls lie on the\n\
+    shores of this sea. The\n\
+    needle shows you the way.";
+        DONE = "All seven pearls! The sea\n\
+    goes on forever. Swim as\n\
+    far as you like.";
+    }
+}
 
+/// Their numbers are their places in the cast.
 const PEARL: u8 = 0;
 const CRAB: u8 = 1;
 
-const BEGINNING: Beginning = Beginning {
-    arrival: Arrival {
-        land: 0,
-        place: standing_on(START),
-    },
-    hearts: 4,
-    song: sounds::SHORES_SONG,
-    greeting: 0,
-};
+static CAST: Cast = Cast::new(
+    &[
+        Kind {
+            lift: Lift::Hover {
+                high: 1,
+                sway: 1,
+                pace: 16,
+            },
+            shadow: true,
+            ..find(b'p', "pearl", 13, Find::Beacon)
+        },
+        kind(b'c', "crab", 16, (2, 1), Act::Scuttle),
+    ],
+    1,
+);
 
-#[must_use]
-pub fn content() -> Vec<u8> {
-    stage::content(&[GREETING, DONE])
-}
+static ADVENTURE: Adventure = Adventure {
+    words: words::ALL,
+    swims: true,
+    is_won: |state| pearls_found(state) == PEARLS,
+    won: words::DONE,
+    ..Adventure::on(
+        "Far Shores",
+        || &*SEA,
+        Beginning {
+            arrival: Arrival {
+                land: 0,
+                place: standing_on(START),
+            },
+            hearts: 4,
+            song: sounds::SHORES_SONG,
+            greeting: words::GREETING,
+        },
+        &CAST,
+    )
+};
 
 /// Something large and how it is placed: 1 in `rare` cells of the land has it.
 struct Landmark {
@@ -448,93 +471,16 @@ impl Land for Sea {
     }
 }
 
+pub type Scenes = Told<FarShores>;
+
 #[derive(Debug)]
-struct FarShores;
+pub struct FarShores;
 
-impl Quest for FarShores {
-    fn name(&self) -> &'static str {
-        "Far Shores"
+impl Tale for FarShores {
+    fn adventure() -> &'static Adventure {
+        &ADVENTURE
     }
-    fn land(&self, land: u64) -> Option<&'static dyn Land> {
-        (land == 0).then(|| &*SEA as &dyn Land)
-    }
-    fn room_is_lit(&self, _memory: &GameState, _room: u16) -> bool {
-        true
-    }
-    fn sprite_stats(&self, kind: u8) -> SpriteInitialProperties {
-        if kind == PEARL {
-            stage::thing()
-        } else {
-            stage::enemy(1)
-        }
-    }
-    fn character_health(&self, kind: u8) -> Option<i64> {
-        (kind == CRAB).then_some(2)
-    }
-    fn hit_strength(&self, _memory: &GameState, _slot: usize, _damage: u8) -> i64 {
-        1
-    }
-    fn character_groups(&self) -> u8 {
-        2
-    }
-    fn on_tile_worked(&self, memory: &mut GameState, _place: Arrival, _tile: Tile) {
-        stage::play(memory, sounds::CUT);
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct Scenes;
-
-struct Pictures {
-    pearl: Arc<Image>,
-    crab: stage::Body,
-}
-
-static PICTURES: LazyLock<Pictures> = LazyLock::new(|| Pictures {
-    pearl: picture("pearl"),
-    crab: flashing("crab"),
-});
-
-impl QuestScenes for Scenes {
-    type Action = core::convert::Infallible;
-
-    fn run_module(
-        runner: &mut IntegratedGame<'_, '_, Host<'_, Self>>,
-        game: &mut Game<'_>,
-        _module: u8,
-    ) {
-        stage::begin(runner, game, &BEGINNING);
-        // The hero can swim.
-        game.pack_mut().flippers = 1;
-    }
-
-    fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
-        let (x, y) = game.memory().character_place(slot);
-        let turn = game.scene().frame;
-        let pictures = &*PICTURES;
-        if kind == PEARL {
-            let height = i64::from(turn / 8 % 4 % 3);
-            let state = game.bytes_mut();
-            stage::show(state, &art::SHADOW, (x + 1, y + 11), Depth::SHADOW);
-            stage::hover(state, &pictures.pearl, (x + 8, y + 13), height);
-            if stage::is_taken(host, game, slot) {
-                let state = game.bytes_mut();
-                state.set_return_place(standing_on(stage::hero_tile(state)));
-                state.set_flag(facts::SAVE, true);
-            }
-            return;
-        }
-        let image = usize::from(game.sprite(slot).graphics() & 1);
-        stage::stand_hit(game, slot, &pictures.crab[image], (x + 8, y + 16));
-        live(host, game, slot, |mind| mind.crab(slot));
-    }
-
-    fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {
-        stage::end_turn(game, &BEGINNING);
-        let state = game.bytes_mut();
-        if state.current_land().is_none() {
-            return;
-        }
+    fn show(state: &mut GameState) {
         let found = pearls_found(state);
         stage::write(
             state,
@@ -543,18 +489,15 @@ impl QuestScenes for Scenes {
             20,
             stage::LIGHT,
         );
+        let here = stage::hero_tile(state);
         if let Some(goal) = nearest_pearl(state) {
-            let here = stage::hero_tile(state);
             panel::show_needle(
                 state,
                 (goal.0.saturating_sub(here.0), goal.1.saturating_sub(here.1)),
             );
         }
-        let (column, row) = stage::hero_tile(state);
+        let (column, row) = here;
         stage::write(state, &format!("{column}, {row}"), 8, 210, [190, 214, 236]);
-        if found == PEARLS {
-            stage::win(game, 1);
-        }
     }
 }
 

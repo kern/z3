@@ -10,17 +10,17 @@ use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Arrival, Ground, Land as _, TilePlace};
 
+use super::cast::{self, CAST, PIP};
 use super::dungeon::DUNGEONS;
-use super::foes::FOES;
 use super::maps::DUNGEONS as DUNGEON_RECIPES;
 use super::world::{self, ISLAND};
 use super::{GUIDE, fact, hero, words};
 use crate::shelf::{SHELF, Session};
 use z3_engine::fields as at;
 use z3_engine::state::numbers::Amount;
+use z3_kit::cast::Act;
 use z3_kit::dungeon as works;
 use z3_kit::dungeon::{Role, Room, fact as kept};
-use z3_kit::foes::Act;
 use z3_kit::natives::companion;
 use z3_kit::pilot;
 use z3_kit::proof::{Pack, prove};
@@ -28,6 +28,12 @@ use z3_kit::sheet::pictures;
 use z3_kit::stage;
 use z3_kit::stage::{hero_tile, standing_on};
 use z3_kit::things::{self, What};
+
+/// Where someone of the village stands.
+fn home_of(letter: u8) -> TilePlace {
+    let mut folk = ISLAND.chart.folk.iter();
+    folk.find(|one| one.0 == letter).expect("someone").1
+}
 
 /// In whatever order the keys are used, everything can be had in the end: all
 /// but the secret of the first dungeon, until the hero comes back with the
@@ -173,7 +179,8 @@ fn nobody_walks_through_the_villagers() {
     }
     let mut sides = 0;
     for one in ISLAND.chart.folk {
-        let (name, (column, row)) = (one.picture, one.place);
+        let &(letter, (column, row)) = one;
+        let name = char::from(letter);
         for ((across, down), button) in [
             ((-1, 0), pilot::RIGHT),
             ((1, 0), pilot::LEFT),
@@ -217,11 +224,11 @@ fn nobody_walks_through_the_villagers() {
 #[test]
 fn whoever_walks_has_all_the_pictures_for_it() {
     let mut walkers = 0;
-    for kind in FOES.kinds {
+    for kind in CAST.kinds {
         if let Some(gait) = kind.gait() {
             let steps = [gait.down, gait.up, gait.left, gait.right].concat();
             let last = steps.into_iter().max().map(usize::from);
-            assert!(last < Some(FOES.poses(kind)), "{kind:?}");
+            assert!(last < Some(CAST.poses(kind)), "{kind:?}");
             walkers += 1;
         }
     }
@@ -248,7 +255,7 @@ fn nothing_large_is_cut_off() {
 
 #[test]
 fn saved_tiles_outlast_new_numbers() {
-    let new_state = || GameState::filled_for(super::QUEST, 0);
+    let new_state = || GameState::filled_for(super::Scenes::QUEST, 0);
     let island = &*ISLAND;
     let thorn = (0..island.grid.size.1)
         .flat_map(|row| (0..island.grid.size.0).map(move |column| (column, row)))
@@ -310,19 +317,14 @@ fn go_to(session: &mut Session, land: u64, place: TilePlace) {
 #[test]
 fn a_penguin_goes_with_the_hero() {
     let mut session = begun();
-    let stray = ISLAND
-        .chart
-        .folk
-        .iter()
-        .find(|one| one.picture == "penguin");
-    let (column, row) = stray.expect("a penguin").place;
+    let (column, row) = home_of(cast::STRAY);
     go_to(&mut session, 0, (column, row + 1));
-    assert!(!world::PIP.is_along(&session.player.state));
+    assert!(!PIP.is_along(&session.player.state));
     for turn in 0..200 {
         let talk = if turn % 20 < 2 { pilot::A } else { 0 };
         session.turn(if turn < 10 { pilot::UP } else { talk });
     }
-    assert!(world::PIP.is_along(&session.player.state));
+    assert!(PIP.is_along(&session.player.state));
     let ways = [
         (pilot::DOWN, Facing::Down),
         (pilot::LEFT, Facing::Left),
@@ -365,15 +367,14 @@ fn a_penguin_goes_with_the_hero() {
     assert_eq!(state.amount(Amount::Money), coins + 5);
     // And everywhere else.
     go_to(&mut session, 1, DUNGEONS.0[0].plan.doorway());
-    assert!(world::PIP.is_along(&session.player.state));
+    assert!(PIP.is_along(&session.player.state));
 }
 
 /// Whoever stands further down covers the other.
 #[test]
 fn the_hero_stands_behind_and_in_front_of_people() {
     let mut session = begun();
-    let elder = ISLAND.chart.folk.iter().find(|one| one.picture == "elder");
-    let (column, row) = elder.expect("an elder").place;
+    let (column, row) = home_of(cast::ELDER);
     let look = pictures("elder");
     let mut is_covered = |place| {
         go_to(&mut session, 0, place);
@@ -399,8 +400,7 @@ fn the_hero_stands_behind_and_in_front_of_people() {
 #[test]
 fn the_smith_asks_first() {
     let mut session = begun();
-    let smith = ISLAND.chart.folk.iter().find(|one| one.picture == "smith");
-    let (column, row) = smith.expect("a smith").place;
+    let (column, row) = home_of(cast::SMITH);
     let coins = |session: &Session| session.player.state.amount(Amount::Money);
     for (choice, edge, price) in [(pilot::DOWN, 0, 0), (0, 1, 40)] {
         go_to(&mut session, 0, (column, row + 1));
@@ -449,9 +449,9 @@ fn a_floor_gets_up() {
         state.set_amount(Amount::Health, state.amount(Amount::MaxHealth));
         let rising = |slot: &usize| {
             state.get_u8(at::SPRITE_STATE + *slot) == 9
-                && FOES
+                && CAST
                     .get(state.get_u8(at::SPRITE_TYPE + *slot))
-                    .is_some_and(|kind| kind.act == Act::Loose)
+                    .is_some_and(|kind| matches!(kind.act, Act::Loose))
                 && state.get_u8(at::SPRITE_AI_STATE + *slot) == 1
         };
         most = most.max((0..16).filter(rising).count());

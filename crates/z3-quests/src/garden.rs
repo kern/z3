@@ -2,48 +2,83 @@
 //! health than a byte can count.
 
 use std::ops::Range;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
-use z3_engine::characters::sprite::{Sprite, SpriteSpawnInfo};
-use z3_engine::characters::sprite_state::SpriteInitialProperties;
-use z3_engine::drawing::artwork::Image;
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{
     Arrival, Ground, Inhabitant, Land, TILE_SIZE, Tile, TileLook, TilePlace,
 };
-use z3_engine::quest::{ActiveQuest, Quest};
-use z3_engine::scenes::QuestScenes;
-use z3_engine::state::delays::{CharacterDelay, Delay};
-use z3_engine::state::numbers::{Amount, Limits};
-use z3_engine::turn::integration::IntegratedGame;
+use z3_engine::state::numbers::Amount;
 
+use z3_kit::adventure::Adventure;
 use z3_kit::art::scatter;
-use z3_kit::habits::{STAGE, live};
+use z3_kit::cast::{Act, Cast, Find, Kind, Rank, find, kind};
 use z3_kit::meadow::{Meadow, Water};
-use z3_kit::sheet::{flashing, picture};
-use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
+use z3_kit::sheet::picture;
+use z3_kit::stage::{self, Beginning, facts, standing_on};
+use z3_kit::tale::{Tale, Told};
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
-use z3_kit::{panel, pilot, sounds};
+use z3_kit::{pilot, sounds};
 
-pub const QUEST: ActiveQuest = ActiveQuest::new(&SlimeGarden);
 pub const QUEEN_HEALTH: i64 = 3000;
 const BLOW: i64 = 100;
 
-const GREETING: &str = "Slimes are eating the\n\
-garden! Take your sword.\n\
-Drive out their queen.";
-const DONE: &str = "The queen is gone, and\n\
-the garden is yours.\n\
-Well fought!";
+mod words {
+    z3_kit::words! {
+        GREETING = "Slimes are eating the\n\
+    garden! Take your sword.\n\
+    Drive out their queen.";
+        DONE = "The queen is gone, and\n\
+    the garden is yours.\n\
+    Well fought!";
+    }
+}
 
-const SLIME: u8 = 0;
-const RED_SLIME: u8 = 1;
-const QUEEN: u8 = 2;
-const HEART: u8 = 3;
-/// Raises the number of hearts.
-const BIG_HEART: u8 = 4;
+static CAST: Cast = Cast::new(
+    &[
+        Kind {
+            leaves: Some(b'+'),
+            ..kind(b'1', "slime", 16, (2 * BLOW, 0), Act::Hop(48))
+        },
+        Kind {
+            leaves: Some(b'+'),
+            ..kind(b'2', "red-slime", 16, (3 * BLOW, 1), Act::Hop(64))
+        },
+        Kind {
+            title: "Queen",
+            rank: Rank::Known,
+            sends: Some((b'1', 3)),
+            ..kind(b'Q', "queen", 24, (QUEEN_HEALTH, 1), Act::Charge(12))
+        },
+        find(b'+', "heart", 12, Find::Heart),
+        find(b'h', "big-heart", 15, Find::BigHeart),
+    ],
+    BLOW,
+);
+
+static ADVENTURE: LazyLock<Adventure> = LazyLock::new(|| {
+    let (_, start) = spots("@")[0];
+    Adventure {
+        words: words::ALL,
+        is_won: queen_is_gone,
+        won: words::DONE,
+        ..Adventure::on(
+            "Slime Garden",
+            || &*GARDEN,
+            Beginning {
+                arrival: Arrival {
+                    land: 0,
+                    place: standing_on(start),
+                },
+                hearts: 5,
+                song: sounds::GARDEN_SONG,
+                greeting: words::GREETING,
+            },
+            &CAST,
+        )
+    }
+});
 
 /// `#` hedge, `T` the corner of a large tree and `t` the rest of it, `P` and
 /// `p` the same of a small one, `.` grass, `,` flowers, `:` bare ground, `o`
@@ -101,12 +136,7 @@ const MAP: [&str; 49] = [
     "tttt############################tttt",
 ];
 
-#[must_use]
-pub fn content() -> Vec<u8> {
-    stage::content(&[GREETING, DONE])
-}
-
-fn find(letters: &str) -> Vec<(char, TilePlace)> {
+fn spots(letters: &str) -> Vec<(char, TilePlace)> {
     let rows = (0..).zip(MAP);
     rows.flat_map(|(row, line)| {
         (0..)
@@ -115,6 +145,14 @@ fn find(letters: &str) -> Vec<(char, TilePlace)> {
     })
     .filter(|(letter, _)| letters.contains(*letter))
     .collect()
+}
+
+fn kind_of(letter: u8) -> u8 {
+    CAST.named(letter).expect("someone in the cast")
+}
+
+fn is_foe(kind: u8) -> bool {
+    CAST.get(kind).is_some_and(Kind::is_foe)
 }
 
 /// The numbers of the tiles.
@@ -145,15 +183,10 @@ static GARDEN: LazyLock<Garden> = LazyLock::new(|| {
 
 fn inhabitants() -> Vec<Inhabitant> {
     (0..)
-        .zip(find("12hQ"))
+        .zip(spots("12hQ"))
         .map(|(number, (letter, (column, row)))| Inhabitant {
             number,
-            kind: match letter {
-                '1' => SLIME,
-                '2' => RED_SLIME,
-                'Q' => QUEEN,
-                _ => BIG_HEART,
-            },
+            kind: kind_of(letter as u8),
             place: (column * TILE_SIZE, row * TILE_SIZE),
             returns: false,
         })
@@ -272,201 +305,30 @@ impl Land for Garden {
     }
 }
 
+pub type Scenes = Told<SlimeGarden>;
+
 #[derive(Debug)]
-struct SlimeGarden;
+pub struct SlimeGarden;
 
-impl Quest for SlimeGarden {
-    fn name(&self) -> &'static str {
-        "Slime Garden"
+impl Tale for SlimeGarden {
+    fn adventure() -> &'static Adventure {
+        &ADVENTURE
     }
-    fn land(&self, land: u64) -> Option<&'static dyn Land> {
-        (land == 0).then(|| &*GARDEN as &dyn Land)
+    fn run(game: &mut Game<'_>) {
+        open_gates(game.bytes_mut());
     }
-    fn room_is_lit(&self, _memory: &GameState, _room: u16) -> bool {
-        true
-    }
-    fn sprite_stats(&self, kind: u8) -> SpriteInitialProperties {
-        match kind {
-            HEART | BIG_HEART => stage::thing(),
-            _ => stage::enemy(u8::from(kind != SLIME)),
-        }
-    }
-    fn limits(&self, _memory: &GameState) -> Option<Limits> {
-        Some(Limits {
-            money: 0,
-            health: 100 * stage::HEART,
-            magic: 0,
-            bombs: 0,
-            arrows: 0,
-        })
-    }
-    fn character_health(&self, kind: u8) -> Option<i64> {
-        match kind {
-            SLIME => Some(2 * BLOW),
-            RED_SLIME => Some(3 * BLOW),
-            QUEEN => Some(QUEEN_HEALTH),
-            _ => None,
-        }
-    }
-    fn hit_strength(&self, _memory: &GameState, _slot: usize, _damage: u8) -> i64 {
-        BLOW
-    }
-    fn on_tile_worked(&self, memory: &mut GameState, _place: Arrival, _tile: Tile) {
-        stage::play(memory, sounds::CUT);
-    }
-}
-
-struct Pictures {
-    slimes: [stage::Body; 2],
-    queen: stage::Body,
-    heart: Arc<Image>,
-    big_heart: Arc<Image>,
-}
-
-static PICTURES: LazyLock<Pictures> = LazyLock::new(|| Pictures {
-    slimes: [flashing("slime"), flashing("red-slime")],
-    queen: flashing("queen"),
-    heart: picture("heart"),
-    big_heart: picture("big-heart"),
-});
-
-#[derive(Debug, Default)]
-pub struct Scenes;
-
-impl QuestScenes for Scenes {
-    type Action = core::convert::Infallible;
-
-    fn run_module(
-        runner: &mut IntegratedGame<'_, '_, Host<'_, Self>>,
-        game: &mut Game<'_>,
-        _module: u8,
-    ) {
-        stage::begin(runner, game, &beginning());
-    }
-
-    fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
-        let (x, y) = game.memory().character_place(slot);
-        let pictures = &*PICTURES;
-        let moment = usize::from(game.scene().frame / 12 % 2);
-        let feet = (x + 8, y + 16);
-        match kind {
-            SLIME | RED_SLIME => {
-                let body = &pictures.slimes[usize::from(kind)][moment];
-                stage::stand_hit(game, slot, body, feet);
-            }
-            QUEEN => stage::stand_hit(game, slot, &pictures.queen[moment], (x + 8, y + 24)),
-            HEART => stage::stand(game.bytes_mut(), &pictures.heart, (x + 8, y + 12)),
-            _ => stage::stand(game.bytes_mut(), &pictures.big_heart, (x + 8, y + 15)),
-        }
-        match kind {
-            SLIME => hop(host, game, slot, 48),
-            RED_SLIME => hop(host, game, slot, 64),
-            QUEEN => run_queen(host, game, slot),
-            _ => {
-                if stage::is_taken(host, game, slot) {
-                    let state = game.bytes_mut();
-                    if kind == BIG_HEART {
-                        state.add_amount(Amount::MaxHealth, stage::HEART);
-                        stage::heal(state, i64::MAX / 2);
-                    }
-                    stage::heal(state, stage::HEART);
-                }
-            }
-        }
-    }
-
-    /// Every other slime leaves a heart.
-    fn finish_sprite_death(
-        _host: &mut Host<'_, Self>,
-        game: &mut Game<'_>,
-        slot: usize,
-        kind: u8,
-    ) -> bool {
-        const KILLED: u64 = 1;
-        if !matches!(kind, SLIME | RED_SLIME) {
-            return false;
-        }
-        let state = game.bytes_mut();
-        state.add_number(KILLED, 1);
-        if state.number(KILLED) % 2 != 0 {
-            return false;
-        }
-        game.set_sprite_kind(slot, HEART);
-        game.set_sprite_state(slot, 8);
-        true
-    }
-
-    fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {
-        stage::end_turn(game, &beginning());
-        let state = game.bytes_mut();
-        if state.current_land().is_none() {
-            return;
-        }
-        open_gates(state);
-        show_queen_health(state);
-        if queen_is_gone(state) {
-            stage::win(game, 1);
-        }
-    }
-}
-
-fn beginning() -> Beginning {
-    let (_, start) = find("@")[0];
-    Beginning {
-        arrival: Arrival {
-            land: 0,
-            place: standing_on(start),
-        },
-        hearts: 5,
-        song: sounds::GARDEN_SONG,
-        greeting: 0,
-    }
-}
-
-/// She chases the hero and sends a slime every ten seconds.
-fn run_queen(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize) {
-    const BETWEEN: u64 = 600;
-    const SPEED: u8 = 12;
-    let delay = Delay::Character(CharacterDelay::Main, slot as u8);
-    if stage::is_playing(game.memory()) && game.memory().delay(delay) == 0 {
-        game.bytes_mut().set_delay(delay, BETWEEN);
-        let slimes = (0..16).filter(|&slot| {
-            let slime = game.sprite(slot);
-            slime.state() != 0 && slime.kind() == SLIME
-        });
-        if slimes.count() < 3 {
-            let mut queen = Sprite::new(game.bytes_mut(), host);
-            let slime =
-                queen.sprite_spawn_dynamically(slot, SLIME, &mut SpriteSpawnInfo::default());
-            if let Ok(slime) = usize::try_from(slime) {
-                let place = game.memory().character_place(slot);
-                game.bytes_mut().place_character(slime, place);
-            }
-        }
-    }
-    game.set_sprite_scratch_a(slot, SPEED);
-    live(host, game, slot, |mind| mind.beetle(slot));
-}
-
-/// Slimes hop after the hero from the start.
-fn hop(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, slot: usize, speed: u8) {
-    const HOPS: u8 = 3;
-    if game.sprite(slot).field(STAGE) != HOPS {
-        game.set_sprite_field(slot, STAGE, HOPS);
-        game.set_sprite_head_direction(slot, 16);
-    }
-    live(host, game, slot, |mind| mind.slime(slot, speed));
 }
 
 /// The gate below each row opens once everyone below it is gone.
 fn open_gates(state: &mut GameState) {
-    for (_, place) in find("G") {
+    for (_, place) in spots("G") {
         if state.land_tile(place) != Some(GARDEN.tiles.gate) {
             continue;
         }
-        let mut below = GARDEN.inhabitants.iter().filter(|someone| {
-            matches!(someone.kind, SLIME | RED_SLIME) && someone.place.1 > place.1 * TILE_SIZE
-        });
+        let mut below = GARDEN
+            .inhabitants
+            .iter()
+            .filter(|someone| is_foe(someone.kind) && someone.place.1 > place.1 * TILE_SIZE);
         if below.all(|someone| state.is_gone(0, someone.number)) {
             state.set_land_tile(0, place, GARDEN.tiles.meadow.dirt[0]);
             stage::play(state, sounds::OPENED);
@@ -478,7 +340,7 @@ fn open_gates(state: &mut GameState) {
 
 /// Which of the three gardens a place is in, from the top.
 fn garden_of((_, y): (i64, i64)) -> usize {
-    let mut gates: Vec<_> = find("G").into_iter().map(|(_, (_, row))| row).collect();
+    let mut gates: Vec<_> = spots("G").into_iter().map(|(_, (_, row))| row).collect();
     gates.dedup();
     gates
         .into_iter()
@@ -486,30 +348,12 @@ fn garden_of((_, y): (i64, i64)) -> usize {
         .count()
 }
 
-fn queen_slot(state: &GameState) -> Option<usize> {
-    let present = |slot: &usize| {
-        let place = |table: at::Field| state.get_u8(table + *slot);
-        place(at::SPRITE_STATE) == 9 && place(at::SPRITE_TYPE) == QUEEN
-    };
-    (0..16).find(present)
-}
-
-fn show_queen_health(state: &mut GameState) {
-    let Some(slot) = queen_slot(state) else {
-        return;
-    };
-    let health = state.amount(Amount::CharacterHealth(slot as u8));
-    let whole = (health, QUEEN_HEALTH);
-    panel::show_bar(state, (66, 206, 124), whole, [186, 90, 220]);
-    stage::write(state, &format!("Queen {health}"), 66, 194, stage::LIGHT);
-}
-
 #[must_use]
 pub fn queen_is_gone(state: &GameState) -> bool {
     let queen = GARDEN
         .inhabitants
         .iter()
-        .find(|someone| someone.kind == QUEEN);
+        .find(|someone| someone.kind == kind_of(b'Q'));
     queen.is_some_and(|queen| state.is_gone(0, queen.number))
 }
 
@@ -528,11 +372,11 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
         .collect();
     present.retain(|&(_, (x, y))| pilot::can_reach(state, ((x + 8) / 16, (y + 8) / 16)));
     present.sort_by_key(|&(_, place)| far(place));
-    let things = |kind: &u8| *kind == BIG_HEART || low && *kind == HEART;
+    let things = |kind: &u8| *kind == kind_of(b'h') || low && *kind == kind_of(b'+');
     if let Some((_, (x, y))) = present.iter().find(|(kind, _)| things(kind)) {
         return pilot::walk_to(state, ((x + 8) / 16, (y + 8) / 16), turn);
     }
-    let foe = |kind: &u8| matches!(*kind, SLIME | RED_SLIME | QUEEN);
+    let foe = |kind: &u8| is_foe(*kind);
     if let Some(&(_, place)) = present.iter().find(|(kind, _)| foe(kind)) {
         return pilot::fight(state, place, turn);
     }

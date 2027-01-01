@@ -1,14 +1,18 @@
-//! Everyone in the way: who they are, how strong, and what they do.
+//! Everyone on the isle and below it: who they are, how strong, and what they do.
 
-use z3_engine::game::Game;
+use z3_engine::characters::bodies::Gait;
+use z3_engine::game_state::GameState;
+use z3_engine::overworld::land::WidePlace;
+use z3_kit::adventure::Adventure;
+use z3_kit::cast::{Act, Cast, Guard, Kind, Lift, Rank, Size, kind, person};
 use z3_kit::dungeon::{fact as kept, show_way_out};
-use z3_kit::foes::{Act, Foes, Guard, Kind, Lift, Rank, Size, kind};
+use z3_kit::partner::Partner;
 use z3_kit::stage::tile_of;
 use z3_kit::things::{self, What};
 
 use super::dungeon::DUNGEONS;
 use super::hero::GEAR;
-use super::{ADVENTURE, fact, rulers, words};
+use super::{fact, rulers, talk, words};
 
 const fn strong(kind: Kind, title: &'static str) -> Kind {
     Kind {
@@ -94,38 +98,51 @@ const KINDS: &[Kind] = &[
             (4, 3, 6),
         )
     },
+    person(ELDER, "elder", Act::Talk(&talk::ELDER)),
+    person(SMITH, "smith", Act::Talk(&talk::SMITH)),
+    person(MERCHANT, "merchant", Act::Talk(&talk::MERCHANT)),
+    person(VILLAGER, "villager", Act::Talk(&talk::VILLAGER)),
+    person(HOODED, "hooded", Act::Talk(&talk::HOODED)),
+    person(WANDERER, "villager", Act::Talk(&talk::WANDERER)),
+    person(STRAY, "penguin", Act::Join(&PIP, words::PIP)),
 ];
 
-/// Numbers of the kinds that belong to the village.
-pub const FOLK: u8 = 32;
+/// The letters of the village, which no plan of a dungeon has.
+pub const ELDER: u8 = b'1';
+pub const SMITH: u8 = b'2';
+pub const MERCHANT: u8 = b'3';
+pub const VILLAGER: u8 = b'4';
+pub const HOODED: u8 = b'5';
+pub const WANDERER: u8 = b'6';
+pub const STRAY: u8 = b'7';
 
-pub static FOES: Foes = Foes::new(KINDS, &GEAR, &DUNGEONS, fact::FELLED);
+/// A penguin far from home, in colors of its own.
+pub static PIP: Partner = Partner::new(("penguin", 2), &Gait::LOOKS_LEFT, fact::PIP);
 
-/// Someone fell. Rulers leave what the story needs.
-pub fn fall(game: &mut Game<'_>, slot: usize, number: u8) {
-    let Some((dungeon, place)) = FOES.fall(game, slot, number) else {
+pub static CAST: Cast = Cast::armed(KINDS, &GEAR, &DUNGEONS);
+
+/// A ruler fell, and leaves what the story needs.
+pub fn on_ruler_fallen(state: &mut GameState, ruler: &Kind, place: WidePlace) {
+    if ruler.pictures == "king" {
+        state.set_flag(fact::KING_FELL, true);
+        return;
+    }
+    let Some((dungeon, works)) = DUNGEONS.current(state) else {
         return;
     };
-    let state = game.bytes_mut();
     // Not into a wall, and apart from each other.
-    let beside = |state: &_, away: i64| FOES.floor_near(state, (place.0 + away, place.1));
-    match KINDS[usize::from(number)].pictures {
-        "king" => state.set_flag(fact::KING_FELL, true),
-        "beast" => {
-            state.set_flag(kept::fell(dungeon), true);
-            ADVENTURE.say_next(state, words::BEAST_FELL);
-            let heart = beside(state, 0);
-            things::add(state, What::BigHeart, heart, (0, 0));
-        }
-        _ => {
-            state.set_flag(kept::fell(dungeon), true);
-            let (heart, shard) = (beside(state, -14), beside(state, 14));
-            things::add(state, What::BigHeart, heart, (0, 0));
-            things::add(state, What::Shard, shard, (0, 0));
-            let works = &DUNGEONS.0[dungeon];
-            if let Some(room) = works.plan.room_at(tile_of(place)) {
-                show_way_out(state, dungeon, works, room);
-            }
-        }
+    let beside = |state: &_, away: i64| CAST.floor_near(state, (place.0 + away, place.1));
+    state.set_flag(kept::fell(dungeon), true);
+    if ruler.pictures == "beast" {
+        Adventure::say_next(state, words::BEAST_FELL);
+        let heart = beside(state, 0);
+        things::add(state, What::BigHeart, heart, (0, 0));
+        return;
+    }
+    let (heart, shard) = (beside(state, -14), beside(state, 14));
+    things::add(state, What::BigHeart, heart, (0, 0));
+    things::add(state, What::Shard, shard, (0, 0));
+    if let Some(room) = works.plan.room_at(tile_of(place)) {
+        show_way_out(state, dungeon, works, room);
     }
 }

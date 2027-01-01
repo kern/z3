@@ -1,10 +1,11 @@
 //! What the hero carries: four weapons besides the sword, magic and potions.
 
 use z3_engine::game_state::GameState;
+use z3_kit::adventure::Adventure;
 use z3_kit::gear::{Gear, Numbers, Weapon};
 use z3_kit::things::What;
 
-use super::{ADVENTURE, fact, words};
+use super::{fact, words};
 
 pub const SUN_BOW: u8 = 0;
 pub const FROST_STAR: u8 = 1;
@@ -60,8 +61,8 @@ pub static GEAR: Gear = Gear {
 fn find(state: &mut GameState, what: What) {
     if what == What::Shard {
         state.add_number(fact::SHARDS, 1);
-        ADVENTURE.say_next(state, words::GOT_SHARD);
+        Adventure::say_next(state, words::GOT_SHARD);
     } else {
-        ADVENTURE.say_next(state, words::GOT_HEART);
+        Adventure::say_next(state, words::GOT_HEART);
     }
 }

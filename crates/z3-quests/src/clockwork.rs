@@ -2,34 +2,54 @@
 //! for good. The clocks run far longer than a byte of turns.
 
 use std::ops::Range;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
-use z3_engine::characters::sprite_state::SpriteInitialProperties;
-use z3_engine::drawing::artwork::Image;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::overworld::land::{Arrival, Ground, Land, TILE_SIZE, Tile, TilePlace};
-use z3_engine::quest::{ActiveQuest, Quest};
-use z3_engine::scenes::QuestScenes;
-use z3_engine::turn::integration::IntegratedGame;
+use z3_engine::overworld::land::{Arrival, Ground, Land as _, TILE_SIZE, Tile, TilePlace};
 
+use z3_kit::adventure::Adventure;
+use z3_kit::cast::{Cast, Find, find};
 use z3_kit::grid::Grid;
 use z3_kit::masonry::{Lip, Masonry};
-use z3_kit::sheet::{picture, pictures};
-use z3_kit::stage::{self, Beginning, Host, facts, standing_on};
+use z3_kit::sheet::picture;
+use z3_kit::stage::{self, Beginning, facts, standing_on};
+use z3_kit::tale::{Tale, Told};
 use z3_kit::terrain::Looks;
 use z3_kit::{pilot, sounds};
 
-pub const QUEST: ActiveQuest = ActiveQuest::new(&ClockworkPaths);
+mod words {
+    z3_kit::words! {
+        GREETING = "Step on a plate and its\n\
+    bridge appears - but only\n\
+    until its clock runs out!";
+        DONE = "The great clock runs\n\
+    again, and every bridge\n\
+    is here to stay.";
+    }
+}
 
-const GREETING: &str = "Step on a plate and its\n\
-bridge appears - but only\n\
-until its clock runs out!";
-const DONE: &str = "The great clock runs\n\
-again, and every bridge\n\
-is here to stay.";
+static CAST: Cast = Cast::new(&[find(b'*', "gear", 16, Find::Token)], 1);
 
-const GEAR: u8 = 0;
+static ADVENTURE: LazyLock<Adventure> = LazyLock::new(|| Adventure {
+    words: words::ALL,
+    is_won: is_at_the_clock,
+    won: words::DONE,
+    ..Adventure::on(
+        "Clockwork Paths",
+        || &WORKS.grid,
+        Beginning {
+            arrival: Arrival {
+                land: 0,
+                place: standing_on(spots(b'@')[0]),
+            },
+            hearts: 5,
+            song: sounds::CLOCKWORK_SONG,
+            greeting: words::GREETING,
+        },
+        &CAST,
+    )
+});
 
 /// `#` wall, `.` floor, ` ` pit, `@` hero, `1` to `3` plates, `a` to `c`
 /// their bridges, `*` gears, `P` pillars that reach into the tile below, `D` the door that three gears open, `E` the
@@ -70,17 +90,10 @@ const MAP: [&str; 34] = [
     "##########################",
     "##########################",
 ];
+const WIDE: i64 = MAP[0].len() as i64;
 const GEARS: i64 = 3;
 /// Turns that each bridge stays.
 const TIMES: [u64; 3] = [480, 540, 540];
-
-#[must_use]
-pub fn content() -> Vec<u8> {
-    stage::content(&[GREETING, DONE])
-}
-
-/// Columns of the map.
-const WIDE: i64 = 26;
 
 fn letter((column, row): TilePlace) -> u8 {
     let line = usize::try_from(row).ok().and_then(|row| MAP.get(row));
@@ -89,7 +102,7 @@ fn letter((column, row): TilePlace) -> u8 {
     letter.copied().unwrap_or(b'#')
 }
 
-fn find(wanted: u8) -> Vec<TilePlace> {
+fn spots(wanted: u8) -> Vec<TilePlace> {
     let size = (0..MAP.len() as i64).flat_map(|row| (0..WIDE).map(move |column| (column, row)));
     size.filter(|&place| letter(place) == wanted).collect()
 }
@@ -122,8 +135,8 @@ static WORKS: LazyLock<Works> = LazyLock::new(|| {
         tiles: map,
         ..Grid::default()
     };
-    for (column, row) in find(b'*') {
-        grid.live_at(GEAR, (column * TILE_SIZE, row * TILE_SIZE), false);
+    for (column, row) in spots(b'*') {
+        grid.live_at(0, (column * TILE_SIZE, row * TILE_SIZE), false);
     }
     Works { grid, tiles }
 });
@@ -171,60 +184,20 @@ fn lay(looks: &mut Looks, tiles: &Tiles) -> Vec<Tile> {
     places.map(tile).collect()
 }
 
+pub type Scenes = Told<ClockworkPaths>;
+
 #[derive(Debug)]
-struct ClockworkPaths;
+pub struct ClockworkPaths;
 
-impl Quest for ClockworkPaths {
-    fn name(&self) -> &'static str {
-        "Clockwork Paths"
+impl Tale for ClockworkPaths {
+    fn adventure() -> &'static Adventure {
+        &ADVENTURE
     }
-    fn land(&self, land: u64) -> Option<&'static dyn Land> {
-        (land == 0).then(|| &WORKS.grid as &dyn Land)
+    fn run(game: &mut Game<'_>) {
+        run_plates(game.bytes_mut());
+        run_door(game.bytes_mut());
     }
-    fn room_is_lit(&self, _memory: &GameState, _room: u16) -> bool {
-        true
-    }
-    fn sprite_stats(&self, _kind: u8) -> SpriteInitialProperties {
-        stage::thing()
-    }
-}
-
-static GEAR_PICTURES: LazyLock<Vec<Arc<Image>>> = LazyLock::new(|| pictures("gear"));
-
-#[derive(Debug, Default)]
-pub struct Scenes;
-
-impl QuestScenes for Scenes {
-    type Action = core::convert::Infallible;
-
-    fn run_module(
-        runner: &mut IntegratedGame<'_, '_, Host<'_, Self>>,
-        game: &mut Game<'_>,
-        _module: u8,
-    ) {
-        stage::begin(runner, game, &beginning());
-    }
-
-    fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, _kind: u8) {
-        let (x, y) = game.memory().character_place(slot);
-        let image = &GEAR_PICTURES[usize::from(game.scene().frame / 10 % 2)];
-        stage::stand(game.bytes_mut(), image, (x + 8, y + 16));
-        if stage::is_taken(host, game, slot) {
-            let state = game.bytes_mut();
-            state.set_flag(facts::SAVE, true);
-        }
-    }
-
-    fn end_turn(_host: &mut Host<'_, Self>, game: &mut Game<'_>) {
-        stage::end_turn(game, &beginning());
-        if stage::is_playing(game.memory()) {
-            run_plates(game.bytes_mut());
-            run_door(game);
-        }
-        let state = game.bytes_mut();
-        if state.current_land().is_none() {
-            return;
-        }
+    fn show(state: &mut GameState) {
         let found = gears_found(state);
         stage::write(
             state,
@@ -246,23 +219,11 @@ impl QuestScenes for Scenes {
     }
 }
 
-fn beginning() -> Beginning {
-    Beginning {
-        arrival: Arrival {
-            land: 0,
-            place: standing_on(find(b'@')[0]),
-        },
-        hearts: 5,
-        song: sounds::CLOCKWORK_SONG,
-        greeting: 0,
-    }
-}
-
 fn run_plates(state: &mut GameState) {
     let tiles = &WORKS.tiles;
     let here = stage::hero_tile(state);
     for (number, turns) in (0..).zip(TIMES) {
-        let plates = find(b'1' + number as u8);
+        let plates = spots(b'1' + number as u8);
         let left = state.clock(number);
         if plates.contains(&here) {
             if left == 0 {
@@ -281,7 +242,7 @@ fn run_plates(state: &mut GameState) {
             };
             state.set_land_tile(0, plate, pressed);
         }
-        for place in find(b'a' + number as u8) {
+        for place in spots(b'a' + number as u8) {
             let shown = if open {
                 tiles.bridge
             } else {
@@ -292,21 +253,21 @@ fn run_plates(state: &mut GameState) {
     }
 }
 
-fn run_door(game: &mut Game<'_>) {
-    let state = game.bytes_mut();
-    if gears_found(state) == GEARS {
-        for place in find(b'D') {
-            if state.land_tile(place) == Some(WORKS.tiles.door) {
-                state.set_land_tile(0, place, WORKS.tiles.floor);
-                stage::play(state, sounds::OPENED);
-            }
+fn run_door(state: &mut GameState) {
+    if gears_found(state) < GEARS {
+        return;
+    }
+    for place in spots(b'D') {
+        if state.land_tile(place) == Some(WORKS.tiles.door) {
+            state.set_land_tile(0, place, WORKS.tiles.floor);
+            stage::play(state, sounds::OPENED);
         }
     }
-    let (clock, here) = (find(b'E')[0], stage::hero_tile(state));
-    let near = (clock.0 - here.0).abs() + (clock.1 - here.1).abs() <= 1;
-    if near {
-        stage::win(game, 1);
-    }
+}
+
+fn is_at_the_clock(state: &GameState) -> bool {
+    let (clock, here) = (spots(b'E')[0], stage::hero_tile(state));
+    (clock.0 - here.0).abs() + (clock.1 - here.1).abs() <= 1
 }
 
 #[must_use]
@@ -337,7 +298,7 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
         left.find(|gear| rows.contains(&tile(gear.place).1))
             .map(|gear| tile(gear.place))
     };
-    let clock = find(b'E')[0];
+    let clock = spots(b'E')[0];
     let north = gear(6..8).unwrap_or((clock.0, clock.1 + 1));
     let across = |bridge: u64, plate: TilePlace, goal: TilePlace| {
         if state.clock(bridge) == 0 {

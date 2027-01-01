@@ -376,15 +376,16 @@ flashes in the original's colors, or tinted ones for a sheet's own characters.
 | Clockwork Paths (`clockwork.rs`) | Clocks, plates and tiles that change by the quest's own rules |
 | The Lamp Keeper (`lamp/`) | A room, an item, the menu and a message |
 
-To make one, start from `clockwork.rs`, the shortest: a `Quest` with the rules,
-a `Land` with the tiles, and `QuestScenes` with what characters do. Add it to
+To make one, start from `clockwork.rs`, the shortest: a `Cast` with everyone
+there, a `Land` with the tiles, an `Adventure` that names both, and a `Tale` with
+the few rules that are only its own. `tale.rs` answers the engine from those. Add it to
 `SHELF` in `shelf.rs`. The parts are in `z3-kit`: `stage.rs` has the hero's picture, hearts, saving and waking
 up after fainting; `terrain.rs` has borders and large pieces; `masonry.rs` draws walls, pits and water
-whose edges meet at every corner; `rooms/dungeon.rs` runs dungeons that are
+whose edges meet at every corner; `dungeon.rs` runs dungeons that are
 written as plans, with keys, doors, chests, braziers and traps, and
 `architect.rs` draws such plans; `chart.rs` shows the map of one; `natives/`
 has what more than a hundred of the original's creatures do, for any quest to give to its own;
-`foes.rs` picks from them, and `habits.rs` has the small moves in between; `things.rs` and `looks.rs` have what flies or lies
+`cast.rs` picks from them, and `habits.rs` has the small moves in between; `things.rs` and `looks.rs` have what flies or lies
 around; `gear.rs` runs weapons, magic and potions from a list of what the hero can
 find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `partner.rs` someone who goes
 with the hero; `panel.rs` shows what the hero
@@ -392,7 +393,7 @@ carries, and darkness; `pilot.rs` finds ways, so a test
 can play the quest to its end.
 
 For a whole adventure like The Hollow Crown there is more, and `crown/` shows how to
-fill it in: `foes.rs` takes a list of everyone in the way, with their pictures,
+fill it in: `cast.rs` takes a list of everyone, friend or foe, with their pictures,
 health and habits; `rulers.rs` has moves to put a dungeon's ruler together from, such
 as leaping, swooping, vanishing and spraying; `meadow.rs` has the ground outdoors, and
 `island.rs` makes an isle from a small map of letters, roads and buildings;

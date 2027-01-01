@@ -9,9 +9,10 @@ use z3_engine::overworld::land::WidePlace;
 use z3_engine::state::numbers::Amount;
 
 use crate::art::{self, Color, shade};
+use crate::cast::Cast;
 use crate::chart;
 use crate::dungeon::{self, Works, fact};
-use crate::foes::Foes;
+
 use crate::gear::Gear;
 use crate::looks;
 use crate::sheet::picture;
@@ -113,8 +114,8 @@ pub fn show_gear(state: &mut GameState, gear: &Gear) {
 }
 
 /// The health of the strong one who fights the hero.
-pub fn show_champion(state: &mut GameState, foes: &Foes) {
-    if let Some((kind, health)) = foes.champion(state) {
+pub fn show_champion(state: &mut GameState, cast: &Cast) {
+    if let Some((kind, health)) = cast.champion(state) {
         show_bar(state, (40, 206, 140), (health, kind.health), [214, 52, 60]);
         write(state, kind.title, 40, 194, LIGHT);
     }
