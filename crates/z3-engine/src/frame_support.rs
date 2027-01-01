@@ -169,14 +169,14 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
         r,
         at::TRANSFER_SOURCE_ADDR_3,
         at::TRANSFER_SOURCE_ADDR_0,
-        LINK_TRANSFER_SOURCES1[usize::from(r.get_u16(at::LINK_TRANSFER_GRAPHICS_INDEX) >> 1)],
+        LINK_TRANSFER_SOURCES1[usize::from(r.drawing().hero_picture >> 1)],
         0x200,
     );
     set_pair(
         r,
         at::TRANSFER_SOURCE_ADDR_4,
         at::TRANSFER_SOURCE_ADDR_1,
-        LINK_TRANSFER_SOURCES2[usize::from(r.get_u16(at::LINK_TRANSFER_GRAPHICS_INDEX) >> 1)],
+        LINK_TRANSFER_SOURCES2[usize::from(r.drawing().hero_picture >> 1)],
         0x200,
     );
     r.set_u16(
@@ -191,13 +191,13 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
         r,
         at::TRANSFER_SOURCE_ADDR_6,
         at::TRANSFER_SOURCE_ADDR_11,
-        LINK_TRANSFER_SOURCES4[usize::from(r.get_u8(at::LINK_TRANSFER_VAR3) >> 1)],
+        LINK_TRANSFER_SOURCES4[usize::from(r.drawing().sword_picture >> 1)],
         0x180,
     );
-    let d7 = if r.get_u8(at::LINK_TRANSFER_VAR4) == 0x8b {
+    let d7 = if r.drawing().shield_picture == 0x8b {
         0xe099
     } else {
-        LINK_TRANSFER_SOURCES5[usize::from(r.get_u8(at::LINK_TRANSFER_VAR4) >> 1)]
+        LINK_TRANSFER_SOURCES5[usize::from(r.drawing().shield_picture >> 1)]
     };
     set_pair(
         r,
@@ -206,7 +206,7 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
         d7,
         0xc0,
     );
-    let v5 = r.get_u8(at::LINK_TRANSFER_VAR5);
+    let v5 = r.drawing().item_picture;
     let d8 = LINK_TRANSFER_SOURCES6[usize::from(v5)];
     set_pair(
         r,

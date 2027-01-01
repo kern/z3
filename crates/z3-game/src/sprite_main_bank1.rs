@@ -769,7 +769,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         health: [u8; 2],
         flags: Option<[u8; 2]>,
     ) {
-        let i = usize::from(self.game.get_u8(at::IS_IN_DARK_WORLD) != 0);
+        let i = usize::from(self.game.cast().in_second_world != 0);
         self.game.set_sprite_bump_damage(k, damage[i]);
         self.game.set_sprite_health(k, health[i]);
         if let Some(flags) = flags {
@@ -992,7 +992,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_prep_octorok(&mut self, k: usize) {
         const BUMP_DAMAGE: [u8; 2] = [3, 5];
         const HEALTH: [u8; 2] = [2, 4];
-        let j = usize::from(self.game.get_u8(at::IS_IN_DARK_WORLD) != 0);
+        let j = usize::from(self.game.cast().in_second_world != 0);
         self.game.set_sprite_health(k, HEALTH[j]);
         self.game.set_sprite_bump_damage(k, BUMP_DAMAGE[j]);
         let delay = self.runtime.random_number(self.game) & 127;
@@ -1105,17 +1105,15 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_prep_small_key(&mut self, k: usize) {
         self.game.set_sprite_subtype(k, 0xff);
-        let die_action = self.game.get_u8(at::ROOM_ITEM_NUMBER);
+        let die_action = self.game.room().item_number;
         self.game.set_sprite_death_action(k, die_action);
-        self.game
-            .set_u8(at::ROOM_ITEM_NUMBER, die_action.wrapping_add(1));
+        self.game.room_mut().item_number = die_action.wrapping_add(1);
     }
 
     pub fn sprite_prep_key_set_item_drop(&mut self, k: usize) {
-        let die_action = self.game.get_u8(at::ROOM_ITEM_NUMBER);
+        let die_action = self.game.room().item_number;
         self.game.set_sprite_death_action(k, die_action);
-        self.game
-            .set_u8(at::ROOM_ITEM_NUMBER, die_action.wrapping_add(1));
+        self.game.room_mut().item_number = die_action.wrapping_add(1);
     }
 
     pub fn sprite_return_if_boss_finished(&mut self, k: usize) -> bool {
@@ -1247,8 +1245,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.runtime.decode_animated_sprite_tile(self.game, 0x0e);
             }
         } else {
-            let j = self.game.get_u8(at::ROOM_ITEM_NUMBER);
-            self.game.set_u8(at::ROOM_ITEM_NUMBER, j.wrapping_add(1));
+            let j = self.game.room().item_number;
+            self.game.room_mut().item_number = j.wrapping_add(1);
             self.game.set_sprite_death_action(k, j);
             if self.game.room().progress & DASH_ITEM_MASK[usize::from(j)] != 0 {
                 self.game.set_sprite_state(k, 0);
@@ -1359,12 +1357,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         }
         self.game.set_sprite_main_delay(k, 255);
-        self.game.set_u8(
-            at::GARNISH_OVERWRITE_CURSOR,
-            self.game
-                .get_u8(at::GARNISH_OVERWRITE_CURSOR)
-                .wrapping_add(1),
-        );
+        self.game.cast_mut().next_garnish = self.game.cast().next_garnish.wrapping_add(1);
         self.sprite_prep_move_down_8px_right_8px(k);
     }
 
@@ -1524,7 +1517,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.game.set_sprite_graphics(k, 0);
         self.game.set_sprite_scratch_d(k, 3);
         self.sprite_prep_move_down_8px_right_8px(k);
-        let j = usize::from(self.game.get_u8(at::IS_IN_DARK_WORLD) != 0);
+        let j = usize::from(self.game.cast().in_second_world != 0);
         self.game.set_sprite_cel_flags(k, CEL_FLAGS[j]);
     }
 
@@ -1668,7 +1661,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const A: [u8; 8] = [0, 1, 1, 1, 2, 2, 2, 2];
         const XV: [i8; 2] = [-8, 12];
         const FLAGS4: [u8; 2] = [0x1c, 0x15];
-        self.game.set_u8(at::HIT_STREAK, 0);
+        self.game.cast_mut().hit_streak = 0;
         self.game
             .set_sprite_y_low(k, self.game.sprite(k).y_low().wrapping_sub(9));
         for i in (1..8).rev() {
@@ -3222,7 +3215,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_subtype(k, 255);
                 self.body().sprite_check_tile_collision2(k);
                 self.game.set_sprite_subtype(k, 0);
-                let t = self.game.get_u8(at::SPRITE_TILETYPE);
+                let t = self.game.cast().tile_kind;
                 if t == 0 {
                     self.game.set_sprite_scratch_c(k, 0);
                     self.game.set_sprite_ignore_projectile(k, 0);
@@ -3648,7 +3641,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             } else {
                 self.runtime.draw_single_large(self.game, k);
                 let world = u8::from(self.game.scene().indoors != 0)
-                    + u8::from(self.game.get_u8(at::IS_IN_DARK_WORLD) != 0);
+                    + u8::from(self.game.cast().in_second_world != 0);
                 let character = CHARACTER[scenery + if world >= 2 { 6 } else { 0 }];
                 self.runtime.set_cel_piece_character_and_low_flags(
                     self.game,
@@ -3866,10 +3859,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     self.game.set_sprite_ai_state(k, 1);
                     self.game
                         .set_sprite_scratch_d(k, self.game.sprite(k).scratch_d().wrapping_add(1));
-                    self.game.set_u8(
-                        at::ANIMALS_LEAVING,
-                        self.game.get_u8(at::ANIMALS_LEAVING).wrapping_add(1),
-                    );
+                    self.game.cast_mut().animals_leave =
+                        self.game.cast().animals_leave.wrapping_add(1);
                     self.game.set_sprite_main_delay(k, 176);
                     self.game.hero_mut().is_held = 1;
                 }
@@ -4617,7 +4608,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_initialize_secondary_item_minigame(&mut self, what: u8) {
-        self.game.set_u8(at::IS_ARCHER_OR_SHOVEL_GAME, what);
+        self.game.hero_mut().plays_game = what;
         self.runtime.link_reset_properties_c(self.game);
         for k in (0..5).rev() {
             let kind = self.game.ancilla(k).kind();
@@ -4852,8 +4843,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         let d = usize::from(self.game.sprite(k).scratch_d());
         let g = usize::from(self.game.sprite(k).graphics());
         let j = d * 2 + g;
-        self.game.set_u8(at::LINK_TRANSFER_VAR3, UPPER[j]);
-        self.game.set_u8(at::LINK_TRANSFER_VAR4, LOWER[j]);
+        self.game.drawing_mut().sword_picture = UPPER[j];
+        self.game.drawing_mut().shield_picture = LOWER[j];
         let s = d * 12 + g * 6;
         self.runtime.draw_multiple(self.game, k, &D[s..s + 6]);
         if d != 0 && d != 3 {
@@ -5128,7 +5119,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.runtime
                 .overworld_read_tile_attribute(self.game, x >> 3, y)
         };
-        self.game.set_u8(at::SPRITE_TILETYPE, tile);
+        self.game.cast_mut().tile_kind = tile;
         SPRITE_SIMPLIFIED_TILE_ATTRIBUTE[usize::from(tile)] >= 1
     }
 
@@ -6110,10 +6101,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         }
         if self.body().sprite_check_damage_to_link_same_layer(k) {
-            self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 1);
+            self.game.hero_mut().pulls_character = 1;
             self.game.set_sprite_scratch_a(k, 1);
         } else if self.game.sprite(k).scratch_a() != 0 {
-            self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
+            self.game.hero_mut().pulls_character = 0;
             if self.game.hero().carries & 1 != 0 {
                 self.game.set_sprite_state(k, 0);
                 self.runtime.rupee_pull_spawn_prize(self.game, k);
@@ -6128,14 +6119,14 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         }
         if self.body().sprite_check_damage_to_link_same_layer(k) {
-            self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 1);
+            self.game.hero_mut().pulls_character = 1;
             self.game.set_sprite_scratch_a(k, 1);
             return;
         }
         if self.game.sprite(k).scratch_a() == 0 {
             return;
         }
-        self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
+        self.game.hero_mut().pulls_character = 0;
         if self.game.hero().carries & 1 == 0 {
             return;
         }
@@ -6863,7 +6854,7 @@ mod tests {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
         let mut rt = Rt;
-        game.set_u8(at::IS_IN_DARK_WORLD, 1);
+        game.cast_mut().in_second_world = 1;
         let mut bank = SpriteMainBank1 {
             game: &mut game,
             runtime: &mut rt,

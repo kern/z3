@@ -2034,11 +2034,11 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         const X: [i8; 4] = [-18, -12, 12, 18];
         const Y: [i8; 4] = [16, 24, 24, 16];
         const TY: [u8; 3] = [0xd9, 0xda, 0xdb];
-        let killed = self.game.get_u8(at::NUM_SPRITES_KILLED);
+        let killed = self.game.cast().kills;
         if killed != 0 {
             let kind = if killed < 4 {
                 0
-            } else if self.game.get_u8(at::NUMBER_OF_TIMES_HURT_BY_SPRITES) != 0 {
+            } else if self.game.cast().hits_on_hero != 0 {
                 1
             } else {
                 2
@@ -2064,8 +2064,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 }
             }
         }
-        self.game.set_u8(at::NUM_SPRITES_KILLED, 0);
-        self.game.set_u8(at::NUMBER_OF_TIMES_HURT_BY_SPRITES, 0);
+        self.game.cast_mut().kills = 0;
+        self.game.cast_mut().hits_on_hero = 0;
     }
     pub fn digging_game_guy_draw(&mut self, k: usize) {
         const D: [DrawPiece; 9] = [

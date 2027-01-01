@@ -295,7 +295,7 @@ pub fn load_dungeon_room_rebuild_hud<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut
 pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::EnableForceBlank);
     r.area_mut().load_step = 0;
-    r.set_u8(at::DUNG_UNK6, 0);
+    r.room_mut().has_rails = 0;
     for a in [
         at::FOLLOWER_MARK,
         at::DRAW_STATE,
@@ -593,10 +593,10 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
     let method = r.hero().receipt_method;
     let (x, y) = if method == 1 {
         let y = ((chest_pos & 0x1f80) >> 4)
-            + i32::from(r.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY) & !0xff)
+            + i32::from(r.room().corner_y & !0xff)
             + i32::from(RECEIVE_ITEM_TAB2[j]);
         let x = ((chest_pos & 0x7e) << 2)
-            + i32::from(r.get_u16(at::DUNG_LOADE_BGOFFS_H_COPY) & !0xff)
+            + i32::from(r.room().corner_x & !0xff)
             + i32::from(RECEIVE_ITEM_TAB3[j]);
         (x, y)
     } else {
@@ -671,12 +671,8 @@ fn receive_new_item<H: MiscHooks>(
     let inset = if item.wide { 0 } else { 4 };
     let (x, y) = if method == 1 {
         (
-            ((chest_pos & 0x7e) << 2)
-                + i32::from(r.get_u16(at::DUNG_LOADE_BGOFFS_H_COPY) & !0xff)
-                + inset,
-            ((chest_pos & 0x1f80) >> 4)
-                + i32::from(r.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY) & !0xff)
-                - 4,
+            ((chest_pos & 0x7e) << 2) + i32::from(r.room().corner_x & !0xff) + inset,
+            ((chest_pos & 0x1f80) >> 4) + i32::from(r.room().corner_y & !0xff) - 4,
         )
     } else {
         r.sounds_mut().effect_b = link_calculate_sfx_pan(r) | 0xf;

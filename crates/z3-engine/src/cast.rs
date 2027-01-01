@@ -22,6 +22,19 @@ pub struct Cast {
     pub region_height: u16,
     pub room_x_high: u8,
     pub room_y_high: u8,
+    pub kills: u8,
+    pub hits_on_hero: u8,
+    pub luck: u8,
+    pub lucky_kills: u8,
+    pub hit_streak: u8,
+    pub damage_kind: u8,
+    pub next_garnish: u8,
+    pub borrowed_arrows: u8,
+    pub borrowed_arrows_gone: u8,
+    pub animals_leave: u8,
+    pub in_second_world: u8,
+    /// What the ground is where a character was last checked.
+    pub tile_kind: u8,
 }
 
 stored! { Cast, "cast";
@@ -38,4 +51,16 @@ stored! { Cast, "cast";
     SPRCOLL_Y_SIZE: region_height, u16;
     ROOM_ORIGIN_X_HIGH: room_x_high, u8;
     ROOM_ORIGIN_Y_HIGH: room_y_high, u8;
+    NUM_SPRITES_KILLED: kills, u8;
+    NUMBER_OF_TIMES_HURT_BY_SPRITES: hits_on_hero, u8;
+    ITEM_DROP_LUCK: luck, u8;
+    LUCK_KILL_COUNTER: lucky_kills, u8;
+    HIT_STREAK: hit_streak, u8;
+    DAMAGE_TYPE_DETERMINER: damage_kind, u8;
+    GARNISH_OVERWRITE_CURSOR: next_garnish, u8;
+    BORROWED_ARROWS_LEFT: borrowed_arrows, u8;
+    BORROWED_ARROWS_GONE: borrowed_arrows_gone, u8;
+    ANIMALS_LEAVING: animals_leave, u8;
+    IS_IN_DARK_WORLD: in_second_world, u8;
+    SPRITE_TILETYPE: tile_kind, u8;
 }

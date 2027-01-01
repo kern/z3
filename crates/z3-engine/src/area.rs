@@ -22,6 +22,10 @@ pub struct Area {
     pub special_entrance: u8,
     /// How far the loading of an area, a room or a map is.
     pub load_step: u8,
+    pub transition_timer: u8,
+    pub puzzle_progress: u16,
+    pub has_changed: u8,
+    pub last_world: u8,
 }
 
 stored! { Area, "area";
@@ -38,4 +42,8 @@ stored! { Area, "area";
     OVERWORLD_SCREEN_TRANS_DIR_BITS2: scrolls_towards, u16;
     TRIGGER_SPECIAL_ENTRANCE: special_entrance, u8;
     OVERWORLD_MAP_STATE: load_step, u8;
+    OW_COUNTDOWN_TRANSITION: transition_timer, u8;
+    AREA_PUZZLE_PROGRESS: puzzle_progress, u16;
+    FLAG_OVERWORLD_AREA_DID_CHANGE: has_changed, u8;
+    LAST_LIGHT_VS_DARK_WORLD: last_world, u8;
 }

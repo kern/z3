@@ -528,7 +528,7 @@ mod tests {
         game.set_controller_kind(0, 23);
         pot_trap(&mut game, 0);
         assert_eq!(game.controller_kind(0), 0);
-        assert_eq!(game.get_u8(at::TRAP_TRIGGERED), 1);
+        assert_eq!(game.room().trap_is_sprung, 1);
     }
 
     #[test]

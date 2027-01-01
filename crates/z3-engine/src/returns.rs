@@ -42,8 +42,8 @@ pub struct WayBack {
     pub main_tiles: u8,
     pub more_tiles: u8,
     pub characters: u8,
-    /// How the view moves on from this area.
-    pub shifts: [u16; 4],
+    /// How far the view had moved since the map was last extended.
+    pub since_strip: [u16; 4],
 }
 
 /// Where the hero last came in. They start here again after a fall into the
@@ -135,7 +135,7 @@ stored! { Returns, "returns";
     OVERWORLD_AREA_INDEX_EXIT + 37: from_room.main_tiles, u8;
     OVERWORLD_AREA_INDEX_EXIT + 38: from_room.more_tiles, u8;
     OVERWORLD_AREA_INDEX_EXIT + 39: from_room.characters, u8;
-    OVERWORLD_AREA_INDEX_EXIT + 42: from_room.shifts, [u16; 4];
+    OVERWORLD_AREA_INDEX_EXIT + 42: from_room.since_strip, [u16; 4];
     OVERWORLD_AREA_INDEX_SPEXIT: from_special_area.region, u16;
     OVERWORLD_AREA_INDEX_SPEXIT + 2: from_special_area.layers, u16;
     OVERWORLD_AREA_INDEX_SPEXIT + 4: from_special_area.view_y, u16;
@@ -152,7 +152,7 @@ stored! { Returns, "returns";
     OVERWORLD_AREA_INDEX_SPEXIT + 37: from_special_area.main_tiles, u8;
     OVERWORLD_AREA_INDEX_SPEXIT + 38: from_special_area.more_tiles, u8;
     OVERWORLD_AREA_INDEX_SPEXIT + 39: from_special_area.characters, u8;
-    OVERWORLD_AREA_INDEX_SPEXIT + 42: from_special_area.shifts, [u16; 4];
+    OVERWORLD_AREA_INDEX_SPEXIT + 42: from_special_area.since_strip, [u16; 4];
     BACK_SCROLL_X_CACHED: checkpoint.view_x, u16;
     BACK_SCROLL_Y_CACHED: checkpoint.view_y, u16;
     LINK_Y_COORD_CACHED: checkpoint.y, u16;
@@ -194,7 +194,7 @@ impl Game<'_> {
             main_tiles: look.main_tiles,
             more_tiles: look.more_tiles,
             characters: look.characters,
-            shifts: [0, 2, 4, 6].map(|offset| self.get_u16(at::OVERWORLD_UNK1 + offset)),
+            since_strip: camera.since_strip,
         }
     }
 
@@ -215,9 +215,7 @@ impl Game<'_> {
         camera.follow_x_high = way.follow_x.wrapping_sub(2);
         camera.bounds_y = way.bounds;
         camera.targets = way.targets;
-        for (index, &shift) in way.shifts.iter().enumerate() {
-            self.set_u16(at::OVERWORLD_UNK1 + index * 2, shift);
-        }
+        camera.since_strip = way.since_strip;
         self.set_u8(at::AUX_TILE_THEME, way.theme);
         let look = self.look_mut();
         look.main_tiles = way.main_tiles;

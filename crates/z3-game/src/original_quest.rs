@@ -988,7 +988,7 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
             if game.get_u8(at::SAVE_OW_EVENT_INFO + 7) & 0x20 != 0 {
                 return false;
             }
-            let progress = game.get_u16(at::AREA_PUZZLE_PROGRESS);
+            let progress = game.area().puzzle_progress;
             let expected = if progress == 0xffff {
                 None
             } else {
@@ -998,7 +998,7 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
                 let sounds = game.sounds_mut();
                 (sounds.effect_a, sounds.effect_b) = (0x0, 0x2d);
                 let progress = progress.wrapping_add(2);
-                game.set_u16(at::AREA_PUZZLE_PROGRESS, progress);
+                game.area_mut().puzzle_progress = progress;
                 if progress == 6 {
                     let sounds = game.sounds_mut();
                     (sounds.effect_a, sounds.effect_b) = (0x0, 0x1b);
@@ -1009,12 +1009,12 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
             } else {
                 let sounds = game.sounds_mut();
                 (sounds.effect_a, sounds.effect_b) = (0x3c, 0x0);
-                game.set_u16(at::AREA_PUZZLE_PROGRESS, 0xffff);
+                game.area_mut().puzzle_progress = 0xffff;
             }
         }
         98 => {
-            let progress = game.get_u16(at::AREA_PUZZLE_PROGRESS).wrapping_add(1);
-            game.set_u16(at::AREA_PUZZLE_PROGRESS, progress);
+            let progress = game.area().puzzle_progress.wrapping_add(1);
+            game.area_mut().puzzle_progress = progress;
             if progress == 22 {
                 let event = game.get_u8(at::SAVE_OW_EVENT_INFO + 0x62) | 0x20;
                 game.set_u8(at::SAVE_OW_EVENT_INFO + 0x62, event);

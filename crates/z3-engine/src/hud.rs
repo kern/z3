@@ -768,29 +768,20 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn super_bomb_indicator(&mut self) {
-        if self.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK1) == 0 {
-            if self.game.get_i8(at::SUPER_BOMB_INDICATOR_UNK2) < 0 {
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 0xff);
+        if self.game.companion().bomb_frames == 0 {
+            if self.game.companion().bomb_seconds.cast_signed() < 0 {
+                self.game.companion_mut().bomb_seconds = 0xff;
                 self.remove_super_bomb_indicator();
                 return;
             }
-            self.game.set_u8(
-                at::SUPER_BOMB_INDICATOR_UNK2,
-                self.game
-                    .get_u8(at::SUPER_BOMB_INDICATOR_UNK2)
-                    .wrapping_sub(1),
-            );
-            self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 62);
+            self.game.companion_mut().bomb_seconds =
+                self.game.companion().bomb_seconds.wrapping_sub(1);
+            self.game.companion_mut().bomb_frames = 62;
         }
-        self.game.set_u8(
-            at::SUPER_BOMB_INDICATOR_UNK1,
-            self.game
-                .get_u8(at::SUPER_BOMB_INDICATOR_UNK1)
-                .wrapping_sub(1),
-        );
-        let value = self.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2);
+        self.game.companion_mut().bomb_frames = self.game.companion().bomb_frames.wrapping_sub(1);
+        let value = self.game.companion().bomb_seconds;
         if (value as i8) < 0 {
-            self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 0xff);
+            self.game.companion_mut().bomb_seconds = 0xff;
             self.remove_super_bomb_indicator();
             return;
         }

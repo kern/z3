@@ -447,7 +447,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
     pub fn sprite_7a_agahnim(&mut self, k: usize) {
         self.agahnim_draw(k);
-        let is_last = self.game.get_u8(at::IS_IN_DARK_WORLD) != 0;
+        let is_last = self.game.cast().in_second_world != 0;
         self.mind().warlock(k, 0x7b, is_last, &mut |mind, k, what| {
             SpriteMainBank2b::of(mind).agahnim_does(k, what);
         });
@@ -1077,7 +1077,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                         3
                     },
                 );
-                if self.game.get_u8(at::ANIMALS_LEAVING) != 0 {
+                if self.game.cast().animals_leave != 0 {
                     self.game.set_sprite_ai_state(k, 1);
                     self.game.set_sprite_scratch_d(k, (d as u8) ^ 1);
                     self.game
@@ -1651,7 +1651,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn shopkeeper_standard_clerk(&mut self, k: usize) {
-        let dark = self.game.get_u8(at::IS_IN_DARK_WORLD) != 0;
+        let dark = self.game.cast().in_second_world != 0;
         if dark {
             self.body().cel_allocate_defer_to_player(k);
             self.runtime.draw_single_large(self.game, k);
@@ -2142,7 +2142,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         match self.game.sprite(k).ai_state() {
             0 => {
                 self.game.set_sprite_graphics(k, 3);
-                if self.game.get_u8(at::ANIMALS_LEAVING) != 0 {
+                if self.game.cast().animals_leave != 0 {
                     self.game.set_sprite_ai_state(k, 1);
                     let nd = self.game.sprite(k).scratch_d() ^ 1;
                     self.game.set_sprite_scratch_d(k, nd);
@@ -3935,8 +3935,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 if self.body().sprite_return_if_inactive(k) {
                     return;
                 }
-                let no_drag = self.game.get_u16(at::DRAG_PLAYER_X) == 0
-                    && self.game.get_u16(at::DRAG_PLAYER_Y) == 0;
+                let no_drag = self.game.hero().dragged_x == 0 && self.game.hero().dragged_y == 0;
                 if no_drag
                     && (self.game.hero().pit_state.wrapping_sub(2) as i8) < 0
                     && self.body().sprite_check_damage_to_link_ignore_layer(k)
@@ -3966,18 +3965,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                         }
                         if self.game.room().number.to_le_bytes()[0] != 36 {
                             let d = self.game.sprite(k).scratch_d() as usize;
-                            self.game.set_u16(
-                                at::DRAG_PLAYER_X,
-                                self.game
-                                    .get_u16(at::DRAG_PLAYER_X)
-                                    .wrapping_add_signed(DX[d] as i16),
-                            );
-                            self.game.set_u16(
-                                at::DRAG_PLAYER_Y,
-                                self.game
-                                    .get_u16(at::DRAG_PLAYER_Y)
-                                    .wrapping_add_signed(DY[d] as i16),
-                            );
+                            self.game.hero_mut().dragged_x =
+                                self.game.hero().dragged_x.wrapping_add_signed(DX[d] as i16);
+                            self.game.hero_mut().dragged_y =
+                                self.game.hero().dragged_y.wrapping_add_signed(DY[d] as i16);
                             self.body().sprite_move_xy(k);
                             self.somaria_platform_drag_link(k);
                         } else {
@@ -4116,8 +4107,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             let x = (old & !7).wrapping_add(4);
             let t = x.wrapping_sub(old);
             if t != 0 {
-                self.game
-                    .set_u16(at::DRAG_PLAYER_X, (t as i8 as i16) as u16);
+                self.game.hero_mut().dragged_x = (t as i8 as i16) as u16;
                 self.game.set_sprite_x_low(k, x);
             }
         }
@@ -4128,8 +4118,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             let y = (old & !7).wrapping_add(4);
             let t = y.wrapping_sub(old);
             if t != 0 {
-                self.game
-                    .set_u16(at::DRAG_PLAYER_Y, (t as i8 as i16) as u16);
+                self.game.hero_mut().dragged_y = (t as i8 as i16) as u16;
                 self.game.set_sprite_y_low(k, y);
             }
         }
@@ -4148,12 +4137,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             .wrapping_sub(self.game.hero().x);
         if x != 0 {
             let d = if x & 0x8000 != 0 { -1 } else { 1 };
-            self.game.set_u16(
-                at::DRAG_PLAYER_X,
-                self.game
-                    .get_u16(at::DRAG_PLAYER_X)
-                    .wrapping_add_signed(d as i16),
-            );
+            self.game.hero_mut().dragged_x =
+                self.game.hero().dragged_x.wrapping_add_signed(d as i16);
         }
         let y = self
             .game
@@ -4163,12 +4148,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             .wrapping_sub(self.game.hero().y);
         if y != 0 {
             let d = if y & 0x8000 != 0 { -1 } else { 1 };
-            self.game.set_u16(
-                at::DRAG_PLAYER_Y,
-                self.game
-                    .get_u16(at::DRAG_PLAYER_Y)
-                    .wrapping_add_signed(d as i16),
-            );
+            self.game.hero_mut().dragged_y =
+                self.game.hero().dragged_y.wrapping_add_signed(d as i16);
         }
     }
 
@@ -4233,10 +4214,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 let ly = self.game.hero().y;
                 let [xl, xh] = lx.to_le_bytes();
                 let [yl, yh] = ly.to_le_bytes();
-                self.game.set_u8(at::LINK_X_COORD_SAFE_RETURN_LO, xl);
-                self.game.set_u8(at::LINK_X_COORD_SAFE_RETURN_HI, xh);
-                self.game.set_u8(at::LINK_Y_COORD_SAFE_RETURN_LO, yl);
-                self.game.set_u8(at::LINK_Y_COORD_SAFE_RETURN_HI, yh);
+                self.game.hero_mut().safe_x_low = xl;
+                self.game.hero_mut().safe_x_high = xh;
+                self.game.hero_mut().safe_y_low = yl;
+                self.game.hero_mut().safe_y_high = yh;
                 loop {
                     self.game
                         .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_add(1));
@@ -4281,13 +4262,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     .game
                     .hero()
                     .x_low()
-                    .wrapping_sub(self.game.get_u8(at::LINK_X_COORD_SAFE_RETURN_LO))
+                    .wrapping_sub(self.game.hero().safe_x_low)
                     .cast_signed();
                 self.game.hero_mut().step_y = self
                     .game
                     .hero()
                     .y_low()
-                    .wrapping_sub(self.game.get_u8(at::LINK_Y_COORD_SAFE_RETURN_LO))
+                    .wrapping_sub(self.game.hero().safe_y_low)
                     .cast_signed();
                 let d = self.game.sprite(k).scratch_d() as usize;
                 self.game.hero_mut().last_direction = DIRS[d];

@@ -1,7 +1,6 @@
 //! Effects any character or object can use: splashes, debris, keys, bombs.
 
 use crate::characters::props;
-use crate::fields as at;
 use crate::game::Game;
 use crate::sprite::{DrawMultipleData, PrepCelCoordsRet, Sprite, SpriteHooks, SpriteSpawnInfo};
 use crate::swim_state::SwimAxis;
@@ -34,9 +33,9 @@ pub fn cancel_dash(game: &mut Game<'_>) {
 }
 
 pub fn prepare_key(game: &mut Game<'_>, slot: usize) {
-    let drop = game.get_u8(at::ROOM_ITEM_NUMBER);
+    let drop = game.room().item_number;
     game.set_sprite_death_action(slot, drop);
-    game.set_u8(at::ROOM_ITEM_NUMBER, drop.wrapping_add(1));
+    game.room_mut().item_number = drop.wrapping_add(1);
 }
 
 pub fn prepare_small_key(game: &mut Game<'_>, slot: usize) {

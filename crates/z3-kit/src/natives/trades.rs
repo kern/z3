@@ -538,7 +538,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.show_message(says.yes);
                     self.game.set_sprite_ai_state(partner, 5);
                     self.game.set_sprite_ai_state(k, 5);
-                    self.game.set_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE, 0);
+                    self.game.area_mut().has_changed = 0;
                     does(self, k, Smith::TakesSword);
                 }
             }
@@ -548,7 +548,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.show_message(says.complains);
                     self.game.set_sprite_aux1_delay(k, 96);
                     self.game.set_sprite_scratch_c(k, 1);
-                } else if self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) != 0 {
+                } else if self.game.area().has_changed != 0 {
                     if self.show_solicited_message(k, says.done) & 0x100 != 0 {
                         self.game.set_sprite_ai_state(k, state.wrapping_add(1));
                         self.game.set_sprite_graphics(k, 4);

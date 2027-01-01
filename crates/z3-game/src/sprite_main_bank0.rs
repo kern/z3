@@ -1546,11 +1546,9 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn archery_game_host(&mut self, slot: usize) {
-        if self.game.get_u8(at::BORROWED_ARROWS_LEFT) == 0 {
-            self.game.set_u8(
-                at::BORROWED_ARROWS_GONE,
-                self.game.get_u8(at::BORROWED_ARROWS_GONE).wrapping_add(1),
-            );
+        if self.game.cast().borrowed_arrows == 0 {
+            self.game.cast_mut().borrowed_arrows_gone =
+                self.game.cast().borrowed_arrows_gone.wrapping_add(1);
         }
         self.runtime.archery_game_guy_draw(self.game, slot);
         self.mind().archery_host(
@@ -1587,7 +1585,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let sprite_count = if aux1 != 0 {
             NUM_SPRITES[usize::from(aux1 >> 3)]
         } else {
-            self.game.get_u8(at::BORROWED_ARROWS_LEFT)
+            self.game.cast().borrowed_arrows
         };
         let last = usize::from(sprite_count) * 2 + 7;
         let first_cel = crate::cel::current_index(self.game);
@@ -2894,7 +2892,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 let _ = self.body().sprite_check_tile_collision(slot);
                 if (self.game.sprite(slot).z().wrapping_sub(1) as i8) < 0 {
                     self.walking_zora_adjust_shadow(slot);
-                    if self.game.get_u8(at::SPRITE_TILETYPE) == 8 {
+                    if self.game.cast().tile_kind == 8 {
                         self.body().sprite_kill_self(slot);
                         self.runtime.queue_sfx2_with_pan(self.game, slot, 0x28);
                         self.game.set_sprite_state(slot, 3);
@@ -2953,7 +2951,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn walking_zora_adjust_shadow(&mut self, slot: usize) {
         self.game.set_sprite_animation_clock(
             slot,
-            u8::from(self.game.sprite(slot).z() == 0 && self.game.get_u8(at::SPRITE_TILETYPE) == 9),
+            u8::from(self.game.sprite(slot).z() == 0 && self.game.cast().tile_kind == 9),
         );
     }
 
@@ -3525,15 +3523,13 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                     && self.game.hero().is_held == 0
                 {
                     self.game.scene_mut().step = 0x23;
-                    self.game.set_u8(at::LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE, 1);
+                    self.game.hero_mut().caught_by_whirlpool = 1;
                     self.game.scene_mut().substep = 0;
                     self.game.hero_mut().speed_y = 0;
                     self.game.hero_mut().speed_x = 0;
                     self.game.hero_mut().action = 20;
-                    self.game.set_u8(
-                        at::LAST_LIGHT_VS_DARK_WORLD,
-                        self.game.area().number.to_le_bytes()[0] & 0x40,
-                    );
+                    self.game.area_mut().last_world =
+                        self.game.area().number.to_le_bytes()[0] & 0x40;
                     self.game.set_sprite_state(slot, 0);
                 }
             } else {
@@ -4228,7 +4224,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             x < 32 && y < 32
         } else {
             if (self.runtime.probe_check_tile_solidity(self.game, slot)
-                && self.game.get_u8(at::SPRITE_TILETYPE) != 9)
+                && self.game.cast().tile_kind != 9)
                 || self.game.hero().wears_cape != 0
             {
                 self.game.set_sprite_state(slot, 0);
@@ -5085,10 +5081,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if y.wrapping_sub(2) as i8 >= 0 {
             self.game.hero_mut().y = self.sprite_y(slot).wrapping_add(9);
         } else if (y.wrapping_sub(244) as i8) < 0 {
-            self.game.set_u8(
-                at::LIFT_BLOCKED,
-                self.game.get_u8(at::LIFT_BLOCKED).wrapping_add(1),
-            );
+            self.game.hero_mut().cannot_lift = self.game.hero().cannot_lift.wrapping_add(1);
             if self.game.buttons().held_more & 0x80 != 0
                 && self.game.buttons().held & 3 == 0
                 && self.game.sprite(slot).graphics() == 0
@@ -5236,10 +5229,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.game.hero_mut().pushes = 0;
         let y = (self.game.hero().y as u8).wrapping_sub(self.game.sprite(slot).y_low());
         if y.wrapping_sub(2) as i8 >= 0 {
-            self.game.set_u8(
-                at::LIFT_BLOCKED,
-                self.game.get_u8(at::LIFT_BLOCKED).wrapping_add(1),
-            );
+            self.game.hero_mut().cannot_lift = self.game.hero().cannot_lift.wrapping_add(1);
             if self.game.buttons().held_more & 0x80 != 0 && self.game.buttons().held & 3 == 0 {
                 self.game.hero_mut().raised_sword_pose =
                     self.game.hero().raised_sword_pose.wrapping_add(1);
@@ -6989,7 +6979,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn magic_shop_assistant_spawn_powder(&mut self, slot: usize) {
-        if self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) == 0
+        if self.game.area().has_changed == 0
             || self.game.pack().mushroom == 2
             || self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) & 0x80 == 0
         {
@@ -7255,12 +7245,11 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.game
             .set_sprite_graphics(slot, self.game.scene().frame >> 5 & 1);
         let has_filled_bottle = (0..4).any(|i| self.game.pack().bottles[i] >= 2);
-        let message =
-            if has_filled_bottle || self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) == 0 {
-                0x4e
-            } else {
-                0x4d
-            };
+        let message = if has_filled_bottle || self.game.area().has_changed == 0 {
+            0x4e
+        } else {
+            0x4d
+        };
         if self.body().sprite_show_solicited_message(slot, message) & 0x100 != 0 {
             self.game.set_sprite_ai_state(slot, 1);
         }
@@ -7444,7 +7433,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.runtime.hud_refresh_icon(self.game);
         self.body().sprite_show_message_unconditional(0x4b);
         self.runtime.queue_sfx1_with_pan(self.game, slot, 0xd);
-        self.game.set_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE, 0);
+        self.game.area_mut().has_changed = 0;
     }
 
     pub fn witch_draw(&mut self, slot: usize) {
@@ -7690,7 +7679,7 @@ mod tests {
         bank.game.set_garnish_kind(9, 1);
         assert_eq!(bank.garnish_alloc(), -1);
         assert_eq!(bank.garnish_alloc_force(), 0);
-        bank.game.set_u8(at::GARNISH_OVERWRITE_CURSOR, 0);
+        bank.game.cast_mut().next_garnish = 0;
         assert_eq!(bank.garnish_alloc_overwrite_old_low(), 14);
         assert_eq!(bank.garnish_alloc_overwrite_old_low(), 13);
         bank.garnish_set_x(4, 0xabcd);

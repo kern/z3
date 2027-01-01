@@ -15,6 +15,11 @@ pub struct Drawing {
     pub sorts: u8,
     /// Where the hero's pictures start.
     pub hero_start: u16,
+    pub hero_picture: u16,
+    pub sword_picture: u8,
+    pub shield_picture: u8,
+    pub item_picture: u8,
+    pub shadow_priority: u16,
 }
 
 stored! { Drawing, "drawing";
@@ -23,4 +28,9 @@ stored! { Drawing, "drawing";
     CEL_PRIORITY_VALUE: priority, u16;
     SORT_SPRITES_SETTING: sorts, u8;
     SORT_SPRITES_OFFSET_INTO_CEL_BUFFER: hero_start, u16;
+    LINK_TRANSFER_GRAPHICS_INDEX: hero_picture, u16;
+    LINK_TRANSFER_VAR3: sword_picture, u8;
+    LINK_TRANSFER_VAR4: shield_picture, u8;
+    LINK_TRANSFER_VAR5: item_picture, u8;
+    CEL_PRIORITY_VALUE_2: shadow_priority, u16;
 }

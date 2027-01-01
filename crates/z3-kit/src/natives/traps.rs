@@ -1,5 +1,4 @@
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite::SpriteSpawnInfo;
 use z3_engine::sprite_state::SpriteField;
@@ -397,7 +396,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(slot).graphics() < 3 && self.check_damage_same_layer(slot) {
             self.link_cancel_dash();
             if self.game.buttons().pressed_more & 16 == 0 {
-                self.game.set_u8(at::LINK_PREVENT_FROM_MOVING, 1);
+                self.game.hero_mut().cannot_move = 1;
             }
             self.apply_speed_towards_link(slot, 16);
             let y_velocity = self.game.sprite(slot).velocity_y();
@@ -409,10 +408,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             let y_total = u16::from(y_magnitude) + u16::from(self.game.sprite(slot).scratch_a());
             self.game.set_sprite_scratch_a(slot, y_total as u8);
             if y_total >= 256 {
-                self.game.set_u16(
-                    at::DRAG_PLAYER_Y,
-                    if (y_velocity as i8) < 0 { 1 } else { 0xffff },
-                );
+                self.game.hero_mut().dragged_y = if (y_velocity as i8) < 0 { 1 } else { 0xffff };
             }
             let x_velocity = self.game.sprite(slot).velocity_x();
             let x_magnitude = if (x_velocity as i8) < 0 {
@@ -423,10 +419,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             let x_total = u16::from(x_magnitude) + u16::from(self.game.sprite(slot).scratch_b());
             self.game.set_sprite_scratch_b(slot, x_total as u8);
             if x_total >= 256 {
-                self.game.set_u16(
-                    at::DRAG_PLAYER_X,
-                    if (x_velocity as i8) < 0 { 1 } else { 0xffff },
-                );
+                self.game.hero_mut().dragged_x = if (x_velocity as i8) < 0 { 1 } else { 0xffff };
             }
         }
         match self.game.sprite(slot).ai_state() {
@@ -646,7 +639,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 0
             };
             if near && self.game.hero().facing == DIR[j] && self.game.hero().is_running == 0 {
-                self.game.set_u8(at::LINK_IS_NEAR_MOVEABLE_STATUE, 1);
+                self.game.hero_mut().near_statue = 1;
                 self.game.set_sprite_scratch_a(k, 1);
                 if self.game.hero().grabs_wall & 2 == 0
                     || JOY[j] & self.game.buttons().held == 0
@@ -662,7 +655,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_scratch_a(k, 0);
                     self.game.hero_mut().gait = 0;
                     self.game.hero_mut().grabs_wall = 0;
-                    self.game.set_u8(at::LINK_IS_NEAR_MOVEABLE_STATUE, 0);
+                    self.game.hero_mut().near_statue = 0;
                     self.game.hero_mut().keeps_facing &= !1;
                 }
                 return;
@@ -853,15 +846,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .wrapping_add(0xf);
             if x < 0x51 && y < 0x12 {
                 self.game.scene_mut().step = 35;
-                self.game.set_u8(at::LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE, 1);
+                self.game.hero_mut().caught_by_whirlpool = 1;
                 self.game.scene_mut().substep = 0;
                 self.game.hero_mut().speed_y = 0;
                 self.game.hero_mut().speed_x = 0;
                 self.game.hero_mut().action = 20;
-                self.game.set_u8(
-                    at::LAST_LIGHT_VS_DARK_WORLD,
-                    self.game.area().number.to_le_bytes()[0] & 0x40,
-                )
+                self.game.area_mut().last_world = self.game.area().number.to_le_bytes()[0] & 0x40
             }
         } else {
             self.game.set_sprite_cel_flags(

@@ -199,10 +199,7 @@ pub fn tripwire(game: &mut Game<'_>, k: usize) {
         && get_y(game, k).wrapping_sub(game.hero().y).wrapping_add(32) < 64
     {
         game.set_controller_kind(k, 0);
-        game.set_u8(
-            at::TRAP_TRIGGERED,
-            game.get_u8(at::TRAP_TRIGGERED).wrapping_add(1),
-        );
+        game.room_mut().trap_is_sprung = game.room().trap_is_sprung.wrapping_add(1);
     }
 }
 
@@ -529,7 +526,7 @@ pub fn falls_in(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind:
     }
     let state = game.controller_scratch_a(k);
     if state == 0 {
-        if game.get_u8(at::TRAP_TRIGGERED) != 0 {
+        if game.room().trap_is_sprung != 0 {
             game.set_controller_scratch_a(k, 1);
         }
         return;

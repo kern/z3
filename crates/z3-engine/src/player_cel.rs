@@ -845,12 +845,12 @@ pub fn set_weapon_canvas_offsets(game: &mut Game<'_>, r2: usize, result: &mut Sw
     result.r12 = kPlayerCel_Main_SwordStuff_array2[usize::from(j)];
     let mut value = kPlayerCel_Main_SwordStuff_array3[usize::from(j)];
     if j < 29 {
-        game.set_u8(at::LINK_TRANSFER_VAR3, value);
+        game.drawing_mut().sword_picture = value;
     } else {
         if game.hero().item_in_hand & 5 != 0 {
             value = kPlayerCel_Main_SwordStuff_array4[usize::from(j - 29)];
         }
-        game.set_u8(at::LINK_TRANSFER_VAR5, value);
+        game.drawing_mut().item_picture = value;
     }
     false
 }
@@ -871,10 +871,10 @@ pub fn set_equipment_canvas_offsets(
         if game.hero().item_in_hand & 5 != 0 {
             value = kPlayerCel_ShieldStuff_array3[usize::from(j - 8)];
         }
-        game.set_u8(at::LINK_TRANSFER_VAR5, value);
+        game.drawing_mut().item_picture = value;
         result.r12 = if value & 7 != 0 { 0 } else { 2 };
     } else {
-        game.set_u8(at::LINK_TRANSFER_VAR4, value);
+        game.drawing_mut().shield_picture = value;
         result.r12 = 2;
     }
     false
@@ -984,11 +984,7 @@ pub fn draw_dungeon_fall_shadow(game: &mut Game<'_>, r4loc: usize, mut x: u8) {
     for i in 0..2 {
         let tile = kLinkShadows_Chardata[yv + i];
         if tile != 0xffff {
-            write_tile(
-                game,
-                pos,
-                (tile & !0x3000) | game.get_u16(at::CEL_PRIORITY_VALUE_2),
-            );
+            write_tile(game, pos, (tile & !0x3000) | game.drawing().shadow_priority);
             write_xy(game, pos, x, y);
         }
         pos.set_extended(game, 0);
@@ -1037,13 +1033,9 @@ pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8)
     write_tile(
         game,
         pos,
-        (tile0 & !0x3000) | game.get_u16(at::CEL_PRIORITY_VALUE_2),
+        (tile0 & !0x3000) | game.drawing().shadow_priority,
     );
-    write_tile(
-        game,
-        pos.next(),
-        tile1 | game.get_u16(at::CEL_PRIORITY_VALUE_2),
-    );
+    write_tile(game, pos.next(), tile1 | game.drawing().shadow_priority);
     write_xy(game, pos, x, y);
     write_xy(game, pos.next(), x.wrapping_add(8), y);
     pos.set_extended_pair(game, 0);
@@ -1080,7 +1072,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     let (yt, rt) = select_pose(game, hooks);
     game.set_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL, yt);
     if yt != 5 {
-        game.set_u16(at::CEL_PRIORITY_VALUE_2, game.drawing().priority);
+        game.drawing_mut().shadow_priority = game.drawing().priority;
     }
     at::put_low(rt, &mut game.ground_mut().number);
     let dir = usize::from(game.hero().facing >> 1);
@@ -1185,7 +1177,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
                 != 0
         {
             yt = 0x13;
-            rt = game.get_u8(at::SWIM_ARM_FRAME);
+            rt = game.hero().swim_arm_step;
         }
         if game.hero().swim_stroke != 0 {
             yt = 0x12;
@@ -1499,8 +1491,7 @@ fn draw_normal_shadow(game: &mut Game<'_>, foot: bool, x: u8, r4: usize) {
     let pos = CelCursor::from_byte_offset(
         usize::from(table[r4]) + usize::from(game.drawing().hero_start),
     );
-    let mut tile =
-        (kLinkShadows_Chardata[idx * 2] & !0x3000) | game.get_u16(at::CEL_PRIORITY_VALUE_2);
+    let mut tile = (kLinkShadows_Chardata[idx * 2] & !0x3000) | game.drawing().shadow_priority;
     if game.hero().palette_bits == 0 {
         tile = (tile & !0xe00) | 0x600;
     }
@@ -1522,7 +1513,7 @@ fn draw_body(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r2: usize, r4: usize
         usize::from(table[r4]) + usize::from(game.drawing().hero_start),
     );
     let j = usize::from(kLinkTransferGraphicsIndices[r2]);
-    game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, (j * 2) as u16);
+    game.drawing_mut().hero_picture = (j * 2) as u16;
     if game.hero().hidden == 12 {
         return;
     }
@@ -1637,10 +1628,10 @@ mod tests {
         let mut sr = SwordResult::default();
         assert!(!set_weapon_canvas_offsets(&mut game, 36, &mut sr));
         assert_eq!(sr, SwordResult { r6: 1, r12: 0 });
-        assert_eq!(game.get_u8(at::LINK_TRANSFER_VAR3), 6);
+        assert_eq!(game.drawing().sword_picture, 6);
         assert!(!set_equipment_canvas_offsets(&mut game, 0, &mut sr));
         assert_eq!(sr, SwordResult { r6: 1, r12: 2 });
-        assert_eq!(game.get_u8(at::LINK_TRANSFER_VAR4), 2);
+        assert_eq!(game.drawing().shield_picture, 2);
     }
 
     #[test]
@@ -1749,7 +1740,7 @@ mod tests {
                 flags: 0x2e
             }
         );
-        assert_eq!(game.get_u16(at::LINK_TRANSFER_GRAPHICS_INDEX), 0);
+        assert_eq!(game.drawing().hero_picture, 0);
         assert_eq!(game.get_u8(at::BYTEWISE_EXTENDED_CEL + body_pos), 2);
 
         let shadow_pos = (0x190 + kShadow_cel_indexes_0[2] as usize) >> 2;

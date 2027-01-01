@@ -991,7 +991,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.cast_mut().x = self.sprite_x(slot);
                     self.game.cast_mut().y = self.sprite_y(slot);
                     let _ = self.check_tile_collision(slot);
-                    let tile_type = self.game.get_u8(at::SPRITE_TILETYPE);
+                    let tile_type = self.game.cast().tile_kind;
                     let spawn = tile_type == 8
                         || (self.game.get_u16(at::ENHANCED_FEATURES) & 16384 != 0
                             && tile_type == 9

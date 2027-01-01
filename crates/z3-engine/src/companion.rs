@@ -23,6 +23,9 @@ pub struct Companion {
     pub left_y: u16,
     pub left_indoors: u8,
     pub left_on_floor: u8,
+    /// When the big bomb goes off.
+    pub bomb_seconds: u8,
+    pub bomb_frames: u8,
 }
 
 stored! { Companion, "companion";
@@ -38,4 +41,6 @@ stored! { Companion, "companion";
     SAVED_FOLLOWER_Y: left_y, u16;
     SAVED_FOLLOWER_INDOORS: left_indoors, u8;
     SAVED_FOLLOWER_FLOOR: left_on_floor, u8;
+    SUPER_BOMB_INDICATOR_UNK2: bomb_seconds, u8;
+    SUPER_BOMB_INDICATOR_UNK1: bomb_frames, u8;
 }
