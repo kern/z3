@@ -32,7 +32,10 @@ fn tables() -> &'static Tables {
             credits_text: (0..0x4000).map(|_| rng.next() as u8).collect(),
             credits_offsets: (0..0x400).map(|_| (rng.next() % 0x3f00) as u16).collect(),
             scene_text: (0..0x4000).map(|_| rng.next() as u8).collect(),
-            scene_offsets: (0..0x400).map(|_| (rng.next() % 0x3f00) as u16).collect(),
+            // Short enough for the buffer of tile changes, as the real texts are.
+            scene_offsets: (0..0x400)
+                .map(|scene| (scene * 0x60 + rng.next() % 0x200).min(0x3f00) as u16)
+                .collect(),
         }
     })
 }
@@ -257,6 +260,8 @@ fn bases(count: usize, seed: u64) -> Vec<GameState> {
                 let word = rng.next().to_le_bytes();
                 chunk.copy_from_slice(&word[..chunk.len()]);
             }
+            // The queue of tile changes never holds more than its buffer.
+            image[0x1001] &= 3;
             crate::memory_from_image(&image)
         })
         .collect()

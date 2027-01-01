@@ -27,6 +27,7 @@ pub mod display;
 pub mod doors;
 pub mod drawing;
 pub mod dungeon;
+pub mod edits;
 pub mod facts;
 pub mod fields;
 pub mod frame_support;

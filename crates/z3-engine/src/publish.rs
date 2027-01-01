@@ -270,8 +270,8 @@ pub fn do_updates(
     let bg = game.display().pending_map_stripes;
     if bg != 0 {
         let source = match bg {
-            1 => game.memory().bytes_from(at::TILE_EDITS),
-            2 => game.memory().bytes_from(at::TILE_EDITS_LENGTH),
+            1 => game.edits().queue(),
+            2 => game.edits().screen(),
             3 => assets.bg_tilemaps[0],
             4 => game.memory().bytes_from(at::HUD_TILES_TARGET + 0x2),
             5..=9 => assets.bg_tilemaps[usize::from(bg - 4)],
@@ -280,7 +280,7 @@ pub fn do_updates(
         if let Err(error) = apply_stripes(screen, source) {
             eprintln!(
                 "map stream {bg}: length={:04x} first={:02x?} room={:04x} mapstate={:02x}",
-                game.get_u16(at::TILE_EDITS_LENGTH),
+                game.edits().length(),
                 &source[..source.len().min(8)],
                 game.room().number,
                 game.area().load_step
@@ -288,7 +288,7 @@ pub fn do_updates(
             return Err(error);
         }
         if bg == 1 {
-            game.set_u16(at::TILE_EDITS_LENGTH, 0);
+            game.edits_mut().set_length(0);
         }
         game.display_mut().pending_map_stripes = 0;
     }
@@ -314,7 +314,7 @@ pub fn do_updates(
 
 fn copy_packets(game: &Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
     // `map.data` follows the 0x100-byte pad in UploadVram_3.
-    let mut stream = PacketStream::new(game.memory().bytes_from(at::TILE_EDITS_MAP));
+    let mut stream = PacketStream::new(game.edits().strips());
     while let Some(upload) = stream.next_transfer()? {
         upload.apply(screen.pictures_mut())?;
     }
@@ -414,21 +414,19 @@ fn upload_tilemap(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), Pu
     let dst = *MAP_TARGETS
         .get(index)
         .ok_or(PublishError::InvalidTarget(index))?;
-    copy_buffer(
-        game,
+    write_bytes(
         screen,
         usize::from(dst) << 8,
-        at::TILE_EDITS_LENGTH,
-        0x800,
+        &game.edits().screen()[..0x800],
     )?;
-    game.set_u16(at::TILE_EDITS_LENGTH, 0);
+    game.edits_mut().set_length(0);
     game.display_mut().hold_updates = 0;
     Ok(())
 }
 
 fn update_ow_scroll(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
     // C starts at `map.data`, not at the containing struct's base.
-    let mut stream = ScrollStream::new(game.memory().bytes_from(at::TILE_EDITS_MAP));
+    let mut stream = ScrollStream::new(game.edits().strips());
     while let Some(upload) = stream.next_transfer() {
         upload.apply(screen.pictures_mut())?;
     }
@@ -482,10 +480,9 @@ fn light_map(screen: &mut dyn Screen, source: &[u8]) -> Result<(), PublishError>
     Ok(())
 }
 fn dark_map(game: &Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
-    let (mut src, mut dst) = (at::TILE_EDITS_LENGTH, 0x810);
-    for _ in 0..0x20 {
-        write_low(screen, dst, game.bytes_at(src, 0x20))?;
-        src += 0x20;
+    let mut dst = 0x810;
+    for row in game.edits().screen()[..0x400].chunks(0x20) {
+        write_low(screen, dst, row)?;
         dst += 0x80;
     }
     Ok(())
@@ -558,8 +555,7 @@ mod tests {
         let packet = [
             0, 1, 0x80, 4, 1, 2, 3, 4, 0x10, 1, 0x81, 4, 5, 6, 7, 8, 0xff, 0xff,
         ];
-        game.bytes_at_mut(at::TILE_EDITS_MAP, packet.len())
-            .copy_from_slice(&packet);
+        game.edits_mut().strips_mut()[..packet.len()].copy_from_slice(&packet);
         let mut screen = Canvas::default();
         copy_packets(&game, &mut screen).unwrap();
         assert_eq!(screen.pictures[0x100..0x102], [0x0201, 0x0403]);
@@ -571,7 +567,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         // Horizontal, two-byte rows; one row ending with the high-bit sentinel.
-        game.bytes_at_mut(at::TILE_EDITS_MAP, 8)
+        game.edits_mut().strips_mut()[..8]
             .copy_from_slice(&[2, 0, 0x20, 0x04, 0x34, 0x12, 0xff, 0xff]);
         let mut screen = Canvas::default();
         update_ow_scroll(&mut game, &mut screen).unwrap();
@@ -581,7 +577,7 @@ mod tests {
     fn overworld_scroll_truncates_odd_lengths_to_whole_words() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.bytes_at_mut(at::TILE_EDITS_MAP, 8)
+        game.edits_mut().strips_mut()[..8]
             .copy_from_slice(&[3, 0, 0x20, 0x04, 0x34, 0x12, 0xff, 0xff]);
         let mut screen = Canvas::default();
         update_ow_scroll(&mut game, &mut screen).unwrap();

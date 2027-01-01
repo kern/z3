@@ -129,8 +129,8 @@ mod tests {
     fn disjoint_regions_borrow_the_original_allocations_in_either_order() {
         let mut memory = GameState::default();
         for (source, destination) in [
-            (0x1000..0x1010, 0x1040..0x1060),
-            (0x1040..0x1050, 0x1000..0x1020),
+            (0x1_5000..0x1_5010, 0x1_5040..0x1_5060),
+            (0x1_5040..0x1_5050, 0x1_5000..0x1_5020),
         ] {
             let (from, to) = (
                 Field::original(source.start),
@@ -153,10 +153,10 @@ mod tests {
     fn planar_conversion_preserves_snapshot_behavior_when_regions_overlap() {
         for high in [false, true] {
             for (destination, source) in [
-                (0x1020, 0x1200),
-                (0x1200, 0x1020),
-                (0x1080, 0x1080),
-                (0x1080, 0x1090),
+                (0x1_5020, 0x1_5200),
+                (0x1_5200, 0x1_5020),
+                (0x1_5080, 0x1_5080),
+                (0x1_5080, 0x1_5090),
             ] {
                 let mut actual =
                     GameState::from_image(&std::array::from_fn(|index| (index % 0x800 * 37) as u8));
@@ -183,11 +183,11 @@ mod tests {
 
     #[test]
     fn paired_expansion_preserves_stride_and_a_single_snapshot_across_both_halves() {
-        for destination in [0x1_5000, 0x1010] {
+        for destination in [0x1_7000, 0x1_5010] {
             let mut actual =
                 GameState::from_image(&std::array::from_fn(|index| (index % 0x2400 * 29) as u8));
             let mut expected = actual.to_image();
-            let source = actual.legacy_bytes(0x1018..0x1800).to_vec();
+            let source = actual.legacy_bytes(0x1_5018..0x1_5800).to_vec();
             expand_3_to_4_high(&mut expected[destination..], &source, 0x14018, 8);
             expand_3_to_4_high(
                 &mut expected[destination + 8 * 32..],
@@ -198,7 +198,7 @@ mod tests {
             expand_pair_in_memory(
                 &mut actual,
                 Field::original(destination),
-                (Field::original(0x1018), 0x1800 - 0x1018),
+                (Field::original(0x1_5018), 0x1800 - 0x1018),
                 0x14018,
                 8,
             );

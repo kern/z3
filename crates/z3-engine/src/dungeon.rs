@@ -301,6 +301,9 @@ fn take_keys(game: &mut Game<'_>, palace: u8) {
     }
 }
 
+/// The corners of a block of four tiles, one column after the other.
+const TWO_BY_TWO: [usize; 4] = [xy(0, 0), xy(0, 1), xy(1, 0), xy(1, 1)];
+
 /// The number that stored cursors have for the first tile of the upper floor.
 const FIRST_ROOM_TILE: u16 = 0x2000;
 const NO_KEYS: u8 = 0xff;
@@ -2332,15 +2335,22 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let mut position = 0usize;
         loop {
             loop {
-                let destination = at::TILE_EDITS_LENGTH + position * 2;
-                self.w16(destination, self.r16(source));
-                self.w16(destination + 2, self.r16(source + 2));
-                self.w16(destination + 64, self.r16(source + xy(0, 1) * 2));
-                self.w16(destination + 66, self.r16(source + xy(1, 1) * 2));
-                self.w16(destination + 128, self.r16(source + xy(0, 2) * 2));
-                self.w16(destination + 130, self.r16(source + xy(1, 2) * 2));
-                self.w16(destination + 192, self.r16(source + xy(0, 3) * 2));
-                self.w16(destination + 194, self.r16(source + xy(1, 3) * 2));
+                let tile = self.r16(source);
+                self.game.edits_mut().set_tile(position, tile);
+                let tile = self.r16(source + 2);
+                self.game.edits_mut().set_tile(position + 1, tile);
+                let tile = self.r16(source + xy(0, 1) * 2);
+                self.game.edits_mut().set_tile(position + 32, tile);
+                let tile = self.r16(source + xy(1, 1) * 2);
+                self.game.edits_mut().set_tile(position + 33, tile);
+                let tile = self.r16(source + xy(0, 2) * 2);
+                self.game.edits_mut().set_tile(position + 64, tile);
+                let tile = self.r16(source + xy(1, 2) * 2);
+                self.game.edits_mut().set_tile(position + 65, tile);
+                let tile = self.r16(source + xy(0, 3) * 2);
+                self.game.edits_mut().set_tile(position + 96, tile);
+                let tile = self.r16(source + xy(1, 3) * 2);
+                self.game.edits_mut().set_tile(position + 97, tile);
                 source += 4;
                 position += 2;
                 if position & 0x1f == 0 {
@@ -2735,15 +2745,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let source = self.object_data::<4>(usize::from(
             PREP_SPRITE_INDUCED_TRANSFER_SRCS[usize::from(value >> 1)],
         ));
-        let upload = at::TILE_EDITS + usize::from(self.game.get_u16(at::TILE_EDITS_LENGTH));
         let attribute = self
             .hooks
             .dungeon_tile_attribute(&self.game, usize::from(source[3] & 0x3ff));
+        self.show_2x2(usize::from(position), source);
         for (index, delta) in [0u16, 64, 1, 65].into_iter().enumerate() {
             let position = position.wrapping_add(delta);
-            self.w16(upload + index * 6, Self::dungeon_map_canvas_addr(position));
-            self.w16(upload + index * 6 + 2, 0x100);
-            self.w16(upload + index * 6 + 4, source[index]);
             self.set_bg2_tile(TileWordIndex::new(usize::from(position)), source[index]);
             DungeonAttributes::write(
                 &mut self.game,
@@ -2751,11 +2758,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 attribute,
             );
         }
-        self.w16(upload + 24, 0xffff);
-        self.game.set_u16(
-            at::TILE_EDITS_LENGTH,
-            self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
-        );
+    }
+
+    /// Shows a new block of four tiles, in the order of [`TWO_BY_TWO`].
+    fn show_2x2(&mut self, position: usize, tiles: [u16; 4]) {
+        let changes: [_; 4] = core::array::from_fn(|index| {
+            let place = (position + TWO_BY_TWO[index]) as u16;
+            (Self::dungeon_map_canvas_addr_no_swap(place), tiles[index])
+        });
+        self.game.edits_mut().add_tiles(changes);
     }
 
     pub fn dungeon_update_tile_map_with_common_tile(&mut self, x: u16, y: u16, value: u8) {
@@ -2768,24 +2779,20 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_delete_rupee_tile(&mut self, x: u16, y: u16) {
         let position = (y & 0x1f8).wrapping_mul(8) | ((x & 0x1f8) >> 3);
-        let upload = at::TILE_EDITS + usize::from(self.game.get_u16(at::TILE_EDITS_LENGTH));
         let attribute = u16::from(
             self.hooks
                 .dungeon_tile_attribute(&self.game, 0x190f & 0x3ff),
         ) * 0x101;
-        for (index, delta) in [0u16, 64].into_iter().enumerate() {
+        for delta in [0u16, 64] {
             let position = position.wrapping_add(delta);
-            self.w16(upload + index * 6, Self::dungeon_map_canvas_addr(position));
-            self.w16(upload + index * 6 + 2, 0x100);
-            self.w16(upload + index * 6 + 4, 0x190f);
             self.set_bg2_tile(TileWordIndex::new(usize::from(position)), 0x190f);
             self.set_collision_attribute_pair(TileWordIndex::new(usize::from(position)), attribute);
         }
-        self.w16(upload + 12, 0xffff);
-        self.game.set_u16(
-            at::TILE_EDITS_LENGTH,
-            self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
-        );
+        let changes = [0u16, 64].map(|delta| {
+            let place = position.wrapping_add(delta);
+            (Self::dungeon_map_canvas_addr_no_swap(place), 0x190f)
+        });
+        self.game.edits_mut().add_tiles(changes);
         self.game.room_mut().progress |= 0x1000;
         self.game.display_mut().pending_map_stripes = 1;
     }
@@ -2851,20 +2858,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         {
             self.set_bg2(wrong_position + delta, source[index]);
         }
-        let upload = at::TILE_EDITS + usize::from(self.game.get_u16(at::TILE_EDITS_LENGTH));
-        for (index, delta) in [0usize, 64, 1, 65].into_iter().enumerate() {
-            self.w16(
-                upload + index * 6,
-                Self::dungeon_map_canvas_addr((position + delta) as u16),
-            );
-            self.w16(upload + index * 6 + 2, 0x100);
-            self.w16(upload + index * 6 + 4, source[index]);
-        }
-        self.w16(upload + 24, 0xffff);
-        self.game.set_u16(
-            at::TILE_EDITS_LENGTH,
-            self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
-        );
+        self.show_2x2(position, source);
 
         let random = self.hooks.get_random_number(&mut self.game);
         let room = self.game.room().number.to_le_bytes()[0];
@@ -2963,20 +2957,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.set_bg2_tile(TileWordIndex::new(position + delta), source[index]);
             self.set_collision_attribute(TileWordIndex::new(position + delta), attribute);
         }
-        let upload = at::TILE_EDITS + usize::from(self.game.get_u16(at::TILE_EDITS_LENGTH));
-        for (index, delta) in [0usize, 64, 1, 65].into_iter().enumerate() {
-            self.w16(
-                upload + index * 6,
-                Self::dungeon_map_canvas_addr((position + delta) as u16),
-            );
-            self.w16(upload + index * 6 + 2, 0x100);
-            self.w16(upload + index * 6 + 4, source[index]);
-        }
-        self.w16(upload + 24, 0xffff);
-        self.game.set_u16(
-            at::TILE_EDITS_LENGTH,
-            self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
-        );
+        self.show_2x2(position, source);
         self.game.display_mut().pending_map_stripes = 1;
         self.dungeon_flag_room_data_quadrants();
         if self.game.sounds().effect_b == 0 {
@@ -3014,23 +2995,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_store_2x2(&mut self, position: u16, tiles: [u16; 4], attribute: u8) {
-        let upload = at::TILE_EDITS + usize::from(self.game.get_u16(at::TILE_EDITS_LENGTH));
-        for (i, (delta, tile)) in [0u16, 64, 1, 65].into_iter().zip(tiles).enumerate() {
+        self.show_2x2(usize::from(position), tiles);
+        for (delta, tile) in [0u16, 64, 1, 65].into_iter().zip(tiles) {
             let position = position.wrapping_add(delta);
-            self.w16(
-                upload + (i * 3) * 2,
-                Self::dungeon_map_canvas_addr(position),
-            );
-            self.w16(upload + (i * 3 + 1) * 2, 0x100);
-            self.w16(upload + (i * 3 + 2) * 2, tile);
             self.set_bg2_tile(TileWordIndex::new(usize::from(position)), tile);
             self.set_collision_attribute(TileWordIndex::new(usize::from(position)), attribute);
         }
-        self.w16(upload + 24, 0xffff);
-        self.game.set_u16(
-            at::TILE_EDITS_LENGTH,
-            self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
-        );
         self.game.display_mut().pending_map_stripes = 1;
     }
 
@@ -3683,8 +3653,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         copied[..=end].copy_from_slice(&doors[..=end]);
         let mut flags = (self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0xf000) | 0x0f00;
         for (index, &door) in copied[..=end].iter().enumerate() {
-            self.game
-                .set_u16(at::TILE_EDITS_MAP + 0x10 + index * 2, door);
+            self.game.edits_mut().set_strip_word(0x10 + index * 2, door);
             if door == 0xffff {
                 break;
             }
@@ -3692,15 +3661,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 flags |= UPPER_BITMASKS[index];
             }
         }
-        self.game.set_u16(at::TILE_EDITS_MAP, flags);
+        self.game.edits_mut().set_strip_word(0, flags);
     }
 
     pub fn dungeon_check_adjacent_rooms_for_open_doors(&mut self, start: usize, room: usize) {
         self.dungeon_load_adjacent_room_doors(room);
         for (adjacent_index, adjacent_mask) in UPPER_BITMASKS.iter().copied().enumerate().take(8) {
-            let raw = self
-                .game
-                .get_u16(at::TILE_EDITS_MAP + 0x10 + adjacent_index * 2);
+            let raw = self.game.edits().strip_word(0x10 + adjacent_index * 2);
             if raw == 0xffff {
                 break;
             }
@@ -3725,7 +3692,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         break;
                     }
                     self.game.room_mut().trapdoors_down = 0;
-                } else if self.game.get_u16(at::TILE_EDITS_MAP) & adjacent_mask == 0 {
+                } else if self.game.edits().strip_word(0) & adjacent_mask == 0 {
                     break;
                 }
                 self.game.room_mut().open_doors_around |= door_mask;
@@ -4686,7 +4653,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn room_tag_operate_chest_reveal(&mut self, slot: usize) {
         self.game.room_mut().tags[slot] = 0;
-        self.game.set_u16(at::TILE_EDITS_LENGTH, 0);
+        self.game.edits_mut().set_length(0);
         self.game.set_u16(at::OVERWORLD_MAP_STATE, 0);
         let mut attribute = 0x5858;
         let count = usize::from(self.game.room().chests_end >> 1);
@@ -4703,23 +4670,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             {
                 self.set_bg2(position + delta, tile);
             }
-            let upload = at::TILE_EDITS + index * 24;
-            for (packet, delta) in [xy(0, 0), xy(0, 1), xy(1, 0), xy(1, 1)]
-                .into_iter()
-                .enumerate()
-            {
-                self.w16(
-                    upload + packet * 6,
-                    self.room_tag_build_chest_stripes((delta * 2) as u16, (index * 2) as u16),
-                );
-                self.w16(upload + packet * 6 + 2, 0x100);
-                self.w16(upload + packet * 6 + 4, tiles[packet]);
-            }
-            self.w16(upload + 24, 0xffff);
-            self.game.set_u16(
-                at::TILE_EDITS_LENGTH,
-                self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
-            );
+            let changes: [_; 4] = core::array::from_fn(|corner| {
+                let offset = (TWO_BY_TWO[corner] * 2) as u16;
+                let place = self.room_tag_build_chest_stripes(offset, (index * 2) as u16);
+                (place.swap_bytes(), tiles[corner])
+            });
+            self.game.edits_mut().add_tiles(changes);
             self.game.set_u16(
                 at::OVERWORLD_MAP_STATE,
                 self.game.get_u16(at::OVERWORLD_MAP_STATE).wrapping_add(2),
@@ -6273,20 +6229,21 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
 
         destination = usize::from(self.game.get_u16(at::REPLACED_TILE_TARGET) >> 1) + xy(0, 2);
-        let mut upload = at::TILE_EDITS;
+        let mut upload = 0;
         for _ in 0..4 {
-            self.w16(upload, Self::dungeon_map_canvas_addr(destination as u16));
-            self.w16(upload + 2, 0x980);
-            for row in 0..5 {
-                self.w16(
-                    upload + 4 + row * 2,
-                    self.bg2_tile(TileWordIndex::new(destination + xy(0, row))),
-                );
+            let tiles: [u16; 5] = core::array::from_fn(|row| {
+                self.bg2_tile(TileWordIndex::new(destination + xy(0, row)))
+            });
+            let edits = self.game.edits_mut();
+            edits.set_word(upload, Self::dungeon_map_canvas_addr(destination as u16));
+            edits.set_word(upload + 2, 0x980);
+            for (row, tile) in tiles.into_iter().enumerate() {
+                edits.set_word(upload + 4 + row * 2, tile);
             }
             upload += 14;
             destination += 1;
         }
-        self.w16(upload, 0xffff);
+        self.game.edits_mut().end_at(upload);
         self.game.display_mut().pending_map_stripes = 1;
     }
 
@@ -6765,28 +6722,23 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             mode = mode.wrapping_add(1);
         }
 
-        let mut upload = at::TILE_EDITS_MAP;
+        let mut upload = 0;
         loop {
             for _ in 0..columns {
-                let word_position = destination;
-                self.w16(upload, Self::dungeon_map_canvas_addr_no_swap(word_position));
-                self.w16(upload + 2, mode | 0xa00);
-                for row in 0..5 {
-                    self.w16(
-                        upload + 4 + row * 2,
-                        self.bg2_tile(TileWordIndex::new(usize::from(word_position) + xy(0, row))),
-                    );
+                let tiles: [u16; 12] = core::array::from_fn(|row| {
+                    self.bg2_tile(TileWordIndex::new(usize::from(destination) + xy(0, row)))
+                });
+                let place = Self::dungeon_map_canvas_addr_no_swap(destination);
+                let edits = self.game.edits_mut();
+                edits.set_strip_word(upload, place);
+                edits.set_strip_word(upload + 2, mode | 0xa00);
+                for (row, &tile) in tiles[..5].iter().enumerate() {
+                    edits.set_strip_word(upload + 4 + row * 2, tile);
                 }
-                self.w16(
-                    upload + 14,
-                    Self::dungeon_map_canvas_addr_no_swap(word_position).wrapping_add(0x4a0),
-                );
-                self.w16(upload + 16, mode | 0xe00);
-                for row in 5..12 {
-                    self.w16(
-                        upload + 18 + (row - 5) * 2,
-                        self.bg2_tile(TileWordIndex::new(usize::from(word_position) + xy(0, row))),
-                    );
+                edits.set_strip_word(upload + 14, place.wrapping_add(0x4a0));
+                edits.set_strip_word(upload + 16, mode | 0xe00);
+                for (row, &tile) in tiles[5..].iter().enumerate() {
+                    edits.set_strip_word(upload + 18 + row * 2, tile);
                 }
                 destination = destination.wrapping_add(1);
                 upload += 32;
@@ -6799,7 +6751,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             destination = destination.wrapping_add(BLAST_WALL_TAB2[index] >> 1);
             columns = 3;
         }
-        self.w16(upload, 0xffff);
+        self.game.edits_mut().set_strip_word(upload, 0xffff);
     }
 
     pub fn dungeon_flood_prep_tile_map(&mut self) {
@@ -10443,10 +10395,10 @@ mod tests {
         dungeon.dungeon_store_2x2(0x83, [0x1111, 0x2222, 0x3333, 0x4444], 0x8e);
         for (i, position) in [0x83u16, 0xc3, 0x84, 0xc4].into_iter().enumerate() {
             assert_eq!(
-                dungeon.game.get_u16(at::TILE_EDITS + i * 6),
+                dungeon.game.edits().word(i * 6),
                 Dungeon::<Hooks>::dungeon_map_canvas_addr(position)
             );
-            assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 0x2 + i * 6), 0x100);
+            assert_eq!(dungeon.game.edits().word(0x2 + i * 6), 0x100);
             assert_eq!(
                 dungeon
                     .game
@@ -10454,8 +10406,8 @@ mod tests {
                 0x8e
             );
         }
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 0x18), 0xffff);
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS_LENGTH), 24);
+        assert_eq!(dungeon.game.edits().word(0x18), 0xffff);
+        assert_eq!(dungeon.game.edits().length(), 24);
         assert_eq!(dungeon.game.display().pending_map_stripes, 1);
     }
 
@@ -10670,12 +10622,12 @@ mod tests {
             0x4013
         );
         assert_eq!(
-            dungeon.game.get_u16(at::TILE_EDITS),
+            dungeon.game.edits().word(0),
             Dungeon::<Hooks>::dungeon_map_canvas_addr(position as u16)
         );
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 0x2), 0x980);
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 0x4), 0x4000);
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS + 56), 0xffff);
+        assert_eq!(dungeon.game.edits().word(0x2), 0x980);
+        assert_eq!(dungeon.game.edits().word(0x4), 0x4000);
+        assert_eq!(dungeon.game.edits().word(56), 0xffff);
         assert_eq!(dungeon.game.display().pending_map_stripes, 1);
     }
 
@@ -10750,12 +10702,12 @@ mod tests {
         }
         dungeon.clear_and_stripe_exploding_wall(100);
         assert_eq!(
-            dungeon.game.get_u16(at::TILE_EDITS_MAP),
+            dungeon.game.edits().strip_word(0),
             Dungeon::<Hooks>::dungeon_map_canvas_addr_no_swap(100)
         );
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS_MAP + 0x2), 0xa81);
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS_MAP + 0x4), 0);
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS_MAP + 0x12), 5);
-        assert_eq!(dungeon.game.get_u16(at::TILE_EDITS_MAP + 3 * 32), 0xffff);
+        assert_eq!(dungeon.game.edits().strip_word(0x2), 0xa81);
+        assert_eq!(dungeon.game.edits().strip_word(0x4), 0);
+        assert_eq!(dungeon.game.edits().strip_word(0x12), 5);
+        assert_eq!(dungeon.game.edits().strip_word(3 * 32), 0xffff);
     }
 }

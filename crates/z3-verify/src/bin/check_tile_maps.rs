@@ -45,10 +45,11 @@ fn check(child: &mut Child) -> Result<usize, Error> {
     ] {
         // A room's two maps end at 0x1fff. From 0x6000 on, the attributes would be
         // in memory that only C has, or past the engine's.
-        // All upload buffers end below the map itself. This preserves the C
-        // helper's normal disjoint-buffer cases while testing both
-        // sides of tile row, map page, layer, and image boundaries.
-        for upload in [0u16, 2, 24, 0xfe0] {
+        // The last queue length leaves just enough room in the buffer. The game
+        // empties the queue whenever it draws, so it never gets longer. The
+        // positions test both sides of tile row, map page, layer, and image
+        // boundaries.
+        for upload in [0u16, 2, 24, 0x964] {
             for tiles in [[0u16, 0xffff, 0xab12, 0x80ff], [0x100, 0x200, 0x300, 0x400]] {
                 for (address, byte) in initial.iter_mut().enumerate() {
                     *byte = (address as u8).wrapping_mul(37).wrapping_add(count as u8);

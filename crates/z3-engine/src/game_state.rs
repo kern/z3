@@ -21,6 +21,7 @@ use crate::dialogue::Dialogue;
 use crate::display::Display;
 use crate::doors::Doors;
 use crate::drawing::Drawing;
+use crate::edits::Edits;
 use crate::facts::Facts;
 use crate::fields::store::{Directory, Memory, Stored, owner_of};
 use crate::fields::{Field, Place};
@@ -85,6 +86,7 @@ pub struct GameState {
     pub(crate) maps: Maps,
     pub(crate) spark: Spark,
     pub(crate) colors: Colors,
+    pub(crate) edits: Edits,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -137,6 +139,7 @@ impl PartialEq for GameState {
             && self.maps == other.maps
             && self.spark == other.spark
             && self.colors == other.colors
+            && self.edits == other.edits
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -208,6 +211,7 @@ impl GameState {
             maps: Maps::default(),
             spark: Spark::default(),
             colors: Colors::default(),
+            edits: Edits::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -270,7 +274,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 32] = [
+        let owners: [&dyn Stored; 33] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -301,6 +305,7 @@ impl GameState {
             &self.maps,
             &self.spark,
             &self.colors,
+            &self.edits,
             &self.garnish,
             &self.world,
         ];
@@ -308,7 +313,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 32] = [
+        let owners: [&mut dyn Stored; 33] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -339,6 +344,7 @@ impl GameState {
             &mut self.maps,
             &mut self.spark,
             &mut self.colors,
+            &mut self.edits,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -559,6 +565,15 @@ impl GameState {
 
     pub fn colors_mut(&mut self) -> &mut Colors {
         &mut self.colors
+    }
+
+    #[must_use]
+    pub fn edits(&self) -> &Edits {
+        &self.edits
+    }
+
+    pub fn edits_mut(&mut self) -> &mut Edits {
+        &mut self.edits
     }
 
     #[must_use]

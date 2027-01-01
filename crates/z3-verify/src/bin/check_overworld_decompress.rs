@@ -317,12 +317,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ram.write_u8(0x416, 1);
     ram.write_u16(0x84, 0x3d0);
-    let stripe_end = overworld::buffer_and_build_map16_stripes_x(
-        &mut ram,
-        &map_assets,
-        z3_game::fields::Field::original(0x1100),
-    );
-    actual.extend_from_slice(&(((stripe_end.address() - 0x1100) / 2) as u16).to_le_bytes());
+    let stripe_end = overworld::buffer_and_build_map16_stripes_x(&mut ram, &map_assets, 0);
+    actual.extend_from_slice(&((stripe_end / 2) as u16).to_le_bytes());
     actual.extend_from_slice(&hash(&ram.read_bytes(0x1100, 264)).to_le_bytes());
     wram = z3_game::new_memory();
     let mut ram = Game::new(&mut wram);
@@ -331,12 +327,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ram.write_u8(0x416, 4);
     ram.write_u16(0x84, 0xf410);
-    let stripe_end = overworld::buffer_and_build_map16_stripes_y(
-        &mut ram,
-        &map_assets,
-        z3_game::fields::Field::original(0x1100),
-    );
-    actual.extend_from_slice(&(((stripe_end.address() - 0x1100) / 2) as u16).to_le_bytes());
+    let stripe_end = overworld::buffer_and_build_map16_stripes_y(&mut ram, &map_assets, 0);
+    actual.extend_from_slice(&((stripe_end / 2) as u16).to_le_bytes());
     actual.extend_from_slice(&hash(&ram.read_bytes(0x1100, 260)).to_le_bytes());
     for axis in 0..4usize {
         for velocity in [1i16, -1] {

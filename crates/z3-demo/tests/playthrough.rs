@@ -80,7 +80,7 @@ fn the_lamp_stays_cold_until_the_player_uses_it() {
     let mut icons = 0;
     for _ in 0..12 {
         run_frame(&mut player, &mut services, &assets, 0);
-        let tiles = player.state.bytes_at(at::TILE_EDITS_LENGTH, 0x800);
+        let tiles = &player.state.edits().screen()[..0x800];
         let tiles = tiles.as_chunks::<2>().0;
         icons = icons.max(tiles.iter().filter(|tile| **tile == [0xb0, 0x24]).count());
     }

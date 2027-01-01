@@ -120,11 +120,11 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     fn menu_set(&mut self, index: usize, value: u16) {
-        self.game.set_u16(at::TILE_EDITS_LENGTH + index * 2, value);
+        self.game.edits_mut().set_tile(index, value);
     }
 
     fn menu_get(&self, index: usize) -> u16 {
-        self.game.get_u16(at::TILE_EDITS_LENGTH + index * 2)
+        self.game.edits().tile(index)
     }
 
     fn draw_item_at(&mut self, index: usize, icon: [u16; 4]) {
@@ -984,7 +984,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
 
     pub fn clear_tilemap(&mut self) {
         for i in 0..1024 {
-            self.game.set_u16(at::TILE_EDITS_LENGTH + i * 2, 0x207f);
+            self.game.edits_mut().set_tile(i, 0x207f);
         }
         self.game.sounds_mut().effect_b = 17;
         self.game.display_mut().pending_picture_job = 1;

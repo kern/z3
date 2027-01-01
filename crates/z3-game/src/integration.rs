@@ -705,7 +705,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::PENDING_PICTURE_TARGET, 3);
         for index in 0..0x400 {
-            game.set_u16(at::TILE_EDITS_LENGTH + index * 2, 0x4000 | index as u16);
+            game.edits_mut().set_tile(index, 0x4000 | index as u16);
         }
         DungeonHooks::dungeon_refresh_upload_tilemap(&mut services, &mut game);
 
@@ -725,7 +725,7 @@ mod tests {
             };
             assert_eq!(word, expected, "CANVAS word {index:#x}");
         }
-        assert_eq!(game.get_u16(at::TILE_EDITS_LENGTH), 0);
+        assert_eq!(game.edits().length(), 0);
         assert_eq!(game.display().hold_updates, 0);
     }
 
@@ -747,7 +747,7 @@ mod tests {
         game.set_u8(at::PENDING_PICTURE_TARGET, 3);
         let expected: Vec<u16> = (0..0x400).map(|index| 0x4000 | index).collect();
         for (index, &word) in expected.iter().enumerate() {
-            game.set_u16(at::TILE_EDITS_LENGTH + index * 2, word);
+            game.edits_mut().set_tile(index, word);
         }
         DungeonHooks::dungeon_refresh_upload_tilemap(&mut services, &mut game);
 
@@ -832,7 +832,7 @@ mod tests {
         assert_eq!(display.vram[0x800], 0x1ec);
         game.set_u8(at::PENDING_PICTURE_TARGET, 3);
         for index in 0..0x400 {
-            game.set_u16(at::TILE_EDITS_LENGTH + index * 2, 0x1111);
+            game.edits_mut().set_tile(index, 0x1111);
         }
         DungeonHooks::dungeon_refresh_upload_tilemap(&mut services, &mut game);
         let commands = services.take_load_gfx_device_commands();

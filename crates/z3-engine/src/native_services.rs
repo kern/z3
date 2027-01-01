@@ -282,10 +282,10 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             || Hud::<NativeGameServices<'_, Q>>::item_box_icon(item, value),
             |tool| tool.icon,
         );
-        game.set_u16(at::TILE_EDITS_MAP + 0x2c2, icon[0]);
-        game.set_u16(at::TILE_EDITS_MAP + 0x2c4, icon[1]);
-        game.set_u16(at::TILE_EDITS_MAP + 0x2ec, icon[2]);
-        game.set_u16(at::TILE_EDITS_MAP + 0x2ee, icon[3]);
+        game.edits_mut().set_strip_word(0x2c2, icon[0]);
+        game.edits_mut().set_strip_word(0x2c4, icon[1]);
+        game.edits_mut().set_strip_word(0x2ec, icon[2]);
+        game.edits_mut().set_strip_word(0x2ee, icon[3]);
     }
 
     fn world_map_load_light(&mut self, game: &mut Game<'_>) {
@@ -296,8 +296,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
 
     fn world_map_load_dark(&mut self, game: &mut Game<'_>) {
         if game.area().number & 0x40 != 0 {
-            game.bytes_at_mut(at::TILE_EDITS_LENGTH, 1024)
-                .copy_from_slice(&self.assets.bytes(68)[..1024]);
+            game.edits_mut().screen_mut()[..1024].copy_from_slice(&self.assets.bytes(68)[..1024]);
             game.display_mut().pending_picture_job = 21;
         }
         game.area_mut().load_step = game.area().load_step.wrapping_add(1);
@@ -347,7 +346,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.scene_mut().substep = 0;
         game.scene_mut().module = game.scene().interrupted;
         game.scene_mut().step = 32;
-        game.set_u16(at::TILE_EDITS_LENGTH, 0);
+        game.edits_mut().set_length(0);
         game.display_mut().raster_effects = game.returns().covered.raster_effects;
         let music =
             game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]));
@@ -802,8 +801,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             16, 24, 20, 28, 20, 28, 16, 24, 96, 104,
         ];
         let dst = ADDRS[usize::from(game.get_u8(at::PENDING_PICTURE_TARGET))] << 8;
-        for (i, bytes) in game
-            .bytes_at(at::TILE_EDITS_LENGTH, 0x800)
+        for (i, bytes) in game.edits().screen()[..0x800]
             .as_chunks::<2>()
             .0
             .iter()
@@ -811,7 +809,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         {
             self.scratch_canvas[dst + i] = u16::from_le_bytes([bytes[0], bytes[1]]);
         }
-        game.set_u16(at::TILE_EDITS_LENGTH, 0);
+        game.edits_mut().set_length(0);
         game.display_mut().hold_updates = 0;
     }
     fn dungeon_entrance_music(&self, entrance: usize) -> u8 {
