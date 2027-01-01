@@ -1024,7 +1024,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         cel::write(
             self.game,
             cel::current_index(self.game),
-            z3_core::c_types::CelEnt {
+            z3_engine::cel::CelEnt {
                 x: (x as u8).wrapping_add_signed(X[d]),
                 y: y as u8,
                 charnum: 0xae,

@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use z3_verify::image_session::ImageSession;
 
-use z3_core::CanonicalState;
 use z3_game::select_file;
 use z3_verify::first_difference;
+use z3_verify::memory::CanonicalState;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let oracle = std::env::args_os()

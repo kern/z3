@@ -1,6 +1,6 @@
 //! Access by original address, for frozen translations of C and for tests.
 
-use z3_core::WRAM_SIZE;
+use super::WRAM_SIZE;
 use z3_engine::fields::Field;
 use z3_engine::game::Game;
 

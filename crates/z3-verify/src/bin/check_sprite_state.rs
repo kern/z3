@@ -1,7 +1,6 @@
 //! Whole-WRAM sprite state vectors, plus exhaustive byte approach outputs.
 use std::io::{BufReader, Read, Write};
 use std::process::{Command, Stdio};
-use z3_core::WRAM_SIZE;
 use z3_game::{
     sprite::{Sprite, SpriteHooks},
     sprite_main_bank0::SpriteMainBank0Runtime,
@@ -11,6 +10,7 @@ use z3_game::{
 };
 use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
+use z3_verify::memory::WRAM_SIZE;
 
 struct Hooks;
 impl SpriteHooks for Hooks {}

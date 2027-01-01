@@ -1,7 +1,6 @@
 //! Asset-free, unmasked whole-WRAM Garnish differential against original C.
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use z3_core::WRAM_SIZE;
 use z3_game::garnish_scenes::GarnishScenes;
 use z3_game::{
     sprite::{Sprite, SpriteHooks},
@@ -11,6 +10,7 @@ use z3_game::{
     sprite_main_bank2b::SpriteMainBank2bRuntime,
 };
 use z3_verify::image_session::ImageSession;
+use z3_verify::memory::WRAM_SIZE;
 
 type Error = Box<dyn std::error::Error>;
 struct Hooks;

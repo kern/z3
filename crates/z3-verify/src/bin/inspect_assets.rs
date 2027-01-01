@@ -1,6 +1,6 @@
 use std::{env, fs, process::ExitCode};
 
-use z3_core::assets::AssetFile;
+use z3_engine::asset_file::AssetFile;
 use z3_game::{assets::RuntimeAssets, overworld::OverworldAssets};
 
 fn main() -> ExitCode {

@@ -325,8 +325,8 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cel::CelEnt;
     use crate::z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
-    use z3_core::c_types::CelEnt;
 
     const DEFEATED: core::ops::Range<usize> = 0x1df80..0x1e200;
     const INDOORS: usize = 0x1b;

@@ -24,7 +24,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use z3_core::WRAM_SIZE;
 use z3_engine::canvas::Canvas;
 use z3_engine::fields::{self as at, Field};
 use z3_engine::game::Game;
@@ -36,9 +35,9 @@ use z3_engine::turn::Schedule;
 use z3_game::assets::RuntimeAssets;
 use z3_game::integration::NativeGameServices;
 use z3_mapping::OriginalImage;
-use z3_play::picture::{Painter, Picture};
-use z3_play::player::Player;
-use z3_play::sound::{Notes, SoundBook};
+use z3_player::picture::{Painter, Picture};
+use z3_player::player::Player;
+use z3_player::sound::{Notes, SoundBook};
 use z3_snes::dma::Dma;
 use z3_snes::dsp::DSP_SAVE_BLOCK_LEN;
 use z3_snes::ppu::{
@@ -53,6 +52,7 @@ use z3_verify::console::runtime::{NativeRuntime, StateRecorder, draw_ppu_frame};
 use z3_verify::console::snapshot::LEGACY_SNAPSHOT_LEN;
 use z3_verify::fingerprint::{fingerprint, together};
 use z3_verify::legacy_snapshot;
+use z3_verify::memory::WRAM_SIZE;
 
 const RECORDINGS: u16 = 13;
 /// One turn in so many is also drawn in a much larger picture.

@@ -373,8 +373,8 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::z3_mapping::WRAM_SIZE;
     use crate::z3_mapping::{OriginalAccess, OriginalImage};
-    use z3_core::WRAM_SIZE;
 
     fn seeded() -> Box<[u8; WRAM_SIZE]> {
         let mut image = Box::new(std::array::from_fn(|i| {

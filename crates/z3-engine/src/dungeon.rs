@@ -6,6 +6,7 @@
 
 use crate::camera::Camera;
 use crate::cel;
+use crate::cel::CelEnt;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::game_state::GameState;
@@ -17,8 +18,7 @@ use crate::sound::{SoundPort, SoundRequest};
 use crate::stairs::StairKind;
 use crate::swim_state::SwimAxis;
 use crate::tile_map::{DUNGEON_BG1, DUNGEON_BG2, DungeonAttributes, TileWordIndex, Tiles};
-use z3_core::artwork::*;
-use z3_core::c_types::CelEnt;
+use crate::tilesets::*;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DungeonEntrance {

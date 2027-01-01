@@ -12,7 +12,6 @@ layout = []
 test-support = ["layout"]
 
 [dependencies]
-z3-core = { path = "../z3-core" }
 
 [lints]
 workspace = true

@@ -9,26 +9,24 @@ console, had leaked into the engine, and what stands there now.
 | Crate | Knows | Must not know |
 | --- | --- | --- |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus, text | Any one adventure; addresses; the console |
-| `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings and for a synthesizer | Any one adventure; addresses; the console |
+| `z3-player` | A player for any quest: a painter for pictures of any size, a mixer for recordings and for a synthesizer | Any one adventure; addresses; the console |
 | `z3-game` | The original adventure, on `z3-kit` | Addresses; the console |
 | `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, the original's creatures, bosses up to the very last, guards, room traps, companions, traders, gifts, minigames and ponds (`natives`), weapons, a shop, a panel, a choice of three games, credits, an autopilot | Any one adventure; addresses; the console |
-| `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
-| `z3-quests` | Four more adventures | `z3-game`; addresses; the console |
-| `z3-window` | The program `z3-play`: a window for every quest, the original adventure too | Addresses; the console |
-| `z3-synth` | How to play songs and effects from notes and instruments, as `z3-play` and the console both do | Any one adventure; the engine. Its snapshots keep the order of C's, and a little more |
+| `z3-quests` | Five more adventures | `z3-game`; addresses; the console |
+| `z3-play` | The program: a window for every quest, the original adventure too | Addresses; the console |
+| `z3-synth` | How to play songs and effects from notes and instruments, as `z3-player` and the console both do | Any one adventure; the engine. Its snapshots keep the order of C's, and a little more |
 | `z3-mapping` | Where the original keeps each of the engine's fields, and how a state becomes its memory image and back | What any of them means |
 | `z3-verify` | The console (`console/`): picture and sound chips, transfers, the per-frame update, memory images, recordings, C's save states. And how to compare all of this, `z3-play` too, with the C version | |
 
 Dependencies point one way: quest → kit → player → engine. A quest is a
 small composition of those: what a second quest could use belongs in the engine,
 as a rule with a neutral default, or in `z3-kit`. `z3-mapping` and
-then `z3-verify` stand beside all of that, with `z3-snes` and `z3-opus`, and nothing
-that is played uses them.
-`cargo tree -p z3-quests` shows none of the four.
+then `z3-verify` stand beside all of that, with `z3-snes`, and nothing that is
+played uses them. `cargo tree -p z3-quests` shows none of the three.
 
 ## What the engine says instead of hardware
 
-| The engine asks for | The console's version, in `z3-verify` | Without a console, in `z3-play` |
+| The engine asks for | The console's version, in `z3-verify` | Without a console, in `z3-player` |
 | --- | --- | --- |
 | `Screen` (`screen.rs`): a picture store, where each layer's map is, and one of nine named `LineEffect`s | `console_screen.rs`: VRAM, PPU registers, HDMA channels and their tables | `picture.rs`, `lines.rs` |
 | `SoundOutput` (`sound.rs`): load a song bank, which soundtrack is audible | `audio.rs`: the sound chip in `z3-synth`, MSU and Opus playback | `sound.rs`, `sound_files.rs` |
@@ -269,7 +267,7 @@ title, file selection, ending and credits, and the scenes in `*_scenes.rs` and
   props those need. A quest can replace any tool with `use_tool` and add its own.
 - **The shape of one world**: two halves of 64 screens and 320 rooms, which the
   asset file is built around. A quest can have any number of worlds.
-- **The asset file's own index** (`z3-core/src/artwork.rs`): which pictures and
+- **The asset file's own index** (`z3-engine/src/tilesets.rs`): which pictures and
   palettes make up a set. Another quest supplies another file.
 - **The hero's C name.** Fields and functions still say `link`, so they can be
   matched with C. It is only a name.
@@ -376,7 +374,7 @@ flashes in the original's colors, or tinted ones for a sheet's own characters.
 | Far Shores (`shores.rs`) | An endless land made up from its places' numbers, billions of tiles from its corner |
 | Slime Garden (`garden.rs`) | Fights, health in the thousands, gates that open for good |
 | Clockwork Paths (`clockwork.rs`) | Clocks, plates and tiles that change by the quest's own rules |
-| The Lamp Keeper (`z3-demo`) | A room, an item, the menu and a message |
+| The Lamp Keeper (`lamp/`) | A room, an item, the menu and a message |
 
 To make one, start from `clockwork.rs`, the shortest: a `Quest` with the rules,
 a `Land` with the tiles, and `QuestScenes` with what characters do. Add it to

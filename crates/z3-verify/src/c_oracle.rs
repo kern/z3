@@ -8,7 +8,7 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use z3_core::CanonicalState;
+use crate::memory::CanonicalState;
 
 pub struct COracle {
     child: Child,

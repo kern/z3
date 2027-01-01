@@ -2109,7 +2109,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         cel::write(
             &mut self.game,
             index,
-            z3_core::c_types::CelEnt {
+            crate::cel::CelEnt {
                 x: info.x.wrapping_add(4) as u8,
                 y: info.y.wrapping_add(4) as u8,
                 charnum,
@@ -5407,8 +5407,8 @@ pub const BOMBS_ABSORPTION: [u8; 3] = [1, 4, 8];
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cel::CelEnt;
     use crate::z3_mapping::{OriginalImage, OriginalPlace};
-    use z3_core::c_types::CelEnt;
 
     struct Hooks;
     impl SpriteHooks for Hooks {}

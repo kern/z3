@@ -1,8 +1,8 @@
 //! The list of small pictures that are shown this turn.
 
 use crate::cel::CEL_ENTRY_COUNT;
+use crate::cel::CelEnt;
 use crate::fields::store::{Bytes, Row, stored};
-use z3_core::c_types::CelEnt;
 
 /// The small pictures of all characters and effects, the nearest first.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use z3_game::assets::RuntimeAssets;
-use z3_play::sound::{Channel, Recording, Samples, SoundBook, bank_id};
+use z3_player::sound::{Channel, Recording, Samples, SoundBook, bank_id};
 use z3_snes::dsp::SAMPLE_FRAMES;
 use z3_verify::console::spc_player::SpcPlayer;
 

@@ -14,14 +14,14 @@ use std::time::{Duration, Instant};
 
 use z3_engine::artwork::Image;
 use z3_engine::screen::Margins;
-use z3_kit::art::{self, Color};
-use z3_kit::files::{Wish, write_png};
-use z3_play::player::Player;
-use z3_quests::shelf::{Entry, Keeps, SHELF, Session, choose};
-use z3_sdl::{
+use z3_host::{
     AudioDevice, Event, GameController, INIT_AUDIO, INIT_GAME_CONTROLLER, INIT_VIDEO, Sdl,
     WINDOW_METAL, WINDOW_RESIZABLE, WINDOWPOS_CENTERED, Window,
 };
+use z3_kit::art::{self, Color};
+use z3_kit::files::{Wish, write_png};
+use z3_player::player::Player;
+use z3_quests::shelf::{Entry, Keeps, SHELF, Session, choose};
 
 use input::{CONFIRM, DOWN, Input, UP};
 use original::Original;
@@ -387,7 +387,7 @@ impl<'window> Program<'window> {
     }
 
     /// Tells something in the window's title, until the next time.
-    fn say(&self, what: &str) -> Result<(), z3_sdl::Error> {
+    fn say(&self, what: &str) -> Result<(), z3_host::Error> {
         let title = self.session.as_ref().map(|session| session.entry.title);
         let title = title.unwrap_or("z3-play");
         self.window.set_title(&format!("{title} - {what}"))

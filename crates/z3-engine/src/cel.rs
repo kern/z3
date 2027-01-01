@@ -3,7 +3,15 @@
 use crate::fields::store::Bytes;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
-use z3_core::c_types::CelEnt;
+
+/// One small picture as the list of them has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CelEnt {
+    pub x: u8,
+    pub y: u8,
+    pub charnum: u8,
+    pub flags: u8,
+}
 
 /// The numbers that stored cursors have for the first cel of each list.
 pub(crate) const FIRST_ENTRY: u16 = 0x800;

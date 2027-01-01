@@ -4,8 +4,8 @@ use std::process::{Command, Stdio};
 use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
 
-use z3_core::{LegacyMemory, WRAM_SIZE};
 use z3_game::poly;
+use z3_verify::memory::{LegacyMemory, WRAM_SIZE};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let oracle = std::env::args_os()

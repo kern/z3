@@ -1155,7 +1155,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let floor =
             usize::from(self.game.menu().map_floor.to_le_bytes()[0].wrapping_add((t5 & 0xf) as u8));
         let layout =
-            z3_core::assets::packed_array_entry(self.assets.dungeon_map_floor_layout, palace)
+            crate::asset_file::packed_array_entry(self.assets.dungeon_map_floor_layout, palace)
                 .expect("dungeon map floor layout");
         for column in 0..5 {
             let room = layout[floor * 25 + row * 5 + column];
@@ -2069,10 +2069,10 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     // landing point even when the idiomatic implementation above has a
     // shorter name.
     pub fn get_dungmap_floor_layout(&self) -> Option<&[u8]> {
-        z3_core::assets::packed_array_entry(self.assets.dungeon_map_floor_layout, self.palace())
+        crate::asset_file::packed_array_entry(self.assets.dungeon_map_floor_layout, self.palace())
     }
     pub fn get_other_dungmap_info(&self, count: usize) -> Option<u8> {
-        z3_core::assets::packed_array_entry(self.assets.dungeon_map_info, self.palace())?
+        crate::asset_file::packed_array_entry(self.assets.dungeon_map_info, self.palace())?
             .get(count)
             .copied()
     }
@@ -2590,7 +2590,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let mut room = self.game.room().number;
         room = self.game.quest().room_on_map(room);
         let layout =
-            z3_core::assets::packed_array_entry(self.assets.dungeon_map_floor_layout, palace)
+            crate::asset_file::packed_array_entry(self.assets.dungeon_map_floor_layout, palace)
                 .expect("dungeon map floor layout");
         let current_floor = &layout[floor * 25..floor * 25 + 25];
         let position = current_floor

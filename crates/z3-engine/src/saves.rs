@@ -14,6 +14,8 @@ use crate::numbers::{Amount, LargeAmounts};
 use crate::quest::Quest;
 use crate::worlds::{Remembered, Worlds, remembered_bytes};
 
+/// How long the original's save file is.
+pub const SAVE_FILE_SIZE: usize = 0x2000;
 const SLOTS: usize = 3;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

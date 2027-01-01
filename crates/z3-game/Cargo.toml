@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-z3-core = { path = "../z3-core" }
 z3-engine = { path = "../z3-engine" }
 z3-kit = { path = "../z3-kit" }
 

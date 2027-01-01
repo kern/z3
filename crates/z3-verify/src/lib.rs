@@ -6,6 +6,7 @@ pub mod fingerprint;
 pub mod image_session;
 pub mod legacy_replay;
 pub mod legacy_snapshot;
+pub mod memory;
 pub mod rule_answers;
 pub mod rule_domain;
 pub mod rule_hijack;
@@ -14,7 +15,7 @@ pub mod rule_run;
 pub mod rule_table;
 pub mod schema;
 
-use z3_core::{CanonicalState, SAVE_FILE_SIZE, VRAM_WORDS, WRAM_SIZE};
+use crate::memory::{CanonicalState, SAVE_FILE_SIZE, VRAM_WORDS, WRAM_SIZE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Region {
@@ -73,7 +74,7 @@ const _: () = assert!(CanonicalState::BYTE_LEN == WRAM_SIZE + SAVE_FILE_SIZE + V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_core::LegacyMemory;
+    use crate::memory::LegacyMemory;
 
     #[test]
     fn equal_states_have_no_difference() {

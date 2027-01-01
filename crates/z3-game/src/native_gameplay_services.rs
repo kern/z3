@@ -386,7 +386,7 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
         crate::misc::sprite_calculate_sfx_pan(game, self, k)
     }
     fn misc_bug_fixes_enabled(&self) -> bool {
-        self.enhanced_features0 & z3_core::features::FEATURE_MISC_BUG_FIXES != 0
+        self.enhanced_features0 & z3_engine::features::FEATURE_MISC_BUG_FIXES != 0
     }
     fn antfairy_draw(&mut self, game: &mut Game<'_>, k: usize) {
         crate::sprite_main_bank2a::SpriteMainBank2a {

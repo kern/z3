@@ -14,7 +14,7 @@ use crate::screen::LineEffect;
 use crate::tile_map::{
     DUNGEON_BG1, DungeonAttributes, OVERWORLD_MAP16, TileByteOffset, TileWordIndex, Tiles,
 };
-use z3_core::artwork::*;
+use crate::tilesets::*;
 
 #[must_use]
 pub fn offset_base(game: &Game<'_>, area: usize) -> (u16, u16) {

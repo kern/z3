@@ -584,7 +584,7 @@ mod tests {
     use crate::fields as at;
     use crate::messaging::MessagingRuntime;
     use crate::misc::MiscHooks;
-    use z3_core::SAVE_FILE_SIZE;
+    use z3_engine::saves::SAVE_FILE_SIZE;
     use z3_mapping::{OriginalImage, OriginalPlace};
     use z3_snes::ppu::Ppu;
     use z3_verify::console::console_screen::ConsoleScreen;

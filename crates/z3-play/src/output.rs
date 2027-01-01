@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::path::Path;
 
-use z3_sdl::{Renderer, WgpuRenderer, Window};
+use z3_host::{Renderer, WgpuRenderer, Window};
 
 use crate::settings::Picture;
 
@@ -38,7 +38,7 @@ impl<'window> Output<'window> {
         (width, height): (usize, usize),
         shown: usize,
         dots: &[[u8; 3]],
-    ) -> Result<(), z3_sdl::Error> {
+    ) -> Result<(), z3_host::Error> {
         let fill = |pixels: &mut [u8], pitch: usize| {
             pixels.fill(0);
             let left = width.saturating_sub(shown) / 2;
@@ -66,7 +66,7 @@ impl<'window> Output<'window> {
     }
 
     /// Shows the last picture darker.
-    pub fn dim(&mut self) -> Result<(), z3_sdl::Error> {
+    pub fn dim(&mut self) -> Result<(), z3_host::Error> {
         match self {
             Self::Plain(renderer) => renderer.present_dimmed(),
             Self::Shader(renderer, window) => renderer.present_dimmed(window),

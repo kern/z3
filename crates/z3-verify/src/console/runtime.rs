@@ -9,8 +9,8 @@ use z3_mapping::{OriginalImage, OriginalPlace};
 mod recorder;
 pub use crate::console::snapshot::{LEGACY_SNAPSHOT_LEN, LegacySnapshotError};
 use crate::console::snapshot::{Snapshot, SnapshotMut, SnapshotRegion, SnapshotTemplate};
+use crate::memory::{CanonicalState, SAVE_FILE_SIZE};
 pub use recorder::{ReplayError, StateFileError, StateRecorder};
-use z3_core::{CanonicalState, SAVE_FILE_SIZE};
 use z3_snes::saveload::SaveLoadError;
 use z3_snes::{
     dma::{Dma, DmaChannel},

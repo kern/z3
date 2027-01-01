@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use z3_verify::image_session::ImageSession;
 
-use z3_core::CanonicalState;
 use z3_game::{
     game::Game,
     hud::{Hud, HudRenderOp, HudRuntime},
 };
 use z3_verify::first_difference;
+use z3_verify::memory::CanonicalState;
 
 struct NoExternalCalls;
 

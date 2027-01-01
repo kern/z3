@@ -8,10 +8,10 @@ use std::iter::repeat_n;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use z3_core::artwork::{AUX_TILESETS, MAIN_TILESETS};
 use z3_engine::artwork::Image;
 use z3_engine::assets::RuntimeAssets;
 use z3_engine::content::{ContentPack, Sheet, Tile};
+use z3_engine::tilesets::{AUX_TILESETS, MAIN_TILESETS};
 
 use crate::sheet::{EFFECTS, Hero, POSES, SWORD, colors_of, is_empty};
 

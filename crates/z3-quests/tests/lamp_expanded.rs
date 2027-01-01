@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use z3_demo::content;
 use z3_engine::assets::RuntimeAssets;
 use z3_engine::content::{ContentPack, Placement, Room};
 use z3_engine::dungeon::DungeonEntrance;
@@ -17,9 +16,10 @@ use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::screen::Margins;
 use z3_engine::worlds::Journey;
-use z3_play::picture::Picture;
-use z3_play::player::Player;
-use z3_play::sound::SoundBook;
+use z3_player::picture::Picture;
+use z3_player::player::Player;
+use z3_player::sound::SoundBook;
+use z3_quests::lamp::content;
 
 const BILLION: i64 = 1_000_000_000;
 const LIMITS: Limits = Limits {
@@ -344,10 +344,10 @@ fn draw_workshop(margins: Margins, far_character: bool) -> (Picture, bool) {
     pack.set_entrance(0, &entrance);
     let bytes = pack.build();
     let assets = RuntimeAssets::parse(&bytes).expect("valid content");
-    let mut services = z3_demo::Host::new(&assets);
-    let mut player = Player::new(z3_demo::LAMP_KEEPER, SoundBook::default(), margins);
+    let mut services = z3_quests::lamp::Host::new(&assets);
+    let mut player = Player::new(z3_quests::lamp::LAMP_KEEPER, SoundBook::default(), margins);
     for _ in 0..200 {
-        z3_demo::run_frame(&mut player, &mut services, &assets, 0);
+        z3_quests::lamp::run_frame(&mut player, &mut services, &assets, 0);
     }
     assert_eq!(player.state.scene().module, IN_ROOM);
     let spots = player.canvas.spots.iter().flatten().flatten();

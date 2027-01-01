@@ -1,5 +1,7 @@
 //! Minimal safe wrapper around the libopus decoder API used by Zelda 3 OPUZ.
 
+#![allow(unsafe_code)]
+
 use std::ffi::{c_int, c_uchar, c_void};
 use std::ptr::NonNull;
 

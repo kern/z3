@@ -4,8 +4,8 @@ use std::process::{Command, Stdio};
 use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
 
-use z3_core::{LegacyMemory, WRAM_SIZE};
 use z3_game::{game::Game, player_cel};
+use z3_verify::memory::{LegacyMemory, WRAM_SIZE};
 
 struct Hooks;
 impl player_cel::PlayerCelHooks for Hooks {}

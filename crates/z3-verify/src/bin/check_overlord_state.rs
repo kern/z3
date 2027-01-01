@@ -3,13 +3,13 @@ use std::{
     io::{Read, Write},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
-use z3_core::WRAM_SIZE;
 use z3_game::{
     assets::RuntimeAssets, integration::NativeGameServices, overlord, sprite::Sprite,
     sprite_main_bank1::SpriteMainBank1, sprite_main_bank2b::SpriteMainBank2b,
 };
 use z3_kit::natives::Mind;
 use z3_verify::image_session::ImageSession;
+use z3_verify::memory::WRAM_SIZE;
 type Error = Box<dyn std::error::Error>;
 #[derive(Clone, Copy, Debug)]
 struct Case {

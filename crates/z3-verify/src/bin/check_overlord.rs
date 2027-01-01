@@ -4,8 +4,8 @@ use std::process::{Command, Stdio};
 use z3_mapping::OriginalAccess;
 use z3_verify::image_session::ImageSession;
 
-use z3_core::{LegacyMemory, WRAM_SIZE};
 use z3_game::{game::Game, overlord};
+use z3_verify::memory::{LegacyMemory, WRAM_SIZE};
 
 fn run(ram: &mut Game<'_>, scenario: u8) {
     match scenario {

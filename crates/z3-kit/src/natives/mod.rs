@@ -433,7 +433,7 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
     }
 
     fn misc_bug_fixes_enabled(&self) -> bool {
-        self.host.enhanced_features0() & z3_core::features::FEATURE_MISC_BUG_FIXES != 0
+        self.host.enhanced_features0() & z3_engine::features::FEATURE_MISC_BUG_FIXES != 0
     }
 
     /// Stops a hero who dashes.
