@@ -5,7 +5,7 @@
 //   sound chip; and, where the state is saved and loaded again, the saved state.
 //
 // The answers never change as long as this program, the assets and the recording
-// do not, so check_recordings keeps them. It has the same function for them.
+// do not, so `verify recordings` keeps them. It has the same function for them.
 //
 // With DETAILS, only the last frame is written, but all of it.
 #include "oracle/c_oracle.h"

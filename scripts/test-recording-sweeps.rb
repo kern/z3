@@ -16,10 +16,10 @@ stage = <<~'RUBY'
   case name
   when 'build'
     FileUtils.mkdir_p('target/release')
-    File.write('target/release/check_full_replay', 'immutable verifier')
-    File.chmod(0755, 'target/release/check_full_replay')
+    File.write('target/release/verify', 'immutable verifier')
+    File.chmod(0755, 'target/release/verify')
   when 'copy'
-    FileUtils.cp('target/release/check_full_replay', arguments.fetch(0))
+    FileUtils.cp('target/release/verify', arguments.fetch(0))
     exit 7 if failure == 'copy-partial'
   when 'signature-built', 'signature-copy'
     abort 'bad signature arguments' unless arguments[0, 2] == ['--verify', '--strict']
@@ -60,10 +60,10 @@ cases = %w[none linux interrupt normal legacy passive build copy copy-partial si
 cases.each do |failure|
   Dir.mktmpdir('z3 sweep test ') do |directory|
     command = ->(name) { Shellwords.join([RbConfig.ruby, '-e', stage, name, failure, directory]) }
-    script = replace_once(source, 'cargo build -q --release -p z3-verify --bin check_full_replay', command.call('build'))
+    script = replace_once(source, 'cargo build -q --release -p z3-verify --bin verify', command.call('build'))
     script = script.gsub('$(uname -s)', failure == 'linux' ? 'Linux' : 'Darwin')
-    script = replace_once(script, 'codesign --verify --strict target/release/check_full_replay', command.call('signature-built') + ' --verify --strict target/release/check_full_replay')
-    script = replace_once(script, 'cp target/release/check_full_replay "$snapshot_executable"', command.call('copy') + ' "$snapshot_executable"')
+    script = replace_once(script, 'codesign --verify --strict target/release/verify', command.call('signature-built') + ' --verify --strict target/release/verify')
+    script = replace_once(script, 'cp target/release/verify "$snapshot_executable"', command.call('copy') + ' "$snapshot_executable"')
     script = replace_once(script, 'codesign --verify --strict "$snapshot_executable"', command.call('signature-copy') + ' --verify --strict "$snapshot_executable"')
     %w[normal legacy passive].zip(%w[test-full-replay.sh test-full-audio-replay.sh test-full-passive-audio-replay.sh]).each do |role, name|
       script = replace_once(script, "scripts/#{name}", Shellwords.join([RbConfig.ruby, '-e', worker, role, failure, directory]))
@@ -98,7 +98,7 @@ cases.each do |failure|
     raise 'snapshot directory was not cleaned up' unless Dir.glob(File.join(directory, 'z3-replay-sweeps.*')).empty?
     events = File.readlines(File.join(directory, 'events'), chomp: true)
     raise 'more than one build' unless events.count('build') == 1
-    raise 'source executable was removed' if failure != 'build' && !File.exist?(File.join(directory, 'target/release/check_full_replay'))
+    raise 'source executable was removed' if failure != 'build' && !File.exist?(File.join(directory, 'target/release/verify'))
   end
 end
 puts 'recording sweeps: single immutable build, preflight failures, isolated concurrent modes, all waits and scoped cleanup pass'

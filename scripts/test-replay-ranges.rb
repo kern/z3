@@ -2,14 +2,14 @@
 # Exercise actual shell sources, mocking only build/verifier commands.
 require 'open3'
 
-BUILD = 'cargo build -q --release -p z3-verify --bin check_full_replay'
+BUILD = 'cargo build -q --release -p z3-verify --bin verify'
 def runner_source(name, counter)
   runner = File.read(File.join(__dir__, name))
   raise 'runner build seam changed' unless runner.scan(BUILD).length == 1
-  check = '"$executable" "$oracle" "$assets" "$' + counter + '"'
+  check = '"$executable" full-replay "$oracle" "$assets" "$' + counter + '"'
   raise 'runner checker seam changed' unless runner.scan(check).length == 1
   runner = runner.sub(BUILD, 'printf "build\n"')
-  runner = runner.sub('executable=target/release/check_full_replay', 'executable=/usr/bin/true')
+  runner = runner.sub('executable=target/release/verify', 'executable=/usr/bin/true')
   runner.sub(check, <<~SH.strip)
     /bin/sh -c 'printf "chapter:%s executable:%s audio:%s passive:%s legacy:%s\\n" "$1" "$2" "${Z3_VERIFY_AUDIO_ONLY-}" "${Z3_VERIFY_PASSIVE_AUDIO_STATE-}" "${Z3_VERIFY_AUDIO_STATE-}"; test "$1" -ne "${Z3_TEST_FAIL_CHAPTER:-0}"' verifier "$#{counter}" "$executable"
   SH

@@ -298,7 +298,7 @@ amounts still wrap where C's do.
 
 ### The original's sounds without its sound machine
 
-    cargo run --release -p z3-verify --bin export_sounds -- \
+    cargo run --release -p z3-verify -- export-sounds \
       build/c-oracle/sound_book_oracle zelda3_assets.dat sounds
 
 This writes every song and effect as WAV files for `SoundBook::read`, after
@@ -423,16 +423,16 @@ and the asset file. It never touches the `saves` folder of the person who runs i
 
 | Check | What it shows |
 | --- | --- |
-| `check_recordings` | All 13 recordings, whole, three times: in the original's size; wide, where `z3-play`, which has no part of the console, must give the same state, picture and sound, and larger pictures must agree with it; and with the state saved, compared and loaded again every 500 frames. `z3-play` too goes on from a snapshot of its own that often. Each frame's memory, picture, sound and sound chip equal C's. Turtle Rock's entrance is excepted in the larger pictures while it opens, as the original fades it in on another layer |
+| `verify recordings` | All 13 recordings, whole, three times: in the original's size; wide, where `z3-play`, which has no part of the console, must give the same state, picture and sound, and larger pictures must agree with it; and with the state saved, compared and loaded again every 500 frames. `z3-play` too goes on from a snapshot of its own that often. Each frame's memory, picture, sound and sound chip equal C's. Turtle Rock's entrance is excepted in the larger pictures while it opens, as the original fades it in on another layer |
 | `test-recording-sweeps.sh` | Not part of `test-parity.sh`: the same recordings against a running C, slower, with every detail of a difference |
-| `check_rules` | Every row of every rule table the original quest answers matters and equals C's: in play where a wrong row makes play go wrong, otherwise by asking C's own table |
-| `check_scenes` | Every character, effect, controller, garnish, hero state, item, room rule, room step and land step acts as in C from random moments, for 48 turns with random buttons |
+| `verify rules` | Every row of every rule table the original quest answers matters and equals C's: in play where a wrong row makes play go wrong, otherwise by asking C's own table |
+| `verify scenes` | Every character, effect, controller, garnish, hero state, item, room rule, room step and land step acts as in C from random moments, for 48 turns with random buttons |
 | The other `check_*` programs | Single parts, such as tile detection and the sound processor, on their own |
 | `crates/z3-quests/tests` | Every example quest can be won, also from a saved game; no order of using keys closes the way through a dungeon; the engine's 16-bit window on a land cannot be noticed; whoever is left far behind falls asleep; nothing large is cut off on any land; saved tiles outlast new numbers |
 | `test-gpu.sh` | The graphics card draws every dot as expected. A machine without one reports this as skipped |
 | `audit-quest-boundary.rb` | No quest rule inside the engine, no console words outside the parity crates |
 
-`check_scenes` takes a number that picks other moments (`Z3_SCENE_SEED` in the
+`verify scenes` takes a number that picks other moments (`Z3_SCENE_SEED` in the
 gate), and a second one that switches on C's optional improvements; the gate
 runs it both without and with all of them. It also plays each moment on a C build that stops at illegal reads. A
 moment that C cannot play, or plays by luck of its memory layout, is left out;
@@ -440,7 +440,7 @@ about one in seven is. Nine kinds that are only empty stubs in C are listed in
 the program. `Z3_ONLY_SCENE="Character 0x24 8"` looks into one moment.
 
 Results of December 29, 2026: all 4,412 rule values proven; 13 recordings
-(1,073,092 turns) the same; seed 1 of `check_scenes` 21,463 moments the same and
+(1,073,092 turns) the same; seed 1 of `verify scenes` 21,463 moments the same and
 none different, 20,972 and none with the optional improvements. Before the last
 correction to the hero's movement, seeds 30 to 49 had shown no difference either.
 
@@ -469,6 +469,6 @@ more visible ones:
 
 - Scenes are random samples, not a proof over every possible state.
 - C's optional improvements (`enhanced_features0`) are off in the recordings.
-  `check_scenes` compares them all switched on together, not in every mixture.
+  `verify scenes` compares them all switched on together, not in every mixture.
 - Wider places, tiles, timers and flags have no counterpart in C. Only the tests of
   the example quests check them.

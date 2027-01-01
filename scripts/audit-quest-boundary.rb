@@ -106,7 +106,7 @@ end.compact
 abort_with('Places that do not match c/src/variables.h', wrong) unless wrong.empty?
 puts "Places: every one pairs with its C variable (#{unnamed} are free bytes in C)"
 
-# Every decision a quest makes is compared with C by z3-verify's check_rules.
+# Every decision a quest makes is compared with C by `verify rules`.
 trait = File.read(File.join(ROOT, 'crates/z3-engine/src/quest.rs'))[/^pub trait Quest: .*?^}/m]
 decisions = trait.scan(/^    fn (\w+)/).flatten
 checked = File.read(File.join(ROOT, 'crates/z3-verify/src/rule_probe/rules.rs')).scan(/^    (?:pure|live|acts) (\w+)\(/).flatten

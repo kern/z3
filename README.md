@@ -194,7 +194,7 @@ The recordings alone take four minutes, or one with `--quick`, which draws one
 picture in 16 and compares everything else in every frame:
 
 ```sh
-target/release/check_recordings build/c-oracle/replay_fingerprints zelda3_assets.dat --quick
+target/release/verify recordings build/c-oracle/replay_fingerprints zelda3_assets.dat --quick
 ```
 
 It shows that

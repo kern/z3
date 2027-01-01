@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[[bin]]
+name = "verify"
+path = "src/main.rs"
+
 [dependencies]
 z3-engine = { path = "../z3-engine", features = ["test-support"] }
 z3-player = { path = "../z3-player" }
