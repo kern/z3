@@ -1,7 +1,7 @@
 //! Someone in a hood who loses one head after another, each of which goes on
 //! alone.
 
-use super::Mind;
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::fields as at;
 

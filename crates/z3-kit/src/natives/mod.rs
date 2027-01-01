@@ -10,37 +10,18 @@
 //! about a character does so elsewhere.
 
 mod bosses;
-pub mod companion;
-mod crawlers;
-mod flyers;
-pub mod gifts;
-mod hooded;
-mod leapers;
+mod creatures;
 mod lives;
-mod masked;
-pub mod minigames;
-mod missiles;
 pub mod orbit;
 mod people;
-mod phantom;
-mod pickups;
 pub mod places;
-pub mod ponds;
 pub mod rooms;
-mod shelled;
-pub mod trades;
 pub mod trails;
-mod traps;
-mod trident;
-mod walkers;
-mod warlock;
 
-pub use crawlers::Cover;
-pub use hooded::Hooded;
+pub use bosses::{Head, Hooded, King, KingsCast, Warlock};
+pub use creatures::Cover;
 pub use lives::{Native, Thrower};
-pub use shelled::Head;
-pub use trident::{King, KingsCast};
-pub use warlock::Warlock;
+pub use people::{companion, gifts, minigames, ponds, trades};
 
 use z3_engine::characters::sprite::{
     PairU8, ProjectSpeedRet, Sprite, SpriteHitBox, SpriteHooks, SpriteSpawnInfo,

@@ -1,7 +1,7 @@
 //! People who trade: one sells what he has, one tells what comes, one brews,
 //! one forges, and one comes out of the water for it.
 
-use super::Mind;
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::state::numbers::Amount;
 

@@ -14,11 +14,12 @@ use z3_kit::gear::{Field, Gear, Numbers};
 use z3_kit::grid::Grid;
 use z3_kit::natives::{Native, Thrower};
 use z3_kit::pilot;
+use z3_kit::session::{Session, run};
 use z3_kit::sheet::picture;
 use z3_kit::stage::{Beginning, standing_on};
 use z3_kit::tale::{Tale, Told};
 use z3_kit::things::{self, What};
-use z3_quests::shelf::{SHELF, Session, run};
+use z3_quests::shelf::SHELF;
 
 /// Tiles from one to the next, and how many rows there are.
 const APART: i64 = 40;

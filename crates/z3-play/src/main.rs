@@ -20,8 +20,9 @@ use z3_host::{
 };
 use z3_kit::art::{self, Color};
 use z3_kit::files::{Wish, write_png};
+use z3_kit::session::{Entry, Keeps, Session};
 use z3_player::player::Player;
-use z3_quests::shelf::{Entry, Keeps, SHELF, Session, choose};
+use z3_quests::shelf::{SHELF, choose};
 
 use input::{CONFIRM, DOWN, Input, UP};
 use original::Original;

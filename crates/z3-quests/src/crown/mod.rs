@@ -26,7 +26,7 @@ use z3_kit::cast::Kind;
 use z3_kit::gear;
 use z3_kit::sounds;
 use z3_kit::stage::{self, Beginning, middle_of, standing_on, turns};
-use z3_kit::tale::{Tale, Told};
+use z3_kit::tale::Tale;
 
 /// The numbers that the quest keeps.
 pub(crate) mod fact {
@@ -98,8 +98,6 @@ pub fn progress(state: &GameState) -> Progress {
         land: state.current_land(),
     }
 }
-
-pub type Scenes = Told<HollowCrown>;
 
 #[derive(Debug)]
 pub struct HollowCrown;

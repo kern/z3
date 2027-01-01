@@ -15,7 +15,7 @@ use super::dungeon::DUNGEONS;
 use super::maps::DUNGEONS as DUNGEON_RECIPES;
 use super::world::{self, ISLAND};
 use super::{ADVENTURE, fact, hero, words};
-use crate::shelf::{SHELF, Session};
+use crate::shelf::SHELF;
 use z3_engine::fields as at;
 use z3_engine::state::numbers::Amount;
 use z3_kit::cast::Act;
@@ -25,6 +25,7 @@ use z3_kit::guide::Guide;
 use z3_kit::natives::companion;
 use z3_kit::pilot;
 use z3_kit::proof::{Pack, prove};
+use z3_kit::session::Session;
 use z3_kit::sheet::pictures;
 use z3_kit::stage;
 use z3_kit::stage::{hero_tile, standing_on};
@@ -259,7 +260,7 @@ fn nothing_large_is_cut_off() {
 
 #[test]
 fn saved_tiles_outlast_new_numbers() {
-    let new_state = || GameState::filled_for(super::Scenes::QUEST, 0);
+    let new_state = || GameState::filled_for(z3_kit::tale::Told::<super::HollowCrown>::QUEST, 0);
     let island = &*ISLAND;
     let thorn = (0..island.grid.size.1)
         .flat_map(|row| (0..island.grid.size.0).map(move |column| (column, row)))

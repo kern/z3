@@ -1,4 +1,6 @@
-use super::Mind;
+//! Those who fly.
+
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite_state::SpriteField;
 use z3_engine::hero::Hero;
@@ -43,12 +45,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_signed_field(
                     slot,
                     SpriteField::VelocityX,
-                    super::RING_X[angle],
+                    crate::natives::RING_X[angle],
                 );
                 self.game.set_sprite_signed_field(
                     slot,
                     SpriteField::VelocityY,
-                    super::RING_Y[angle],
+                    crate::natives::RING_Y[angle],
                 );
                 self.game
                     .set_sprite_graphics(slot, (self.game.scene().frame >> 2 & 1) + 1);

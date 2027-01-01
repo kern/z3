@@ -1,4 +1,6 @@
-use super::Mind;
+//! What lies there to be taken.
+
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite_state::SpriteField;
 use z3_engine::state::numbers::Amount;

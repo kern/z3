@@ -27,6 +27,7 @@
 //!   to the last, and its answers to the engine.
 //! - [`goals`] and [`sketch`]: what the hero has to do, gates and bridges that
 //!   open for it, and maps of letters.
+//! - [`session`]: a quest being played, its turns and its saved games.
 //! - [`pilot`], [`seeker`] and [`guide`]: find ways and press the buttons, up to
 //!   playing a whole adventure.
 //! - [`sounds`] and [`blank`]: songs and sounds, letters and an empty room.
@@ -61,6 +62,7 @@ mod poses;
 pub mod proof;
 pub mod rulers;
 pub mod seeker;
+pub mod session;
 pub mod sheet;
 pub mod shop;
 pub mod sketch;

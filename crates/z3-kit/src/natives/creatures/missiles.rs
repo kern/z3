@@ -1,4 +1,6 @@
-use super::Mind;
+//! What is thrown, and how it flies.
+
+use crate::natives::Mind;
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::characters::sprite_state::SpriteField;
 

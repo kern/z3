@@ -20,7 +20,7 @@ use z3_kit::goals::Goal;
 use z3_kit::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near};
 use z3_kit::sheet::picture;
 use z3_kit::stage::{self, Beginning, standing_on};
-use z3_kit::tale::{Tale, Told};
+use z3_kit::tale::Tale;
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
 use z3_kit::{panel, sounds};
 
@@ -474,8 +474,6 @@ impl Land for Sea {
             .collect()
     }
 }
-
-pub type Scenes = Told<FarShores>;
 
 #[derive(Debug)]
 pub struct FarShores;

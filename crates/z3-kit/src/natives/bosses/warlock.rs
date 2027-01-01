@@ -1,7 +1,7 @@
 //! A warlock who comes and goes as a shadow, and throws what can be struck back
 //! at him.
 
-use super::Mind;
+use crate::natives::Mind;
 use z3_engine::characters::sprite::{Sprite, SpriteHitBox, SpriteHooks};
 use z3_engine::characters::sprite_state::SpriteField;
 

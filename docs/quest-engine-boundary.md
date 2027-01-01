@@ -391,7 +391,8 @@ find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `par
 with the hero; `panel.rs` shows what the hero
 carries, and darkness; `sketch.rs` has maps drawn with letters; `goals.rs` has what the
 hero must do, and the gates and bridges that open for it; `pilot.rs` finds ways, and
-`seeker.rs` plays a quest from its goals, so a test can play it to its end.
+`seeker.rs` plays a quest from its goals, so a test can play it to its end;
+`session.rs` runs the turns of any quest and keeps its games.
 
 For a whole adventure like The Hollow Crown there is more, and `crown/` shows how to
 fill it in: `cast.rs` takes a list of everyone, friend or foe, with their pictures,

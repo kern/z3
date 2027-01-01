@@ -17,7 +17,7 @@ use z3_kit::sheet::picture;
 use z3_kit::sketch::Sketch;
 use z3_kit::sounds;
 use z3_kit::stage::{Beginning, standing_on};
-use z3_kit::tale::{Tale, Told};
+use z3_kit::tale::Tale;
 use z3_kit::terrain::{ALL, Looks, Piece, corners};
 
 pub const QUEEN_HEALTH: i64 = 3000;
@@ -291,8 +291,6 @@ impl Land for Garden {
         .collect()
     }
 }
-
-pub type Scenes = Told<SlimeGarden>;
 
 #[derive(Debug)]
 pub struct SlimeGarden;
