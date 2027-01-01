@@ -244,7 +244,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         const F1: [u8; 3] = [0x72, 0x76, 0x7a];
         const F2: [u8; 3] = [0x32, 0x36, 0x3a];
         const F3: [u8; 3] = [0x30, 0x34, 0x38];
-        self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x22c);
+        self.game.drawing_mut().hero_picture = 0x22c;
         let save = slot * SAVE_SIZE;
         let sword = self.save_file[save + SAVE_FILE_SWORD].wrapping_sub(1);
         let sword_chr = SWORD[if (sword as i8) < 0 {

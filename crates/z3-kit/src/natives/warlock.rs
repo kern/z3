@@ -2,7 +2,6 @@
 //! at him.
 
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::sprite::{Sprite, SpriteHitBox, SpriteHooks};
 use z3_engine::sprite_state::SpriteField;
 
@@ -79,7 +78,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             2 => {
-                self.game.set_u8(at::GARNISH_OVERWRITE_CURSOR, 0);
+                self.game.cast_mut().next_garnish = 0;
                 let d = self.game.sprite(k).main_delay();
                 if d == 0 {
                     self.game.set_sprite_ai_state(k, 3);

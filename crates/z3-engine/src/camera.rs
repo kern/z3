@@ -37,6 +37,8 @@ pub struct Camera {
     pub follow_y_high: u16,
     pub follow_x_low: u16,
     pub follow_x_high: u16,
+    /// How far the view has moved since the map was last extended: up, down, left and right.
+    pub since_strip: [u16; 4],
 }
 
 stored! { Camera, "camera";
@@ -62,6 +64,7 @@ stored! { Camera, "camera";
     CAMERA_Y_COORD_SCROLL_HI: follow_y_high, u16;
     CAMERA_X_COORD_SCROLL_LOW: follow_x_low, u16;
     CAMERA_X_COORD_SCROLL_HI: follow_x_high, u16;
+    OVERWORLD_UNK1: since_strip, [u16; 4];
 }
 
 impl Camera {

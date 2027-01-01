@@ -361,8 +361,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             14 => {
                 const L: [u8; 4] = [1, 0, 0, 2];
                 let i = usize::from(self.random() & 3);
-                self.game.set_u8(at::ITEM_DROP_LUCK, L[i]);
-                self.game.set_u8(at::LUCK_KILL_COUNTER, 0);
+                self.game.cast_mut().luck = L[i];
+                self.game.cast_mut().lucky_kills = 0;
                 self.show_message(says.lucks[i]);
                 self.game.set_sprite_ai_state(k, 0);
                 self.game.set_sprite_main_delay(k, 255);

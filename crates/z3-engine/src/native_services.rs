@@ -1682,7 +1682,7 @@ impl<Q: QuestScenes> HudRuntime for NativeGameServices<'_, Q> {
     fn render(&mut self, operation: HudRenderOp, game: &mut Game<'_>) {
         match operation {
             HudRenderOp::SwitchLetterTiles(button) => {
-                game.set_u8(at::LINK_TRANSFER_GRAPHICS_INDEX, button);
+                at::put_low(button, &mut game.drawing_mut().hero_picture);
             }
         }
     }

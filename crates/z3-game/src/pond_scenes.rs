@@ -386,10 +386,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         if self.get_y(k) <= self.game.hero().y.wrapping_sub(24) {
             self.clear(k);
         }
-        self.game.set_u8(
-            at::LINK_TRANSFER_VAR5,
-            TRANSFER[usize::from(self.item_to_link(k))],
-        );
+        self.game.drawing_mut().item_picture = TRANSFER[usize::from(self.item_to_link(k))];
         let (x, y) = self.prep_cel_coord(k);
         self.set_cel(self.current_cel_index(), x, y, 9, 0x24, 0);
     }

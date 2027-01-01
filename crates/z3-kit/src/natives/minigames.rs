@@ -66,7 +66,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             1 | 3 => {
                 if self.hears_yes() && self.game.amount(Amount::Money) >= i64::from(game.price) {
                     self.game.set_sprite_head_direction(slot, 0);
-                    self.game.set_u8(at::HIT_STREAK, 0);
+                    self.game.cast_mut().hit_streak = 0;
                     self.game.set_sprite_ai_state(slot, 2);
                     self.host_says(slot, game.begins);
                 } else {
@@ -89,7 +89,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         shows_left: &mut impl FnMut(&mut Self, usize) -> bool,
     ) {
         if self.game.sprite(slot).head_direction() == 0 {
-            self.game.set_u8(at::BORROWED_ARROWS_LEFT, 5);
+            self.game.cast_mut().borrowed_arrows = 5;
             lends(self, slot);
             self.game.set_sprite_aux1_delay(slot, 39);
             self.game.add_amount(Amount::Money, -i64::from(game.price));
@@ -102,9 +102,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         let ancilla_active = (0..5).fold(0, |active, i| active | self.game.ancilla(i).kind());
-        if self.game.get_u8(at::BORROWED_ARROWS_LEFT)
-            | self.game.sprite(slot).aux4_delay()
-            | ancilla_active
+        if self.game.cast().borrowed_arrows | self.game.sprite(slot).aux4_delay() | ancilla_active
             != 0
         {
             return;
@@ -227,20 +225,20 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             3 => {
                 self.game.set_sprite_ai_state(k, 4);
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 0);
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, seconds);
+                self.game.companion_mut().bomb_frames = 0;
+                self.game.companion_mut().bomb_seconds = seconds;
             }
             4 => {
-                if (self.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2) as i8) > 0
+                if (self.game.companion().bomb_seconds as i8) > 0
                     || self.game.hero().item_pose & 1 != 0
                 {
                     return;
                 }
                 self.game.sounds_mut().song = songs[1];
                 self.game.set_sprite_ai_state(k, 5);
-                self.game.set_u8(at::IS_ARCHER_OR_SHOVEL_GAME, 0);
+                self.game.hero_mut().plays_game = 0;
                 self.says(game.goes_on);
-                self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 254);
+                self.game.companion_mut().bomb_seconds = 254;
             }
             5 => {
                 self.show_solicited_message(k, game.over);
@@ -295,7 +293,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.behave_as_barrier(k);
         self.game
             .set_sprite_graphics(k, self.game.scene().frame >> 3 & 1);
-        if self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) != 0 {
+        if self.game.area().has_changed != 0 {
             self.show_message_on_contact(k, cheats);
             return;
         }
@@ -376,7 +374,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_u16(CLOCK, 0);
                     self.game.set_u16(CLOCK + 0x2, 0);
                     self.game.set_sprite_scratch_a(k, 0);
-                    self.game.set_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE, 0);
+                    self.game.area_mut().has_changed = 0;
                 }
             }
             1 => {

@@ -1,5 +1,4 @@
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
 
@@ -44,7 +43,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let _ = self.check_tile_collision(slot);
         if self.game.sprite(slot).ai_state() != 0 {
             if self.game.sprite(slot).main_delay() == 0 {
-                if self.game.get_u8(at::IS_IN_DARK_WORLD) == 0 {
+                if self.game.cast().in_second_world == 0 {
                     self.sfx3(slot, 0x17);
                 }
                 self.game.set_sprite_ai_state(slot, 0);

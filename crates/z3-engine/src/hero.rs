@@ -174,6 +174,33 @@ pub struct Hero {
     pub palette_bits: u16,
     pub previous_x: u16,
     pub previous_y: u16,
+    /// The last place where the hero could stand.
+    pub safe_y_low: u8,
+    pub safe_y_high: u8,
+    pub safe_x_low: u8,
+    pub safe_x_high: u8,
+    pub dash_sound_step: u8,
+    pub stuck_on_slant: u8,
+    pub grave_push_delay: u8,
+    pub casts_spell: u8,
+    pub tile_below: u8,
+    pub recoil_z: u8,
+    pub swim_delay: u8,
+    pub swim_arm_step: u8,
+    pub caught_by_whirlpool: u8,
+    pub dash_makes_noise: u8,
+    pub near_statue: u8,
+    pub spin_pose: u8,
+    pub cannot_lift: u8,
+    /// What the action button does with what is in front.
+    pub tile_action: u8,
+    pub pulls_character: u8,
+    /// Whether an archery or digging game is on.
+    pub plays_game: u8,
+    pub cannot_move: u8,
+    /// How far a character or the floor moves the hero along.
+    pub dragged_x: u16,
+    pub dragged_y: u16,
 }
 
 /// While they receive a medal, two numbers that swinging needs otherwise are
@@ -364,6 +391,29 @@ stored! {
     LINK_PALETTE_BITS_OF_CEL: palette_bits, u16;
     LINK_X_COORD_PREV: previous_x, u16;
     LINK_Y_COORD_PREV: previous_y, u16;
+    LINK_Y_COORD_SAFE_RETURN_LO: safe_y_low, u8;
+    LINK_Y_COORD_SAFE_RETURN_HI: safe_y_high, u8;
+    LINK_X_COORD_SAFE_RETURN_LO: safe_x_low, u8;
+    LINK_X_COORD_SAFE_RETURN_HI: safe_x_high, u8;
+    INDEX_OF_DASHING_SFX: dash_sound_step, u8;
+    MOVING_AGAINST_DIAG_DEADLOCKED: stuck_on_slant, u8;
+    GRAVESTONE_PUSH_TIMEOUT: grave_push_delay, u8;
+    FLAG_CUSTOM_SPELL_ANIM_ACTIVE: casts_spell, u8;
+    LINK_TILE_BELOW: tile_below, u8;
+    RECOIL_START_Z: recoil_z, u8;
+    SWIMMING_COUNTDOWN: swim_delay, u8;
+    SWIM_ARM_FRAME: swim_arm_step, u8;
+    LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE: caught_by_whirlpool, u8;
+    LINK_WANT_MAKE_NOISE_WHEN_DASHED: dash_makes_noise, u8;
+    LINK_IS_NEAR_MOVEABLE_STATUE: near_statue, u8;
+    LINK_SPIN_OFFSETS: spin_pose, u8;
+    LIFT_BLOCKED: cannot_lift, u8;
+    TILE_ACTION_INDEX: tile_action, u8;
+    LINK_NEED_FOR_PULLFORRUPEES_SPRITE: pulls_character, u8;
+    IS_ARCHER_OR_SHOVEL_GAME: plays_game, u8;
+    LINK_PREVENT_FROM_MOVING: cannot_move, u8;
+    DRAG_PLAYER_X: dragged_x, u16;
+    DRAG_PLAYER_Y: dragged_y, u16;
 }
 
 /// Names that the frozen references from before this struct use.

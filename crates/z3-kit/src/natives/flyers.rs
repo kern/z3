@@ -1,5 +1,4 @@
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::hero::Hero;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::SpriteHooks;
@@ -117,8 +116,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if state == 2
             && self.game.sprite(k).main_delay() == 0
-            && !(self.game.get_u8(at::IS_IN_DARK_WORLD) != 0
-                && self.game.sprite(k).scratch_a() != 0)
+            && !(self.game.cast().in_second_world != 0 && self.game.sprite(k).scratch_a() != 0)
         {
             self.game.set_sprite_ai_state(k, 3);
         }
@@ -210,7 +208,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if frame & 1 == 0 {
                     let j = usize::from(
                         (self.game.sprite(k).animation_clock() & 1)
-                            + if self.game.get_u8(at::IS_IN_DARK_WORLD) != 0 {
+                            + if self.game.cast().in_second_world != 0 {
                                 2
                             } else {
                                 0

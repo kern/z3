@@ -50,7 +50,7 @@ pub fn movement_y(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: 
     const X2: [u16; 4] = [15, 15, 23, 23];
     assert!(direction < 4);
     reset_state(game);
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let x = game.hero().x;
     let y_pos = game.hero().y.wrapping_add(Y[direction]);
     game.set_u16(at::TILEDETECT_WHICH_Y_POS, y_pos);
@@ -71,7 +71,7 @@ pub fn movement_x(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: 
     const Y2: [u16; 4] = [15, 15, 23, 23];
     assert!(direction < 4);
     reset_state(game);
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let x = (game.hero().x.wrapping_add(X[direction]) & mask) >> 3;
     let y = game.hero().y;
     let y0 = y.wrapping_add(Y0[direction]) & mask;
@@ -94,7 +94,7 @@ pub fn movement_vertical_slopes(
     const X1: [u16; 4] = [15, 15, 23, 23];
     assert!(direction < 4);
     reset_state(game);
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let y = game.hero().y.wrapping_add_signed(i16::from(POS[direction])) & mask;
     let x = game.hero().x;
     execute(
@@ -123,7 +123,7 @@ pub fn movement_horizontal_slopes(
     const Y1: [u16; 4] = [15, 15, 23, 23];
     assert!(direction < 4);
     reset_state(game);
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let x = (game.hero().x.wrapping_add_signed(i16::from(POS[direction])) & mask) >> 3;
     let y = game.hero().y;
     execute(game, hooks, x, y.wrapping_add(Y0[direction]) & mask, 1);
@@ -145,7 +145,7 @@ fn detect_box(
     yo1: u16,
 ) {
     reset_state(game);
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let x = game.hero().x;
     let y = game.hero().y;
     let x0 = (x.wrapping_add(xo0) & mask) >> 3;
@@ -198,7 +198,7 @@ pub fn hookshot_single_layer(
     const X: [u16; 8] = [0, 15, 0, 15, 0, 0, 8, 8];
     const Y: [u16; 8] = [0, 0, 7, 7, 0, 15, 0, 15];
     assert!(direction < 4);
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let i = direction * 2;
     execute(
         game,
@@ -228,7 +228,7 @@ pub fn nudge_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, speed: i
         2
     };
     reset_state(game);
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let x = (game.hero().x.wrapping_add_signed(i16::from(XO[which])) & mask) >> 3;
     let y = game.hero().y.wrapping_add_signed(i16::from(YO[which])) & mask;
     execute(game, hooks, x, y, 1);
@@ -247,7 +247,7 @@ pub fn sword_swing_deep_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHook
     reset_state(game);
     let i = usize::from(doorway.wrapping_sub(1).wrapping_mul(2));
     assert!(i + 1 < X.len());
-    let mask = game.get_u16(at::TILEMAP_LOCATION_CALC_MASK);
+    let mask = game.room().tile_mask;
     let lx = game.hero().x;
     let ly = game.hero().y;
     let x0 = (lx.wrapping_add_signed(i16::from(X[i])) & mask) >> 3;
@@ -280,7 +280,7 @@ pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16
             .wrapping_add(if game.hero().layer != 0 { 0x1000 } else { 0 });
         let offset = usize::from(offset);
         let tile = DungeonAttributes::read(game, TileWordIndex::new(offset));
-        game.set_u8(at::LINK_TILE_BELOW, tile);
+        game.hero_mut().tile_below = tile;
         (tile, offset)
     } else {
         (overworld_tile_attribute(game, hooks, x, y), 0)
@@ -531,7 +531,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
 }
 
 fn door(game: &mut Game<'_>, tile: u8, bits: u16, flags: u8, shutter: bool) {
-    game.set_u8(at::ROOM_TRANSITIONING_FLAGS, flags);
+    game.room_mut().turns_around = flags;
     or16(
         game,
         at::WORK + 14,
@@ -591,7 +591,7 @@ mod tests {
         assert_eq!(game.get_u16(at::WORK + 12), 4);
         assert_eq!(game.ground().diagonal_side, 0);
         execute_inner(&mut game, 0x99, 0, 2, true);
-        assert_eq!(game.get_u8(at::ROOM_TRANSITIONING_FLAGS), 3);
+        assert_eq!(game.room().turns_around, 3);
         assert_eq!(game.get_u16(at::WORK + 14), 0x220);
         assert_eq!(game.ground().door_side, 2);
     }
@@ -625,11 +625,11 @@ mod tests {
         game.set_u8(at::DUNG_BG2_ATTR_TABLE + 0x1000, 0x09);
         game.hero_mut().layer = 1;
         execute(&mut game, &hooks, 0, 0, 1);
-        assert_eq!(game.get_u8(at::LINK_TILE_BELOW), 0x09);
+        assert_eq!(game.hero().tile_below, 0x09);
         assert_eq!(game.ground().shallow_water, 1);
 
         game.scene_mut().indoors = 0;
-        game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, 0xffff);
+        game.room_mut().tile_mask = 0xffff;
         game.hero_mut().x = 0x0080;
         game.hero_mut().y = 0x0080;
         nudge_in_door(&mut game, &hooks, -1);

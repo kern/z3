@@ -101,6 +101,21 @@ pub struct Room {
     pub stairs_planes: [u8; 4],
     /// The rooms below and at the end of each staircase.
     pub destinations: [u8; 5],
+    /// How far the description of the room has been read.
+    pub read_at: u16,
+    /// Where the room begins in the building.
+    pub corner_x: u16,
+    pub corner_y: u16,
+    /// Whether the hero leaves at once after coming in, across or down.
+    pub turns_around: u8,
+    pub floor_is_swapped: u8,
+    pub last_floor_tile: u16,
+    pub has_rails: u8,
+    pub transition_step: u8,
+    pub item_number: u8,
+    pub trap_is_sprung: u8,
+    /// Which part of a place counts for finding its tile.
+    pub tile_mask: u16,
 }
 
 stored! { Room, "room";
@@ -181,4 +196,15 @@ stored! { Room, "room";
     DUNG_HDR_HOLE_TELEPORTER_PLANE: hole_plane, u8;
     DUNG_HDR_STAIRCASE_PLANE: stairs_planes, [u8; 4];
     DUNG_HDR_TRAVEL_DESTINATIONS: destinations, [u8; 5];
+    DUNG_LOAD_PTR_OFFS: read_at, u16;
+    DUNG_LOADE_BGOFFS_H_COPY: corner_x, u16;
+    DUNG_LOADE_BGOFFS_V_COPY: corner_y, u16;
+    ROOM_TRANSITIONING_FLAGS: turns_around, u8;
+    FLOOR_PATTERN_SWAPPED: floor_is_swapped, u8;
+    LAST_FLOOR_TILE: last_floor_tile, u16;
+    DUNG_UNK6: has_rails, u8;
+    TRANSITION_COUNTER: transition_step, u8;
+    ROOM_ITEM_NUMBER: item_number, u8;
+    TRAP_TRIGGERED: trap_is_sprung, u8;
+    TILEMAP_LOCATION_CALC_MASK: tile_mask, u16;
 }

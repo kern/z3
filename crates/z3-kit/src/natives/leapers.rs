@@ -385,7 +385,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         0
                     },
                 );
-                if self.game.get_u8(at::ANIMALS_LEAVING) != 0 {
+                if self.game.cast().animals_leave != 0 {
                     self.game.set_sprite_ai_state(k, 1);
                     self.game
                         .set_sprite_signed_field(k, SpriteField::VelocityY, -8);
@@ -516,7 +516,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         match self.game.sprite(k).ai_state() {
             0 => {
                 self.check_tile_collision(k);
-                if self.game.get_u8(at::SPRITE_TILETYPE) == 8 {
+                if self.game.cast().tile_kind == 8 {
                     self.game.set_sprite_state(k, 0);
                 } else {
                     self.game.set_sprite_ai_state(k, 1);
@@ -530,7 +530,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(2));
                 if (self.game.sprite(k).z() as i8) < 0 {
                     self.game.set_sprite_z(k, 0);
-                    let tile = self.game.get_u8(at::SPRITE_TILETYPE);
+                    let tile = self.game.cast().tile_kind;
                     if tile == 9 {
                         splashes(self, k);
                     } else if tile == 8 {

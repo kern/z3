@@ -604,7 +604,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.check_damage_to_and_from_link(k);
         match self.game.sprite(k).ai_state() {
             0 => {
-                self.game.set_u8(at::GARNISH_OVERWRITE_CURSOR, 0);
+                self.game.cast_mut().next_garnish = 0;
                 self.game.set_sprite_scratch_f(k, 0);
                 self.game
                     .set_sprite_flags3(k, self.game.sprite(k).flags3() | 64);
@@ -1198,11 +1198,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_graphics(slot, GRAPHICS[usize::from(delay >> 3)]);
                 return;
             }
-            let remaining = self
-                .game
-                .get_u8(at::GARNISH_OVERWRITE_CURSOR)
-                .wrapping_sub(1);
-            self.game.set_u8(at::GARNISH_OVERWRITE_CURSOR, remaining);
+            let remaining = self.game.cast().next_garnish.wrapping_sub(1);
+            self.game.cast_mut().next_garnish = remaining;
             if remaining == 1 {
                 for other in (0..6).rev() {
                     self.game.set_sprite_health(other, 48);
@@ -1224,9 +1221,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(slot).signed_field(SpriteField::Z) < 0 {
             self.game.set_sprite_velocity_z(slot, 0);
             self.game.set_sprite_z(slot, 0);
-            if self.game.get_u8(at::GARNISH_OVERWRITE_CURSOR) != 1
-                && self.game.sprite(slot).scratch_a() != 0
-            {
+            if self.game.cast().next_garnish != 1 && self.game.sprite(slot).scratch_a() != 0 {
                 self.game.set_sprite_velocity_z(slot, 48);
                 self.sfx3(slot, 0x16);
             }
@@ -1274,7 +1269,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     stops_dash(self, slot);
                 }
             }
-        } else if self.game.get_u8(at::GARNISH_OVERWRITE_CURSOR) == 1 {
+        } else if self.game.cast().next_garnish == 1 {
             self.last_knight(slot);
         } else {
             self.check_damage_to_and_from_link(slot);

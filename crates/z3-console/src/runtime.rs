@@ -725,7 +725,7 @@ mod tests {
             patch.patch(&mut game, at::Field::original(0x101), 8);
             patch.patch(&mut game, at::Field::original(0x200), 9);
         }
-        assert_eq!(game.bytes_at(at::LINK_TRANSFER_GRAPHICS_INDEX, 2), &[7, 8]);
+        assert_eq!(game.drawing().hero_picture.to_le_bytes(), [7, 8]);
         assert_eq!(game.area().load_step, 9);
         assert_eq!(recorder.log(), [0xc4, 1, 0, 7, 8, 0xc0, 2, 0, 9]);
     }

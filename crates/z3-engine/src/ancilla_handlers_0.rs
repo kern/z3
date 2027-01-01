@@ -457,7 +457,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn somaria_block_check_for_transit_tile(&mut self, k: usize) {
         const X: [i8; 12] = [-8, 0, 8, -8, 0, 8, -16, -16, -16, 16, 16, 16];
         const Y: [i8; 12] = [-16, -16, -16, 16, 16, 16, -8, 0, 8, -8, 0, 8];
-        if self.game.get_u8(at::DUNG_UNK6) == 0 {
+        if self.game.room().has_rails == 0 {
             return;
         }
         for j in (0..12).rev() {
@@ -1710,7 +1710,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 16, 17, 18, 0, 1, 2,
             3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6,
         ];
-        self.game.set_u8(at::LINK_TRANSFER_VAR5, 80);
+        self.game.drawing_mut().item_picture = 80;
         self.set_arr3(0, 64);
         self.set_step(0, 0);
         self.set_z_velocity(0, 8);
@@ -1816,7 +1816,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_item_to_link(k, 0);
         self.set_arr25(k, 0);
         self.set_step(k, 0);
-        self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 1);
+        self.game.hero_mut().casts_spell = 1;
         self.set_aux_timer(k, 2);
         self.set_arr3(k, 3);
         self.set_y_velocity(k, 127);
@@ -1864,7 +1864,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_item_to_link(k, 0);
         self.set_height(k, 0);
         self.set_aux_timer(k, 1);
-        self.game.set_u8(at::LINK_TRANSFER_VAR5, 80);
+        self.game.drawing_mut().item_picture = 80;
         let direction = usize::from(self.game.hero().facing >> 1);
         self.set_direction(k, direction as u8);
         self.set_arr25(k, FRAME[direction]);
@@ -2020,7 +2020,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.set_u8(at::QUAKE_ARR1 + i, 1);
         }
         self.game.set_u8(at::QUAKE_VAR5, 0);
-        self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 1);
+        self.game.hero_mut().casts_spell = 1;
         self.set_timer(k, 2);
         self.game
             .set_u16(at::QUAKE_VAR1, self.game.hero().y.wrapping_add(26));
@@ -2226,7 +2226,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.set_u8(at::BLASTWALL_VAR5 + 0x1, 0);
         self.game.set_u8(at::BLASTWALL_VAR4, 0);
         self.game.set_u8(at::BLASTWALL_VAR5, 1);
-        self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 1);
+        self.game.hero_mut().casts_spell = 1;
         self.game.set_u8(at::BLASTWALL_VAR6, 3);
 
         let direction = usize::from(self.game.get_u8(at::BLASTWALL_VAR7));
@@ -4721,7 +4721,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.game.camera_mut().shake_y = 0;
                     self.runtime.link_reset_properties_a(self.game);
                     self.game.hero_mut().in_deep_water = 0;
-                    self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
+                    self.game.hero_mut().pulls_character = 0;
                     self.game.hero_mut().hidden = 12;
                     self.game.hero_mut().action = 0;
                     self.game.hero_mut().receive_pose = 1;
@@ -5016,7 +5016,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             {
                 self.clear(k);
                 if matches!(self.game.hero().action, 25 | 26) {
-                    self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 0);
+                    self.game.hero_mut().casts_spell = 0;
                     self.game.hero_mut().holds_sword_up = 0;
                     self.game.hero_mut().action = 0;
                 }
@@ -5263,7 +5263,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     && self.game.hero().carries & 0x80 == 0
                     && matches!(self.height(k), 0 | 0xff)
                 {
-                    if self.game.get_u8(at::DUNG_UNK6) != 0 {
+                    if self.game.room().has_rails != 0 {
                         let mut j = usize::from(self.game.scene().frame & 3);
                         while j < 12 {
                             let priority = self.object_priority(k);
@@ -6307,7 +6307,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.clear(0);
             self.clear(1);
-            self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 0);
+            self.game.hero_mut().casts_spell = 0;
         }
     }
 
@@ -6887,7 +6887,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.set_u8(at::BOMBOS_VAR3, 0x80);
         self.game.set_u8(at::BOMBOS_ARR7, 0x10);
         self.game.look_mut().half_slot = 11;
-        self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 1);
+        self.game.hero_mut().casts_spell = 1;
         self.set_step(k, 0);
         self.set_item_to_link(k, 0);
         frame_support::ancilla_sfx2_near(self.game, 0x2a);
@@ -8810,7 +8810,7 @@ mod tests {
     fn somaria_transit_probe_scans_backwards_and_transmutes_on_first_match() {
         fixture(|ctx| {
             ctx.game.scene_mut().indoors = 1;
-            ctx.game.set_u8(at::DUNG_UNK6, 1);
+            ctx.game.room_mut().has_rails = 1;
             ctx.write(
                 at::Field::original(Ancilla::<Runtime>::type_address(2)),
                 0x2c,

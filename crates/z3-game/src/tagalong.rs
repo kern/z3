@@ -265,8 +265,8 @@ fn drop_follower<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
             check_game_mode(r, hooks);
             return;
         }
-        r.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 3);
-        r.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 0xbb);
+        r.companion_mut().bomb_seconds = 3;
+        r.companion_mut().bomb_frames = 0xbb;
     }
     r.companion_mut().was_left = 128;
     r.companion_mut().rejoins_in = 64;
@@ -485,7 +485,7 @@ pub fn animate_movement<H: TagalongHooks>(
         pal = 0;
     }
     if follower == 13 {
-        let bomb = r.get_u8(at::SUPER_BOMB_INDICATOR_UNK2);
+        let bomb = r.companion().bomb_seconds;
         let colorful = if _hooks.enhanced_features0() & 4096 != 0 {
             bomb <= 1
         } else {
@@ -658,16 +658,13 @@ pub fn not_following<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         initialize(r, hooks);
         r.companion_mut().left_indoors = r.scene().indoors;
         if r.companion().kind == 13 {
-            r.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 254);
-            r.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 0);
+            r.companion_mut().bomb_seconds = 254;
+            r.companion_mut().bomb_frames = 0;
         }
         r.companion_mut().was_left = 0;
         draw(r, hooks);
     } else {
-        if r.companion().kind == 13
-            && r.scene().indoors == 0
-            && r.get_u8(at::SUPER_BOMB_INDICATOR_UNK2) == 0
-        {
+        if r.companion().kind == 13 && r.scene().indoors == 0 && r.companion().bomb_seconds == 0 {
             if hooks.add_super_bomb_explosion(r, 0x3a, 0) >= 0 {
                 r.companion_mut().was_left = 0;
                 if hooks.enhanced_features0() & 4096 != 0 {
@@ -675,7 +672,7 @@ pub fn not_following<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
                     return;
                 }
             } else {
-                r.set_u8(at::SUPER_BOMB_INDICATOR_UNK1, 1);
+                r.companion_mut().bomb_frames = 1;
             }
         }
         do_layers(r, hooks);

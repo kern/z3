@@ -1392,7 +1392,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.display_mut().tint_red = 0x20;
         self.game.display_mut().tint_green = 0x40;
         self.game.display_mut().tint_blue = 0x80;
-        self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x250);
+        self.game.drawing_mut().hero_picture = 0x250;
         for i in 0..512 {
             self.game.set_u8(
                 at::MAPBAK_PALETTE + i,
@@ -1823,7 +1823,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .set_u16(at::MAPBAK_TM, self.game.get_u16(at::VISIBLE_LAYERS));
         self.game.cover_view();
         self.game.returns_mut().covered.blend = self.game.get_u16(at::BLEND_CONTROL);
-        self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x1fc);
+        self.game.drawing_mut().hero_picture = 0x1fc;
         if self.game.area().number.to_le_bytes()[0] < 0x80 {
             self.game.returns_mut().from_special_area.y = self.game.hero().y;
             self.game.returns_mut().from_special_area.x = self.game.hero().x;
@@ -2533,7 +2533,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             }
         }
         let quest = self.game.quest();
-        let second_world = self.game.get_u8(at::IS_IN_DARK_WORLD) & 1 != 0;
+        let second_world = self.game.cast().in_second_world & 1 != 0;
         for icon in 0..7 {
             let Some(MapIcon { x, mut y, look }) =
                 quest.map_icon(self.game.memory(), icon, second_world)

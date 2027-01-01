@@ -1801,11 +1801,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.credits_sprite_draw_single(3, 4, 8);
                 self.end_sequence_draw_shadow2(3);
                 self.game.set_sprite_graphics(2, j);
-                self.game.set_u8(at::LINK_TRANSFER_VAR3, 0);
-                self.game.set_u8(at::LINK_TRANSFER_VAR4, [0, 4][j as usize]);
+                self.game.drawing_mut().sword_picture = 0;
+                self.game.drawing_mut().shield_picture = [0, 4][j as usize];
                 self.game.set_sprite_cel_flags(2, 0x30);
-                self.game
-                    .set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, [0xa, 0x224][j as usize]);
+                self.game.drawing_mut().hero_picture = [0xa, 0x224][j as usize];
                 self.credits_sprite_draw_single(2, 5, [10, 14][j as usize]);
                 self.end_sequence_draw_shadow2(2)
             }
@@ -2409,10 +2408,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 .set_sprite_graphics(k, self.game.sprite(k).graphics().wrapping_add(1) & 7);
             self.game.set_sprite_main_delay(k, 4);
         }
-        self.game.set_u16(
-            at::LINK_TRANSFER_GRAPHICS_INDEX,
-            TRANSFER[self.game.sprite(k).graphics() as usize],
-        );
+        self.game.drawing_mut().hero_picture = TRANSFER[self.game.sprite(k).graphics() as usize];
         self.game.set_sprite_cel_flags(k, 32);
         self.credits_sprite_draw_single(k, 2, 26);
         self.end_sequence_draw_shadow2(k);
@@ -3057,15 +3053,15 @@ mod tests {
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
         game.scene_mut().step = 11;
-        game.set_u8(at::LINK_TRANSFER_VAR3, 3);
-        game.set_u8(at::LINK_TRANSFER_VAR4, 2);
+        game.drawing_mut().sword_picture = 3;
+        game.drawing_mut().shield_picture = 2;
         Ending {
             game: &mut game,
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(game.get_u8(at::LINK_TRANSFER_VAR3), 0);
-        assert_eq!(game.get_u8(at::LINK_TRANSFER_VAR4), 0);
+        assert_eq!(game.drawing().sword_picture, 0);
+        assert_eq!(game.drawing().shield_picture, 0);
     }
     #[test]
     fn credits_overworld_overlay_clears_ambient_sound() {

@@ -534,7 +534,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 bank_offset = 0x300;
                 tilebytes = 0x46;
                 if k == 2 {
-                    self.memory.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 0);
+                    self.memory.hero_mut().casts_spell = 0;
                 }
             }
         }
@@ -1993,12 +1993,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn reset_star_tile_graphics(&mut self) {
-        self.memory.set_u8(at::FLOOR_PATTERN_SWAPPED, 0);
+        self.memory.room_mut().floor_is_swapped = 0;
         self.dungeon_restore_star_tile_chr();
     }
 
     pub fn dungeon_restore_star_tile_chr(&mut self) {
-        let (first, second) = if self.memory.get_u8(at::FLOOR_PATTERN_SWAPPED) != 0 {
+        let (first, second) = if self.memory.room().floor_is_swapped != 0 {
             (32, 0)
         } else {
             (0, 32)

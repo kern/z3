@@ -4,7 +4,6 @@ use crate::characters::{
     CharacterRules, DeathStart, HeartPlace, HiddenFind, OverlordStart, Parry, PowderEffect,
     ShieldContact, Shock, SwordContact, Victory, WaterRule, props,
 };
-use crate::fields as at;
 use crate::game::Game;
 use crate::game_state::GameState;
 use crate::sprite::{Sprite, SpriteHooks};
@@ -164,7 +163,7 @@ pub(crate) const fn rules(kind: u8) -> CharacterRules {
 pub(crate) const HARMLESS_FORM: u8 = kind::BLOB;
 
 pub(crate) fn last_words(memory: &GameState, kind: u8) -> Option<u16> {
-    (kind == kind::AGAHNIM && memory.get_u8(at::IS_IN_DARK_WORLD) == 0).then_some(0x140)
+    (kind == kind::AGAHNIM && memory.cast().in_second_world == 0).then_some(0x140)
 }
 
 pub(crate) fn powder_effect(memory: &GameState, kind: u8) -> PowderEffect {
@@ -312,7 +311,7 @@ pub(crate) fn begin_death<H: SpriteHooks>(
             game.set_sprite_state(slot, 9);
             game.set_sprite_ignore_projectile(slot, 9);
             game.set_sprite_main_delay(slot, 0xff);
-            if game.get_u8(at::IS_IN_DARK_WORLD) == 0 {
+            if game.cast().in_second_world == 0 {
                 game.set_sprite_ai_state(slot, 10);
                 game.set_sprite_velocity_z(slot, 32);
             } else {
@@ -371,20 +370,20 @@ pub(crate) fn finish_death<H: SpriteHooks>(
 pub(crate) fn arrow_landed(game: &mut Game<'_>, character: Option<usize>) {
     let target = character.filter(|&slot| game.sprite(slot).kind() == kind::ARCHERY_GAME);
     let Some(slot) = target else {
-        game.set_u8(at::HIT_STREAK, 0);
+        game.cast_mut().hit_streak = 0;
         return;
     };
     if game.sprite(slot).scratch_a() != 1 {
         game.set_sprite_aux3_delay(slot, 4);
-        game.set_u8(at::HIT_STREAK, 0);
+        game.cast_mut().hit_streak = 0;
         return;
     }
     game.sounds_mut().effect_b = 0x2d;
     game.set_sprite_aux2_delay(slot, 0x80);
     game.set_sprite_aux4_delay(0, 128);
-    let row = game.get_u8(at::HIT_STREAK);
+    let row = game.cast().hit_streak;
     let row = if row < 9 { row + 1 } else { row };
-    game.set_u8(at::HIT_STREAK, row);
+    game.cast_mut().hit_streak = row;
     game.set_sprite_scratch_b(slot, row);
     game.set_sprite_scratch_g(slot, game.sprite(slot).scratch_g().wrapping_add(1));
 }

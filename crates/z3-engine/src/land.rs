@@ -672,7 +672,7 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     game.cast_mut().region_height = 0xffff;
     const EIGHTS: u16 = !7;
     let mask = ((WINDOW - 1) * TILE_SIZE) as u16;
-    game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, EIGHTS);
+    game.room_mut().tile_mask = EIGHTS;
     game.area_mut().mask_y = mask;
     game.area_mut().mask_x = mask >> 3;
     // Text and characters; the land lies behind them.

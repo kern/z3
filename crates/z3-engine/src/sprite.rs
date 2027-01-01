@@ -735,13 +735,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             }
             self.sprite_proximity_activation();
         }
-        self.game.set_u8(
-            at::IS_IN_DARK_WORLD,
-            u8::from(self.game.world_state().world != 0),
-        );
+        self.game.cast_mut().in_second_world = u8::from(self.game.world_state().world != 0);
         if self.game.scene().step == 0 {
-            self.game.set_u16(at::DRAG_PLAYER_X, 0);
-            self.game.set_u16(at::DRAG_PLAYER_Y, 0);
+            self.game.hero_mut().dragged_x = 0;
+            self.game.hero_mut().dragged_y = 0;
         }
         self.cel_reset_region_bases();
         self.garnish_execute_upper_slots();
@@ -759,15 +756,15 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         } else {
             0
         };
-        self.game.set_u8(at::LIFT_BLOCKED, 0);
+        self.game.hero_mut().cannot_lift = 0;
         self.game.hero_mut().raised_sword_pose = 0;
-        self.game.set_u8(at::LINK_PREVENT_FROM_MOVING, 0);
+        self.game.hero_mut().cannot_move = 0;
         if self.game.cast().are_alert != 0 {
             self.game.cast_mut().are_alert = self.game.cast().are_alert.wrapping_sub(1);
         }
         self.hooks.ancilla_main(&mut self.game);
         self.hooks.overlord_main(&mut self.game);
-        self.game.set_u8(at::BORROWED_ARROWS_GONE, 0);
+        self.game.cast_mut().borrowed_arrows_gone = 0;
         for slot in SpriteSlot::all().rev() {
             let slot = slot.index();
             self.game.cast_mut().slot = slot as u8;
@@ -1067,17 +1064,19 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         for slot in (0..10).rev() {
             self.game.set_ancilla_kind(slot, 0);
         }
+        let room = self.game.room_mut();
+        room.item_number = 0;
+        room.trap_is_sprung = 0;
+        let cast = self.game.cast_mut();
+        cast.hit_streak = 0;
+        cast.borrowed_arrows = 0;
+        cast.next_garnish = 0;
+        self.game.set_garnish_active_marker(0);
         for address in [
             at::FLAG_IS_ANCILLA_TO_PICK_UP,
             at::SPRITE_LIMIT_INSTANCE,
-            at::ROOM_ITEM_NUMBER,
-            at::HIT_STREAK,
-            at::BORROWED_ARROWS_LEFT,
-            crate::garnish_state::ACTIVE_MARKER,
-            at::TRAP_TRIGGERED,
             at::ACTIVATE_BOMB_TRAP_OVERLORD,
             at::INTRO_TIMES_PAL_FLASH,
-            crate::garnish_state::SHARED_OVERWRITE_CURSOR,
             at::CHARACTER_LOAD_MARK,
             at::FLAG_BLOCK_LINK_MENU,
             at::BOULDERS_FALLING,
@@ -1104,7 +1103,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_u8(address, 0);
         }
         if !self.game.quest().bomb_follower(self.game.companion().kind) {
-            self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 0xfe);
+            self.game.companion_mut().bomb_seconds = 0xfe;
         }
         self.in_every_group(|sprites, _| {
             sprites
@@ -1758,7 +1757,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if stats.flags3 & 0x10 != 0 {
             self.game
                 .set_sprite_flags3(slot, self.game.sprite(slot).flags3() | 0x10);
-            if self.game.get_u8(at::SPRITE_TILETYPE) == 32 {
+            if self.game.cast().tile_kind == 32 {
                 self.game
                     .set_sprite_flags3(slot, self.game.sprite(slot).flags3() & !0x10);
             }
@@ -1778,7 +1777,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 return;
             }
             self.throwable_scenery_transmute_if_valid(slot);
-            let mut tile = self.game.get_u8(at::SPRITE_TILETYPE);
+            let mut tile = self.game.cast().tile_kind;
             if tile == 32 {
                 tile = self.game.sprite(slot).flags() >> 1;
                 if self.game.sprite(slot).flags() & 1 == 0 {
@@ -2224,7 +2223,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         self.sprite_check_tile_property(slot, 0x68);
-        if self.game.get_u8(at::SPRITE_TILETYPE) != 0x20 {
+        if self.game.cast().tile_kind != 0x20 {
             self.game.set_sprite_recoil_y(slot, 0);
             self.game.set_sprite_recoil_x(slot, 0);
         }
@@ -2433,10 +2432,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.hooks.ancilla_spawn_falling_prize(&mut self.game, 4);
         }
         self.sprite_manually_set_death_flag_uw(slot);
-        self.game.set_u8(
-            at::NUM_SPRITES_KILLED,
-            self.game.get_u8(at::NUM_SPRITES_KILLED).wrapping_add(1),
-        );
+        self.game.cast_mut().kills = self.game.cast().kills.wrapping_add(1);
         if self.game.character_rules(slot).blocks_the_way {
             self.game.set_sprite_state(slot, 9);
             self.game.set_sprite_graphics(slot, 4);
@@ -2477,12 +2473,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let raw_prize = self.game.sprite(slot).flags5() & 0x0f;
         if raw_prize != 0 {
             let prize = raw_prize.wrapping_sub(1);
-            let luck = self.game.get_u8(at::ITEM_DROP_LUCK);
+            let luck = self.game.cast().luck;
             if luck != 0 {
-                let counter = self.game.get_u8(at::LUCK_KILL_COUNTER).wrapping_add(1);
-                self.game.set_u8(at::LUCK_KILL_COUNTER, counter);
+                let counter = self.game.cast().lucky_kills.wrapping_add(1);
+                self.game.cast_mut().lucky_kills = counter;
                 if counter >= 10 {
-                    self.game.set_u8(at::ITEM_DROP_LUCK, 0);
+                    self.game.cast_mut().luck = 0;
                 }
                 if luck == 1 {
                     self.force_prize_drop(slot, prize, 1);
@@ -3433,7 +3429,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             .set_u8(at::OVERWORLD_SECRET_SUBST_CTR, counter.wrapping_add(1));
         let index = usize::from(
             (counter & 7)
-                + if self.game.get_u8(at::IS_IN_DARK_WORLD) != 0 {
+                + if self.game.cast().in_second_world != 0 {
                     8
                 } else {
                     0
@@ -3517,7 +3513,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             *x >>= 3;
             self.hooks.tile_attribute(&mut self.game, floor, x, y)
         };
-        self.game.set_u8(at::SPRITE_TILETYPE, tile);
+        self.game.cast_mut().tile_kind = tile;
         tile
     }
 
@@ -3540,11 +3536,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.game.set_sprite_floor(slot, 0);
         self.sprite_check_tile_collision_single_layer(slot);
-        self.set_arr(
-            at::LOADING_KIND,
-            slot,
-            self.game.get_u8(at::SPRITE_TILETYPE),
-        );
+        self.set_arr(at::LOADING_KIND, slot, self.game.cast().tile_kind);
     }
 
     pub fn sprite_check_tile_collision_single_layer(&mut self, slot: usize) {
@@ -3584,7 +3576,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         self.sprite_check_tile_property(slot, 0x68);
-        let tile = self.game.get_u8(at::SPRITE_TILETYPE);
+        let tile = self.game.cast().tile_kind;
         self.game.set_sprite_scratch_i(slot, tile);
         match tile {
             0x1c if self.game.drawing().sorts != 0 && self.game.sprite(slot).state() == 11 => {
@@ -3714,7 +3706,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                     self.game.set_sprite_scratch_e(slot, 4);
                 }
             } else if simplified >= 1 {
-                return if (0x10..0x14).contains(&self.game.get_u8(at::SPRITE_TILETYPE)) {
+                return if (0x10..0x14).contains(&self.game.cast().tile_kind) {
                     self.entity_check_sloped_tile_collision(x, y)
                 } else {
                     true
@@ -3735,10 +3727,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if SPRITE_FUNC5_TAB3[usize::from(tile)] == 0 {
             return false;
         }
-        if (0x10..0x14).contains(&self.game.get_u8(at::SPRITE_TILETYPE)) {
+        if (0x10..0x14).contains(&self.game.cast().tile_kind) {
             return self.entity_check_sloped_tile_collision(x, y);
         }
-        if self.game.get_u8(at::SPRITE_TILETYPE) == 0x44 {
+        if self.game.cast().tile_kind == 0x44 {
             if self.game.sprite(slot).scratch_f() != 0 && self.game.sprite(slot).damage() as i8 >= 0
             {
                 let damage = if self.game.character_rules(slot).fears_spikes
@@ -3757,7 +3749,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                     self.game.set_sprite_scratch_f(slot, 0);
                 }
             }
-        } else if self.game.get_u8(at::SPRITE_TILETYPE) == 0x20 {
+        } else if self.game.cast().tile_kind == 0x20 {
             return self.game.sprite(slot).flags() & 1 == 0
                 || self.game.sprite(slot).scratch_f() == 0;
         }
@@ -3766,7 +3758,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn entity_check_sloped_tile_collision(&self, x: u16, y: u16) -> bool {
         let a = (y & 7) as u8;
-        let slope = self.game.get_u8(at::SPRITE_TILETYPE).wrapping_sub(0x10);
+        let slope = self.game.cast().tile_kind.wrapping_sub(0x10);
         let b = SLOPED_TILE[usize::from(slope) * 8 + usize::from(x & 7)] as u8;
         if slope < 2 { b >= a } else { a >= b }
     }
@@ -3856,14 +3848,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 break;
             }
         }
-        self.game.set_u8(
-            at::LINK_X_COORD_SAFE_RETURN_HI,
-            (self.game.hero().x >> 8) as u8,
-        );
-        self.game.set_u8(
-            at::LINK_Y_COORD_SAFE_RETURN_HI,
-            (self.game.hero().y >> 8) as u8,
-        );
+        self.game.hero_mut().safe_x_high = (self.game.hero().x >> 8) as u8;
+        self.game.hero_mut().safe_y_high = (self.game.hero().y >> 8) as u8;
         self.game.hero_mut().x = self.game.hero().previous_x;
         self.game.hero_mut().y = self.game.hero().previous_y;
         SpriteHooks::handle_indoor_camera_and_doors(self.hooks, &mut self.game);
@@ -4596,12 +4582,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 8
             };
         }
-        self.game.set_u8(
-            at::DAMAGE_TYPE_DETERMINER,
-            SPRITE_FUNC14_DAMAGE[usize::from(index)],
-        );
+        self.game.cast_mut().damage_kind = SPRITE_FUNC14_DAMAGE[usize::from(index)];
         if self.game.hero().item_in_hand & 10 != 0 {
-            self.game.set_u8(at::DAMAGE_TYPE_DETERMINER, 3);
+            self.game.cast_mut().damage_kind = 3;
         }
         self.game.hero_mut().sword_delay = 4;
         self.game.hero_mut().recoils_from_hit = 16;
@@ -4629,7 +4612,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_func15(&mut self, slot: usize, damage_type: u8) {
-        self.game.set_u8(at::DAMAGE_TYPE_DETERMINER, damage_type);
+        self.game.cast_mut().damage_kind = damage_type;
         self.sprite_apply_calculated_damage(slot, if damage_type == 8 { 0x35 } else { 0x20 });
     }
 
@@ -4639,7 +4622,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         {
             return;
         }
-        let damage_type = self.game.get_u8(at::DAMAGE_TYPE_DETERMINER);
+        let damage_type = self.game.cast().damage_kind;
         let enemy_class = self.game.get_u8(
             at::ENEMY_DAMAGE_DATA
                 + usize::from(self.game.sprite(slot).kind()) * 16
@@ -4671,7 +4654,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_sprite_damage(slot, damage);
         }
         if damage == 0 {
-            if self.game.get_u8(at::DAMAGE_TYPE_DETERMINER) != 10 {
+            if self.game.cast().damage_kind != 10 {
                 if self.game.sprite(slot).flags() & 4 != 0 {
                     self.finish_sprite_damage(slot);
                     return;
@@ -4717,7 +4700,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     fn finish_sprite_damage(&mut self, slot: usize) {
-        let value = if self.game.get_u8(at::DAMAGE_TYPE_DETERMINER) >= 13 {
+        let value = if self.game.cast().damage_kind >= 13 {
             0
         } else {
             self.game.character_rules(slot).knockback
@@ -5875,13 +5858,27 @@ mod tests {
     }
 
     #[test]
+    fn disabling_all_characters_clears_what_they_left_behind() {
+        let mut bytes = GameState::filled(0x55);
+        let mut hooks = Hooks;
+        let mut sprites = Sprite::new(&mut bytes, &mut hooks);
+        sprites.sprite_disable_all();
+        assert_eq!(sprites.game.garnish_active_marker(), 0);
+        let cast = sprites.game.cast();
+        assert_eq!((cast.next_garnish, cast.hit_streak), (0, 0));
+        assert_eq!(cast.borrowed_arrows, 0);
+        let room = sprites.game.room();
+        assert_eq!((room.item_number, room.trap_is_sprung), (0, 0));
+    }
+
+    #[test]
     fn reset_all_uses_canonical_memory_regions_and_sentinel() {
         let mut bytes = GameState::filled(0x55);
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
         sprites.game.companion_mut().kind = 0;
         sprites.sprite_reset_all_no_disable();
-        assert_eq!(sprites.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2), 0xfe);
+        assert_eq!(sprites.game.companion().bomb_seconds, 0xfe);
         assert!(
             sprites
                 .game
