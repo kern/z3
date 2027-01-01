@@ -1,7 +1,7 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use z3_mapping::{OriginalAccess, OriginalImage};
+use z3_verify::mapping::{OriginalAccess, OriginalImage};
 
 use z3_game::{game::Game, overworld};
 

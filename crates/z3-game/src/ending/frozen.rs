@@ -6,7 +6,7 @@
 //! operation that was byte/word sized in C is explicitly wrapping here.
 
 use crate::{cel, game::Game};
-use z3_mapping::OriginalAccess;
+use z3_verify::mapping::OriginalAccess;
 
 const MAIN_MODULE: usize = 0x10;
 const SUBMODULE: usize = 0x11;

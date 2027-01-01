@@ -2,10 +2,13 @@
 
 pub mod c_oracle;
 pub mod console;
+#[cfg(test)]
+mod engine_tests;
 pub mod fingerprint;
 pub mod image_session;
 pub mod legacy_replay;
 pub mod legacy_snapshot;
+pub mod mapping;
 pub mod memory;
 pub mod rule_answers;
 pub mod rule_domain;

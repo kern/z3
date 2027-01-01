@@ -3,18 +3,18 @@
 //! Negative downstream velocity display shifts and invalid table indices are
 //! intentionally covered by frozen Rust tests, not claimed as portable C.
 
-use crate::game_state::GameState;
-use crate::z3_mapping::WRAM_SIZE;
-use crate::z3_mapping::{OriginalAccess, OriginalImage};
-use crate::{
-    game::Game,
-    player::{Player, PlayerRuntime},
-    swim_state::SwimAxis,
-};
+use crate::mapping::WRAM_SIZE;
+use crate::mapping::{OriginalAccess, OriginalImage};
 use std::{
     io::{BufReader, BufWriter, Read, Write},
     path::Path,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+};
+use z3_engine::game_state::GameState;
+use z3_engine::{
+    game::Game,
+    player::{Player, PlayerRuntime},
+    swim_state::SwimAxis,
 };
 
 struct Runtime;
@@ -126,7 +126,7 @@ fn frozen_rust_swim_steps_preserve_negative_velocity_and_invalid_index_panics() 
                     let mut expected = original.clone();
                     let mut actual = original;
                     let old = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        super::frozen::execute(7, &mut Game::new(&mut expected))
+                        super::swim_state_frozen::execute(7, &mut Game::new(&mut expected))
                     }));
                     let new = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         execute(7, &mut Game::new(&mut actual))
@@ -149,7 +149,7 @@ fn frozen_rust_swim_steps_preserve_negative_velocity_and_invalid_index_panics() 
             let mut actual = image(seed);
             let mut expected = actual.clone();
             let old = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                super::frozen::execute(operation, &mut Game::new(&mut expected))
+                super::swim_state_frozen::execute(operation, &mut Game::new(&mut expected))
             }));
             let new = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 execute(operation, &mut Game::new(&mut actual))
@@ -174,7 +174,7 @@ fn frozen_rust_swim_steps_preserve_negative_velocity_and_invalid_index_panics() 
         game.set_swim_acceleration_mode(invalid_axis, 0x100);
         let mut expected = actual.clone();
         let old = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            super::frozen::execute(7, &mut Game::new(&mut expected))
+            super::swim_state_frozen::execute(7, &mut Game::new(&mut expected))
         }));
         let new = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             execute(7, &mut Game::new(&mut actual))

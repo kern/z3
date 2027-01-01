@@ -69,7 +69,6 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
 # Dependencies point one way.
 {
   'z3-engine' => %w[],
-  'z3-mapping' => %w[z3-engine],
   'z3-synth' => %w[],
   'z3-player' => %w[z3-engine z3-synth],
   'z3-game' => %w[z3-engine z3-kit],
@@ -81,7 +80,7 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
   section = manifest[/^\[dependencies\]\n(.*?)(?=^\[|\z)/m, 1].to_s
   extra = section.scan(/^([\w-]+) *=/).flatten - allowed
   abort_with("#{crate} may not depend on", extra) unless extra.empty?
-  abort_with("#{crate} turns on the parity features", [section]) if !%w[z3-mapping].include?(crate) && section.match?(/layout|test-support/)
+  abort_with("#{crate} turns on the parity features", [section]) if section.match?(/layout|test-support/)
 end
 puts 'Dependencies: quest -> player -> engine; only the console and the comparison know the mapping'
 
@@ -93,7 +92,7 @@ variables = Hash.new { |hash, key| hash[key] = [] }
     variables[Integer(match[2])] << match[1].downcase if match
   end
 end
-places = File.read(File.join(ROOT, 'crates/z3-mapping/src/places.rs'))
+places = File.read(File.join(ROOT, 'crates/z3-verify/src/mapping/places.rs'))
 unnamed = 0
 wrong = places.scan(/^ {4}(\w+) = (0x\h+), 0x\h+;(?: \/\/ (\w+))?$/).map do |name, address, c_name|
   known = variables[address.hex]

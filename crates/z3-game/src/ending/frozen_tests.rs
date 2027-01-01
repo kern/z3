@@ -9,11 +9,11 @@
 use crate::game_state::GameState;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Once, OnceLock};
-use z3_mapping::{OriginalAccess, OriginalImage};
+use z3_verify::mapping::{OriginalAccess, OriginalImage};
 
 use super::{DrawMultipleData, Ending, EndingCall, EndingRuntime, IntroSpriteEnt, frozen};
 use crate::game::Game;
-use z3_mapping::WRAM_SIZE;
+use z3_verify::mapping::WRAM_SIZE;
 
 struct Tables {
     map: Vec<u16>,

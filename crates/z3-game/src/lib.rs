@@ -47,7 +47,7 @@ pub mod world_data;
 use game_state::GameState;
 use quest::ActiveQuest;
 #[cfg(test)]
-use z3_mapping::OriginalImage;
+use z3_verify::mapping::OriginalImage;
 
 /// The original adventure's rules.
 pub const ORIGINAL: ActiveQuest = ActiveQuest::new(&original_quest::OriginalQuest);
@@ -65,7 +65,7 @@ pub fn filled_memory(value: u8) -> GameState {
 }
 
 #[cfg(test)]
-fn memory_from_image(image: &[u8; z3_mapping::WRAM_SIZE]) -> GameState {
+fn memory_from_image(image: &[u8; z3_verify::mapping::WRAM_SIZE]) -> GameState {
     GameState::from_image_for(ORIGINAL, image)
 }
 

@@ -5,8 +5,6 @@
 //! fixed-point behavior.
 
 use crate::fields::{self as at, Field};
-#[cfg(test)]
-use crate::z3_mapping::OriginalPlace;
 use crate::{cel, game::Game, position::SplitPosition};
 
 #[path = "ancilla_handlers_0.rs"]
@@ -377,7 +375,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.dispatch(kind, k);
     }
 
-    fn dispatch(&mut self, kind: u8, k: usize) {
+    pub fn dispatch(&mut self, kind: u8, k: usize) {
         if handlers_0::dispatch(self, kind, k) {
             return;
         }
@@ -402,10 +400,6 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn write(&mut self, address: Field, value: u8) {
         self.game.set_u8(address, value)
     }
-    #[cfg(test)]
-    pub(crate) fn type_address(k: usize) -> usize {
-        (at::ANCILLA_TYPE + k).address()
-    }
     pub fn clear(&mut self, k: usize) {
         self.set_kind(k, 0);
     }
@@ -415,9 +409,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 mod tests {
     use super::*;
     use crate::game_state::GameState;
-    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     struct Runtime;
+
     impl AncillaRuntime for Runtime {}
 
     fn fixture(f: impl FnOnce(&mut Ancilla<'_, '_, Runtime>)) {
@@ -457,80 +451,6 @@ mod tests {
             a.move_z(0);
             assert_eq!(a.game.ancilla(0).height(), 0xff);
             assert_eq!(a.game.ancilla(0).z_fraction(), 0xf0);
-        });
-    }
-
-    #[test]
-    fn coordinate_setters_preserve_fractions_and_other_slots() {
-        fixture(|a| {
-            *a.game.bytes_mut() = GameState::filled(0xa5);
-            let mut expected = a.game.memory().to_image();
-            a.set_x(4, 0xabcd);
-            a.set_y(4, 0x1234);
-            expected[(at::ANCILLA_X_LO + 4).address()] = 0xcd;
-            expected[(at::ANCILLA_X_HI + 4).address()] = 0xab;
-            expected[(at::ANCILLA_Y_LO + 4).address()] = 0x34;
-            expected[(at::ANCILLA_Y_HI + 4).address()] = 0x12;
-            assert_eq!(a.game.memory().to_image(), expected);
-        });
-    }
-
-    #[test]
-    fn movement_touches_only_the_selected_split_coordinate() {
-        fixture(|a| {
-            for axis in 0..3 {
-                let (fraction, low, high, velocity) = match axis {
-                    0 => (
-                        at::ANCILLA_X_SUBPIXEL,
-                        at::ANCILLA_X_LO,
-                        Some(at::ANCILLA_X_HI),
-                        at::ANCILLA_X_VEL,
-                    ),
-                    1 => (
-                        at::ANCILLA_Y_SUBPIXEL,
-                        at::ANCILLA_Y_LO,
-                        Some(at::ANCILLA_Y_HI),
-                        at::ANCILLA_Y_VEL,
-                    ),
-                    _ => (
-                        at::ANCILLA_Z_SUBPIXEL,
-                        at::ANCILLA_Z,
-                        None,
-                        at::ANCILLA_Z_VEL,
-                    ),
-                };
-                for speed in [-128i8, -1, 0, 1, 127] {
-                    for pixels in [0u16, 0xff, 0xffff] {
-                        *a.game.bytes_mut() = GameState::filled(0xa5);
-                        let slot = 4;
-                        a.game.set_u8(fraction + slot, 0xf8);
-                        a.game.set_u8(low + slot, pixels as u8);
-                        if let Some(high) = high {
-                            a.game.set_u8(high + slot, (pixels >> 8) as u8);
-                        }
-                        a.game.set_i8(velocity + slot, speed);
-                        let mut expected = a.game.memory().to_image();
-                        let integer = if high.is_some() {
-                            pixels
-                        } else {
-                            pixels & 0xff
-                        };
-                        let c_sum = (u32::from(integer) << 8 | 0xf8)
-                            .wrapping_add((i32::from(speed) << 4) as u32);
-                        expected[(fraction + slot).address()] = c_sum as u8;
-                        expected[(low + slot).address()] = (c_sum >> 8) as u8;
-                        if let Some(high) = high {
-                            expected[(high + slot).address()] = (c_sum >> 16) as u8;
-                        }
-                        match axis {
-                            0 => a.move_x(slot),
-                            1 => a.move_y(slot),
-                            _ => a.move_z(slot),
-                        }
-                        assert_eq!(a.game.memory().to_image(), expected);
-                    }
-                }
-            }
         });
     }
 

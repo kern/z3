@@ -585,10 +585,10 @@ mod tests {
     use crate::messaging::MessagingRuntime;
     use crate::misc::MiscHooks;
     use z3_engine::saves::SAVE_FILE_SIZE;
-    use z3_mapping::{OriginalImage, OriginalPlace};
     use z3_snes::ppu::Ppu;
     use z3_verify::console::console_screen::ConsoleScreen;
     use z3_verify::console::driver::NativeRuntimeIntegratedExt;
+    use z3_verify::mapping::{OriginalImage, OriginalPlace};
 
     #[test]
     fn engine_and_story_modules_together_cover_the_c_table() {

@@ -1,9 +1,9 @@
 //! Frozen 412aa43 receipt functions and constant tables; no target-domain API.
-use super::Game as Ram;
-use super::frozen_addresses::inc8;
-use super::frozen_addresses::*;
-use super::*;
-use crate::z3_mapping::OriginalAccess;
+use super::receipt_addresses::inc8;
+use super::receipt_addresses::*;
+use crate::mapping::OriginalAccess;
+use z3_engine::game::Game as Ram;
+use z3_engine::misc::*;
 
 pub const ITEM_TARGETS: [usize; 76] = [
     0xf359, 0xf359, 0xf359, 0xf359, 0xf35a, 0xf35a, 0xf35a, 0xf345, 0xf346, 0xf34b, 0xf342, 0xf340,

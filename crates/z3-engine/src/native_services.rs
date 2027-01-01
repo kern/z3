@@ -1372,7 +1372,7 @@ impl<Q: QuestScenes> MiscHooks for NativeGameServices<'_, Q> {
     }
     fn call(&mut self, game: &mut Game<'_>, call: MiscCall) {
         match call {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             MiscCall::MsCutscene(..) => unreachable!("used by the frozen reference only"),
             MiscCall::HudSearchEquipped => Hud {
                 game,

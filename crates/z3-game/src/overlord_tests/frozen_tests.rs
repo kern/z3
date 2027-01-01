@@ -2,7 +2,7 @@ use super::{frozen_boss::FrozenBoss, *};
 use crate::game_state::GameState;
 use crate::sprite_main_bank2a::{SpriteMainBank2a, SpriteMainBank2aRuntime};
 use z3_kit::natives::Mind;
-use z3_mapping::{OriginalAccess, OriginalImage};
+use z3_verify::mapping::{OriginalAccess, OriginalImage};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Hooks {

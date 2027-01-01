@@ -7454,7 +7454,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_mapping::OriginalPlace;
+    use z3_verify::mapping::OriginalPlace;
 
     #[derive(Default)]
     struct Hooks {

@@ -1,8 +1,8 @@
 //! Runs game code against a flat WRAM image, as exchanged with the C oracles.
 
+use crate::mapping::OriginalImage;
 use crate::memory::WRAM_SIZE;
 use z3_game::{game::Game, game_state::GameState};
-use z3_mapping::OriginalImage;
 
 /// Loads an image into live game memory and writes the resulting image back
 /// when dropped, so checkers can keep comparing complete, unmasked images.
@@ -42,7 +42,7 @@ impl Drop for ImageSession<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_mapping::OriginalAccess;
+    use crate::mapping::OriginalAccess;
 
     #[test]
     fn owned_and_raw_changes_both_return_to_the_image() {

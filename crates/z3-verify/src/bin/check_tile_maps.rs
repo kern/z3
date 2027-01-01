@@ -54,7 +54,7 @@ fn check(child: &mut Child) -> Result<usize, Error> {
                 for (address, byte) in initial.iter_mut().enumerate() {
                     *byte = (address as u8).wrapping_mul(37).wrapping_add(count as u8);
                 }
-                z3_mapping::forget_the_rest(&mut initial);
+                z3_verify::mapping::forget_the_rest(&mut initial);
                 initial[0x1000..0x1002].copy_from_slice(&upload.to_le_bytes());
                 actual.copy_from_slice(initial.as_slice());
                 let attribute = (count as u8).wrapping_mul(3);

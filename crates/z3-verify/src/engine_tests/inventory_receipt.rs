@@ -1,7 +1,7 @@
-use crate::game_state::GameState;
-use crate::quest::Celebration;
-use crate::z3_mapping::{OriginalAccess, OriginalImage};
-use crate::{
+use crate::mapping::{OriginalAccess, OriginalImage};
+use z3_engine::game_state::GameState;
+use z3_engine::quest::Celebration;
+use z3_engine::{
     game::Game,
     misc::{self, MiscCall, MiscHooks},
     player::{Player, PlayerRuntime},
@@ -10,11 +10,11 @@ use crate::{
 /// The original adventure's story items, which the frozen reference still
 /// inlines.
 struct StoryItems;
-impl crate::quest::Quest for StoryItems {
+impl z3_engine::quest::Quest for StoryItems {
     fn name(&self) -> &'static str {
         "story items"
     }
-    fn song_for(&self, _moment: crate::quest::Moment) -> u8 {
+    fn song_for(&self, _moment: z3_engine::quest::Moment) -> u8 {
         0x13
     }
     fn celebration(&self, item: u8) -> Celebration {
@@ -55,7 +55,7 @@ impl crate::quest::Quest for StoryItems {
 }
 
 fn memory(value: u8) -> GameState {
-    GameState::filled_for(crate::quest::ActiveQuest::new(&StoryItems), value)
+    GameState::filled_for(z3_engine::quest::ActiveQuest::new(&StoryItems), value)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -151,7 +151,7 @@ fn compare(initial: GameState, hooks: Hooks) {
     let mut old_hooks = hooks.clone();
     let mut new_hooks = hooks;
     let a = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        misc::receipt_frozen::ancilla_add_item_receipt(
+        super::receipt_frozen::ancilla_add_item_receipt(
             &mut Game::new(&mut old),
             &mut old_hooks,
             0x22,
@@ -253,8 +253,8 @@ fn frozen_bottle_helper_keeps_all_raw_ids_and_slot_order() {
                 value /= 5;
             }
             let mut new = old.clone();
-            misc::receipt_frozen::item_receipt_give_bottled_item(&mut Game::new(&mut old), item);
-            super::give_bottled_receipt(&mut Game::new(&mut new), item);
+            super::receipt_frozen::item_receipt_give_bottled_item(&mut Game::new(&mut old), item);
+            z3_engine::inventory_receipt::give_bottled_receipt(&mut Game::new(&mut new), item);
             assert_eq!(new, old, "item{item} bottlepattern{code}");
         }
     }

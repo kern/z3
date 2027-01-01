@@ -1,8 +1,8 @@
 //! Everything the rules of the original quest can be asked, and which part of
 //! the game's state each question comes from.
 
+use crate::mapping::{OriginalImage, OriginalPlace};
 use std::collections::{HashMap, HashSet};
-use z3_mapping::{OriginalImage, OriginalPlace};
 
 use z3_engine::fields::{self as at, Field};
 use z3_engine::game_state::GameState;

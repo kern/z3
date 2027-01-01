@@ -186,6 +186,3 @@ mod tests {
         assert_eq!(ReceiptItem::from_raw(0x40).spec().initial_value, -100);
     }
 }
-
-#[cfg(test)]
-mod frozen_tests;

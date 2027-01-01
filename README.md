@@ -129,8 +129,6 @@ flowchart LR
     player --> engine["z3-engine<br/>the rules of play"]
     game["z3-game<br/>the original adventure"] --> kit
     verify["z3-verify<br/>the console and the comparison"] --> game
-    verify --> mapping["z3-mapping<br/>where C keeps each field"]
-    mapping --> engine
     verify -. compares with .-> c["c/<br/>the C version"]
 ```
 
@@ -142,9 +140,8 @@ flowchart LR
 | `z3-quests` | The example quests |
 | `z3-play` | The program: every quest in a window, the original too |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
-| `z3-mapping` | Where the original kept each of the engine's fields. Only the comparison uses it |
 | `z3-synth` | Plays songs and effects from notes and instruments |
-| `z3-verify` | The original console as the C version has it, and the programs that compare all of this with C |
+| `z3-verify` | The original console as the C version has it, where C keeps each of the engine's fields, and the programs that compare all of this with C |
 | `z3-snes` | The chips of that console |
 | `z3-host` | The window, sound output, controllers and shaders |
 

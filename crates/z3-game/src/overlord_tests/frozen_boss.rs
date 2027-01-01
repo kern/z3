@@ -1,6 +1,6 @@
 //! Frozen original dc325d5 raw boss helpers; kept independent of domain APIs.
 use crate::{game::Game as Ram, sprite_main_bank2a::SpriteMainBank2aRuntime};
-use z3_mapping::OriginalAccess;
+use z3_verify::mapping::OriginalAccess;
 const OVERLORD_X_LO: usize = 0xb08;
 const OVERLORD_GEN1: usize = 0xb28;
 const OVERLORD_GEN2: usize = 0xb30;

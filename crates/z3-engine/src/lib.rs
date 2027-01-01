@@ -107,15 +107,3 @@ pub mod window;
 pub mod work;
 pub mod world_state;
 pub mod worlds;
-
-// Many engine tests replay original rooms and screens, so test builds compile
-// the original rules in. The library itself never sees them.
-
-// Many unit tests compare with frozen translations of C, which know addresses.
-// The mapping depends on this crate, so its source is compiled into the tests.
-#[cfg(test)]
-extern crate self as z3_engine;
-#[cfg(test)]
-#[path = "../../z3-mapping/src/lib.rs"]
-#[allow(dead_code, unused_imports)]
-mod z3_mapping;

@@ -34,7 +34,6 @@ use z3_engine::screen::{LayerMap, LineEffect, Margins, View};
 use z3_engine::turn::Schedule;
 use z3_game::assets::RuntimeAssets;
 use z3_game::integration::NativeGameServices;
-use z3_mapping::OriginalImage;
 use z3_player::picture::{Painter, Picture};
 use z3_player::player::Player;
 use z3_player::sound::{Notes, SoundBook};
@@ -52,6 +51,7 @@ use z3_verify::console::runtime::{NativeRuntime, StateRecorder, draw_ppu_frame};
 use z3_verify::console::snapshot::LEGACY_SNAPSHOT_LEN;
 use z3_verify::fingerprint::{fingerprint, together};
 use z3_verify::legacy_snapshot;
+use z3_verify::mapping::OriginalImage;
 use z3_verify::memory::WRAM_SIZE;
 
 const RECORDINGS: u16 = 13;

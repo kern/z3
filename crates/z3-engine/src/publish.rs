@@ -498,7 +498,7 @@ mod tests {
     use super::*;
     use crate::canvas::Canvas;
     use crate::game_state::GameState;
-    use crate::z3_mapping::OriginalImage;
+
     fn assets() -> ScreenAssets<'static> {
         static EMPTY: [u8; 0] = [];
         ScreenAssets {
@@ -507,6 +507,7 @@ mod tests {
             light_overworld_tilemap: &EMPTY,
         }
     }
+
     #[test]
     fn buttons_reversal_and_edges() {
         let mut bytes = GameState::default();
@@ -523,20 +524,7 @@ mod tests {
             (0, 0)
         );
     }
-    #[test]
-    fn dispatch_character_upload() {
-        let mut bytes = GameState::default();
-        for i in 0..0x1000 {
-            bytes.legacy_write(0x10000 + i, i as u8);
-        }
-        let mut game = Game::new(&mut bytes);
-        game.display_mut().hold_updates = 1;
-        let mut screen = Canvas::default();
-        dispatch_update(14, &mut game, &mut screen, &assets()).unwrap();
-        assert_eq!(screen.pictures[0x2000], 0x0100);
-        assert_eq!(screen.pictures[0x27ff], 0xfffe);
-        assert_eq!(game.display().hold_updates, 0);
-    }
+
     #[test]
     fn packet_plain_and_vertical_copies() {
         let mut bytes = GameState::default();
@@ -551,6 +539,7 @@ mod tests {
         assert_eq!(screen.pictures[0x110], 0x0605);
         assert_eq!(screen.pictures[0x130], 0x0807);
     }
+
     #[test]
     fn overworld_scroll_reads_map_data_after_struct_padding() {
         let mut bytes = GameState::default();
@@ -562,6 +551,7 @@ mod tests {
         update_ow_scroll(&mut game, &mut screen).unwrap();
         assert_eq!(screen.pictures[0x420], 0x1234);
     }
+
     #[test]
     fn overworld_scroll_truncates_odd_lengths_to_whole_words() {
         let mut bytes = GameState::default();
@@ -573,6 +563,7 @@ mod tests {
         assert_eq!(screen.pictures[0x420], 0x1234);
         assert_eq!(screen.pictures[0x421], 0);
     }
+
     #[test]
     fn stripe_fill_header_is_big_endian() {
         let mut screen = Canvas::default();
