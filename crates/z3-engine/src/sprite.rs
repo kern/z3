@@ -1114,9 +1114,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game
             .bytes_at_mut(at::OVERWORLD_SPRITE_WAS_LOADED, 0x200)
             .fill(0);
-        self.game
-            .bytes_at_mut(at::DUNGEON_ROOM_HISTORY, 8)
-            .fill(0xff);
+        self.game.history_mut().recent_rooms.fill(0xffff);
     }
     pub fn sprite_reset_all(&mut self) {
         self.sprite_disable_all();
@@ -1264,23 +1262,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.cast_mut().region_width = 0xffff;
         self.game.cast_mut().region_height = 0xffff;
         let room = self.game.room().shown;
-        let found =
-            (0..4).any(|index| self.game.get_u16(at::DUNGEON_ROOM_HISTORY + index * 2) == room);
+        let found = self.game.history().recent_rooms.contains(&room);
         if !found {
-            let evicted = self.game.get_u16(at::DUNGEON_ROOM_HISTORY + 0x6);
-            self.game.set_u16(
-                at::DUNGEON_ROOM_HISTORY + 0x6,
-                self.game.get_u16(at::DUNGEON_ROOM_HISTORY + 0x4),
-            );
-            self.game.set_u16(
-                at::DUNGEON_ROOM_HISTORY + 0x4,
-                self.game.get_u16(at::DUNGEON_ROOM_HISTORY + 0x2),
-            );
-            self.game.set_u16(
-                at::DUNGEON_ROOM_HISTORY + 0x2,
-                self.game.get_u16(at::DUNGEON_ROOM_HISTORY),
-            );
-            self.game.set_u16(at::DUNGEON_ROOM_HISTORY, room);
+            let rooms = &mut self.game.history_mut().recent_rooms;
+            let evicted = rooms[3];
+            rooms.rotate_right(1);
+            rooms[0] = room;
             if evicted != 0xffff {
                 self.in_every_group(|sprites, _| {
                     sprites
@@ -2317,9 +2304,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.hooks.sprite_sfx3_with_pan(&mut self.game, slot, 9);
         }
         if self.game.character_rules(slot).blocks_the_way {
-            let address =
-                at::SAVE_OW_EVENT_INFO + usize::from(self.game.area().number.to_le_bytes()[0]);
-            self.game.set_u8(address, self.game.get_u8(address) | 0x40);
+            let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
+            self.game.history_mut().take_prize(screen);
         } else if kind == props::SCENERY {
             if self.game.sprite(slot).scratch_c() == 2 {
                 self.throwable_scenery_transmute_to_debris(slot);
@@ -5893,13 +5879,7 @@ mod tests {
                 .iter()
                 .all(|&x| x == 0)
         );
-        assert!(
-            sprites
-                .game
-                .bytes_at(at::DUNGEON_ROOM_HISTORY, 8)
-                .iter()
-                .all(|&x| x == 0xff)
-        );
+        assert_eq!(sprites.game.history().recent_rooms, [0xffff; 4]);
     }
 
     #[test]

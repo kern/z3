@@ -16,10 +16,13 @@ use crate::fields as at;
 use crate::game_state::GameState;
 use crate::ground::Ground;
 use crate::hero::Hero;
+use crate::history::History;
+use crate::lists::Lists;
 use crate::look::Look;
 use crate::maps::Maps;
 use crate::menu::Menu;
 use crate::movables::Movables;
+use crate::outdoors::Outdoors;
 use crate::pack::Pack;
 use crate::returns::Returns;
 use crate::room::Room;
@@ -295,6 +298,33 @@ impl<'a> Game<'a> {
 
     pub fn edits_mut(&mut self) -> &mut Edits {
         self.bytes.edits_mut()
+    }
+
+    #[must_use]
+    pub fn history(&self) -> &History {
+        self.bytes.history()
+    }
+
+    pub fn history_mut(&mut self) -> &mut History {
+        self.bytes.history_mut()
+    }
+
+    #[must_use]
+    pub fn outdoors(&self) -> &Outdoors {
+        self.bytes.outdoors()
+    }
+
+    pub fn outdoors_mut(&mut self) -> &mut Outdoors {
+        self.bytes.outdoors_mut()
+    }
+
+    #[must_use]
+    pub fn lists(&self) -> &Lists {
+        self.bytes.lists()
+    }
+
+    pub fn lists_mut(&mut self) -> &mut Lists {
+        self.bytes.lists_mut()
     }
 
     #[must_use]

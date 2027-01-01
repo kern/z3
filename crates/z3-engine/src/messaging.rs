@@ -1021,7 +1021,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         for word in block[..0x4fe].as_chunks::<2>().0.iter() {
             checksum = checksum.wrapping_sub(u16::from_le_bytes([word[0], word[1]]));
         }
-        self.game.set_u16(at::SAVE_CHECKSUM, checksum);
+        self.game.history_mut().checksum = checksum;
         let bytes = checksum.to_le_bytes();
         self.save_file[offset + 0x4fe..offset + 0x500].copy_from_slice(&bytes);
         self.save_file[offset + 0x13fe..offset + 0x1400].copy_from_slice(&bytes);
@@ -1175,11 +1175,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let (room_flags, info) = if room == 0xf {
                 (0, 0x51)
             } else {
-                let flags = self
-                    .game
-                    .get_u16(at::SAVE_DUNG_INFO + usize::from(room) * 2)
-                    as u8
-                    & 0xf;
+                let flags = self.game.history().rooms[usize::from(room)] as u8 & 0xf;
                 let mut count = 0usize;
                 let mut index = 0usize;
                 while layout[index] != room {
@@ -2822,11 +2818,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn dungeon_map_draw_boss_icon(&mut self, sprite: usize) -> usize {
         let palace = self.palace();
-        if self
-            .game
-            .get_u16(at::SAVE_DUNG_INFO + usize::from(self.dungeon_facts().boss_room) * 2)
-            & 0x800
-            != 0
+        if self.game.history().rooms[usize::from(self.dungeon_facts().boss_room)] & 0x800 != 0
             || self.game.pack().compasses & UPPER_BITMASKS[palace] == 0
             || self.dungeon_facts().boss_floor < 0
         {
@@ -3168,12 +3160,12 @@ mod tests {
     fn save_game_writes_mirrors_and_subtractive_checksum() {
         fixture(|m| {
             m.save_file[0x1ffe] = 2;
-            m.game.set_u16(at::SAVE_DUNG_INFO, 1);
-            m.game.set_u16(at::SAVE_DUNG_INFO + 0x2, 2);
+            m.game.history_mut().rooms[0] = 1;
+            m.game.history_mut().rooms[1] = 2;
             m.save_game_file();
             assert_eq!(&m.save_file[..4], &[1, 0, 2, 0]);
             assert_eq!(&m.save_file[0xf00..0xf04], &[1, 0, 2, 0]);
-            assert_eq!(m.game.get_u16(at::SAVE_CHECKSUM), 0x5a57);
+            assert_eq!(m.game.history().checksum, 0x5a57);
             assert_eq!(
                 u16::from_le_bytes([m.save_file[0x4fe], m.save_file[0x4ff]]),
                 0x5a57

@@ -348,8 +348,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.scene_mut().step = 32;
         game.edits_mut().set_length(0);
         game.display_mut().raster_effects = game.returns().covered.raster_effects;
-        let music =
-            game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]));
+        let music = game.outdoors().music[usize::from(game.area().number.to_le_bytes()[0])];
         game.sounds_mut().ambient = music >> 4;
         game.sounds_mut().effect_b = 0x10;
         game.sounds_mut().song = 0xf3;
@@ -462,8 +461,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         overworld::overworld_load_overlays2(game, assets);
         game.scene_mut().step = game.scene().step.wrapping_sub(1);
         game.sounds_mut().effect_b = 16;
-        let music =
-            game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]));
+        let music = game.outdoors().music[usize::from(game.area().number.to_le_bytes()[0])];
         game.sounds_mut().ambient = music >> 4;
         let playing =
             OverworldServices::is_playing_music_track(&mut **services.borrow_mut(), music & 0x0f);
@@ -619,13 +617,10 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             crate::dungeon::leave_keys(game, slot);
         }
         crate::sprite::Sprite::new(game.bytes_mut(), self).sprite_reset_all();
-        if game.get_u16(at::DEATH_VAR2) == 0xffff
+        if game.history().all_deaths == 0xffff
             && (self.enhanced_features0 & 0x1000 == 0 || count_as_death)
         {
-            game.set_u16(
-                at::DEATH_SAVE_COUNTER,
-                game.get_u16(at::DEATH_SAVE_COUNTER).wrapping_add(1),
-            );
+            game.history_mut().recent_deaths = game.history().recent_deaths.wrapping_add(1);
         }
         game.set_u8(at::DEATH_VAR5, game.get_u8(at::DEATH_VAR5).wrapping_add(1));
         let messages: [&[u8]; 0] = [];
@@ -1966,7 +1961,7 @@ impl<Q: QuestScenes> OverworldServices for NativeGameServices<'_, Q> {
                 let screen = usize::from(game.area().number.to_le_bytes()[0]);
                 let background =
                     overworld::OverworldAssets::background_palettes(self.assets)[screen];
-                let sprites = game.get_u8(at::OVERWORLD_SPRITE_PALETTES + screen);
+                let sprites = game.outdoors().character_colors[screen];
                 self.with_load_gfx(game, |gfx| {
                     gfx.palette_load_sprite_main();
                     gfx.palette_load_sprite_environment();

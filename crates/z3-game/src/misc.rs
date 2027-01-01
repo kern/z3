@@ -124,10 +124,7 @@ fn kill_agahnim_func12<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     }
     hooks.call(r, MiscCall::ResetAncillaCutscene);
     hooks.call(r, MiscCall::OverworldSetSongList);
-    r.set_u8(
-        at::SAVE_OW_EVENT_INFO + 0x1b,
-        r.get_u8(at::SAVE_OW_EVENT_INFO + 0x1b) | 32,
-    );
+    r.history_mut().change(0x1b);
     at::put_low(255, &mut r.room_mut().dungeon);
     r.scene_mut().step = 0;
     r.area_mut().load_step = 0;

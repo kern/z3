@@ -2421,20 +2421,15 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.look_mut().hud_colors = 1;
         self.external(EndingCall::PaletteLoadHud);
         at::count(&mut self.game.display_mut().colors_changed);
-        self.game.set_u16(at::DEATHS_PER_PALACE + 4 * 2, 0);
-        let ds = self.game.get_u16(at::DEATH_SAVE_COUNTER);
-        self.game.set_u16(
-            at::DEATHS_PER_PALACE + 13 * 2,
-            self.game
-                .get_u16(at::DEATHS_PER_PALACE + 13 * 2)
-                .wrapping_add(ds),
-        );
+        self.game.history_mut().deaths[4] = 0;
+        let ds = self.game.history().recent_deaths;
+        self.game.history_mut().deaths[13] = self.game.history().deaths[13].wrapping_add(ds);
         let mut sum = 0u16;
         for i in 0..14 {
-            sum = sum.wrapping_add(self.game.get_u16(at::DEATHS_PER_PALACE + i * 2));
+            sum = sum.wrapping_add(self.game.history().deaths[i]);
         }
-        self.game.set_u16(at::DEATH_VAR2, sum);
-        self.game.set_u16(at::DEATH_SAVE_COUNTER, 0);
+        self.game.history_mut().all_deaths = sum;
+        self.game.history_mut().recent_deaths = 0;
         let health = self.runtime.health_after_death(self.game);
         self.game.set_amount(Amount::Health, health);
         self.game.world_state_mut().world = 0x40;
@@ -2498,7 +2493,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.copy_scroll();
     }
     pub fn credits_add_next_attribution(&mut self) {
-        const DUNGEON: [usize; 14] = [1, 0, 2, 3, 10, 6, 5, 8, 11, 9, 7, 12, 13, 15];
+        const ALL: usize = 15;
+        const DUNGEON: [usize; 14] = [1, 0, 2, 3, 10, 6, 5, 8, 11, 9, 7, 12, 13, ALL];
         const SCROLL: [u16; 14] = [
             0x290, 0x298, 0x2a0, 0x2a8, 0x2b0, 0x2ba, 0x2c2, 0x2ca, 0x2d2, 0x2da, 0x2e2, 0x2ea,
             0x2f2, 0x310,
@@ -2543,10 +2539,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     .edits_mut()
                     .set_word(d, r16.wrapping_add(0x19).swap_bytes());
                 self.game.edits_mut().set_word(d + 2, 0x500);
-                let mut deaths = self
-                    .game
-                    .get_u16(at::DEATHS_PER_PALACE + DUNGEON[which / 2] * 2)
-                    .min(999);
+                let history = self.game.history();
+                let deaths = match DUNGEON[which / 2] {
+                    ALL => history.all_deaths,
+                    dungeon => history.deaths[dungeon],
+                };
+                let mut deaths = deaths.min(999);
                 self.game.edits_mut().set_word(d + 8, t + deaths % 10);
                 deaths /= 10;
                 self.game.edits_mut().set_word(d + 6, t + deaths % 10);

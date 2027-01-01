@@ -29,12 +29,15 @@ use crate::garnish_state::GarnishPool;
 use crate::ground::Ground;
 use crate::groups::CharacterGroup;
 use crate::hero::Hero;
+use crate::history::History;
 use crate::land::Lands;
+use crate::lists::Lists;
 use crate::look::Look;
 use crate::maps::Maps;
 use crate::menu::Menu;
 use crate::movables::Movables;
 use crate::numbers::LargeAmounts;
+use crate::outdoors::Outdoors;
 use crate::overlord_state::Controllers;
 use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
@@ -87,6 +90,9 @@ pub struct GameState {
     pub(crate) spark: Spark,
     pub(crate) colors: Colors,
     pub(crate) edits: Edits,
+    pub(crate) history: History,
+    pub(crate) outdoors: Outdoors,
+    pub(crate) lists: Lists,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -140,6 +146,9 @@ impl PartialEq for GameState {
             && self.spark == other.spark
             && self.colors == other.colors
             && self.edits == other.edits
+            && self.history == other.history
+            && self.outdoors == other.outdoors
+            && self.lists == other.lists
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -212,6 +221,9 @@ impl GameState {
             spark: Spark::default(),
             colors: Colors::default(),
             edits: Edits::default(),
+            history: History::default(),
+            outdoors: Outdoors::default(),
+            lists: Lists::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -274,7 +286,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 33] = [
+        let owners: [&dyn Stored; 36] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -306,6 +318,9 @@ impl GameState {
             &self.spark,
             &self.colors,
             &self.edits,
+            &self.history,
+            &self.outdoors,
+            &self.lists,
             &self.garnish,
             &self.world,
         ];
@@ -313,7 +328,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 33] = [
+        let owners: [&mut dyn Stored; 36] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -345,6 +360,9 @@ impl GameState {
             &mut self.spark,
             &mut self.colors,
             &mut self.edits,
+            &mut self.history,
+            &mut self.outdoors,
+            &mut self.lists,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -574,6 +592,33 @@ impl GameState {
 
     pub fn edits_mut(&mut self) -> &mut Edits {
         &mut self.edits
+    }
+
+    #[must_use]
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+
+    pub fn history_mut(&mut self) -> &mut History {
+        &mut self.history
+    }
+
+    #[must_use]
+    pub fn outdoors(&self) -> &Outdoors {
+        &self.outdoors
+    }
+
+    pub fn outdoors_mut(&mut self) -> &mut Outdoors {
+        &mut self.outdoors
+    }
+
+    #[must_use]
+    pub fn lists(&self) -> &Lists {
+        &self.lists
+    }
+
+    pub fn lists_mut(&mut self) -> &mut Lists {
+        &mut self.lists
     }
 
     #[must_use]

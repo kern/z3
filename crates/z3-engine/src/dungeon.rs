@@ -8,6 +8,7 @@ use crate::camera::Camera;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::game_state::GameState;
+use crate::lists::{Block, Lists};
 use crate::numbers::Amount;
 use crate::quest::{BossExitSequence, ChestGame, FloorChange, SystemMessage};
 use crate::sound::{SoundPort, SoundRequest};
@@ -1512,7 +1513,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0x00 => {
                 let room = usize::from(self.game.room().number);
                 let open = if self.game.room().tags[0x1] == 27 {
-                    self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 != 0
+                    self.game.history().room(room) & 0x100 != 0
                 } else {
                     self.game.room().tags[0x1] == 25 && self.game.room().progress & 0x800 != 0
                 };
@@ -1671,9 +1672,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0x32 => self.room_draw_1x3_rightwards(4, &source, dst),
             0x33 => {
                 let room = usize::from(self.game.room().number);
-                if self.game.room().tags[0x1] == 27
-                    && self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 == 0
-                {
+                if self.game.room().tags[0x1] == 27 && self.game.history().room(room) & 0x100 == 0 {
                     self.game.room_mut().back_layer = 0;
                     self.load_subtype3_wet_stairs(&source, dst, dsto);
                 } else {
@@ -1927,9 +1926,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0x32 => self.record_non_submerged_stairs(source, destination, dsto),
             0x33 => {
                 let room = usize::from(self.game.room().number);
-                if self.game.room().tags[0x1] == 27
-                    && self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 == 0
-                {
+                if self.game.room().tags[0x1] == 27 && self.game.history().room(room) & 0x100 == 0 {
                     self.game.room_mut().back_layer = 0;
                     let tiles = self.hooks.dungeon_object_data(0x10c8 / 2).to_vec();
                     self.record_non_submerged_stairs(&tiles, destination, dsto);
@@ -1986,8 +1983,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     fn load_water_ladder(&mut self, kind: u8, dst: Field, dsto: u16) {
         let room = usize::from(self.game.room().number);
         let inactive = kind == 0x36
-            || self.game.room().tags[0x1] == 27
-                && self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 == 0;
+            || self.game.room().tags[0x1] == 27 && self.game.history().room(room) & 0x100 == 0;
         let tiles = self.hooks.dungeon_object_data(0x1108 / 2).to_vec();
         if inactive {
             let old = self.game.room().ladders;
@@ -2279,18 +2275,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.room_draw_draw_all_objects(&room_layout);
 
-        for object_offset in (0..0x18c).step_by(4) {
+        for index in 0..Lists::BLOCKS {
             // C reads the mutable memory table, which changes when a block is
             // pushed into a pit; the asset table is only its initial value.
-            let object_room = self.game.get_u16(at::MOVABLE_BLOCK_DATAS + object_offset);
-            let tilemap = self
-                .game
-                .get_u16(at::MOVABLE_BLOCK_DATAS + 0x2 + object_offset);
-            if object_room == self.game.room().number {
+            let block = self.game.lists().block(index);
+            if block.room == self.game.room().number {
                 self.hooks.dungeon_draw_pushable_block(
                     &mut self.game,
-                    tilemap,
-                    object_offset as u16,
+                    block.place,
+                    (index * 4) as u16,
                 );
             }
         }
@@ -3651,7 +3644,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             "adjacent room {room:#x} has {end} doors"
         );
         copied[..=end].copy_from_slice(&doors[..=end]);
-        let mut flags = (self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0xf000) | 0x0f00;
+        let mut flags = (self.game.history().room(room) & 0xf000) | 0x0f00;
         for (index, &door) in copied[..=end].iter().enumerate() {
             self.game.edits_mut().set_strip_word(0x10 + index * 2, door);
             if door == 0xffff {
@@ -3775,7 +3768,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game
             .set_u16(at::DUNG_INDEX_X3, (room as u16).wrapping_mul(3));
 
-        let saved = self.game.get_u16(at::SAVE_DUNG_INFO + room * 2);
+        let saved = self.game.history().room(room);
         self.game.room_mut().open_doors = saved & 0xf000;
         self.game.room_mut().open_doors_around = (saved & 0xf000) | 0x0f00;
         self.game.room_mut().progress = (saved & 0x0ff0) << 4;
@@ -5876,12 +5869,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn save_palace_deaths(&mut self) {
         let palace = usize::from(self.game.room().dungeon as u8);
-        self.game.set_u16(
-            at::DEATHS_PER_PALACE + (palace >> 1) * 2,
-            self.game.get_u16(at::DEATH_SAVE_COUNTER),
-        );
+        let history = self.game.history_mut();
+        if let Some(deaths) = history.deaths.get_mut(palace >> 1) {
+            *deaths = history.recent_deaths;
+        }
         if !self.game.quest().keeps_death_count_after(palace as u8) {
-            self.game.set_u16(at::DEATH_SAVE_COUNTER, 0);
+            self.game.history_mut().recent_deaths = 0;
         }
     }
 
@@ -6011,18 +6004,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.room().quadrants_visited | u16::from(QUADRANT_VISITING_FLAGS[index]);
         self.game.room_mut().quadrants_visited = visited;
         let room = usize::from(self.game.room().number);
-        self.game.set_u16(
-            at::SAVE_DUNG_INFO + room * 2,
-            self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) | visited,
-        );
+        self.game.history_mut().add_to_room(room, visited);
     }
 
     pub fn save_quadrants_to_save_file(&mut self) {
         let room = usize::from(self.game.room().number);
-        self.game.set_u16(
-            at::SAVE_DUNG_INFO + room * 2,
-            self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) | self.game.room().quadrants_visited,
-        );
+        let seen = self.game.room().quadrants_visited;
+        self.game.history_mut().add_to_room(room, seen);
     }
 
     pub fn dung_save_data_for_current_room(&mut self) {
@@ -6030,7 +6018,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let value = (self.game.room().progress >> 4)
             | (self.game.room().open_doors & 0xf000)
             | self.game.room().quadrants_visited;
-        self.game.set_u16(at::SAVE_DUNG_INFO + room * 2, value);
+        self.game.history_mut().set_room(room, value);
     }
 
     pub fn dungeon_flag_room_data_quadrants(&mut self) {
@@ -6347,8 +6335,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let mut position = self.game.movables().places[object] & 0x7fff;
         self.game.movables_mut().places[object] = position;
         let torch_data = usize::from((self.game.movables().sources[object] & 0xff) >> 1);
-        self.game
-            .set_u16(at::DUNG_TORCH_DATA + torch_data * 2, position);
+        self.game.lists_mut().set_torch(torch_data, position);
         position &= 0x3fff;
         self.hooks.room_draw_adjust_torch_lighting_change(
             &mut self.game,
@@ -6824,9 +6811,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.room_mut().number = 0;
         self.game.room_mut().previous = 0;
         self.game.room_mut().progress = 0;
-        self.game
-            .bytes_at_mut(at::POTS_REVEALED_IN_ROOM + 0x148, 6)
-            .fill(0);
+        self.game.history_mut().pots[0xa4..0xa7].fill(0);
         self.dungeon_load_entrance();
         let palace = self.game.room().dungeon as u8;
         take_keys(&mut self.game, palace);
@@ -8629,10 +8614,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.subtile_transition_calculate_landing();
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         let room = usize::from(self.game.room().number);
-        self.game.set_u16(
-            at::SAVE_DUNG_INFO + room * 2,
-            self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) | self.game.room().quadrants_visited,
-        );
+        let seen = self.game.room().quadrants_visited;
+        self.game.history_mut().add_to_room(room, seen);
     }
 
     pub fn dungeon_inter_room_trans_state13(&mut self) {
@@ -9207,12 +9190,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if attribute == 0x20 {
             self.game.sounds_mut().effect_a = 0x20;
             let movable = usize::from(self.game.movables().sources[index] >> 2);
-            self.game.set_u16(
-                at::MOVABLE_BLOCK_DATAS + movable * 4,
-                u16::from(self.game.room().destinations[0]),
-            );
-            self.game
-                .set_u16(at::MOVABLE_BLOCK_DATAS + 0x2 + movable * 4, tilemap);
+            let block = Block {
+                room: u16::from(self.game.room().destinations[0]),
+                place: tilemap,
+            };
+            self.game.lists_mut().set_block(movable, block);
             return;
         }
         let changable = usize::from(self.game.movables().held[0x1].wrapping_sub(1) == index as u8);
@@ -9376,12 +9358,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if data < 0x80 {
             if data != 8 {
                 let mask = 1u16 << index;
-                let address = at::POTS_REVEALED_IN_ROOM + room * 2;
-                if self.game.get_u16(address) & mask != 0 {
+                let broken = &mut self.game.history_mut().pots[room];
+                if *broken & mask != 0 {
                     return;
                 }
-                self.game
-                    .set_u16(address, self.game.get_u16(address) | mask);
+                *broken |= mask;
             }
             self.game.set_u8(
                 at::DUNG_SECRETS_UNK1,
@@ -9822,29 +9803,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.hero_mut().open_ways_b = 0xf;
         self.game.hero_mut().set_z_low(0xff);
         self.game.hero_mut().speed_z = -1;
-        let movable = self.hooks.dungeon_movable_init_data().to_vec();
-        self.game
-            .bytes_at_mut(at::MOVABLE_BLOCK_DATAS, movable.len())
-            .copy_from_slice(&movable);
-        let torches = self.hooks.dungeon_torch_init_data().to_vec();
-        if torches.len() >= 116 {
-            self.game
-                .bytes_at_mut(at::ROOM_TILE_SCRATCH + 0x8c, 116)
-                .copy_from_slice(&torches[..116]);
-        }
-        self.game
-            .bytes_at_mut(at::DUNG_TORCH_DATA, torches.len())
-            .copy_from_slice(&torches);
-        let torch_junk = self.hooks.dungeon_torch_junk_data().to_vec();
-        self.game
-            .bytes_at_mut(at::DUNG_TORCH_DATA + 0x120, torch_junk.len())
-            .copy_from_slice(&torch_junk);
-        self.game
-            .bytes_at_mut(at::MEMORIZED_TILE_ADDR, 0x100)
-            .fill(0);
-        self.game
-            .bytes_at_mut(at::POTS_REVEALED_IN_ROOM, 0x280)
-            .fill(0);
+        self.game.lists_mut().reset(
+            self.hooks.dungeon_movable_init_data(),
+            self.hooks.dungeon_torch_init_data(),
+            self.hooks.dungeon_torch_junk_data(),
+        );
+        self.game.lists_mut().forget_changes();
+        self.game.history_mut().pots.fill(0);
         self.game.room_mut().barriers = 0;
         self.game.room_mut().floor_is_swapped = 0;
     }
@@ -10230,7 +10195,7 @@ mod tests {
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
         dungeon.game.room_mut().tags[0x1] = 27;
         dungeon.game.room_mut().number = 3;
-        dungeon.game.set_u16(at::SAVE_DUNG_INFO + 3 * 2, 0x100);
+        dungeon.game.history_mut().rooms[3] = 0x100;
         dungeon.game.set_u16(at::REPLACED_TILE_TARGET, 0xbeef);
         dungeon.load_type1_object_subtype3(0x00, at::DUNG_BG2, 0x123);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2), 0x200);
@@ -10478,10 +10443,10 @@ mod tests {
         dungeon.game.room_mut().quadrant_x = 1;
         dungeon.game.room_mut().quadrant_y = 0;
         dungeon.game.room_mut().quadrants_visited = 0x20;
-        dungeon.game.set_u16(at::SAVE_DUNG_INFO + 3 * 2, 0x100);
+        dungeon.game.history_mut().rooms[3] = 0x100;
         dungeon.set_and_save_visited_quadrant_flags();
         assert_eq!(dungeon.game.room().quadrants_visited, 0x2f);
-        assert_eq!(dungeon.game.get_u16(at::SAVE_DUNG_INFO + 3 * 2), 0x12f);
+        assert_eq!(dungeon.game.history().rooms[3], 0x12f);
     }
 
     #[test]

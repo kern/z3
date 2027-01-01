@@ -1137,9 +1137,8 @@ fn dispatch_overworld_submodule<S: GameServices>(
                 game.hero_mut().blinks_for = 144;
                 call!(game, C::ReloadPreviouslyLoadedSheets);
                 game.display_mut().raster_effects = 0x80;
-                game.sounds_mut().ambient = game
-                    .get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]))
-                    >> 4;
+                game.sounds_mut().ambient =
+                    game.outdoors().music[usize::from(game.area().number.to_le_bytes()[0])] >> 4;
                 game.sounds_mut().song = crate::overworld::world_song(game);
                 game.scene_mut().step = 0;
                 game.scene_mut().substep = 0;

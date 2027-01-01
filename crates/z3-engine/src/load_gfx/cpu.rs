@@ -1757,9 +1757,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         self.memory.scene_mut().step = 0;
         if matches!(self.memory.scene().module, 7 | 16) {
             if self.memory.scene().indoors == 0 {
-                self.memory.sounds_mut().ambient = self.memory.get_u8(
-                    at::OVERWORLD_MUSIC + usize::from(self.memory.area().number.to_le_bytes()[0]),
-                ) >> 4;
+                self.memory.sounds_mut().ambient = self.memory.outdoors().music
+                    [usize::from(self.memory.area().number.to_le_bytes()[0])]
+                    >> 4;
             }
             if self.memory.sounds().next_song != 0xff {
                 self.memory.sounds_mut().song = self.memory.sounds().next_song;

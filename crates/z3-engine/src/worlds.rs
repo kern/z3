@@ -99,7 +99,7 @@ impl GameState {
         self.worlds.others.insert(left_world, left);
         self.recall(&entered);
         self.buffer_mut(DEFEATED_LISTS).fill(0);
-        self.fill_field(at::DUNGEON_ROOM_HISTORY, 8, 0);
+        self.history_mut().recent_rooms.fill(0);
         self.choose_rules();
     }
 

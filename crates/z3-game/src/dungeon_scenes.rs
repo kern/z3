@@ -40,9 +40,7 @@ pub trait DungeonScenes {
 
 impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     fn room_tag_agahnim(&mut self, _slot: usize) {
-        if self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5b) & 0x20 == 0
-            && self.game.room().progress & 0x8000 != 0
-        {
+        if !self.game.history().has_changed(0x5b) && self.game.room().progress & 0x8000 != 0 {
             self.hooks.palette_revert_translucency_swap(&mut self.game);
             self.game.room_mut().tags[0] = 0;
             self.prepare_dungeon_exit_from_boss_fight();

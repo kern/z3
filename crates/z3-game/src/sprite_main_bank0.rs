@@ -1161,8 +1161,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn heart_upgrade_check_if_already_obtained(&mut self, slot: usize) {
         if self.game.scene().indoors == 0 {
             let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
-            if (screen == 0x3b && self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x3b) & 0x20 == 0)
-                || self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) & 0x40 != 0
+            if (screen == 0x3b && !self.game.history().has_changed(0x3b))
+                || self.game.history().prize_is_taken(screen)
             {
                 self.game.set_sprite_state(slot, 0);
             }
@@ -1315,7 +1315,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             return;
         }
         let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
-        if self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) & 0x20 != 0 {
+        if self.game.history().has_changed(screen) {
             return;
         }
         if self.body().sprite_check_damage_to_link_same_layer(slot) {
@@ -1745,9 +1745,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 
     pub fn master_sword_main(&mut self, slot: usize) {
         let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
-        if self.game.scene().module != 26
-            && self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) & 0x40 != 0
-        {
+        if self.game.scene().module != 26 && self.game.history().prize_is_taken(screen) {
             self.game.set_sprite_state(slot, 0);
             return;
         }
@@ -1803,10 +1801,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             }
             4 => {
                 if self.game.sprite(slot).main_delay() == 0 {
-                    self.game.set_u8(
-                        at::SAVE_OW_EVENT_INFO + screen,
-                        self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x40,
-                    );
+                    self.game.history_mut().take_prize(screen);
                     self.game.hero_mut().receipt_method = 0;
                     self.runtime.link_receive_item(self.game, 1, 0);
                     self.game.story_mut().map_marker = 5;
@@ -6675,9 +6670,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 
     pub fn heart_upgrade_set_obtained_flag(&mut self, slot: usize) {
         if self.game.scene().indoors == 0 {
-            let event =
-                at::SAVE_OW_EVENT_INFO + usize::from(self.game.area().number.to_le_bytes()[0]);
-            self.game.set_u8(event, self.game.get_u8(event) | 0x40);
+            let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
+            self.game.history_mut().take_prize(screen);
         } else {
             let flag = if self.game.sprite(slot).x_high() & 1 != 0 {
                 0x2000
@@ -6981,7 +6975,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn magic_shop_assistant_spawn_powder(&mut self, slot: usize) {
         if self.game.area().has_changed == 0
             || self.game.pack().mushroom == 2
-            || self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) & 0x80 == 0
+            || self.game.history().rooms[0x109] & 0x80 == 0
         {
             return;
         }
@@ -7412,7 +7406,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             return;
         }
         let says = match self.game.pack().mushroom {
-            0 if self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) & 0x80 != 0 => Some(0x4b),
+            0 if self.game.history().rooms[0x109] & 0x80 != 0 => Some(0x4b),
             1 => (self.game.buttons().held & 0x40 == 0).then_some(0x4c),
             _ => Some(0x4a),
         };
@@ -7425,10 +7419,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 
     pub fn witch_accept_shroom(&mut self, slot: usize) {
         self.game.pack_mut().mushroom = 0;
-        self.game.set_u16(
-            at::SAVE_DUNG_INFO + 0x109 * 2,
-            self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) | 0x80,
-        );
+        self.game.history_mut().rooms[0x109] = self.game.history().rooms[0x109] | 0x80;
         self.game.sounds_mut().effect_a = 0;
         self.runtime.hud_refresh_icon(self.game);
         self.body().sprite_show_message_unconditional(0x4b);

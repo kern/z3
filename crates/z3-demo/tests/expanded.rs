@@ -185,10 +185,10 @@ fn a_thousand_worlds_keep_their_own_past() {
             "and its own rules"
         );
         if number > 0 {
-            assert_eq!(state.get_u16(at::SAVE_DUNG_INFO + FLAGS), 0);
+            assert_eq!(state.history().rooms[FLAGS / 2], 0);
         }
         // Something happens here, and the hero takes some money along.
-        state.set_u16(at::SAVE_DUNG_INFO + FLAGS, number as u16 + 1);
+        state.history_mut().rooms[FLAGS / 2] = number as u16 + 1;
         state.set_amount(Amount::DungeonKeys(0), BILLION + number as i64);
         state.add_amount(Amount::Money, 3 * BILLION);
         // Everything needed is made again on demand.
@@ -203,7 +203,7 @@ fn a_thousand_worlds_keep_their_own_past() {
         let world = number * APART;
         player.state.travel(Journey { world, entrance: 0 });
         play(&mut player, &mut contents, 1);
-        let happened = player.state.get_u16(at::SAVE_DUNG_INFO + FLAGS);
+        let happened = player.state.history().rooms[FLAGS / 2];
         assert_eq!(u64::from(happened), number + 1);
         let keys = player.state.amount(Amount::Keys);
         assert_eq!(keys, BILLION + number as i64, "taken up at the entrance");
@@ -230,14 +230,14 @@ fn worlds_and_large_amounts_are_saved() {
     const FAR: u64 = u64::MAX;
     let (mut player, mut contents) = start();
     player.save_file[0x1ffe] = 2;
-    player.state.set_u16(at::SAVE_DUNG_INFO + FLAGS, 0x1234);
+    player.state.history_mut().rooms[FLAGS / 2] = 0x1234;
     player.state.set_amount(Amount::Money, i64::MAX - 7);
     player.state.travel(Journey {
         world: FAR,
         entrance: 0,
     });
     play_until_in_room(&mut player, &mut contents);
-    player.state.set_u16(at::SAVE_DUNG_INFO + FLAGS, 0x4321);
+    player.state.history_mut().rooms[FLAGS / 2] = 0x4321;
     with_saves(&mut player, |saves| saves.save_game_file());
     let kept = player.saved_games();
 
@@ -249,13 +249,13 @@ fn worlds_and_large_amounts_are_saved() {
     assert_eq!(later.world(), FAR);
     assert_eq!(later.state.amount(Amount::Money), i64::MAX - 7);
     assert_eq!(later.state.amount(Amount::MaxHealth), 60 * BILLION);
-    assert_eq!(later.state.get_u16(at::SAVE_DUNG_INFO + FLAGS), 0x4321);
+    assert_eq!(later.state.history().rooms[FLAGS / 2], 0x4321);
     later.state.travel(Journey {
         world: 0,
         entrance: 0,
     });
     later.world();
-    assert_eq!(later.state.get_u16(at::SAVE_DUNG_INFO + FLAGS), 0x1234);
+    assert_eq!(later.state.history().rooms[FLAGS / 2], 0x1234);
     assert_eq!(later.state.amount(Amount::Money), i64::MAX - 7);
 }
 
