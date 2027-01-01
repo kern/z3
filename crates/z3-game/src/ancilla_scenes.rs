@@ -976,7 +976,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 }
                 let y = Y1[j];
                 self.game.hero_mut().pushes = 4;
-                self.game.set_u8(at::LINK_SOMETHING_WITH_HOOKSHOT, 1);
+                self.game.hero_mut().moves_grave = 1;
                 let lifted_y = y.wrapping_sub(18);
                 self.set_state_a(k, lifted_y as u8);
                 self.set_state_b(k, (lifted_y >> 8) as u8);

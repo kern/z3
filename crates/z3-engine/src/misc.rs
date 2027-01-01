@@ -295,15 +295,13 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::EnableForceBlank);
     r.area_mut().load_step = 0;
     r.room_mut().has_rails = 0;
-    for a in [
-        at::FOLLOWER_MARK,
-        at::DRAW_STATE,
-        at::FOLLOWER_VAR5,
-        at::LIFT_BLOCKED,
-        at::FLUTE_BIRD_INDOORS,
-    ] {
-        r.set_u8(a, 0);
-    }
+    let companion = r.companion_mut();
+    companion.mark = 0;
+    companion.picture = 0;
+    companion.waits = 0;
+    let hero = r.hero_mut();
+    hero.cannot_lift = 0;
+    hero.bird_came_indoors = 0;
     for call in [
         MiscCall::EraseTileMaps,
         MiscCall::LoadDefaultGraphics,
@@ -319,7 +317,7 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     for i in 0..4 {
         r.set_u8(at::SPRITE_GFX_SUBSET_0 + i, 70);
     }
-    r.set_u16(at::FOLLOWER_MESSAGE_TIMER, 0x200);
+    r.companion_mut().speaks_in = 0x200;
     r.display_mut().split_line = 48;
     if r.world_state().world != 0 {
         if r.scene().indoors != 0 {
@@ -333,14 +331,15 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         ] {
             hooks.call(r, call);
         }
-        r.set_u8(at::DEATH_VAR5, 0);
+        at::put_low(0, &mut r.scene_mut().continues);
         r.room_mut().number = r.quest().second_world_room();
         r.scene_mut().module = 8;
         r.scene_mut().step = 0;
         r.scene_mut().substep = 0;
-        r.set_u8(at::DEATH_VAR4, 0);
+        at::put_low(0, &mut r.scene_mut().quits);
     } else {
-        let died = r.get_u8(at::DEATH_VAR5) != 0 && r.get_u8(at::DEATH_VAR4) == 0;
+        let died =
+            r.scene().continues.to_le_bytes()[0] != 0 && r.scene().quits.to_le_bytes()[0] == 0;
         let question = r.quest().start_choice_message(r.memory());
         let Some(question) = question.filter(|_| r.display().mosaic_level == 0 && !died) else {
             load_dungeon_room_rebuild_hud(r, hooks);
@@ -708,7 +707,7 @@ pub fn wallmaster_send_player_to_last_entrance<H: MiscHooks>(r: &mut Game<'_>, h
     ] {
         hooks.call(r, call);
     }
-    r.set_u8(at::DEATH_VAR4, 0);
+    at::put_low(0, &mut r.scene_mut().quits);
     r.scene_mut().module = 17;
     r.scene_mut().step = 0;
     r.display_mut().pending_map_stripes = 0;
@@ -812,7 +811,7 @@ mod tests {
     fn rng_matches_wrapping_lfsr_step() {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
-        r.set_u8(at::RANDOM_STATE, 0xfe);
+        r.scene_mut().random = 0xfe;
         r.scene_mut().frame = 3;
         assert_eq!(get_random_number(&mut r), 0);
         r.scene_mut().frame = 0;

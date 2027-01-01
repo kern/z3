@@ -100,9 +100,9 @@ pub const fn src_ptr(src: u16) -> usize {
 
 #[must_use]
 pub fn get_random_number(r: &mut Game<'_>) -> u8 {
-    let mut t = r.get_u8(at::RANDOM_STATE).wrapping_add(r.scene().frame);
+    let mut t = r.scene().random.wrapping_add(r.scene().frame);
     t = if t & 1 != 0 { t >> 1 } else { (t >> 1) ^ 0xb8 };
-    r.set_u8(at::RANDOM_STATE, t);
+    r.scene_mut().random = t;
     t
 }
 
@@ -128,7 +128,7 @@ pub fn calculate_sfx_pan_arbitrary(r: &Game<'_>, a: u8) -> u8 {
 }
 
 fn play_sfx_set_pan(r: &mut Game<'_>, a: u8) -> u8 {
-    r.set_u8(at::SFX_LATCH, a);
+    r.sounds_mut().latch = a;
     a | link_calculate_sfx_pan(r)
 }
 
@@ -181,11 +181,11 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
     );
     r.set_u16(
         at::TRANSFER_SOURCE_ADDR_5,
-        LINK_TRANSFER_SOURCES3[usize::from(r.get_u16(at::LINK_TRANSFER_VAR1) >> 1)],
+        LINK_TRANSFER_SOURCES3[usize::from(r.hero().first_item_picture >> 1)],
     );
     r.set_u16(
         at::TRANSFER_SOURCE_ADDR_2,
-        LINK_TRANSFER_SOURCES3[usize::from(r.get_u16(at::LINK_TRANSFER_VAR2) >> 1)],
+        LINK_TRANSFER_SOURCES3[usize::from(r.hero().second_item_picture >> 1)],
     );
     set_pair(
         r,

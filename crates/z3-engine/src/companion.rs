@@ -26,6 +26,12 @@ pub struct Companion {
     /// When the big bomb goes off.
     pub bomb_seconds: u8,
     pub bomb_frames: u8,
+    pub speaks_in: u16,
+    pub mark: u8,
+    pub trail_mark: u8,
+    pub picture: u8,
+    /// One bit for each remark that was made.
+    pub said: u8,
 }
 
 stored! { Companion, "companion";
@@ -43,4 +49,9 @@ stored! { Companion, "companion";
     SAVED_FOLLOWER_FLOOR: left_on_floor, u8;
     SUPER_BOMB_INDICATOR_UNK2: bomb_seconds, u8;
     SUPER_BOMB_INDICATOR_UNK1: bomb_frames, u8;
+    FOLLOWER_MESSAGE_TIMER: speaks_in, u16;
+    FOLLOWER_MARK: mark, u8;
+    FOLLOWER_VAR4: trail_mark, u8;
+    DRAW_STATE: picture, u8;
+    FOLLOWER_EVENT_FLAGS: said, u8;
 }

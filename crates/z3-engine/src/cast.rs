@@ -35,6 +35,21 @@ pub struct Cast {
     pub in_second_world: u8,
     /// What the ground is where a character was last checked.
     pub tile_kind: u8,
+    pub switch_was_pulled: u8,
+    /// How many there are of a kind that may come only a few times.
+    pub limited: u8,
+    pub bombs_fall: u8,
+    pub load_mark: u8,
+    pub boulders_fall: u8,
+    pub recolor: u16,
+    pub next_secret: u8,
+    pub looks_down_list: u8,
+    /// The controller that placed a character last.
+    pub controller: u8,
+    pub shows_last_screen: u8,
+    pub maiden_step: u8,
+    pub boulder_delay: u8,
+    pub next_effect: u8,
 }
 
 stored! { Cast, "cast";
@@ -63,4 +78,17 @@ stored! { Cast, "cast";
     ANIMALS_LEAVING: animals_leave, u8;
     IS_IN_DARK_WORLD: in_second_world, u8;
     SPRITE_TILETYPE: tile_kind, u8;
+    SWITCH_ACTIVATION: switch_was_pulled, u8;
+    SPRITE_LIMIT_INSTANCE: limited, u8;
+    ACTIVATE_BOMB_TRAP_OVERLORD: bombs_fall, u8;
+    CHARACTER_LOAD_MARK: load_mark, u8;
+    BOULDERS_FALLING: boulders_fall, u8;
+    RECOLOR_MARK: recolor, u16;
+    OVERWORLD_SECRET_SUBST_CTR: next_secret, u8;
+    SPR_RANGED_BASED_TOGGLER: looks_down_list, u8;
+    CHARACTER_SET_STATE: controller, u8;
+    ALT_SPRITES_FLAG: shows_last_screen, u8;
+    BLIND_MAIDEN_STATE: maiden_step, u8;
+    CONTROLLER_RESULT: boulder_delay, u8;
+    ANCILLA_ALLOC_ROTATE: next_effect, u8;
 }

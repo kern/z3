@@ -212,13 +212,13 @@ pub fn main<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         && r.scene().step == 0
         && !(j == 2 && r.area().number & 0x40 != 0)
     {
-        let timer = r.get_u16(at::MESSAGE_TIMER).wrapping_sub(1);
-        r.set_u16(at::MESSAGE_TIMER, timer);
+        let timer = r.companion().speaks_in.wrapping_sub(1);
+        r.companion_mut().speaks_in = timer;
         if (timer as i16) < 0 {
             if !validate_message_freedom(r) {
-                r.set_u16(at::MESSAGE_TIMER, 0);
+                r.companion_mut().speaks_in = 0;
             } else {
-                r.set_u16(at::MESSAGE_TIMER, TIMED_DELAYS[j]);
+                r.companion_mut().speaks_in = TIMED_DELAYS[j];
                 r.dialogue_mut().number = TIMED_MESSAGES[j];
                 hooks.show_text_message(r);
             }
@@ -345,13 +345,10 @@ pub fn handle_trigger<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         if info.tagalong != u16::from(r.companion().kind) || !check_for_trigger(r, info) {
             continue;
         }
-        if info.bit as u8 & r.get_u8(at::FOLLOWER_EVENT_FLAGS) != 0 {
+        if info.bit as u8 & r.companion().said != 0 {
             return;
         }
-        r.set_u8(
-            at::FOLLOWER_EVENT_FLAGS,
-            r.get_u8(at::FOLLOWER_EVENT_FLAGS) | info.bit as u8,
-        );
+        r.companion_mut().said = r.companion().said | info.bit as u8;
         r.dialogue_mut().number = info.message;
         if info.message == 0xffff {
             if info.bit & 3 == 0 {
@@ -446,7 +443,7 @@ pub fn animate_movement<H: TagalongHooks>(
                 sk += 12;
             }
             if ain & 0x80 == 0 && sc != 0 {
-                r.set_u8(at::DRAW_STATE, 0);
+                r.companion_mut().picture = 0;
             } else {
                 bump_draw_state(r);
             }
@@ -455,7 +452,7 @@ pub fn animate_movement<H: TagalongHooks>(
         bump_draw_state(r);
     }
     if draw_extra {
-        sk += usize::from(r.get_u8(at::DRAW_STATE)) * 4;
+        sk += usize::from(r.companion().picture) * 4;
         set_cel_follower(
             r,
             oi,
@@ -521,8 +518,8 @@ pub fn animate_movement<H: TagalongHooks>(
 
 fn bump_draw_state(r: &mut Game<'_>) {
     if r.scene().frame & 7 == 0 {
-        let v = r.get_u8(at::DRAW_STATE).wrapping_add(1);
-        r.set_u8(at::DRAW_STATE, if v == 3 { 0 } else { v });
+        let v = r.companion().picture.wrapping_add(1);
+        r.companion_mut().picture = if v == 3 { 0 } else { v };
     }
 }
 
@@ -563,7 +560,7 @@ pub fn blind_spawn_from_maiden<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H
     r.set_u8(at::SPRITE_D, 2);
     r.set_u8(at::SPRITE_IGNORE_PROJECTILE, 2);
     r.room_mut().progress |= 0x2000;
-    r.set_u8(at::BLIND_MAIDEN_STATE, 0);
+    r.cast_mut().maiden_step = 0;
 }
 
 pub fn kiki_revert_to_sprite<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
@@ -867,7 +864,7 @@ mod tests {
         r.hero_mut().y = 0x1ef0 - 4;
         r.hero_mut().x = 0x288 - 4;
         handle_trigger(&mut r, &mut hooks);
-        assert_eq!(r.get_u8(at::FOLLOWER_EVENT_FLAGS), 1);
+        assert_eq!(r.companion().said, 1);
         assert_eq!(r.dialogue().number, 0x99);
         assert_eq!(hooks.messages, 1);
     }

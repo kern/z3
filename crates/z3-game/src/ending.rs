@@ -331,7 +331,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
         let k = (self.game.scene().step >> 1) as usize;
-        self.game.set_u16(at::WHICH_ENTRANCE, ENDING_TAB1[k]);
+        self.game.area_mut().entrance = ENDING_TAB1[k];
         self.external(EndingCall::DungeonLoadEntrance);
         self.game.room_mut().lit_torches = 0;
         self.game.room_mut().needs_lamp = 0;
@@ -845,7 +845,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.clear_hero_working_state();
         self.game.bytes_mut().clear_save_block();
         self.game.scene_mut().module = 1;
-        self.game.set_u8(at::DEATH_VAR4, 1);
+        at::put_low(1, &mut self.game.scene_mut().quits);
         self.game.scene_mut().step = 0;
     }
     pub fn intro_initialize_triforce_poly_thread(&mut self) {
@@ -2193,7 +2193,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             .wrapping_sub(0x2000);
             self.game.camera_mut().front_y_fraction = t as u16;
             self.game.camera_mut().front_y =
-                ((t >> 16) as u16).wrapping_add(self.game.get_u16(at::CAMERA_STEP));
+                ((t >> 16) as u16).wrapping_add(self.game.camera().last_steps());
             self.game.camera_mut().front_x = self.game.camera().back_x
         } else if oi == 0x97 || oi == 0x9d {
             for (a, s) in [
@@ -2241,14 +2241,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u16(w, n2);
         self.game.set_u16(other, 0u16.wrapping_sub(n2));
         let rv = vel as i16 as u16;
-        self.game.set_u16(
-            if vertical {
-                at::CAMERA_STEP
-            } else {
-                at::CAMERA_STEP + 0x1
-            },
-            rv,
-        );
+        if vertical {
+            self.game.camera_mut().last_step = rv.to_le_bytes();
+        } else {
+            crate::overworld::note_step_across(&mut self.game, rv);
+        }
         let oi = self.game.area().overlay.to_le_bytes()[0];
         if oi == 0x97 || oi == 0x9d {
             return;
@@ -2996,7 +2993,7 @@ mod tests {
             runtime: &mut rt,
         }
         .credits_load_scene_dungeon();
-        assert_eq!(game.get_u16(at::WHICH_ENTRANCE), ENDING_TAB1[1]);
+        assert_eq!(game.area().entrance, ENDING_TAB1[1]);
         assert_eq!(game.get_u16(at::LINK_TRANSFER_VAR2 + 0x2), 0x1234);
     }
     #[test]

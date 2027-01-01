@@ -540,21 +540,21 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if let Some(k) = (0..=first).rev().find(|&k| self.kind(k) == 0) {
             return Some(k);
         }
-        let mut k = i32::from(self.game.get_u8(at::ANCILLA_ALLOC_ROTATE));
+        let mut k = i32::from(self.game.cast().next_effect);
         loop {
             k -= 1;
             if k < 0 {
                 k = i32::from(limit);
             }
             if matches!(self.kind(k as usize), 0x3c | 0x13 | 0x0a) {
-                self.game.set_u8(at::ANCILLA_ALLOC_ROTATE, k as u8);
+                self.game.cast_mut().next_effect = k as u8;
                 return Some(k as usize);
             }
             if k == 0 {
                 break;
             }
         }
-        self.game.set_u8(at::ANCILLA_ALLOC_ROTATE, 0);
+        self.game.cast_mut().next_effect = 0;
         None
     }
 
@@ -699,19 +699,19 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn sfx1_pan(&mut self, k: usize, value: u8) {
-        self.game.set_u8(at::SFX_LATCH, value);
+        self.game.sounds_mut().latch = value;
         self.game.sounds_mut().ambient =
             value | frame_support::calculate_sfx_pan(self.game, self.get_x(k));
     }
 
     pub fn sfx2_pan(&mut self, k: usize, value: u8) {
-        self.game.set_u8(at::SFX_LATCH, value);
+        self.game.sounds_mut().latch = value;
         self.game.sounds_mut().effect_a =
             value | frame_support::calculate_sfx_pan(self.game, self.get_x(k));
     }
 
     pub fn sfx3_pan(&mut self, k: usize, value: u8) {
-        self.game.set_u8(at::SFX_LATCH, value);
+        self.game.sounds_mut().latch = value;
         self.game.sounds_mut().effect_b =
             value | frame_support::calculate_sfx_pan(self.game, self.get_x(k));
     }
@@ -1130,11 +1130,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             (0..=4).rev().find(|&k| self.kind(k) == 0)?
         } else {
             loop {
-                let mut rotate = self.game.get_u8(at::ANCILLA_ALLOC_ROTATE).wrapping_sub(1);
+                let mut rotate = self.game.cast().next_effect.wrapping_sub(1);
                 if (rotate as i8) < 0 {
                     rotate = 4;
                 }
-                self.game.set_u8(at::ANCILLA_ALLOC_ROTATE, rotate);
+                self.game.cast_mut().next_effect = rotate;
                 let slot = usize::from(rotate);
                 if self.kind(slot) == 10 {
                     break slot;
@@ -1517,7 +1517,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.game.hero_mut().action = 0;
             }
             self.game.hero_mut().recoil = 0;
-            self.game.set_u8(at::PLAYER_UNK1, 0);
+            self.game.hero_mut().travels_by_map = 0;
             self.game.hero_mut().item_step = 0;
             self.game.hero_mut().tool_step = 0;
             self.game.hero_mut().set_z_low(0);
@@ -2297,18 +2297,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().item_pose = 0;
         }
-        for address in [
-            at::FLUTE_COUNTDOWN,
-            at::FOLLOWER_EVENT_FLAGS,
-            at::ARROW_MARK,
-            at::FLAG_FOR_BOOMERANG_IN_PLACE,
-            at::IS_ARCHER_OR_SHOVEL_GAME,
-            at::FLUTE_BIRD_INDOORS,
-        ] {
-            self.write(address, 0);
-        }
-        self.game.hero_mut().untouchable = 0;
-        self.game.hero_mut().electrocuted = 0;
+        self.game.companion_mut().said = 0;
+        let hero = self.game.hero_mut();
+        hero.flute_delay = 0;
+        hero.arrow_mark = 0;
+        hero.boomerang_is_out = 0;
+        hero.plays_game = 0;
+        hero.bird_came_indoors = 0;
+        hero.untouchable = 0;
+        hero.electrocuted = 0;
         if self.game.hero().action == 19 {
             self.game.hero_mut().action = 0;
             self.game.hero_mut().tool_buttons &= !0x40;
@@ -3001,8 +2998,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const OFFSET: [u8; 16] = [0, 6, 4, 0, 2, 10, 12, 0, 0, 8, 14, 0, 0, 0, 0, 0];
         let x = self.get_x(source);
         let y = self.get_y(source);
-        self.game.set_u16(at::BOOMERANG_TEMP_X, x);
-        self.game.set_u16(at::BOOMERANG_TEMP_Y, y);
+        self.game.hero_mut().boomerang_goal_x = x;
+        self.game.hero_mut().boomerang_goal_y = y;
         if let Some(k) = self.add_ancilla(6, 1) {
             self.set_item_to_link(k, 0);
             self.set_arr3(k, 1);
@@ -4674,7 +4671,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         self.set_y_velocity(k, 0);
                         self.game.hero_mut().is_held = 0;
                         self.game.hero_mut().untouchable = 0;
-                        self.game.set_u8(at::FLUTE_BIRD_INDOORS, 0);
+                        self.game.hero_mut().bird_came_indoors = 0;
                         self.game.hero_mut().blinks_for = 144;
                         let follower = self.game.companion().kind;
                         let waits = self.game.quest().follower_waits_when_dropped(follower);
@@ -4726,8 +4723,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.game.cast_mut().are_paused = self.game.cast().are_paused.wrapping_add(1);
                     self.game.hero_mut().damage = 0;
                     if indoors {
-                        self.game
-                            .set_u8(at::FLUTE_BIRD_INDOORS, self.game.scene().indoors);
+                        self.game.hero_mut().bird_came_indoors = self.game.scene().indoors;
                     }
                 }
             }
@@ -4915,7 +4911,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     } else if timer == 17
                         && let Some(voice) = self.game.quest().voice_after_sword()
                     {
-                        self.game.set_u16(at::FOLLOWER_MESSAGE_TIMER, 0xdf3);
+                        self.game.companion_mut().speaks_in = 0xdf3;
                         self.game.companion_mut().kind = voice;
                         flow = Flow::Message;
                     }
@@ -5689,7 +5685,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 return;
             }
             if (self.game.hero().untouchable == 0 && self.game.hero().knocked_back_for != 0)
-                || self.game.get_u8(at::FLUTE_BIRD_INDOORS) != 0
+                || self.game.hero().bird_came_indoors != 0
                 || self.game.hero().recoil == 1
             {
                 self.set_state_r(k, 1);
@@ -6740,7 +6736,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             };
         }
         self.game.hero_mut().gait = 0;
-        self.game.set_u8(at::MEDALLION_MARK, 0);
+        self.game.hero_mut().medallion_mark = 0;
         self.runtime.load_actual_gear_palettes(self.game);
         self.runtime.palette_restore_bg_and_hud(self.game);
     }
@@ -7208,7 +7204,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 };
             }
             self.game.hero_mut().gait = 0;
-            self.game.set_u8(at::MEDALLION_MARK, 0);
+            self.game.hero_mut().medallion_mark = 0;
         }
         let timer = self.game.get_u8(at::BOMBOS_VAR3).wrapping_sub(1);
         self.game.set_u8(at::BOMBOS_VAR3, timer);
@@ -7429,7 +7425,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             0
         };
         self.game.hero_mut().gait = 0;
-        self.game.set_u8(at::MEDALLION_MARK, 0);
+        self.game.hero_mut().medallion_mark = 0;
     }
 
     fn magic_powder_draw(&mut self, k: usize) {
@@ -7690,22 +7686,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let x = self.get_x(k);
         let y = self.get_y(k);
         if self.game.scene().indoors == 0 {
-            let area = self.game.get_u8(at::CURRENT_AREA_OF_PLAYER) >> 1;
+            let area = self.game.area().under_hero.to_le_bytes()[0] >> 1;
             let (base_x, base_y) = self.runtime.overworld_offset_base(self.game, area);
             if self.direction(k) & 2 == 0 {
                 let offset = y.wrapping_sub(base_y);
-                return offset < 4
-                    || offset
-                        >= self
-                            .game
-                            .get_u16(at::OVERWORLD_RIGHT_BOTTOM_BOUND_FOR_SCROLL);
+                return offset < 4 || offset >= self.game.area().size;
             }
             let offset = x.wrapping_sub(base_x);
-            return offset < 6
-                || offset
-                    >= self
-                        .game
-                        .get_u16(at::OVERWORLD_RIGHT_BOTTOM_BOUND_FOR_SCROLL);
+            return offset < 6 || offset >= self.game.area().size;
         }
         if self.direction(k) & 2 == 0 {
             let offset = y & 0x1ff;

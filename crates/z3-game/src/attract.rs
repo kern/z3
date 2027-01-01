@@ -269,7 +269,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.display_mut().brightness = 0;
     }
     pub fn dungeon_load_and_draw_entrance_room(&mut self, a: u8) {
-        self.game.set_u8(at::WHICH_ENTRANCE, a);
+        at::put_low(a, &mut self.game.area_mut().entrance);
         self.runtime.dungeon_load_entrance(self.game);
         self.game.room_mut().lit_torches = 0;
         self.game.room_mut().needs_lamp = 0;

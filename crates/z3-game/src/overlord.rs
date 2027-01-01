@@ -299,7 +299,7 @@ pub fn spawn_cannon_ball(
 }
 
 pub fn position_target(game: &mut Game<'_>, k: usize) {
-    game.set_u8(at::CHARACTER_SET_STATE, k as u8);
+    game.cast_mut().controller = k as u8;
 }
 
 pub fn check_if_active(game: &mut Game<'_>, k: usize) {
@@ -514,7 +514,7 @@ mod tests {
         game.set_controller_source_position(2, 0xffff);
         execute_single(&mut game, &mut hooks, 2);
         assert_eq!(game.controller_kind(2), 0);
-        assert_eq!(game.get_u8(at::CHARACTER_SET_STATE), 2);
+        assert_eq!(game.cast().controller, 2);
     }
 
     #[test]

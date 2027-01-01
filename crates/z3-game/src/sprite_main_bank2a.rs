@@ -902,7 +902,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game.set_sprite_scratch_d(k, 2);
             self.game.set_sprite_head_direction(k, 4);
             self.game.set_sprite_graphics(k, 7);
-            self.game.set_u8(at::BLIND_MAIDEN_STATE, 0);
+            self.game.cast_mut().maiden_step = 0;
         } else {
             self.game.set_sprite_state(k, 0);
         }

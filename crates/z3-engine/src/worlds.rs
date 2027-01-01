@@ -80,8 +80,7 @@ impl GameState {
         if let Some(Journey { world, entrance }) = self.worlds.journey.take() {
             self.enter_world(world);
             self.lands.visit = None;
-            self.fill_field(at::WHICH_ENTRANCE, 2, 0);
-            self.set_u8(at::WHICH_ENTRANCE, entrance);
+            self.area_mut().entrance = u16::from(entrance);
             self.scene_mut().module = ENTER;
             self.scene_mut().step = 0;
         }

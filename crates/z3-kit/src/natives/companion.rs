@@ -115,7 +115,7 @@ pub fn begins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &H) {
     companion.step = 0;
     companion.newest_step = 0;
     companion.is_pulled = 0;
-    r.set_u8(at::FOLLOWER_VAR4, 0);
+    r.companion_mut().trail_mark = 0;
     if hooks.enhanced_features0() & 4 != 0 {
         r.hero_mut().action = 0;
         r.hero_mut().is_running = 0;
@@ -180,7 +180,7 @@ pub fn joins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
     companion.is_pulled = 0;
     companion.waits = 0;
     companion.was_left = 0;
-    r.set_u8(at::FOLLOWER_VAR4, 0);
+    r.companion_mut().trail_mark = 0;
     comes_closer(r, hooks);
 }
 

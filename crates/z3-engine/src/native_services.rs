@@ -609,7 +609,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             game.companion_mut().kind = 0;
         }
         let health = crate::messaging::health_after_death(game);
-        game.set_u8(at::DEATH_VAR4, health.min(0xff) as u8);
+        at::put_low(health.min(0xff) as u8, &mut game.scene_mut().quits);
         game.set_amount(Amount::Health, health);
         let palace = game.room().dungeon.to_le_bytes()[0];
         if palace != 0xff {
@@ -622,7 +622,10 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         {
             game.history_mut().recent_deaths = game.history().recent_deaths.wrapping_add(1);
         }
-        game.set_u8(at::DEATH_VAR5, game.get_u8(at::DEATH_VAR5).wrapping_add(1));
+        at::put_low(
+            game.scene().continues.to_le_bytes()[0].wrapping_add(1),
+            &mut game.scene_mut().continues,
+        );
         let messages: [&[u8]; 0] = [];
         let dictionary: [&[u8]; 0] = [];
         let assets = MessagingAssets {
@@ -642,7 +645,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                     .follower_restarts_outside(game.companion().kind)
                     && palace != 0xff
                 {
-                    game.set_u8(at::DEATH_VAR4, 0);
+                    at::put_low(0, &mut game.scene_mut().quits);
                 } else {
                     game.sounds_mut().next_song = 0;
                     game.scene_mut().indoors = 0;
@@ -668,7 +671,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                 let slot = u16::from_le_bytes([save_file[0x1ffe], save_file[0x1fff]]);
                 let offset = usize::from((slot >> 1).wrapping_sub(1)) * 0x500;
                 game.set_u16(at::WORK, offset as u16);
-                game.set_u8(at::DEATH_VAR5, 0);
+                at::put_low(0, &mut game.scene_mut().continues);
                 Messaging {
                     game,
                     save_file,
@@ -691,8 +694,8 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             game.scene_mut().indoors = 0;
             game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
             Q::return_to_title(self, game);
-            game.set_u8(at::DEATH_VAR4, 0);
-            game.set_u8(at::DEATH_VAR5, 0);
+            at::put_low(0, &mut game.scene_mut().quits);
+            at::put_low(0, &mut game.scene_mut().continues);
             game.sounds_mut().next_song = 0;
             let camera = game.camera_mut();
             camera.front_x = 0;

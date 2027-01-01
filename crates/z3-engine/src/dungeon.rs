@@ -6063,7 +6063,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_play_blip_and_cache_quadrant_visits(&mut self) {
-        self.game.set_u8(at::HUD_FLOOR_CHANGED_TIMER, 1);
+        at::put_low(1, &mut self.game.scene_mut().floor_sign_timer);
         self.game.sounds_mut().effect_b = 36;
         self.set_and_save_visited_quadrant_flags();
     }
@@ -6767,7 +6767,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.hooks.follower_initialize(&mut self.game);
         self.hooks.sprite_reset_all(&mut self.game);
         self.hooks.dungeon_reset_sprites(&mut self.game);
-        self.game.set_u8(at::SWITCH_ACTIVATION, 0);
+        self.game.cast_mut().switch_was_pulled = 0;
         self.game.room_mut().skips_tags = self.game.room().skips_tags.wrapping_add(1);
         if self.game.quest().wakes_in_bed(self.game.memory()) {
             self.game.display_mut().tint_red = 0x30;
@@ -7328,7 +7328,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         match self.game.quest().floor_after_fall(room) {
             FloorChange::Keep => return,
             FloorChange::Set(floor) => {
-                self.game.set_u8(at::HUD_FLOOR_CHANGED_TIMER, 0);
+                at::put_low(0, &mut self.game.scene_mut().floor_sign_timer);
                 self.game.room_mut().floor = floor;
                 return;
             }
@@ -9436,7 +9436,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module11_dungeon_falling_entrance(&mut self) {
         match self.game.scene().substep {
             0 => {
-                let entrance = usize::from(self.game.get_u8(at::WHICH_ENTRANCE));
+                let entrance = usize::from(self.game.area().entrance.to_le_bytes()[0]);
                 if self.game.quest().falling_entrance_fades_song(
                     self.game.memory(),
                     self.hooks.dungeon_entrance_music_track(entrance),
@@ -9546,8 +9546,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_load_entrance(&mut self) {
         self.game.scene_mut().indoors = 1;
-        if self.game.get_u8(at::DEATH_VAR5) != 0 {
-            self.game.set_u8(at::DEATH_VAR5, 0);
+        if self.game.scene().continues.to_le_bytes()[0] != 0 {
+            at::put_low(0, &mut self.game.scene_mut().continues);
         } else {
             self.game.returns_mut().from_room = self.game.way_back();
             self.game.area_mut().number = 0;
@@ -9555,21 +9555,21 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
-        self.game.set_u16(at::DEATH_VAR5, 0);
+        self.game.scene_mut().continues = 0;
         let starting_point = self.game.companion().left_y.to_le_bytes()[0] == 0
             && self
                 .game
                 .quest()
                 .follower_resumes_at_starting_point(self.game.companion().kind)
-            || self.game.get_u16(at::DEATH_VAR4) != 0;
+            || self.game.scene().quits != 0;
         let index = if starting_point {
             usize::from(self.game.world_state().starting_point)
         } else {
-            usize::from(self.game.get_u8(at::WHICH_ENTRANCE))
+            usize::from(self.game.area().entrance.to_le_bytes()[0])
         };
         let entrance = self.hooks.dungeon_entrance(starting_point, index);
         if starting_point {
-            self.game.set_u16(at::WHICH_ENTRANCE, entrance.entrance);
+            self.game.area_mut().entrance = entrance.entrance;
         }
         self.game.room_mut().number = entrance.room;
         self.game.room_mut().shown = entrance.room;
@@ -9628,7 +9628,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .quest()
                 .resume_song(self.game.memory(), index, entrance.music);
             self.game.sounds_mut().next_song = song;
-            self.game.set_u16(at::DEATH_VAR4, 0);
+            self.game.scene_mut().quits = 0;
         } else {
             self.game.area_mut().changed_place = 0;
             let music = self

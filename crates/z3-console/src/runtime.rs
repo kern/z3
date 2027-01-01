@@ -274,7 +274,7 @@ impl NativeRuntime {
         self.audio.restore_music_after_load(false);
         if let Some(path_prefix) = self.audio.msu_path_prefix.clone() {
             let area = self.memory.area().region.to_le_bytes()[0];
-            let entrance = u16::from(self.memory.get_u8(at::WHICH_ENTRANCE));
+            let entrance = u16::from(self.memory.area().entrance.to_le_bytes()[0]);
             let _ = self.audio.restore_msu_from_memory_from_files(
                 &self.memory,
                 area,
@@ -591,7 +591,7 @@ pub fn apply_patch_command(
         }
         'o' => patch.patch(game, at::LINK_NUM_KEYS, 1),
         'E' => {
-            let value = game.get_u8(at::CHEATWALKTHROUGHWALLS) ^ 1;
+            let value = game.hero().walks_through_walls ^ 1;
             patch.patch(game, at::CHEATWALKTHROUGHWALLS, value);
         }
         _ => {}
@@ -743,9 +743,9 @@ mod tests {
         );
         assert_eq!(game.pack().money, 0x0054);
         apply_patch_command(&mut game, &mut recorder, 'E', &[]);
-        assert_eq!(game.get_u8(at::CHEATWALKTHROUGHWALLS), 1);
+        assert_eq!(game.hero().walks_through_walls, 1);
         apply_patch_command(&mut game, &mut recorder, 'E', &[]);
-        assert_eq!(game.get_u8(at::CHEATWALKTHROUGHWALLS), 0);
+        assert_eq!(game.hero().walks_through_walls, 0);
     }
 
     #[test]

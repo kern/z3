@@ -732,7 +732,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         const BOTTOM: [u16; 11] = [
             0x2518, 0x2519, 0xa509, 0x251a, 0x251b, 0x251c, 0x2518, 0xa51d, 0xe50c, 0xa50e, 0x7f,
         ];
-        let mut timer = self.game.get_u16(at::HUD_FLOOR_CHANGED_TIMER);
+        let mut timer = self.game.scene().floor_sign_timer;
         if timer == 0 {
             self.remove_super_bomb_indicator();
             return;
@@ -741,7 +741,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         if timer == 0xc0 {
             timer = 0;
         }
-        self.game.set_u16(at::HUD_FLOOR_CHANGED_TIMER, timer);
+        self.game.scene_mut().floor_sign_timer = timer;
         self.set_tile(0xf2 / 2, 0x251e);
         self.set_tile(0x134 / 2, 0x251f);
         self.set_tile(0x132 / 2, 0x2520);
@@ -869,7 +869,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         let limit = self.game.money_limit();
         let step = self.game.memory().counting_step((goal - actual).abs());
         if actual == goal {
-            self.game.set_u8(at::RUPEE_SFX_SOUND_DELAY, 0);
+            self.game.sounds_mut().rupee_delay = 0;
             return;
         }
         if actual >= goal {
@@ -889,14 +889,13 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.game.set_amount(Amount::ShownMoney, actual);
         self.game.set_amount(Amount::Money, goal);
         if self.game.sounds().effect_a == 0 {
-            let delay = self.game.get_u8(at::RUPEE_SFX_SOUND_DELAY);
-            self.game
-                .set_u8(at::RUPEE_SFX_SOUND_DELAY, delay.wrapping_add(1));
+            let delay = self.game.sounds().rupee_delay;
+            self.game.sounds_mut().rupee_delay = delay.wrapping_add(1);
             if delay & 7 == 0 {
                 self.game.sounds_mut().effect_a = 41;
             }
         } else {
-            self.game.set_u8(at::RUPEE_SFX_SOUND_DELAY, 0);
+            self.game.sounds_mut().rupee_delay = 0;
         }
     }
 
@@ -1163,11 +1162,11 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         // The C source tests `submodule_index` immediately after clearing it,
         // so its torch-restoration call is intentionally unreachable here.
         if !matches!(self.game.hero().item_in_use, 5 | 6) {
-            self.game.set_u8(at::EQ_DEBUG_VARIABLE, 2);
-            self.game.set_u8(at::LINK_DEBUG_VALUE_1, 0);
+            self.game.hero_mut().closed_menu_with = 2;
+            self.game.hero_mut().tool_mark = 0;
         } else {
-            debug_assert_eq!(self.game.get_u8(at::LINK_DEBUG_VALUE_1), 0);
-            self.game.set_u8(at::EQ_DEBUG_VARIABLE, 0);
+            debug_assert_eq!(self.game.hero().tool_mark, 0);
+            self.game.hero_mut().closed_menu_with = 0;
         }
     }
 

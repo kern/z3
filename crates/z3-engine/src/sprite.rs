@@ -714,9 +714,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if self.game.scene().indoors == 0
             || self.game.scene().step == 0
             || self.game.scene().step == 14
-            || self.game.get_u8(at::ALT_SPRITES_FLAG) == 0
+            || self.game.cast().shows_last_screen == 0
         {
-            self.game.set_u8(at::ALT_SPRITES_FLAG, 0);
+            self.game.cast_mut().shows_last_screen = 0;
             return;
         }
         for slot in SpriteSlot::all().rev() {
@@ -746,8 +746,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.draw_near(x, y);
         self.hooks.follower_main(&mut self.game);
         self.game.stop_drawing_near();
-        self.game
-            .set_u8(at::HIT_FLASH_KIND, self.game.hero().near_character);
+        self.game.hero_mut().touched_character = self.game.hero().near_character;
         self.game.hero_mut().near_character = 0;
         self.game.set_u8(at::DUNGMAP_VAR8 + 0x1, 0x80);
         let damage_timer = self.game.hero().recoils_from_hit;
@@ -772,8 +771,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.game.stop_drawing_near();
         self.garnish_execute_lower_slots();
-        self.game.set_u8(at::CAMERA_STEP, 0);
-        self.game.set_u8(at::CAMERA_STEP + 0x1, 0);
+        self.game.camera_mut().last_step[0] = 0;
+        self.game.camera_mut().last_step[0x1] = 0;
         self.execute_cached_sprites();
         self.game.stop_drawing_near();
         self.run_other_groups();
@@ -1072,14 +1071,15 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         cast.borrowed_arrows = 0;
         cast.next_garnish = 0;
         self.game.set_garnish_active_marker(0);
+        let cast = self.game.cast_mut();
+        cast.limited = 0;
+        cast.bombs_fall = 0;
+        cast.load_mark = 0;
+        cast.boulders_fall = 0;
         for address in [
             at::FLAG_IS_ANCILLA_TO_PICK_UP,
-            at::SPRITE_LIMIT_INSTANCE,
-            at::ACTIVATE_BOMB_TRAP_OVERLORD,
             at::INTRO_TIMES_PAL_FLASH,
-            at::CHARACTER_LOAD_MARK,
             at::FLAG_BLOCK_LINK_MENU,
-            at::BOULDERS_FALLING,
             at::LOADED_PICTURE_THEME,
             at::IS_ARCHER_OR_SHOVEL_GAME,
         ] {
@@ -1091,13 +1091,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
     }
     pub fn sprite_reset_all_no_disable(&mut self) {
+        let cast = self.game.cast_mut();
+        cast.boulders_fall = 0;
+        cast.switch_was_pulled = 0;
+        cast.limited = 0;
         for address in [
             at::ANIMALS_LEAVING,
             at::SPRITE_ALERT_FLAG,
-            at::BOULDERS_FALLING,
-            at::SWITCH_ACTIVATION,
             at::LOADED_PICTURE_THEME,
-            at::SPRITE_LIMIT_INSTANCE,
             at::SORT_SPRITES_SETTING,
         ] {
             self.game.set_u8(address, 0);
@@ -1211,8 +1212,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if self.game.scene().indoors == 0 {
             return;
         }
-        self.game
-            .set_u8(at::ALT_SPRITES_FLAG, self.game.scene().indoors);
+        self.game.cast_mut().shows_last_screen = self.game.scene().indoors;
         self.in_every_group(|sprites, _| {
             for slot in SpriteSlot::all().rev() {
                 sprites.game.cache_sprite_for_transition(slot.index());
@@ -1349,7 +1349,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_sprite_cel_flags(slot, flags);
         self.game.set_sprite_unknown4(slot, 9);
         self.game.hero_mut().near_character = 2;
-        self.game.set_u8(at::HIT_FLASH_KIND, 2);
+        self.game.hero_mut().touched_character = 2;
         self.game.set_sprite_main_delay(slot, 16);
         self.game.set_sprite_floor(slot, self.game.hero().layer);
         self.game.set_sprite_graphics(slot, 0);
@@ -1377,12 +1377,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_spawn_immediately_smashed_terrain(&mut self, what: u8, x: u16, y: u16) {
         let pickup = self.game.hero().near_character;
-        let cached_pickup = self.game.get_u8(at::HIT_FLASH_KIND);
+        let cached_pickup = self.game.hero().touched_character;
         let slot = self.sprite_spawn_throwable_terrain_silently(what, x, y);
         if slot >= 0 {
             self.throwable_scenery_transmute_to_debris(slot as usize);
         }
-        self.game.set_u8(at::HIT_FLASH_KIND, cached_pickup);
+        self.game.hero_mut().touched_character = cached_pickup;
         self.game.hero_mut().near_character = pickup;
     }
 
@@ -2601,19 +2601,21 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if self.sprite_prep_cel_coord_or_double_ret(slot, info) {
             return;
         }
-        self.game.set_u16(at::RECOLOR_MARK, 0);
+        self.game.cast_mut().recolor = 0;
         let mut state = self.game.sprite(slot).state();
         if state == 10 {
             state = self.game.sprite(slot).unknown4();
         }
         if state == 11 {
-            self.game
-                .set_u8(at::RECOLOR_MARK, self.game.sprite(slot).unknown5());
+            at::put_low(
+                self.game.sprite(slot).unknown5(),
+                &mut self.game.cast_mut().recolor,
+            );
         }
         let first = self.current_cel_index();
         for (offset, entry) in source.iter().enumerate() {
             let mut data = entry.char_flags ^ (u16::from(info.flags) << 8 | u16::from(info.r4));
-            if self.game.get_u16(at::RECOLOR_MARK) >= 1 {
+            if self.game.cast().recolor >= 1 {
                 data = data & !0x0e00 | 0x0400;
             }
             cel::set_helper0(
@@ -3410,9 +3412,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if active >= 4 || self.game.quest().is_raining(self.game.memory()) {
             return;
         }
-        let counter = self.game.get_u8(at::OVERWORLD_SECRET_SUBST_CTR);
-        self.game
-            .set_u8(at::OVERWORLD_SECRET_SUBST_CTR, counter.wrapping_add(1));
+        let counter = self.game.cast().next_secret;
+        self.game.cast_mut().next_secret = counter.wrapping_add(1);
         let index = usize::from(
             (counter & 7)
                 + if self.game.cast().in_second_world != 0 {
@@ -3945,7 +3946,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_activate_when_proximal(&mut self) {
-        let direction = self.game.get_u8(at::CAMERA_STEP + 0x1);
+        let direction = self.game.camera().last_step[0x1];
         if direction == 0 {
             return;
         }
@@ -3969,7 +3970,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_activate_when_proximal_big(&mut self) {
-        let direction = self.game.get_u8(at::CAMERA_STEP);
+        let direction = self.game.camera().last_step[0];
         if direction == 0 {
             return;
         }
@@ -3995,31 +3996,26 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.sprite_activate_when_proximal();
             self.sprite_activate_when_proximal_big();
         } else {
-            if self.game.get_u8(at::SPR_RANGED_BASED_TOGGLER) & 1 == 0 {
+            if self.game.cast().looks_down_list & 1 == 0 {
                 self.sprite_activate_when_proximal();
             } else {
                 self.sprite_activate_when_proximal_big();
             }
-            self.game.set_u8(
-                at::SPR_RANGED_BASED_TOGGLER,
-                self.game
-                    .get_u8(at::SPR_RANGED_BASED_TOGGLER)
-                    .wrapping_add(1),
-            );
+            self.game.cast_mut().looks_down_list = self.game.cast().looks_down_list.wrapping_add(1);
         }
     }
 
     pub fn sprite_activate_all_proxima(&mut self) {
         let saved_scroll = self.game.camera().back_x;
-        let saved_direction = self.game.get_u8(at::CAMERA_STEP + 0x1);
-        self.game.set_u8(at::CAMERA_STEP + 0x1, 0xff);
+        let saved_direction = self.game.camera().last_step[0x1];
+        self.game.camera_mut().last_step[0x1] = 0xff;
         let extension = self.game.side_reach(0x40);
         self.game.camera_mut().back_x = saved_scroll.wrapping_sub(extension);
         for _ in 0..=(21 + (extension >> 3)) {
             self.sprite_activate_when_proximal();
             self.game.camera_mut().back_x = self.game.camera().back_x.wrapping_add(16);
         }
-        self.game.set_u8(at::CAMERA_STEP + 0x1, saved_direction);
+        self.game.camera_mut().last_step[0x1] = saved_direction;
         self.game.camera_mut().back_x = saved_scroll;
     }
 
@@ -4037,10 +4033,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 break;
             }
             if entry[2] == 0xf4 {
-                self.game.set_u8(
-                    at::BOULDERS_FALLING,
-                    self.game.get_u8(at::BOULDERS_FALLING).wrapping_add(1),
-                );
+                self.game.cast_mut().boulders_fall = self.game.cast().boulders_fall.wrapping_add(1);
                 continue;
             }
             let page_y = (entry[0] >> 4) << 2;
@@ -4742,18 +4735,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if self.game.hero().is_running != 0 {
             return false;
         }
-        if self
-            .game
-            .get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP_CACHED)
-            .wrapping_sub(1)
-            != self.game.cast().slot
-        {
+        if self.game.hero().lifted_character.wrapping_sub(1) != self.game.cast().slot {
             let mut hitbox = SpriteHitBox::default();
             self.link_setup_hit_box_conditional(&mut hitbox);
             self.sprite_setup_hit_box(slot, &mut hitbox);
             if Self::check_if_hit_boxes_overlap(&hitbox) {
                 let value = (slot as u8).wrapping_add(1);
-                self.game.set_u8(at::HIT_FLASH_KIND, value);
+                self.game.hero_mut().touched_character = value;
                 self.game.hero_mut().near_character = value;
             }
             false
@@ -5939,7 +5927,7 @@ mod tests {
         assert_eq!(sprites.game.sprite(15).cel_flags(), 0x50);
         assert_eq!(sprites.game.sprite(15).unknown4(), 9);
         assert_eq!(sprites.game.hero().near_character, 2);
-        assert_eq!(sprites.game.get_u8(at::HIT_FLASH_KIND), 2);
+        assert_eq!(sprites.game.hero().touched_character, 2);
     }
 
     #[test]

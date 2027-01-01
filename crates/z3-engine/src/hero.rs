@@ -201,6 +201,51 @@ pub struct Hero {
     /// How far a character or the floor moves the hero along.
     pub dragged_x: u16,
     pub dragged_y: u16,
+    /// Where a jump from a ledge ends.
+    pub landing_y: u16,
+    pub slid_from_x: u16,
+    pub slid_from_y: u16,
+    pub receive_delay: u8,
+    /// Which way a pit pulls the hero.
+    pub drawn_into_pit: u8,
+    /// Whether a wall stopped the hero.
+    pub bumps: u8,
+    pub bump_step: u8,
+    pub lifted_character: u8,
+    pub last_tile_action: u8,
+    pub arrow_mark: u8,
+    pub rod: u8,
+    /// Where the hero stood before the floor moved.
+    pub ride_start_x: u16,
+    pub ride_start_y: u16,
+    pub medallion_mark: u8,
+    pub closed_menu_with: u8,
+    pub tool_mark: u8,
+    pub rod_is_out: u8,
+    pub keeps_priority: u8,
+    pub pose_kind: u8,
+    pub splash_picture: u8,
+    pub splash_delay: u8,
+    /// What the hero would lift.
+    pub lift_kind: u8,
+    pub diagonal_lift_kind: u8,
+    /// The same as the probes found it, times 2.
+    pub found_lift_kind: u8,
+    pub travels_by_map: u8,
+    pub walks_through_walls: u8,
+    pub boomerang_goal_x: u16,
+    pub boomerang_goal_y: u16,
+    pub moves_grave: u8,
+    pub flute_delay: u8,
+    pub hookshot_ledge_delay: u8,
+    pub is_left_of_screen: u16,
+    pub bird_came_indoors: u8,
+    pub can_pray: u8,
+    /// Whether a jump ends on the other layer.
+    pub changes_layer: u8,
+    pub touched_character: u8,
+    pub first_item_picture: u16,
+    pub second_item_picture: u16,
 }
 
 /// While they receive a medal, two numbers that swinging needs otherwise are
@@ -414,6 +459,44 @@ stored! {
     LINK_PREVENT_FROM_MOVING: cannot_move, u8;
     DRAG_PLAYER_X: dragged_x, u16;
     DRAG_PLAYER_Y: dragged_y, u16;
+    LINK_Y_COORD_ORIGINAL: landing_y, u16;
+    LINK_X_COORD_COPY: slid_from_x, u16;
+    LINK_Y_COORD_COPY: slid_from_y, u16;
+    LINK_RECEIVEITEM_VAR1: receive_delay, u8;
+    FALL_DIRECTION: drawn_into_pit, u8;
+    FALLHOLE_VAR1: bumps, u8;
+    FALLHOLE_VAR2: bump_step, u8;
+    FLAG_IS_SPRITE_TO_PICK_UP_CACHED: lifted_character, u8;
+    UNUSED_2: last_tile_action, u8;
+    ARROW_MARK: arrow_mark, u8;
+    EQ_SELECTED_ROD: rod, u8;
+    RELATED_TO_MOVING_FLOOR_X: ride_start_x, u16;
+    RELATED_TO_MOVING_FLOOR_Y: ride_start_y, u16;
+    MEDALLION_MARK: medallion_mark, u8;
+    EQ_DEBUG_VARIABLE: closed_menu_with, u8;
+    LINK_DEBUG_VALUE_1: tool_mark, u8;
+    LINK_DEBUG_VALUE_2: rod_is_out, u8;
+    KEEP_DRAW_PRIORITY: keeps_priority, u8;
+    VALUE_COMPUTED_FOR_PLAYER_CEL: pose_kind, u8;
+    SECONDARY_WATER_GRASS_TIMER: splash_picture, u8;
+    PRIMARY_WATER_GRASS_TIMER: splash_delay, u8;
+    INTERACTING_WITH_LIFTABLE_TILE_X1: lift_kind, u8;
+    INTERACTING_WITH_LIFTABLE_TILE_X1B: diagonal_lift_kind, u8;
+    INTERACTING_WITH_LIFTABLE_TILE_X2: found_lift_kind, u8;
+    PLAYER_UNK1: travels_by_map, u8;
+    CHEATWALKTHROUGHWALLS: walks_through_walls, u8;
+    BOOMERANG_TEMP_X: boomerang_goal_x, u16;
+    BOOMERANG_TEMP_Y: boomerang_goal_y, u16;
+    LINK_SOMETHING_WITH_HOOKSHOT: moves_grave, u8;
+    FLUTE_COUNTDOWN: flute_delay, u8;
+    HOOKSHOT_VAR1: hookshot_ledge_delay, u8;
+    BIT9_OF_XCOORD: is_left_of_screen, u16;
+    FLUTE_BIRD_INDOORS: bird_came_indoors, u8;
+    ABOVE_CLIMBABLE: can_pray, u8;
+    ABOUT_TO_JUMP_OFF_LEDGE: changes_layer, u8;
+    HIT_FLASH_KIND: touched_character, u8;
+    LINK_TRANSFER_VAR1: first_item_picture, u16;
+    LINK_TRANSFER_VAR2: second_item_picture, u16;
 }
 
 /// Names that the frozen references from before this struct use.

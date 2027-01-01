@@ -285,14 +285,14 @@ pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16
     } else {
         (overworld_tile_attribute(game, hooks, x, y), 0)
     };
-    if game.get_u8(at::CHEATWALKTHROUGHWALLS) != 0 {
+    if game.hero().walks_through_walls != 0 {
         tile = 0;
     }
     execute_inner(game, tile, offset, bits, indoors);
 }
 
 pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16, indoors: bool) {
-    if game.get_u8(at::CHEATWALKTHROUGHWALLS) != 0 {
+    if game.hero().walks_through_walls != 0 {
         tile = 0;
     }
     match tile {
@@ -427,7 +427,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
                 game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
             }
             game.ground_mut().readable |= bits;
-            game.set_u8(at::INTERACTING_WITH_LIFTABLE_TILE_X2, (i * 2) as u8);
+            game.hero_mut().found_lift_kind = (i * 2) as u8;
             or16(game, at::WORK + 14, bits);
             game.ground_mut().misc |= bits;
         }

@@ -130,13 +130,13 @@ fn sprite_set_y(game: &mut Game<'_>, k: usize, value: u16) {
 /// Boulders come down a mountain from above, now and then.
 pub fn boulders(game: &mut Game<'_>, hooks: &mut impl RoomHooks, kind: u8) {
     if game.scene().indoors != 0
-        || game.get_u8(at::BOULDERS_FALLING) == 0
+        || game.cast().boulders_fall == 0
         || game.scene().step | game.cast().are_paused != 0
     {
         return;
     }
-    let counter = game.get_u8(at::CONTROLLER_RESULT).wrapping_add(1);
-    game.set_u8(at::CONTROLLER_RESULT, counter);
+    let counter = game.cast().boulder_delay.wrapping_add(1);
+    game.cast_mut().boulder_delay = counter;
     if counter & 63 != 0 {
         return;
     }
@@ -644,7 +644,7 @@ pub fn falls_on_switch(
 ) -> Option<usize> {
     let counter = game.controller_scratch_a(k);
     if counter == 0 {
-        if game.get_u8(at::ACTIVATE_BOMB_TRAP_OVERLORD) != 0 {
+        if game.cast().bombs_fall != 0 {
             game.set_controller_scratch_a(k, 1);
         }
         return None;

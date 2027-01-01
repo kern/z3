@@ -636,15 +636,11 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     let hero = game.hero_mut();
     hero.in_doorway = 0;
     hero.wades_in = 0;
-    for flag in [
-        at::PLAYER_IS_INDOORS,
-        at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
-        at::DUNG_UNK6,
-        at::DEATH_VAR4,
-        at::DEATH_VAR5,
-    ] {
-        game.set_u8(flag, 0);
-    }
+    game.scene_mut().indoors = 0;
+    game.look_mut().tint_change = 0;
+    game.room_mut().has_rails = 0;
+    at::put_low(0, &mut game.scene_mut().quits);
+    at::put_low(0, &mut game.scene_mut().continues);
     let camera = game.camera_mut();
     camera.shake_x = 0;
     camera.shake_y = 0;

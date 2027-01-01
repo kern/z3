@@ -1048,7 +1048,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u8(at::HUD_VAR1, 0x80);
         self.game.scene_mut().module = 5;
         self.game.scene_mut().step = 0;
-        self.game.set_u8(at::WHICH_ENTRANCE, 0);
+        at::put_low(0, &mut self.game.area_mut().entrance);
         self.game.display_mut().hold_updates = 0;
         self.game.look_mut().hud_colors = 0;
     }
@@ -2320,10 +2320,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let next = self.game.window().radius.to_le_bytes()[0].wrapping_add(8);
             at::put_low(next, &mut self.game.window_mut().radius);
             if next >= 0xc0 {
-                self.game.set_u8(
-                    at::SWITCH_ACTIVATION,
-                    self.game.get_u8(at::SWITCH_ACTIVATION) ^ 1,
-                );
+                self.game.cast_mut().switch_was_pulled ^= 1;
                 self.game.sounds_mut().song = 0xf3;
                 self.game.sounds_mut().ambient = 0;
                 self.game.cast_mut().are_paused = 0;
@@ -2393,7 +2390,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u8(at::SEQUENCE_COUNTER, 32);
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
-        self.game.set_u8(at::HUD_FLOOR_CHANGED_TIMER, 0);
+        at::put_low(0, &mut self.game.scene_mut().floor_sign_timer);
         self.runtime.hud_floor_indicator(self.game);
         self.game.display_mut().hud_changed = self.game.display().hud_changed.wrapping_add(1);
         self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
@@ -2994,7 +2991,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn death_prep_faint(&mut self) {
         self.game.hero_mut().facing = 2;
-        self.game.set_u8(at::PLAYER_UNK1, 1);
+        self.game.hero_mut().travels_by_map = 1;
         self.game.hero_mut().item_step = 0;
         self.game.hero_mut().tool_step = 0;
         self.game.hero_mut().tool_timer = 5;

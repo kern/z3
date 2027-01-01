@@ -2189,7 +2189,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn beamos_fire_laser(&mut self, slot: usize) {
-        let instance = self.game.get_u8(at::SPRITE_LIMIT_INSTANCE);
+        let instance = self.game.cast().limited;
         if instance >= 4 {
             return;
         }
@@ -2211,8 +2211,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.game.set_sprite_bump_damage(spawned, 4);
         self.game.set_sprite_aux1_delay(spawned, 12);
         self.game.set_sprite_graphics(spawned, instance);
-        self.game
-            .set_u8(at::SPRITE_LIMIT_INSTANCE, instance.wrapping_add(1));
+        self.game.cast_mut().limited = instance.wrapping_add(1);
         let history_base = usize::from(instance) * 32;
         for history in history_base..history_base + 32 {
             self.game
@@ -2316,10 +2315,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         }
         self.beamos_laser_draw(slot);
         if self.game.sprite(slot).state() == 0 {
-            self.game.set_u8(
-                at::SPRITE_LIMIT_INSTANCE,
-                self.game.get_u8(at::SPRITE_LIMIT_INSTANCE).wrapping_sub(1),
-            );
+            self.game.cast_mut().limited = self.game.cast().limited.wrapping_sub(1);
             return;
         }
         if self.body().sprite_return_if_inactive(slot) {
@@ -2344,10 +2340,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if delay != 0 {
             if delay == 1 {
                 self.game.set_sprite_state(slot, 0);
-                self.game.set_u8(
-                    at::SPRITE_LIMIT_INSTANCE,
-                    self.game.get_u8(at::SPRITE_LIMIT_INSTANCE).wrapping_sub(1),
-                );
+                self.game.cast_mut().limited = self.game.cast().limited.wrapping_sub(1);
             }
             return;
         }
@@ -2496,7 +2489,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             return;
         }
         if self.game.sprite(slot).ai_state() == 0 {
-            let activation = self.game.get_u8(at::SWITCH_ACTIVATION);
+            let activation = self.game.cast().switch_was_pulled;
             if activation == 0 {
                 return;
             }
@@ -5166,7 +5159,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 self.game.set_sprite_graphics(slot, graphics);
                 if graphics == 13 {
                     if self.game.sprite(slot).kind() == 6 {
-                        self.game.set_u8(at::ACTIVATE_BOMB_TRAP_OVERLORD, 1);
+                        self.game.cast_mut().bombs_fall = 1;
                         self.game.sounds_mut().effect_a = 0x3c;
                     } else {
                         self.game.room_mut().water_puzzle = 1;
@@ -5617,7 +5610,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             }
             4 => {
                 self.game.companion_mut().kind = 5;
-                self.game.set_u16(at::FOLLOWER_MESSAGE_TIMER, 0xdf3);
+                self.game.companion_mut().speaks_in = 0xdf3;
                 self.game.story_mut().events = self.game.story().events | 0x10;
                 self.game.set_sprite_state(slot, 0);
                 self.game.hero_mut().is_held = 0;
@@ -5985,7 +5978,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 }
             }
             1 => {
-                let overlord = usize::from(self.game.get_u8(at::CHARACTER_SET_STATE));
+                let overlord = usize::from(self.game.cast().controller);
                 let x = u16::from(self.game.controller_x_low(overlord))
                     | (u16::from(self.game.controller_x_high(overlord)) << 8);
                 let y = u16::from(self.game.controller_y_low(overlord))
@@ -6020,7 +6013,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             }
             2 => {
                 if self.game.sprite(slot).main_delay() == 0 {
-                    let overlord = usize::from(self.game.get_u8(at::CHARACTER_SET_STATE));
+                    let overlord = usize::from(self.game.cast().controller);
                     let x = u16::from(self.game.controller_x_low(overlord))
                         | (u16::from(self.game.controller_x_high(overlord)) << 8);
                     let y = u16::from(self.game.controller_y_low(overlord))

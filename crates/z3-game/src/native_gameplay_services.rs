@@ -2732,13 +2732,13 @@ mod tests {
         with_native_services(|services| {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
-            game.set_u8(at::RANDOM_STATE, 0xfe);
+            game.scene_mut().random = 0xfe;
             game.scene_mut().frame = 3;
             assert_eq!(SpriteHooks::random_u8(services, &mut game), 0);
-            assert_eq!(game.get_u8(at::RANDOM_STATE), 0);
+            assert_eq!(game.scene().random, 0);
             game.scene_mut().frame = 0;
             assert_eq!(SpriteHooks::random_u8(services, &mut game), 0xb8);
-            assert_eq!(game.get_u8(at::RANDOM_STATE), 0xb8);
+            assert_eq!(game.scene().random, 0xb8);
         });
     }
 

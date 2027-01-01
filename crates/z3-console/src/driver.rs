@@ -3,7 +3,6 @@
 
 use crate::console_screen::ConsoleScreen;
 use z3_engine::assets::RuntimeAssets;
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::integration::GameServices;
 use z3_engine::messaging::MessagingAssets;
@@ -37,7 +36,7 @@ where
         let mut sound = crate::audio::SoundAdapter {
             runtime: self.audio,
             area: game.area().region as u8,
-            entrance: u16::from(game.get_u8(at::WHICH_ENTRANCE)),
+            entrance: u16::from(game.area().entrance.to_le_bytes()[0]),
             load_pcm_track: &mut self.load_pcm_track,
         };
         finish_turn(game, &mut self.screen, assets, &mut sound, buttons)

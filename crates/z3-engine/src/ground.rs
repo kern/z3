@@ -38,6 +38,9 @@ pub struct Ground {
     pub number: u16,
     /// What is hidden below the thing that is lifted or smashed.
     pub secret: u16,
+    pub nearby: u8,
+    pub nearby_right: u8,
+    pub pushed_against: u8,
 }
 
 stored! { Ground, "ground";
@@ -71,4 +74,7 @@ stored! { Ground, "ground";
     TILEDETECT_TILE_TYPE: kind, u16;
     INDEX_OF_INTERACTING_TILE: number, u16;
     DUNG_SECRETS_UNK1: secret, u16;
+    LEFT_CONVEYOR_BITS: nearby, u8;
+    RIGHT_CONVEYOR_BITS: nearby_right, u8;
+    JUMP_LEDGE_BITS: pushed_against, u8;
 }

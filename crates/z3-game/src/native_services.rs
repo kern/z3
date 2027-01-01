@@ -264,7 +264,7 @@ impl AttractRuntime for NativeGameServices<'_> {
             .fill_field(at::LINK_Y_COORD.unbounded(), 0x70, 0);
         game.bytes_mut().clear_save_block();
         game.scene_mut().module = 1;
-        game.set_u8(at::DEATH_VAR4, 1);
+        at::put_low(1, &mut game.scene_mut().quits);
         game.scene_mut().step = 0;
     }
 
@@ -616,9 +616,9 @@ impl FileSelectRuntime for NativeGameServices<'_> {
         game.set_u8(at::HUD_VAR1, 0x80);
         game.scene_mut().module = 5;
         game.scene_mut().step = 0;
-        game.set_u8(at::WHICH_ENTRANCE, 0);
+        at::put_low(0, &mut game.area_mut().entrance);
         game.display_mut().hold_updates = 0;
-        game.set_u8(at::DEATH_VAR5, 0);
+        at::put_low(0, &mut game.scene_mut().continues);
         game.display_mut().colors_changed = 0;
         game.look_mut().hud_colors = 0;
     }

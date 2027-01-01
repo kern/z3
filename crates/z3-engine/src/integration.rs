@@ -1332,7 +1332,7 @@ impl<S: GameServices> GameLoop<'_, '_, '_, S> {
             self.audio.soundtrack(),
             game.sounds().playing,
             game.area().region as u8,
-            u16::from(game.get_u8(at::WHICH_ENTRANCE)),
+            u16::from(game.area().entrance.to_le_bytes()[0]),
         );
         {
             let mut runner = IntegratedGame {

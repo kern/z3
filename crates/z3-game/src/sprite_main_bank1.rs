@@ -1337,7 +1337,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             16
         };
         self.game.set_sprite_velocity_x(k, x_velocity as u8);
-        let y_velocity = if (self.game.get_u8(at::CAMERA_STEP) as i8) < 0 {
+        let y_velocity = if (self.game.camera().last_step[0] as i8) < 0 {
             4i8
         } else {
             -4
@@ -1362,10 +1362,9 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_prep_desert_statue(&mut self, k: usize) {
-        let instance = self.game.get_u8(at::SPRITE_LIMIT_INSTANCE);
+        let instance = self.game.cast().limited;
         self.game.set_sprite_scratch_a(k, instance);
-        self.game
-            .set_u8(at::SPRITE_LIMIT_INSTANCE, instance.wrapping_add(1));
+        self.game.cast_mut().limited = instance.wrapping_add(1);
         self.sprite_prep_move_down_8px_right_8px(k);
         let x = self.game.sprite(k).x_low();
         self.game.set_sprite_scratch_d(
@@ -6071,13 +6070,12 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 if y == 0x50 { 0xb2 } else { 0xb3 },
             );
         } else {
-            let v = self.game.get_u8(at::BLIND_MAIDEN_STATE);
+            let v = self.game.cast().maiden_step;
             if self
                 .body()
                 .sprite_tutorial_guard_show_message_on_contact(k, u16::from(v) + 0xf)
             {
-                self.game
-                    .set_u8(at::BLIND_MAIDEN_STATE, if v != 6 { v + 1 } else { 0 });
+                self.game.cast_mut().maiden_step = if v != 6 { v + 1 } else { 0 };
             }
         }
         self.body().sprite_check_damage_to_and_from_link(k);
@@ -6327,7 +6325,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     mind.game.companion_mut().waits = 0;
                     mind.host.load_follower_graphics(mind.game);
                     mind.host.follower_initialize(mind.game);
-                    mind.game.set_u16(at::FOLLOWER_MESSAGE_TIMER, 0x40);
+                    mind.game.companion_mut().speaks_in = 0x40;
                 }
                 Secret::Pays => {
                     mind.gives(0x16);

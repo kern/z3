@@ -661,7 +661,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     2 => {
                         self.game.set_sprite_head_direction(k, 0);
                         self.game.set_sprite_scratch_d(k, 0);
-                        let j = self.game.get_u8(at::CHARACTER_SET_STATE) as usize;
+                        let j = self.game.cast().controller as usize;
                         let x = u16::from_le_bytes([
                             self.game.controller_x_low(j),
                             self.game.controller_x_high(j),
@@ -1364,10 +1364,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             .set_sprite_signed_field(k, SpriteField::VelocityX, xx);
         self.game
             .set_sprite_signed_field(k, SpriteField::VelocityY, yy);
-        self.game.set_u8(
-            at::FOLLOWER_EVENT_FLAGS,
-            self.game.get_u8(at::FOLLOWER_EVENT_FLAGS) & !3,
-        );
+        self.game.companion_mut().said &= !3;
         let ax = xv.unsigned_abs();
         let ay = yv.unsigned_abs();
         self.game.set_sprite_scratch_d(
@@ -1413,17 +1410,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             1 => {
                 if self.mind().hears_yes() && self.shop_item_handle_cost(10) {
                     self.runtime.show_message(self.game, 0x11f);
-                    self.game.set_u8(
-                        at::FOLLOWER_EVENT_FLAGS,
-                        self.game.get_u8(at::FOLLOWER_EVENT_FLAGS) | 3,
-                    );
+                    self.game.companion_mut().said |= 3;
                     self.game.set_sprite_state(k, 0);
                 } else {
                     self.runtime.show_message(self.game, 0x120);
-                    self.game.set_u8(
-                        at::FOLLOWER_EVENT_FLAGS,
-                        self.game.get_u8(at::FOLLOWER_EVENT_FLAGS) & !3,
-                    );
+                    self.game.companion_mut().said &= !3;
                     self.game.companion_mut().kind = 0;
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);

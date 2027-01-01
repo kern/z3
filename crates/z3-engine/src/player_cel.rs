@@ -886,7 +886,7 @@ pub fn calculate_x_offset_relative_link(game: &mut Game<'_>, x: u8) {
         .x
         .wrapping_add((x as i8 as i16) as u16)
         .wrapping_sub(game.camera().back_x);
-    game.set_u16(at::BIT9_OF_XCOORD, (result >> 8) & 1);
+    game.hero_mut().is_left_of_screen = (result >> 8) & 1;
 }
 
 pub fn calculate_sword_sparkle_position(
@@ -922,7 +922,7 @@ pub fn calculate_sword_sparkle_position(
     cel_y = add_i8(cel_y, kSwordCelYOffs_Good[i]);
     write_xy(game, cursor, cel_x, cel_y);
     calculate_x_offset_relative_link(game, game.hero().sword_x.cast_unsigned());
-    cursor.set_extended(game, game.get_u16(at::BIT9_OF_XCOORD) as u8);
+    cursor.set_extended(game, game.hero().is_left_of_screen as u8);
     cursor.next().index()
 }
 
@@ -994,17 +994,17 @@ pub fn draw_dungeon_fall_shadow(game: &mut Game<'_>, r4loc: usize, mut x: u8) {
 }
 
 pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8) {
-    let mut primary = game.get_u8(at::PRIMARY_WATER_GRASS_TIMER).wrapping_add(1) & 0xf;
-    let mut secondary = game.get_u8(at::SECONDARY_WATER_GRASS_TIMER);
+    let mut primary = game.hero().splash_delay.wrapping_add(1) & 0xf;
+    let mut secondary = game.hero().splash_picture;
     if primary >= 9 {
         primary = 0;
         secondary = secondary.wrapping_add(1) & 3;
         if secondary == 3 {
             secondary = 0;
         }
-        game.set_u8(at::SECONDARY_WATER_GRASS_TIMER, secondary);
+        game.hero_mut().splash_picture = secondary;
     }
-    game.set_u8(at::PRIMARY_WATER_GRASS_TIMER, primary);
+    game.hero_mut().splash_delay = primary;
     let i = usize::from(
         (game.hero().drawn_facing >> 1) + kShieldTypeToOffs[usize::from(game.pack().shield)],
     );
@@ -1070,7 +1070,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     game.drawing_mut().hero_start = kPlayerCel_SortSpritesOffs[usize::from(game.drawing().sorts)];
 
     let (yt, rt) = select_pose(game, hooks);
-    game.set_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL, yt);
+    game.hero_mut().pose_kind = yt;
     if yt != 5 {
         game.drawing_mut().shadow_priority = game.drawing().priority;
     }
@@ -1083,8 +1083,8 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     } else {
         0xe00
     };
-    game.set_u16(at::LINK_TRANSFER_VAR1, 0);
-    game.set_u16(at::LINK_TRANSFER_VAR2, 0);
+    game.hero_mut().first_item_picture = 0;
+    game.hero_mut().second_item_picture = 0;
     draw_extra_body_parts(game, foot, xcoord, ycoord, yt, r2, r4loc);
 
     let mut sr = SwordResult::default();
@@ -1100,7 +1100,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
         draw_shield(game, foot, xcoord, ycoord, r4loc, sr);
     }
     if game.hero().hidden != 12 && game.hero().action != PLAYER_STATE_ASLEEP_IN_BED {
-        if game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL) != 5 && foot {
+        if game.hero().pose_kind != 5 && foot {
             draw_foot_object(game, r4loc, xcoord, ycoord);
         } else if game.hero().recoil != 4 && game.hero().action != PLAYER_STATE_SWIMMING {
             if !matches!(game.hero().pit_state, 0 | 1) && game.hero().fall_step >= 6 {
@@ -1195,7 +1195,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
             0,
         );
     }
-    if game.get_u8(at::PLAYER_UNK1) & 1 != 0 {
+    if game.hero().travels_by_map & 1 != 0 {
         return (0x1b, game.hero().tool_step);
     }
     if game.hero().recoil == 4 {
@@ -1206,7 +1206,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     }
     let skip_to_empty = if game.hero().recoil == 1 {
         if state == PLAYER_STATE_ON_MOVING_PLATFORM {
-            if game.get_u8(at::KEEP_DRAW_PRIORITY) == 0 {
+            if game.hero().keeps_priority == 0 {
                 game.drawing_mut().priority = 0x3000;
             }
             true
@@ -1311,7 +1311,7 @@ fn draw_extra_body_parts(
     let sort = usize::from(game.drawing().hero_start);
     let bank1 = kPlayerCel_Spr1Bank[j] as u8;
     if bank1 != 0xff {
-        game.set_u16(at::LINK_TRANSFER_VAR1, u16::from(bank1) * 2);
+        game.hero_mut().first_item_picture = u16::from(bank1) * 2;
         let pos = CelCursor::from_byte_offset(
             usize::from(if foot {
                 kPlayerCel_Tab19B[r4]
@@ -1337,7 +1337,7 @@ fn draw_extra_body_parts(
     }
     let bank2 = kPlayerCel_Spr2Bank[j] as u8;
     if bank2 != 0xff {
-        game.set_u16(at::LINK_TRANSFER_VAR2, u16::from(bank2) * 2);
+        game.hero_mut().second_item_picture = u16::from(bank2) * 2;
         let pos = CelCursor::from_byte_offset(
             usize::from(if foot {
                 kPlayerCel_Tab20B[r4]
@@ -1368,13 +1368,13 @@ fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swor
     let mut oy = add_i8(
         y.wrapping_sub(visible_z(game)),
         kDrawSword_y[usize::from(
-            kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
-                + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
+            kPlayerCelOtherOffs
+                [usize::from(game.hero().facing >> 1) * 40 + usize::from(game.hero().pose_kind)],
         ) + usize::from(game.ground().number.to_le_bytes()[0])],
     );
     let r2 = usize::from(
-        kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
-            + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
+        kPlayerCelOtherOffs
+            [usize::from(game.hero().facing >> 1) * 40 + usize::from(game.hero().pose_kind)],
     ) + usize::from(game.ground().number.to_le_bytes()[0]);
     let mut ox = add_i8(x, kDrawSword_x[r2]);
     let held = game.hero().item_in_hand;
@@ -1387,7 +1387,7 @@ fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swor
         game.hero_mut().sword_x = kSwordCelXOffs[r2];
     }
     let mut pal = if held & 5 != 0 {
-        u16::from(kPlayerCel_Rod[usize::from(game.get_u8(at::EQ_SELECTED_ROD) - 1)] as u8) << 8
+        u16::from(kPlayerCel_Rod[usize::from(game.hero().rod - 1)] as u8) << 8
     } else {
         0
     };
@@ -1431,8 +1431,8 @@ fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swor
 
 fn draw_shield(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: SwordResult) {
     let r2 = usize::from(
-        kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
-            + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
+        kPlayerCelOtherOffs
+            [usize::from(game.hero().facing >> 1) * 40 + usize::from(game.hero().pose_kind)],
     ) + usize::from(game.ground().number.to_le_bytes()[0]);
     let mut oy = add_i8(
         y.wrapping_sub(1).wrapping_sub(visible_z(game)),
@@ -1460,7 +1460,7 @@ fn draw_shield(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swo
         if tile0 != 0xffff {
             write_tile(game, pos, (tile0 & 0xc1ff) | pal | game.drawing().priority);
             write_xy(game, pos, ox, oy);
-            pos.set_extended(game, sr.r12 | game.get_u16(at::BIT9_OF_XCOORD) as u8);
+            pos.set_extended(game, sr.r12 | game.hero().is_left_of_screen as u8);
             ox = ox.wrapping_add(8);
             if i == 1 {
                 ox = ox.wrapping_sub(16);
@@ -1659,7 +1659,7 @@ mod tests {
             }
         );
         assert_eq!(game.get_u8(at::BYTEWISE_EXTENDED_CEL + 4), 0);
-        assert_eq!(game.get_u16(at::BIT9_OF_XCOORD), 0);
+        assert_eq!(game.hero().is_left_of_screen, 0);
     }
 
     #[test]
@@ -1767,7 +1767,7 @@ mod tests {
 
         game.hero_mut().action = PLAYER_STATE_ON_MOVING_PLATFORM;
         game.hero_mut().recoil = 1;
-        game.set_u8(at::KEEP_DRAW_PRIORITY, 0);
+        game.hero_mut().keeps_priority = 0;
         game.hero_mut().raised_sword_pose = 2;
         assert_eq!(select_pose(&mut game, &Hooks), (0x17, 1));
         assert_eq!(game.drawing().priority, 0x3000);

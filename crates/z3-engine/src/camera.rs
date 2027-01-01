@@ -39,6 +39,16 @@ pub struct Camera {
     pub follow_x_high: u16,
     /// How far the view has moved since the map was last extended: up, down, left and right.
     pub since_strip: [u16; 4],
+    /// How far the camera moved this turn: down, then across.
+    pub last_step: [u8; 2],
+}
+
+impl Camera {
+    /// Both steps as one number: what the original adds where it means the step down.
+    #[must_use]
+    pub fn last_steps(&self) -> u16 {
+        u16::from_le_bytes(self.last_step)
+    }
 }
 
 stored! { Camera, "camera";
@@ -65,6 +75,7 @@ stored! { Camera, "camera";
     CAMERA_X_COORD_SCROLL_LOW: follow_x_low, u16;
     CAMERA_X_COORD_SCROLL_HI: follow_x_high, u16;
     OVERWORLD_UNK1: since_strip, [u16; 4];
+    CAMERA_STEP: last_step, [u8; 2];
 }
 
 impl Camera {
