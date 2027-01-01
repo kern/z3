@@ -40,7 +40,7 @@ fn somaria_corner_preserves_c_xor_rules() {
     with_bank(|b| {
         b.game.set_sprite_scratch_d(0, 1);
         b.game.set_sprite_scratch_e(0, 0xb2);
-        b.somaria_platform_and_pipe_handle_movement(0);
+        Mind::new(b.game, b.runtime).follows_track(0);
         assert_eq!(b.game.sprite(0).scratch_d(), 2);
         assert_eq!(b.game.sprite(0).signed_field(SpriteField::VelocityX), -16);
         assert_eq!(b.game.sprite(0).signed_field(SpriteField::VelocityY), 0);
@@ -52,7 +52,7 @@ fn drag_alignment_uses_wrapping_byte_delta() {
         b.game.set_sprite_scratch_d(0, 2);
         b.game.set_sprite_head_direction(0, 0);
         b.game.set_sprite_x_low(0, 7);
-        b.somaria_platform_handle_drag_x(0);
+        Mind::new(b.game, b.runtime).straightens_across(0);
         assert_eq!(b.game.sprite(0).x_low(), 4);
         assert_eq!(b.game.get_i8(at::DRAG_PLAYER_X), -3);
     });

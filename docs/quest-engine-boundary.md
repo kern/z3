@@ -384,7 +384,8 @@ up after fainting; `terrain.rs` has borders and large pieces; `masonry.rs` draws
 whose edges meet at every corner; `dungeon.rs` runs dungeons that are
 written as plans, with keys, doors, chests, braziers and traps, and
 `architect.rs` draws such plans; `chart.rs` shows the map of one; `natives/`
-has what more than a hundred of the original's creatures do, for any quest to give to its own;
+has what more than a hundred of the original's creatures do, for any quest to give to its own,
+and its platforms, pipes, switches, trees and stones;
 `cast.rs` picks from them, and `habits.rs` has the small moves in between; `things.rs` and `looks.rs` have what flies or lies
 around; `gear.rs` runs weapons, magic and potions from a list of what the hero can
 find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `partner.rs` someone who goes

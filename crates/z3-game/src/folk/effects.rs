@@ -54,22 +54,8 @@ impl<R: FolkRuntime> Folk<'_, '_, R> {
     }
 
     pub fn sprite_spawn_small_splash(&mut self, slot: usize) -> i32 {
-        let Some((spawned, info)) = self
-            .runtime
-            .sprite_spawn_dynamically_ex(self.game, slot, 0xec, 14)
-        else {
-            return -1;
-        };
-        self.set_sprite_x(spawned, info.r0_x);
-        self.set_sprite_y(spawned, info.r2_y);
-        self.game.set_sprite_z(spawned, info.r4_z);
-        self.game.sounds_mut().effect_a = 0;
-        self.runtime.queue_sfx2_with_pan(self.game, slot, 0x28);
-        self.game.set_sprite_state(spawned, 3);
-        self.game.set_sprite_main_delay(spawned, 15);
-        self.game.set_sprite_ai_state(spawned, 0);
-        self.game.set_sprite_flags2(spawned, 3);
-        spawned as i32
+        let splash = Mind::new(self.game, self.runtime).plops(slot, 0xec);
+        splash.map_or(-1, |new| new as i32)
     }
 
     pub fn sprite_draw_large_water_turbulence(&mut self, slot: usize) {
@@ -107,48 +93,7 @@ impl<R: FolkRuntime> Folk<'_, '_, R> {
     }
 
     pub fn sprite_spawn_big_splash(&mut self, slot: usize) {
-        const X: [i8; 8] = [-8, -5, 4, 13, 16, 13, 4, -5];
-        const Y: [i8; 8] = [4, -5, -8, -5, 4, 13, 16, 13];
-        const X_VELOCITY: [i8; 8] = [-8, -6, 0, 6, 8, 6, 0, -6];
-        const Y_VELOCITY: [i8; 8] = [0, -6, -8, -6, 0, 6, 8, 6];
-        self.runtime.queue_sfx2_with_pan(self.game, slot, 0x24);
-        for index in (0..8).rev() {
-            if let Some((spawned, info)) = self.runtime.sprite_spawn_dynamically(self.game, slot, 8)
-            {
-                self.game.set_sprite_state(spawned, 3);
-                self.set_sprite_x(
-                    spawned,
-                    info.r0_x
-                        .wrapping_add(X[index] as i16 as u16)
-                        .wrapping_sub(4),
-                );
-                self.set_sprite_y(
-                    spawned,
-                    info.r2_y
-                        .wrapping_add(Y[index] as i16 as u16)
-                        .wrapping_sub(4),
-                );
-                self.game.set_sprite_signed_field(
-                    spawned,
-                    SpriteField::VelocityX,
-                    X_VELOCITY[index],
-                );
-                self.game.set_sprite_signed_field(
-                    spawned,
-                    SpriteField::VelocityY,
-                    Y_VELOCITY[index],
-                );
-                self.game.set_sprite_scratch_a(spawned, index as u8);
-                let z_velocity = (crate::misc::get_random_number(self.game) & 15).wrapping_add(24);
-                self.game.set_sprite_velocity_z(spawned, z_velocity);
-                self.game.set_sprite_ai_state(spawned, 1);
-                self.game.set_sprite_z(spawned, 0);
-                self.game
-                    .set_sprite_flags3(spawned, self.game.sprite(spawned).flags3() | 0x40);
-                self.game
-                    .set_sprite_ignore_projectile(spawned, self.game.sprite(spawned).flags3());
-            }
-        }
+        Mind::new(self.game, self.runtime).splashes(slot, 8);
     }
 
     pub fn sprite_draw_water_ripple_with_cel_adjust(&mut self, slot: usize) {
