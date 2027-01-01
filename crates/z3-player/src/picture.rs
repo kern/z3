@@ -1,13 +1,13 @@
 //! Draws the game's layers into a picture of any size.
 
-use z3_engine::artwork::{Depth, Origin, Placed};
-use z3_engine::canvas::Canvas;
+use z3_engine::drawing::artwork::{Depth, Origin, Placed};
+use z3_engine::drawing::canvas::Canvas;
+use z3_engine::drawing::reach::ORIGINAL_MOST;
+use z3_engine::drawing::screen::{CHARACTER_PICTURES, Margins, SCENERY_PICTURES, TEXT_PICTURES};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::{TILE_SIZE, TileLook};
 use z3_engine::overworld::area_tile;
-use z3_engine::reach::ORIGINAL_MOST;
-use z3_engine::screen::{CHARACTER_PICTURES, Margins, SCENERY_PICTURES, TEXT_PICTURES};
+use z3_engine::overworld::land::{TILE_SIZE, TileLook};
 
 use crate::lines::{LineState, Lines};
 

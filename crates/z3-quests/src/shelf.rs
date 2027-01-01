@@ -1,12 +1,12 @@
 //! All quests that the program offers.
 
 use std::sync::Arc;
-use z3_engine::assets::RuntimeAssets;
+use z3_engine::content::assets::RuntimeAssets;
+use z3_engine::drawing::screen::Margins;
 use z3_engine::game_state::GameState;
-use z3_engine::integration::{GameServices, NativeGameServices};
 use z3_engine::quest::ActiveQuest;
 use z3_engine::scenes::QuestScenes;
-use z3_engine::screen::Margins;
+use z3_engine::turn::integration::{GameServices, NativeGameServices};
 use z3_player::player::Player;
 
 use crate::lamp;

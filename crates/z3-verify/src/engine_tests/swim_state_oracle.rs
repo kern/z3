@@ -13,8 +13,8 @@ use std::{
 use z3_engine::game_state::GameState;
 use z3_engine::{
     game::Game,
-    player::{Player, PlayerRuntime},
-    swim_state::SwimAxis,
+    hero::player::{Player, PlayerRuntime},
+    hero::swim_state::SwimAxis,
 };
 
 struct Runtime;

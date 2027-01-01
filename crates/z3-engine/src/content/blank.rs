@@ -1,7 +1,7 @@
 //! Content for a quest that borrows nothing: every table of the engine is
 //! there, with nothing in it.
 
-use crate::asset_file::{ASSET_COUNT, pack_array};
+use crate::content::asset_file::{ASSET_COUNT, pack_array};
 
 use super::{END, pack_stream};
 

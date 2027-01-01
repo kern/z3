@@ -1,8 +1,8 @@
 //! The original console's picture chip as the engine's [`Screen`].
 
 use crate::console::runtime::hdma_setup;
-use z3_engine::reach::Spot;
-use z3_engine::screen::{
+use z3_engine::drawing::reach::Spot;
+use z3_engine::drawing::screen::{
     COLORS, CelList, Layer, LayerMap, LineEffect, PICTURE_WORDS, Screen, View,
 };
 use z3_snes::{dma::Dma, ppu::Ppu};

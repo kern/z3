@@ -6,19 +6,19 @@
 ROOT = File.expand_path("..", __dir__)
 
 PAIRS = {
-  "c/src/ancilla.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-game/src/ancilla_scenes.rs crates/z3-game/src/pond_scenes.rs crates/z3-engine/src/ancilla.rs crates/z3-engine/src/ancilla_handlers_0.rs],
+  "c/src/ancilla.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-game/src/ancilla_scenes.rs crates/z3-game/src/pond_scenes.rs crates/z3-engine/src/effects/ancilla.rs crates/z3-engine/src/effects/ancilla/handlers.rs],
   "c/src/attract.c" => %w[crates/z3-game/src/attract.rs],
   "c/src/audio.c" => %w[crates/z3-verify/src/console/audio.rs crates/z3-synth/src/requests.rs],
   "c/src/config.c" => %w[crates/z3-verify/src/console/config.rs],
-  "c/src/dungeon.c" => %w[crates/z3-game/src/dungeon_scenes.rs crates/z3-engine/src/dungeon.rs],
+  "c/src/dungeon.c" => %w[crates/z3-game/src/dungeon_scenes.rs crates/z3-engine/src/rooms/dungeon.rs],
   "c/src/ending.c" => %w[crates/z3-game/src/ending.rs],
-  "c/src/hud.c" => %w[crates/z3-engine/src/numbers.rs crates/z3-game/src/original_quest.rs crates/z3-engine/src/hud.rs],
-  "c/src/load_gfx.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-game/src/palette_scenes.rs crates/z3-engine/src/load_gfx.rs],
+  "c/src/hud.c" => %w[crates/z3-engine/src/state/numbers.rs crates/z3-game/src/original_quest.rs crates/z3-engine/src/menus/hud.rs],
+  "c/src/load_gfx.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-game/src/palette_scenes.rs crates/z3-engine/src/drawing/load_gfx.rs],
   "c/src/main.c" => %w[
     crates/z3-verify/src/console/host.rs
-    crates/z3-engine/src/hero_file.rs
+    crates/z3-engine/src/hero/hero_file.rs
     crates/z3-verify/src/console/runtime.rs
-    crates/z3-engine/src/assets.rs
+    crates/z3-engine/src/content/assets.rs
     crates/z3-verify/src/console/audio.rs
     crates/z3-verify/src/console/config.rs
     crates/z3-snes/src/system.rs
@@ -27,20 +27,20 @@ PAIRS = {
     crates/z3-play/src/output.rs
     crates/z3-host/src/lib.rs
   ],
-  "c/src/messaging.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-engine/src/messaging.rs],
-  "c/src/misc.c" => %w[crates/z3-game/src/misc.rs crates/z3-engine/src/misc.rs crates/z3-engine/src/integration.rs crates/z3-engine/src/frame_support.rs crates/z3-engine/src/inventory_receipt.rs crates/z3-engine/src/inventory_receipt/target_schema.rs],
-  "c/src/nmi.c" => %w[crates/z3-engine/src/publish.rs crates/z3-verify/src/console/console_screen.rs],
-  "c/src/overlord.c" => %w[crates/z3-game/src/overlord.rs crates/z3-game/src/boss_state.rs crates/z3-engine/src/overlord_state.rs crates/z3-kit/src/natives/orbit.rs],
-  "c/src/overworld.c" => %w[crates/z3-engine/src/native_services.rs crates/z3-game/src/overworld_scenes.rs crates/z3-game/src/original_quest.rs crates/z3-engine/src/overworld.rs],
-  "c/src/player.c" => %w[crates/z3-game/src/digging_game.rs crates/z3-game/src/ancilla_scenes.rs crates/z3-engine/src/player.rs crates/z3-engine/src/swim_state.rs],
-  "c/src/player_oam.c" => %w[crates/z3-engine/src/player_cel.rs],
-  "c/src/poly.c" => %w[crates/z3-engine/src/poly.rs],
+  "c/src/messaging.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-engine/src/menus/messaging.rs],
+  "c/src/misc.c" => %w[crates/z3-game/src/misc.rs crates/z3-engine/src/turn/misc.rs crates/z3-engine/src/turn/integration.rs crates/z3-engine/src/turn/frame_support.rs crates/z3-engine/src/hero/inventory_receipt.rs crates/z3-engine/src/hero/inventory_receipt/target_schema.rs],
+  "c/src/nmi.c" => %w[crates/z3-engine/src/drawing/publish.rs crates/z3-verify/src/console/console_screen.rs],
+  "c/src/overlord.c" => %w[crates/z3-game/src/overlord.rs crates/z3-game/src/boss_state.rs crates/z3-engine/src/characters/overlord_state.rs crates/z3-kit/src/natives/orbit.rs],
+  "c/src/overworld.c" => %w[crates/z3-engine/src/turn/native_services.rs crates/z3-game/src/overworld_scenes.rs crates/z3-game/src/original_quest.rs crates/z3-engine/src/overworld/mod.rs],
+  "c/src/player.c" => %w[crates/z3-game/src/digging_game.rs crates/z3-game/src/ancilla_scenes.rs crates/z3-engine/src/hero/player.rs crates/z3-engine/src/hero/swim_state.rs],
+  "c/src/player_oam.c" => %w[crates/z3-engine/src/hero/player_cel.rs],
+  "c/src/poly.c" => %w[crates/z3-engine/src/drawing/poly.rs],
   "c/src/select_file.c" => %w[crates/z3-game/src/select_file.rs],
   "c/src/spc_player.c" => %w[crates/z3-synth/src/spc_player.rs crates/z3-synth/src/spc_player/sfx.rs crates/z3-synth/src/spc_player/sfx_cursor.rs crates/z3-synth/src/spc_player/ram_mapping.rs crates/z3-synth/src/spc_player/phrase_cursor.rs crates/z3-synth/src/spc_player/pattern_cursor.rs crates/z3-synth/src/spc_player/data.rs crates/z3-synth/src/spc_player/upload.rs],
-  "c/src/sprite.c" => %w[crates/z3-game/src/garnish_scenes.rs crates/z3-engine/src/sprite.rs crates/z3-engine/src/garnish_state.rs],
-  "c/src/sprite_main.c" => %w[crates/z3-engine/src/sprite_effects.rs crates/z3-game/src/sprite_main_bank0.rs crates/z3-game/src/sprite_main_bank1.rs crates/z3-game/src/sprite_main_bank2a.rs crates/z3-game/src/sprite_main_bank2b.rs crates/z3-engine/src/garnish_state.rs crates/z3-kit/src/natives/orbit.rs crates/z3-kit/src/natives/walkers.rs crates/z3-kit/src/natives/bosses.rs crates/z3-kit/src/natives/warlock.rs crates/z3-kit/src/natives/hooded.rs crates/z3-kit/src/natives/masked.rs crates/z3-kit/src/natives/shelled.rs crates/z3-kit/src/natives/trident.rs crates/z3-kit/src/natives/phantom.rs crates/z3-kit/src/natives/people.rs crates/z3-kit/src/natives/trades.rs crates/z3-kit/src/natives/gifts.rs crates/z3-kit/src/natives/minigames.rs crates/z3-kit/src/natives/ponds.rs],
+  "c/src/sprite.c" => %w[crates/z3-game/src/garnish_scenes.rs crates/z3-engine/src/characters/sprite.rs crates/z3-engine/src/characters/garnish_state.rs],
+  "c/src/sprite_main.c" => %w[crates/z3-engine/src/characters/sprite_effects.rs crates/z3-game/src/sprite_main_bank0.rs crates/z3-game/src/sprite_main_bank1.rs crates/z3-game/src/sprite_main_bank2a.rs crates/z3-game/src/sprite_main_bank2b.rs crates/z3-engine/src/characters/garnish_state.rs crates/z3-kit/src/natives/orbit.rs crates/z3-kit/src/natives/walkers.rs crates/z3-kit/src/natives/bosses.rs crates/z3-kit/src/natives/warlock.rs crates/z3-kit/src/natives/hooded.rs crates/z3-kit/src/natives/masked.rs crates/z3-kit/src/natives/shelled.rs crates/z3-kit/src/natives/trident.rs crates/z3-kit/src/natives/phantom.rs crates/z3-kit/src/natives/people.rs crates/z3-kit/src/natives/trades.rs crates/z3-kit/src/natives/gifts.rs crates/z3-kit/src/natives/minigames.rs crates/z3-kit/src/natives/ponds.rs],
   "c/src/tagalong.c" => %w[crates/z3-game/src/tagalong.rs],
-  "c/src/tile_detect.c" => %w[crates/z3-engine/src/tile_detect.rs],
+  "c/src/tile_detect.c" => %w[crates/z3-engine/src/hero/tile_detect.rs],
   # c/src/util.c is left out: strings, arrays and files are what the standard
   # library of Rust has.
   "c/src/zelda_cpu_infra.c" => %w[
@@ -53,7 +53,7 @@ PAIRS = {
     crates/z3-verify/src/console/runtime.rs
     crates/z3-snes/src/cpu.rs
   ],
-  "c/src/zelda_rtl.c" => %w[crates/z3-engine/src/turn.rs crates/z3-verify/src/console/driver.rs crates/z3-engine/src/cel.rs crates/z3-verify/src/console/runtime.rs crates/z3-verify/src/console/runtime/recorder.rs crates/z3-verify/src/console/runtime/recorder/recording_file.rs crates/z3-verify/src/console/runtime/recorder/replay_log.rs crates/z3-verify/src/console/host.rs crates/z3-engine/src/assets.rs crates/z3-snes/src/ppu.rs crates/z3-verify/src/c_oracle.rs],
+  "c/src/zelda_rtl.c" => %w[crates/z3-engine/src/turn/mod.rs crates/z3-verify/src/console/driver.rs crates/z3-engine/src/drawing/cel.rs crates/z3-verify/src/console/runtime.rs crates/z3-verify/src/console/runtime/recorder.rs crates/z3-verify/src/console/runtime/recorder/recording_file.rs crates/z3-verify/src/console/runtime/recorder/replay_log.rs crates/z3-verify/src/console/host.rs crates/z3-engine/src/content/assets.rs crates/z3-snes/src/ppu.rs crates/z3-verify/src/c_oracle.rs],
   "c/snes/apu.c" => %w[crates/z3-snes/src/apu.rs],
   "c/snes/cart.c" => %w[crates/z3-snes/src/cart.rs],
   "c/snes/cpu.c" => %w[crates/z3-snes/src/cpu.rs],

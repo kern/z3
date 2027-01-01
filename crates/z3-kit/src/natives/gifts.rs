@@ -2,7 +2,7 @@
 //! with a secret.
 
 use super::Mind;
-use z3_engine::sprite::SpriteHooks;
+use z3_engine::characters::sprite::SpriteHooks;
 
 /// What a quest does for someone who plays music.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use z3_engine::artwork::Image;
-use z3_engine::land::{Ground, Land, Tile, TileLook, TilePlace};
+use z3_engine::drawing::artwork::Image;
+use z3_engine::overworld::land::{Ground, Land, Tile, TileLook, TilePlace};
 
 use crate::sheet::{picture, pictures};
 

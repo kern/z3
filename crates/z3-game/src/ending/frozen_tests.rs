@@ -154,7 +154,7 @@ spy!(
         self.log.push(format!("display {register:04x} {value:02x}"));
     },
     fn health_after_death(&self, game: &Game<'_>) -> i64 {
-        (game.amount(z3_engine::numbers::Amount::MaxHealth) >> 3) ^ 0x17
+        (game.amount(z3_engine::state::numbers::Amount::MaxHealth) >> 3) ^ 0x17
     }
 );
 spy!(

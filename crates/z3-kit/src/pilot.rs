@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use z3_engine::game_state::GameState;
-use z3_engine::land::{Ground, TilePlace, WidePlace};
+use z3_engine::overworld::land::{Ground, TilePlace, WidePlace};
 
 use crate::stage::{MESSAGE_MODULE, hero_tile, standing_on};
 

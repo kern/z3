@@ -1,9 +1,9 @@
 //! Goods that lie on the ground with their price below, and people who sell.
 
-use z3_engine::artwork::Depth;
+use z3_engine::drawing::artwork::Depth;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::{TILE_SIZE, Tile, TilePlace};
+use z3_engine::overworld::land::{TILE_SIZE, Tile, TilePlace};
 
 use crate::art;
 use crate::gear::Gear;

@@ -1,0 +1,636 @@
+//! Tile collision detection ported from `c/src/tile_detect.c`.
+
+use crate::fields::{self as at};
+use crate::game::Game;
+use crate::hero::ground::Ground;
+use crate::rooms::tile_map::{DungeonAttributes, OVERWORLD_MAP16, TileByteOffset, TileWordIndex};
+
+/// ROM data and object coordinates owned by modules outside this port.
+pub trait TileDetectHooks {
+    fn map16_to_map8(&self, index: usize) -> u16;
+    fn map8_to_tile_attr(&self, index: usize) -> u8;
+    fn ancilla_x(&self, game: &Game<'_>, index: usize) -> u16;
+    fn ancilla_y(&self, game: &Game<'_>, index: usize) -> u16;
+}
+
+#[must_use]
+pub fn overworld_tile_attribute(
+    game: &Game<'_>,
+    hooks: &impl TileDetectHooks,
+    x: u16,
+    y: u16,
+) -> u8 {
+    if let Some(kind) = game.memory().land_ground(x, y) {
+        return kind;
+    }
+    let mut t = y.wrapping_sub(game.area().base_y) & game.area().mask_y;
+    t = t.wrapping_mul(8);
+    t |= x.wrapping_sub(game.area().base_x) & game.area().mask_x;
+    t = OVERWORLD_MAP16
+        .read_at_byte(game, TileByteOffset::new(usize::from(t)).aligned())
+        .wrapping_mul(4);
+    t |= (y & 8) >> 2;
+    t |= x & 1;
+    let map8 = hooks.map16_to_map8(usize::from(t));
+    let mut result = hooks.map8_to_tile_attr(usize::from(map8 & 0x1ff));
+    if (0x10..0x1c).contains(&result) {
+        result |= ((map8 >> 14) & 1) as u8;
+    }
+    result
+}
+
+pub fn movement_y(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: usize) {
+    const Y: [u16; 4] = [8, 24, 0, 15];
+    const X0: [u16; 4] = [0, 0, 8, 8];
+    const X1: [u16; 4] = [8, 8, 16, 16];
+    const X2: [u16; 4] = [15, 15, 23, 23];
+    assert!(direction < 4);
+    reset_state(game);
+    let mask = game.room().tile_mask;
+    let x = game.hero().x;
+    let y_pos = game.hero().y.wrapping_add(Y[direction]);
+    game.ground_mut().probes[0] = y_pos;
+    let y = y_pos & mask;
+    let x0 = (x.wrapping_add(X0[direction]) & mask) >> 3;
+    let x1 = (x.wrapping_add(X1[direction]) & mask) >> 3;
+    let x2 = (x.wrapping_add(X2[direction]) & mask) >> 3;
+    game.work_mut().looked_at[1] = x2;
+    execute(game, hooks, x0, y, 1);
+    execute(game, hooks, x1, y, 2);
+    execute(game, hooks, x2, y, 4);
+}
+
+pub fn movement_x(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: usize) {
+    const X: [u16; 4] = [8, 24, 0, 15];
+    const Y0: [u16; 4] = [0, 0, 8, 8];
+    const Y1: [u16; 4] = [8, 8, 16, 16];
+    const Y2: [u16; 4] = [15, 15, 23, 23];
+    assert!(direction < 4);
+    reset_state(game);
+    let mask = game.room().tile_mask;
+    let x = (game.hero().x.wrapping_add(X[direction]) & mask) >> 3;
+    let y = game.hero().y;
+    let y0 = y.wrapping_add(Y0[direction]) & mask;
+    let y1 = y.wrapping_add(Y1[direction]);
+    let y2 = y.wrapping_add(Y2[direction]);
+    game.ground_mut().probes[0] = y1;
+    game.ground_mut().probes[1] = y2;
+    execute(game, hooks, x, y0, 1);
+    execute(game, hooks, x, y1 & mask, 2);
+    execute(game, hooks, x, y2 & mask, 4);
+}
+
+pub fn movement_vertical_slopes(
+    game: &mut Game<'_>,
+    hooks: &impl TileDetectHooks,
+    direction: usize,
+) {
+    const POS: [i8; 4] = [7, 24, -1, 16];
+    const X0: [u16; 4] = [0, 0, 8, 8];
+    const X1: [u16; 4] = [15, 15, 23, 23];
+    assert!(direction < 4);
+    reset_state(game);
+    let mask = game.room().tile_mask;
+    let y = game.hero().y.wrapping_add_signed(i16::from(POS[direction])) & mask;
+    let x = game.hero().x;
+    execute(
+        game,
+        hooks,
+        (x.wrapping_add(X0[direction]) & mask) >> 3,
+        y,
+        1,
+    );
+    execute(
+        game,
+        hooks,
+        (x.wrapping_add(X1[direction]) & mask) >> 3,
+        y,
+        2,
+    );
+}
+
+pub fn movement_horizontal_slopes(
+    game: &mut Game<'_>,
+    hooks: &impl TileDetectHooks,
+    direction: usize,
+) {
+    const POS: [i8; 4] = [7, 24, -1, 16];
+    const Y0: [u16; 4] = [0, 0, 8, 8];
+    const Y1: [u16; 4] = [15, 15, 23, 23];
+    assert!(direction < 4);
+    reset_state(game);
+    let mask = game.room().tile_mask;
+    let x = (game.hero().x.wrapping_add_signed(i16::from(POS[direction])) & mask) >> 3;
+    let y = game.hero().y;
+    execute(game, hooks, x, y.wrapping_add(Y0[direction]) & mask, 1);
+    execute(game, hooks, x, y.wrapping_add(Y1[direction]) & mask, 2);
+}
+
+pub fn detect_nearby(game: &mut Game<'_>, hooks: &impl TileDetectHooks) {
+    detect_box(game, hooks, 0, 15, 8, 23);
+}
+pub fn check_mirror_bonk(game: &mut Game<'_>, hooks: &impl TileDetectHooks) {
+    detect_box(game, hooks, 2, 13, 10, 21);
+}
+fn detect_box(
+    game: &mut Game<'_>,
+    hooks: &impl TileDetectHooks,
+    xo0: u16,
+    xo1: u16,
+    yo0: u16,
+    yo1: u16,
+) {
+    reset_state(game);
+    let mask = game.room().tile_mask;
+    let x = game.hero().x;
+    let y = game.hero().y;
+    let x0 = (x.wrapping_add(xo0) & mask) >> 3;
+    let x1 = (x.wrapping_add(xo1) & mask) >> 3;
+    let y0 = y.wrapping_add(yo0) & mask;
+    let y1 = y.wrapping_add(yo1) & mask;
+    game.work_mut().looked_at[1] = y0;
+    execute(game, hooks, x0, y0, 8);
+    execute(game, hooks, x0, y1, 2);
+    execute(game, hooks, x1, y0, 4);
+    execute(game, hooks, x1, y1, 1);
+}
+
+pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, index: usize) {
+    let room = game.room().number.to_le_bytes()[0];
+    let lower = game.hero().layer;
+    if game.ancilla(index).arr1() != 0 {
+        if game.room().inner_stairs.to_le_bytes()[0] == 0 {
+            at::put_low(room.wrapping_add(0x10), &mut game.room_mut().number);
+        }
+        game.hero_mut().layer = lower ^ 1;
+    }
+    let x = hooks.ancilla_x(game, index);
+    let y = hooks.ancilla_y(game, index);
+    let direction = usize::from(game.ancilla(index).direction());
+    reset_state(game);
+    if game.room().collision == 2 {
+        game.hero_mut().layer = 1;
+        let x2 = x
+            .wrapping_add(game.camera().front_x)
+            .wrapping_sub(game.camera().back_x);
+        let y2 = y
+            .wrapping_add(game.camera().front_y)
+            .wrapping_sub(game.camera().back_y);
+        hookshot_single_layer(game, hooks, x2, y2, direction);
+        game.hero_mut().layer = 0;
+    }
+    hookshot_single_layer(game, hooks, x, y, direction);
+    game.hero_mut().layer = lower;
+    at::put_low(room, &mut game.room_mut().number);
+}
+
+pub fn hookshot_single_layer(
+    game: &mut Game<'_>,
+    hooks: &impl TileDetectHooks,
+    x: u16,
+    y: u16,
+    direction: usize,
+) {
+    const X: [u16; 8] = [0, 15, 0, 15, 0, 0, 8, 8];
+    const Y: [u16; 8] = [0, 0, 7, 7, 0, 15, 0, 15];
+    assert!(direction < 4);
+    let mask = game.room().tile_mask;
+    let i = direction * 2;
+    execute(
+        game,
+        hooks,
+        (x.wrapping_add(X[i]) & mask) >> 3,
+        y.wrapping_add(Y[i]) & mask,
+        1,
+    );
+    execute(
+        game,
+        hooks,
+        (x.wrapping_add(X[i + 1]) & mask) >> 3,
+        y.wrapping_add(Y[i + 1]) & mask,
+        2,
+    );
+}
+
+pub fn nudge_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, speed: i8) {
+    const YO: [i8; 4] = [8, 23, 16, 16];
+    const XO: [i8; 4] = [8, 8, 0, 15];
+    let vertical = game.hero().moves_towards & 2 != 0;
+    let which = if vertical {
+        if (game.hero().y as u8) < 0x80 { 1 } else { 0 }
+    } else if (game.hero().x as u8) < 0x80 {
+        3
+    } else {
+        2
+    };
+    reset_state(game);
+    let mask = game.room().tile_mask;
+    let x = (game.hero().x.wrapping_add_signed(i16::from(XO[which])) & mask) >> 3;
+    let y = game.hero().y.wrapping_add_signed(i16::from(YO[which])) & mask;
+    execute(game, hooks, x, y, 1);
+    let first = (game.work().walls | u16::from(game.ground().ledge_up)) & 3;
+    let second = (game.ground().ledge_across | game.ground().ledge_corner) & 0x33;
+    if first == 0 && second == 0 {
+        return;
+    }
+    let place = game.hero_mut().place_mut(vertical);
+    *place = place.wrapping_sub(speed as i16 as u16);
+}
+
+pub fn sword_swing_deep_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, doorway: u8) {
+    const X: [i8; 4] = [8, 8, -1, 16];
+    const Y: [i8; 4] = [-1, 24, 16, 16];
+    reset_state(game);
+    let i = usize::from(doorway.wrapping_sub(1).wrapping_mul(2));
+    assert!(i + 1 < X.len());
+    let mask = game.room().tile_mask;
+    let lx = game.hero().x;
+    let ly = game.hero().y;
+    let x0 = (lx.wrapping_add_signed(i16::from(X[i])) & mask) >> 3;
+    let x1 = (lx.wrapping_add_signed(i16::from(X[i + 1])) & mask) >> 3;
+    let y0 = ly.wrapping_add_signed(i16::from(Y[i])) & mask;
+    let y1 = ly.wrapping_add_signed(i16::from(Y[i + 1])) & mask;
+    execute(game, hooks, x0, y0, 1);
+    execute(game, hooks, x1, y1, 2);
+}
+
+/// Forgets what the hero stands on and touches, before it is looked up again.
+pub fn reset_state(game: &mut Game<'_>) {
+    game.work_mut().slopes = 0;
+    game.work_mut().walls = 0;
+    let ground = game.ground_mut();
+    *ground = Ground {
+        diagonal_side: ground.diagonal_side,
+        kind: ground.kind,
+        number: ground.number,
+        secret: ground.secret,
+        nearby: ground.nearby,
+        nearby_right: ground.nearby_right,
+        pushed_against: ground.pushed_against,
+        probes: ground.probes,
+        ..Ground::default()
+    };
+}
+
+pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16, bits: u16) {
+    let indoors = game.scene().indoors != 0;
+    let (mut tile, offset) = if indoors {
+        game.hero_mut().forced_direction &= 0xff;
+        let offset = (y & !7)
+            .wrapping_mul(8)
+            .wrapping_add(x & 63)
+            .wrapping_add(if game.hero().layer != 0 { 0x1000 } else { 0 });
+        let offset = usize::from(offset);
+        let tile = DungeonAttributes::read(game, TileWordIndex::new(offset));
+        game.hero_mut().tile_below = tile;
+        (tile, offset)
+    } else {
+        (overworld_tile_attribute(game, hooks, x, y), 0)
+    };
+    if game.hero().walks_through_walls != 0 {
+        tile = 0;
+    }
+    execute_inner(game, tile, offset, bits, indoors);
+}
+
+pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16, indoors: bool) {
+    if game.hero().walks_through_walls != 0 {
+        tile = 0;
+    }
+    match tile {
+        0x00
+        | 0x05..=0x07
+        | 0x14..=0x17
+        | 0x21
+        | 0x23..=0x25
+        | 0x38..=0x3c
+        | 0x41
+        | 0x45
+        | 0x47
+        | 0x49
+        | 0x5e..=0x5f
+        | 0x61..=0x62
+        | 0x64..=0x66
+        | 0xa6..=0xa7
+        | 0xbe..=0xbf
+        | 0xd0..=0xef => {
+            if !indoors {
+                game.ground_mut().plain |= bits;
+            }
+        }
+        0x01..=0x03 | 0x26 | 0x43 => game.work_mut().walls |= bits,
+        0x6c..=0x6f => {
+            if indoors {
+                game.work_mut().walls |= bits;
+            } else {
+                game.ground_mut().plain |= bits;
+            }
+        }
+        0x04 => {
+            if indoors {
+                game.work_mut().walls |= bits;
+            } else {
+                game.ground_mut().grass |= bits;
+            }
+        }
+        0x0b => {
+            if indoors {
+                game.work_mut().walls |= bits;
+            } else {
+                game.ground_mut().number = u16::from(tile);
+                game.ground_mut().deep_water |= bits << 4;
+            }
+        }
+        0x08 => game.ground_mut().deep_water |= bits,
+        0x09 => game.ground_mut().shallow_water |= bits,
+        0x0a => game.ground_mut().plain |= bits,
+        0x0c => game.ground_mut().moving_floor |= bits,
+        0x0d => {
+            if game.menu().is_blocked == 0 && game.room().progress & 0x8000 == 0 {
+                game.ground_mut().spike_floor |= (bits << 4) as u8;
+            }
+        }
+        0x0e => game.ground_mut().ice |= bits,
+        0x0f => game.ground_mut().ice |= bits << 4,
+        0x10..=0x13 => {
+            game.work_mut().slopes |= bits;
+            game.ground_mut().diagonal_side = [4, 0, 6, 2][usize::from(tile & 3)];
+        }
+        0x18..=0x1b => {
+            game.ground_mut().diagonal |= bits;
+            game.work_mut().slopes |= bits;
+            game.ground_mut().diagonal_side = [4, 0, 6, 2][usize::from(tile & 3)];
+        }
+        0x1c => game.ground_mut().water_stairs |= bits,
+        0x1d..=0x1f => {
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().inner_stairs |= bits;
+            game.ground_mut().stairs |= bits as u8;
+        }
+        0x20 | 0xb0..=0xbd => {
+            if game.hero().on_platform == 0 {
+                game.ground_mut().pit |= bits as u8;
+            }
+        }
+        0x22 | 0x30..=0x37 => game.ground_mut().stairs |= bits as u8,
+        0x27 => {
+            game.work_mut().walls |= bits;
+            game.ground_mut().misc |= bits;
+        }
+        0x28 => {
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_across |= bits as u8;
+        }
+        0x29 => {
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_across |= (bits << 4) as u8;
+        }
+        0x2a..=0x2b => {
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_up |= bits as u8;
+        }
+        0x2c | 0x2e => {
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_up |= (bits << 4) as u8;
+        }
+        0x2d | 0x2f => {
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_down_side |= bits as u8;
+        }
+        0x3d..=0x3f => {
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().inner_stairs |= bits << 4;
+            game.ground_mut().stairs |= bits as u8;
+        }
+        0x40 => game.ground_mut().grass |= bits,
+        0x44 => {
+            if game.menu().is_blocked == 0 && game.room().progress & 0x8000 == 0 {
+                game.ground_mut().spikes |= bits as u8;
+            } else {
+                game.work_mut().walls |= bits;
+            }
+        }
+        0x46 => {
+            game.ground_mut().spike_floor |= bits as u8;
+            game.work_mut().walls |= bits;
+        }
+        0x48 | 0x4a => {
+            game.ground_mut().rubble |= bits;
+            game.ground_mut().plain |= bits;
+        }
+        0x4b => game.ground_mut().grass |= bits << 4,
+        0x50..=0x56 => {
+            const ORDER: [u8; 7] = [0x54, 0x52, 0x50, 0x51, 0x53, 0x55, 0x56];
+            let i = ORDER
+                .iter()
+                .rposition(|&v| v == tile)
+                .expect("liftable tile");
+            if matches!(tile, 0x50 | 0x51) {
+                game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
+            }
+            game.ground_mut().readable |= bits;
+            game.hero_mut().found_lift_kind = (i * 2) as u8;
+            game.work_mut().walls |= bits;
+            game.ground_mut().misc |= bits;
+        }
+        0x57 => {
+            game.work_mut().walls |= bits;
+            game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
+        }
+        0x58..=0x5d => {
+            game.ground_mut().misc |= bits;
+            game.ground_mut().number = u16::from(tile);
+            let loc = game.room().chest_places[usize::from(tile - 0x58)];
+            if loc >= 0x8000 {
+                game.work_mut().walls |= bits;
+                game.ground_mut().lock_or_grave |= (bits << 4) as u8;
+                if bits & 2 != 0 {
+                    game.ground_mut().kind = u16::from(tile);
+                }
+            } else {
+                game.ground_mut().chest |= bits;
+                game.work_mut().walls |= bits;
+            }
+        }
+        0x60 => {
+            if indoors {
+                game.ground_mut().misc |=
+                    if DungeonAttributes::read(game, TileWordIndex::new(offset + 64)) == 0x60 {
+                        bits << 8
+                    } else {
+                        bits << 12
+                    };
+            } else {
+                game.ground_mut().plain |= bits;
+            }
+        }
+        0x63 => {
+            game.ground_mut().misc |= bits;
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().chest |= bits;
+            game.work_mut().walls |= bits;
+        }
+        0x67 => {
+            game.work_mut().walls |= bits;
+            game.ground_mut().misc |= bits;
+            game.ground_mut().spikes |= (bits << 4) as u8;
+        }
+        0x68 => game.ground_mut().conveyor |= bits,
+        0x69 => game.ground_mut().conveyor |= bits << 4,
+        0x6a => game.ground_mut().conveyor |= bits << 8,
+        0x6b => game.ground_mut().conveyor |= bits << 12,
+        0x70..=0x7f => {
+            if bits & 2 != 0 {
+                game.ground_mut().replaceable |= 1 << (tile & 0xf);
+            }
+            game.work_mut().walls |= bits;
+            game.ground_mut().misc |= bits;
+        }
+        0x80..=0x81 | 0x84..=0x8d => {
+            game.work_mut().walls |= bits << 4;
+            game.ground_mut().door_side = u16::from(2 * (tile & 1));
+        }
+        0x82..=0x83 => {
+            game.work_mut().walls |= (bits << 4) | (bits << 8);
+            game.ground_mut().door_side = u16::from(2 * (tile & 1));
+        }
+        0x8e..=0x8f => {
+            game.work_mut().walls |= bits << 4;
+            game.ground_mut().breaks_when_run_into |= bits as u8;
+            game.ground_mut().door_side = 0;
+        }
+        0x90..=0x97 => door(game, tile, bits, 1, true),
+        0x98..=0x9f | 0xa8..=0xaf => door(game, tile, bits, 3, true),
+        0xa0..=0xa1 | 0xa4..=0xa5 => door(game, tile, bits, 2, false),
+        0xa2..=0xa3 => door(game, tile, bits, 2, true),
+        0xc0..=0xcf => {
+            game.work_mut().walls |= bits;
+            game.ground_mut().misc |= bits;
+        }
+        0xf0..=0xff => {
+            game.work_mut().walls |= bits;
+            game.ground_mut().misc |= bits << 4;
+        }
+        0x42 => {
+            if !indoors {
+                game.ground_mut().lock_or_grave |= bits as u8;
+                game.work_mut().walls |= bits;
+            }
+        }
+        0x4c..=0x4d => {
+            if !indoors {
+                game.ground_mut().number = u16::from(tile);
+                game.ground_mut().ledge_corner |= bits as u8;
+            }
+        }
+        0x4e..=0x4f => {
+            if !indoors {
+                game.ground_mut().number = u16::from(tile);
+                game.ground_mut().ledge_corner |= (bits << 4) as u8;
+            }
+        }
+    }
+}
+
+fn door(game: &mut Game<'_>, tile: u8, bits: u16, flags: u8, shutter: bool) {
+    game.room_mut().turns_around = flags;
+    game.work_mut().walls |= (bits << 4) | if shutter { bits << 8 } else { 0 };
+    game.ground_mut().door_side = u16::from(2 * (tile & 1));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game_state::GameState;
+    struct Hooks {
+        map8: u16,
+        attr: u8,
+    }
+    impl TileDetectHooks for Hooks {
+        fn map16_to_map8(&self, _: usize) -> u16 {
+            self.map8
+        }
+        fn map8_to_tile_attr(&self, _: usize) -> u8 {
+            self.attr
+        }
+        fn ancilla_x(&self, _: &Game<'_>, _: usize) -> u16 {
+            0
+        }
+        fn ancilla_y(&self, _: &Game<'_>, _: usize) -> u16 {
+            0
+        }
+    }
+    #[test]
+    fn representative_tile_outputs_match_c() {
+        let cases = [
+            (0x01, false, (at::WORK + 14), 2),
+            (0x08, true, at::TILEDETECT_DEEPWATER, 2),
+            (0x0f, true, at::TILEDETECT_ICY_FLOOR, 0x20),
+            (0x18, true, at::TILEDETECT_DIAGONAL_TILE, 2),
+            (0x29, true, at::TILEDETECT_VERTICAL_LEDGE, 0x20),
+            (0x4b, false, at::TILEDETECT_THICK_GRASS, 0x20),
+            (0x69, true, at::TILEDETECT_VAR4, 0x20),
+            (0x6a, true, at::TILEDETECT_VAR4, 0x200),
+            (0x6b, true, at::TILEDETECT_VAR4, 0x2000),
+            (0xf0, true, at::TILEDETECT_MISC_TILES, 0x20),
+        ];
+        for (tile, indoors, address, expected) in cases {
+            let mut bytes = GameState::default();
+            let mut game = Game::new(&mut bytes);
+            execute_inner(&mut game, tile, 0, 2, indoors);
+            assert_eq!(game.get_u16(address), expected, "tile {tile:#04x}");
+        }
+    }
+    #[test]
+    fn slope_and_door_quirks_are_preserved() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        execute_inner(&mut game, 0x11, 0, 4, true);
+        assert_eq!(game.work().slopes, 4);
+        assert_eq!(game.ground().diagonal_side, 0);
+        execute_inner(&mut game, 0x99, 0, 2, true);
+        assert_eq!(game.room().turns_around, 3);
+        assert_eq!(game.work().walls, 0x220);
+        assert_eq!(game.ground().door_side, 2);
+    }
+    #[test]
+    fn overworld_slope_attribute_inherits_map8_flip_bit() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        game.area_mut().mask_x = 0;
+        game.area_mut().mask_y = 0;
+        assert_eq!(
+            overworld_tile_attribute(
+                &game,
+                &Hooks {
+                    map8: 0x4000,
+                    attr: 0x10
+                },
+                0,
+                0
+            ),
+            0x11
+        );
+    }
+
+    #[test]
+    fn indoor_layer_selection_and_signed_door_nudge_match_c() {
+        let mut bytes = GameState::default();
+        let mut game = Game::new(&mut bytes);
+        let hooks = Hooks { map8: 0, attr: 1 };
+        game.scene_mut().indoors = 1;
+        game.tiles_mut().kinds[0] = 0x08;
+        game.tiles_mut().kinds[0x1000] = 0x09;
+        game.hero_mut().layer = 1;
+        execute(&mut game, &hooks, 0, 0, 1);
+        assert_eq!(game.hero().tile_below, 0x09);
+        assert_eq!(game.ground().shallow_water, 1);
+
+        game.scene_mut().indoors = 0;
+        game.room_mut().tile_mask = 0xffff;
+        game.hero_mut().x = 0x0080;
+        game.hero_mut().y = 0x0080;
+        nudge_in_door(&mut game, &hooks, -1);
+        assert_eq!(game.hero().x, 0x0081);
+    }
+}

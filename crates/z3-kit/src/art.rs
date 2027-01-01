@@ -3,7 +3,7 @@
 use std::sync::{Arc, LazyLock};
 
 use crate::letters::LETTERS;
-use z3_engine::artwork::Image;
+use z3_engine::drawing::artwork::Image;
 
 pub type Color = [u8; 3];
 

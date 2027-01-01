@@ -6,7 +6,7 @@
 
 use super::orbit::{ring, swing};
 use super::{Mind, SERPENT_AIMS};
-use z3_engine::sprite::SpriteHooks;
+use z3_engine::characters::sprite::SpriteHooks;
 
 /// What a quest shows and tells while the king fights.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -3,8 +3,8 @@ use z3_engine::game_state::GameState;
 use z3_engine::quest::Celebration;
 use z3_engine::{
     game::Game,
-    misc::{self, MiscCall, MiscHooks},
-    player::{Player, PlayerRuntime},
+    hero::player::{Player, PlayerRuntime},
+    turn::misc::{self, MiscCall, MiscHooks},
 };
 
 /// The original adventure's story items, which the frozen reference still
@@ -254,7 +254,10 @@ fn frozen_bottle_helper_keeps_all_raw_ids_and_slot_order() {
             }
             let mut new = old.clone();
             super::receipt_frozen::item_receipt_give_bottled_item(&mut Game::new(&mut old), item);
-            z3_engine::inventory_receipt::give_bottled_receipt(&mut Game::new(&mut new), item);
+            z3_engine::hero::inventory_receipt::give_bottled_receipt(
+                &mut Game::new(&mut new),
+                item,
+            );
             assert_eq!(new, old, "item{item} bottlepattern{code}");
         }
     }

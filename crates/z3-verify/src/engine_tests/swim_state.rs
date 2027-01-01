@@ -2,7 +2,7 @@ use crate::mapping::{OriginalAccess, OriginalImage, OriginalPlace};
 use z3_engine::fields::{self as at};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::swim_state::*;
+use z3_engine::hero::swim_state::*;
 
 #[test]
 fn all_six_fields_exhaustive_little_endian_codec_and_live_byte_aliases() {

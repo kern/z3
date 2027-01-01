@@ -1188,7 +1188,7 @@ const LEGEND_3: [u8; 266] = [
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_engine::cel::CelEnt;
+    use z3_engine::drawing::cel::CelEnt;
     use z3_snes::{dma::Dma, ppu::Ppu};
     use z3_verify::console::console_screen::ConsoleScreen;
     use z3_verify::mapping::{OriginalImage, OriginalPlace};

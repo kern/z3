@@ -47,7 +47,7 @@ impl<'a> Player<'a> {
 
     pub fn step(&mut self, turn: Turn, messages: &MessagingAssets<'_>) {
         let assets = self.services.assets;
-        let uploads = z3_engine::publish::screen_assets(assets);
+        let uploads = z3_engine::drawing::publish::screen_assets(assets);
         match turn {
             Turn::Recorded => {
                 run_integrated_core_frame(

@@ -10,9 +10,9 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
-use z3_engine::cues::Cue;
+use z3_engine::drawing::publish::SoundPlayer;
 use z3_engine::game::Game;
-use z3_engine::publish::SoundPlayer;
+use z3_engine::sound::cues::Cue;
 use z3_engine::sound::{SoundOutput, SoundPort, Soundtrack};
 use z3_synth::{Line, Synth};
 

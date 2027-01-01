@@ -3,7 +3,7 @@
 //! what they do; this module keeps them and [`looks`](crate::looks) shows them.
 
 use z3_engine::game_state::GameState;
-use z3_engine::land::WidePlace;
+use z3_engine::overworld::land::WidePlace;
 
 /// The numbers from here on are for things.
 const FIRST: u64 = 1 << 20;

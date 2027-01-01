@@ -1,7 +1,7 @@
 use super::Mind;
-use z3_engine::numbers::Amount;
-use z3_engine::sprite::SpriteHooks;
-use z3_engine::sprite_state::SpriteField;
+use z3_engine::characters::sprite::SpriteHooks;
+use z3_engine::characters::sprite_state::SpriteField;
+use z3_engine::state::numbers::Amount;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Lies there, blinks and vanishes, or is taken.

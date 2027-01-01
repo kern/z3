@@ -2,8 +2,8 @@
 //! at him.
 
 use super::Mind;
-use z3_engine::sprite::{Sprite, SpriteHitBox, SpriteHooks};
-use z3_engine::sprite_state::SpriteField;
+use z3_engine::characters::sprite::{Sprite, SpriteHitBox, SpriteHooks};
+use z3_engine::characters::sprite_state::SpriteField;
 
 /// What a quest shows and tells while the warlock fights.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

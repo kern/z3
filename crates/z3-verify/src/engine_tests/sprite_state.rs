@@ -1,7 +1,7 @@
 use crate::mapping::{OriginalAccess, OriginalImage};
+use z3_engine::characters::sprite_state::*;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::sprite_state::*;
 
 #[test]
 fn action_delay_tick_preserves_other_fields_and_slots() {

@@ -1,6 +1,6 @@
 use crate::mapping::OriginalImage;
+use z3_engine::drawing::load_gfx::*;
 use z3_engine::game_state::GameState;
-use z3_engine::load_gfx::*;
 
 struct RawAssets(Vec<u8>);
 
@@ -38,7 +38,7 @@ fn uploads_preserve_exact_planes_and_only_the_observable_high_scratch() {
                     expected_memory[0xc0 + (7 - row) * 2] = 0;
                 }
             }
-            let mut canvas = vec![0xbeef; z3_engine::screen::PICTURE_WORDS];
+            let mut canvas = vec![0xbeef; z3_engine::drawing::screen::PICTURE_WORDS];
             GraphicsUpload {
                 memory: &mut memory,
                 canvas: &mut canvas,

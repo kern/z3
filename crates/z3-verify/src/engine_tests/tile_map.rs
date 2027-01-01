@@ -1,7 +1,7 @@
 use crate::mapping::OriginalImage;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::tile_map::*;
+use z3_engine::rooms::tile_map::*;
 
 #[test]
 fn edge_and_lower_floor_writes_preserve_the_entire_remaining_image() {

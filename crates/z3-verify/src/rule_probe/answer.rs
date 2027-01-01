@@ -1,8 +1,8 @@
 //! Takes the answers of rules apart, so that one value at a time can be wrong.
 
+use z3_engine::characters::sprite_state::SpriteInitialProperties;
 use z3_engine::characters::*;
 use z3_engine::quest::*;
-use z3_engine::sprite_state::SpriteInitialProperties;
 
 /// An answer made of single values, its leaves.
 pub trait Answer: Sized {

@@ -4,21 +4,21 @@
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
-use z3_engine::artwork::{Depth, Image, Origin, Placed};
-use z3_engine::buttons::Buttons;
-use z3_engine::cel::CelCursor;
+use z3_engine::characters::sprite::Sprite;
+use z3_engine::characters::sprite_state::SpriteInitialProperties;
 use z3_engine::content::{ContentPack, POINTER, POINTER_MESSAGES};
-use z3_engine::cues::Cue;
-use z3_engine::frame_support::main_show_text_message;
+use z3_engine::drawing::artwork::{Depth, Image, Origin, Placed};
+use z3_engine::drawing::cel::CelCursor;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::integration::{IntegratedGame, NativeGameServices};
-use z3_engine::land::{Arrival, TILE_SIZE, TilePlace, WidePlace};
-use z3_engine::numbers::Amount;
 use z3_engine::overworld::decompress_enemy_damage_subclasses;
+use z3_engine::overworld::land::{Arrival, TILE_SIZE, TilePlace, WidePlace};
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite::Sprite;
-use z3_engine::sprite_state::SpriteInitialProperties;
+use z3_engine::sound::cues::Cue;
+use z3_engine::state::numbers::Amount;
+use z3_engine::turn::buttons::Buttons;
+use z3_engine::turn::frame_support::main_show_text_message;
+use z3_engine::turn::integration::{IntegratedGame, NativeGameServices};
 
 use crate::art::{self, Color};
 use crate::blank::plain_content;
@@ -461,7 +461,7 @@ fn show_posed_hero(state: &mut GameState, hero: &Hero) {
     // The first piece is in front.
     for index in (first..first + HERO_PIECES).rev() {
         let piece = CelCursor::from_index(index).read(&game);
-        let beyond = z3_engine::cel::size(&game, index);
+        let beyond = z3_engine::drawing::cel::size(&game, index);
         if piece.y >= 0xf0 {
             continue;
         }

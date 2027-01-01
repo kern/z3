@@ -1,9 +1,9 @@
 use crate::mapping::{OriginalImage, OriginalPlace};
+use z3_engine::characters::sprite::*;
+use z3_engine::characters::sprite_state::layout::*;
 use z3_engine::fields::{self as at};
 use z3_engine::game_state::GameState;
-use z3_engine::sprite::*;
-use z3_engine::sprite_state::layout::*;
-use z3_engine::{cel, game::Game};
+use z3_engine::{drawing::cel, game::Game};
 
 struct Hooks;
 
@@ -52,7 +52,10 @@ fn garnish_screen_flash_precedes_gate_and_expiry_keeps_full_memory() {
         let mut bytes = GameState::default();
         bytes.legacy_write(0xfa0, 0xa5);
         let mut expected = bytes.clone();
-        expected.legacy_write(z3_engine::garnish_state::ACTIVE_MARKER.address(), marker);
+        expected.legacy_write(
+            z3_engine::characters::garnish_state::ACTIVE_MARKER.address(),
+            marker,
+        );
         expected.legacy_write(0x1f800 + 29, if marker == 0 { 5 } else { 0 });
         expected.legacy_write(0x1f90e + 29, if marker == 0 { 1 } else { 0 });
         if marker != 0 {

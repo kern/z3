@@ -3,11 +3,11 @@
 //! A quest says who, lets them [stand](Partner::waits) somewhere until the hero
 //! talks to them, and [runs](Partner::run) them from then on.
 
-use z3_engine::artwork::Image;
-use z3_engine::bodies::{Facing, Gait};
+use z3_engine::characters::bodies::{Facing, Gait};
+use z3_engine::drawing::artwork::Image;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::WidePlace;
+use z3_engine::overworld::land::WidePlace;
 use z3_engine::scenes::QuestScenes;
 
 use std::sync::{Arc, OnceLock};

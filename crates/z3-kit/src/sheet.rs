@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
 
-use z3_engine::artwork::Image;
+use z3_engine::drawing::artwork::Image;
 
 use crate::art;
 use crate::original::{DUNGEONS, Original, poses, recipe};
@@ -545,7 +545,7 @@ impl Artwork {
     /// # Errors
     /// Says what is wrong with the file.
     pub fn use_zspr(&mut self, file: &[u8]) -> Result<(), String> {
-        use z3_engine::hero_file::parse_link_graphics;
+        use z3_engine::hero::hero_file::parse_link_graphics;
         let mut tiles = vec![0; POSES.0 * POSES.1 / 2];
         let (mut colors, mut gloves) = ([0; 150], [0; 4]);
         parse_link_graphics(file, &mut tiles, &mut colors, &mut gloves)

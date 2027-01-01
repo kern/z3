@@ -1,8 +1,8 @@
 use crate::mapping::OriginalImage;
-use z3_engine::canvas::Canvas;
+use z3_engine::drawing::canvas::Canvas;
+use z3_engine::drawing::publish::*;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::publish::*;
 
 fn assets() -> ScreenAssets<'static> {
     static EMPTY: [u8; 0] = [];

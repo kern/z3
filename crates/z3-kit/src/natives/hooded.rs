@@ -2,8 +2,8 @@
 //! alone.
 
 use super::Mind;
+use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::fields as at;
-use z3_engine::sprite::SpriteHooks;
 
 /// What a quest shows and tells while the hooded one fights.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

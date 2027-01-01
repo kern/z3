@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use z3_engine::artwork::Image;
-use z3_engine::screen::Margins;
+use z3_engine::drawing::artwork::Image;
+use z3_engine::drawing::screen::Margins;
 use z3_kit::files::{Wish, read_png, write_png};
 use z3_kit::sheet::{Artwork, POSES};
 use z3_quests::shelf::{SHELF, Session, choose};

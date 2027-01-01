@@ -73,7 +73,7 @@ pub fn main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             &mut native,
             input,
             run_what,
-            z3_engine::publish::screen_assets(&assets),
+            z3_engine::drawing::publish::screen_assets(&assets),
             assets.bytes(0),
             &assets,
             &messaging_assets,

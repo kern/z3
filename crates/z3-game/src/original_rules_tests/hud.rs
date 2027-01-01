@@ -37,7 +37,7 @@ fn menu_tile(game: &Game<'_>, index: usize) -> u16 {
 const fn hud_xy(x: usize, y: usize) -> usize {
     x + y * 32
 }
-use z3_engine::hud::*;
+use z3_engine::menus::hud::*;
 
 #[derive(Default)]
 struct TestRuntime(Vec<HudRenderOp>);

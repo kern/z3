@@ -5,8 +5,8 @@
 
 use super::places::Places;
 use super::{Mind, trails};
+use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::fields as at;
-use z3_engine::sprite::SpriteHooks;
 
 /// What a quest shows while one of the heads is there.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

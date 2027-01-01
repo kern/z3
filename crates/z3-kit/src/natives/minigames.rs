@@ -2,9 +2,9 @@
 //! opening chests, and a race.
 
 use super::Mind;
+use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::fields as at;
-use z3_engine::numbers::Amount;
-use z3_engine::sprite::SpriteHooks;
+use z3_engine::state::numbers::Amount;
 
 /// What the host of a game says, and what a round costs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

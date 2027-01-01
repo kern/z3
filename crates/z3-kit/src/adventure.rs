@@ -6,10 +6,10 @@
 
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::integration::IntegratedGame;
-use z3_engine::land::{Arrival, Land, TilePlace};
-use z3_engine::numbers::{Amount, Limits};
+use z3_engine::overworld::land::{Arrival, Land, TilePlace};
 use z3_engine::scenes::QuestScenes;
+use z3_engine::state::numbers::{Amount, Limits};
+use z3_engine::turn::integration::IntegratedGame;
 
 use crate::dungeon::{self, Dungeons};
 use crate::foes::Foes;

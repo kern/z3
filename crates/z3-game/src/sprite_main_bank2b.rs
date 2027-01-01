@@ -16,9 +16,9 @@ use crate::sprite::SpriteHitBox;
 use crate::sprite_state::SpriteField;
 use crate::story_state::StoryAccess;
 use crate::{cel, game::Game};
+use z3_engine::characters::sprite::Sprite;
 use z3_engine::hero::Hero;
-use z3_engine::numbers::Amount;
-use z3_engine::sprite::Sprite;
+use z3_engine::state::numbers::Amount;
 use z3_kit::natives::Warlock;
 use z3_kit::natives::minigames::Game as ChestGame;
 use z3_kit::natives::{Mind, orbit::swing};
@@ -26,7 +26,7 @@ use z3_kit::shop::{Deal, deal};
 
 pub type DrawPiece = (i8, i8, u16, u8);
 
-pub trait SpriteMainBank2bRuntime: z3_engine::sprite::SpriteHooks {
+pub trait SpriteMainBank2bRuntime: z3_engine::characters::sprite::SpriteHooks {
     fn random(&mut self, _game: &mut Game<'_>) -> u8 {
         0
     }
@@ -1024,7 +1024,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         cel::write(
             self.game,
             cel::current_index(self.game),
-            z3_engine::cel::CelEnt {
+            z3_engine::drawing::cel::CelEnt {
                 x: (x as u8).wrapping_add_signed(X[d]),
                 y: y as u8,
                 charnum: 0xae,
@@ -4398,7 +4398,7 @@ mod tests {
     use crate::boss_state::*;
 
     struct Rt;
-    impl z3_engine::sprite::SpriteHooks for Rt {}
+    impl z3_engine::characters::sprite::SpriteHooks for Rt {}
     impl SpriteMainBank2bRuntime for Rt {}
     fn with_bank(f: impl FnOnce(&mut SpriteMainBank2b<'_, '_, Rt>)) {
         let mut bytes = crate::new_memory();

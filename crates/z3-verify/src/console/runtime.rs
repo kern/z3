@@ -1,10 +1,10 @@
 //! Top-level deterministic runtime control translated from `zelda_rtl.c`.
 
 use crate::mapping::{OriginalImage, OriginalPlace};
+use z3_engine::drawing::screen::{MAP_MODE_ZOOMS1, MAP_MODE_ZOOMS2, Margins};
 use z3_engine::fields::{self as at, Field};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::screen::{MAP_MODE_ZOOMS1, MAP_MODE_ZOOMS2, Margins};
 use z3_engine::turn::{Schedule, TurnSteps, possible_buttons, run_steps};
 mod recorder;
 pub use crate::console::snapshot::{LEGACY_SNAPSHOT_LEN, LegacySnapshotError};

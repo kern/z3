@@ -2,14 +2,14 @@
 //! the turning solids, and the console's end-of-frame work.
 
 use crate::console::console_screen::ConsoleScreen;
-use z3_engine::assets::RuntimeAssets;
+use z3_engine::content::assets::RuntimeAssets;
+pub use z3_engine::drawing::publish::screen_assets;
+use z3_engine::drawing::publish::{PublishError, ScreenAssets, finish_turn};
+use z3_engine::drawing::screen::Screen;
 use z3_engine::game::Game;
-use z3_engine::integration::GameServices;
-use z3_engine::messaging::MessagingAssets;
-pub use z3_engine::publish::screen_assets;
-use z3_engine::publish::{PublishError, ScreenAssets, finish_turn};
-use z3_engine::screen::Screen;
+use z3_engine::menus::messaging::MessagingAssets;
 use z3_engine::sound::SoundOutput;
+use z3_engine::turn::integration::GameServices;
 use z3_engine::turn::{Machine, Schedule, Turn};
 
 /// The console as the engine's [`Machine`].

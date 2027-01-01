@@ -15,8 +15,8 @@ use crate::pond_scenes::PondScenes;
 use crate::scene_data::Opening;
 use crate::sprite::{PrepCelCoordsRet, Sprite, SpriteSpawnInfo};
 use crate::{overworld_scenes, tagalong};
-use z3_engine::native_services::NoGfxHooks;
 use z3_engine::scenes::QuestScenes;
+use z3_engine::turn::native_services::NoGfxHooks;
 
 /// Results that one step of a character leaves for its next.
 #[derive(Clone, Debug, Default)]

@@ -1,7 +1,7 @@
 //! The only place that knows the original console.
 //!
 //! The engine and the quests describe the game with named fields and draw
-//! through [`z3_engine::screen::Screen`]. This turns that into what the
+//! through [`z3_engine::drawing::screen::Screen`]. This turns that into what the
 //! C version has: its memory image, picture memory and chip registers, line
 //! transfers, end-of-frame uploads, save states and recordings.
 

@@ -5,11 +5,11 @@
 //! somewhere and counts in its own fields. A quest says who appears. One that
 //! is done sets its controller's kind to 0.
 
+use z3_engine::characters::sprite::{Sprite, SpriteHooks, SpriteSpawnInfo};
 use z3_engine::fields::{self as at, Field};
 use z3_engine::game::Game;
-use z3_engine::position::SplitCoordinate;
 use z3_engine::scenes::QuestScenes;
-use z3_engine::sprite::{Sprite, SpriteHooks, SpriteSpawnInfo};
+use z3_engine::state::position::SplitCoordinate;
 
 use crate::stage::Host;
 
@@ -41,7 +41,7 @@ pub trait RoomHooks {
 
 impl<S: QuestScenes> RoomHooks for Host<'_, S> {
     fn random_number(&mut self, game: &mut Game<'_>) -> u8 {
-        z3_engine::misc::get_random_number(game)
+        z3_engine::turn::misc::get_random_number(game)
     }
 
     fn spawn_sprite(
@@ -74,7 +74,7 @@ impl<S: QuestScenes> RoomHooks for Host<'_, S> {
     }
 
     fn calculate_sfx_pan(&mut self, game: &mut Game<'_>, x: u8) -> u8 {
-        z3_engine::misc::calculate_sfx_pan_arbitrary(game, x)
+        z3_engine::turn::misc::calculate_sfx_pan_arbitrary(game, x)
     }
 
     fn queue_sfx2_with_pan(&mut self, game: &mut Game<'_>, sprite: usize, sfx: u8) {

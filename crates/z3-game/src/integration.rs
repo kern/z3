@@ -13,11 +13,11 @@ use crate::{
     misc, overworld,
     select_file::{FileSelect, FileSelectRuntime},
 };
-pub use z3_engine::integration::*;
+pub use z3_engine::turn::integration::*;
 
 /// The engine's shared services, running the original adventure.
 pub type NativeGameServices<'assets> =
-    z3_engine::integration::NativeGameServices<'assets, OriginalScenes>;
+    z3_engine::turn::integration::NativeGameServices<'assets, OriginalScenes>;
 
 /// Main modules that belong to the adventure, with their original numbers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -692,7 +692,7 @@ mod tests {
         .unwrap();
         let assets = RuntimeAssets::parse(&asset_bytes).unwrap();
         let mut services = NativeGameServices::new(&assets);
-        let live_canvas = [0x1111; z3_engine::screen::PICTURE_WORDS];
+        let live_canvas = [0x1111; z3_engine::drawing::screen::PICTURE_WORDS];
         services.sync_canvas(&live_canvas);
 
         let mut bytes = crate::new_memory();
@@ -923,7 +923,7 @@ mod tests {
         ) {
             run_ending_call(runner, game, call);
         }
-        fn sync_canvas(&mut self, canvas: &[u16; z3_engine::screen::PICTURE_WORDS]) {
+        fn sync_canvas(&mut self, canvas: &[u16; z3_engine::drawing::screen::PICTURE_WORDS]) {
             self.latest_canvas_word = canvas[0x800];
         }
         fn set_audio_port0(&mut self, _value: u8) {}
@@ -1246,7 +1246,7 @@ mod tests {
         );
         native.memory.legacy_write(0x94, 7);
         let empty_bg: [&[u8]; 6] = [&[], &[], &[], &[], &[], &[]];
-        let refresh_assets = z3_engine::publish::ScreenAssets {
+        let refresh_assets = z3_engine::drawing::publish::ScreenAssets {
             link_graphics: &[],
             bg_tilemaps: empty_bg,
             light_overworld_tilemap: &[],

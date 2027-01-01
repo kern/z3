@@ -3,8 +3,8 @@
 use super::Mind;
 use super::orbit::swing;
 use super::places::Places;
+use z3_engine::characters::sprite::{Sprite, SpriteHitBox, SpriteHooks};
 use z3_engine::hero::Hero;
-use z3_engine::sprite::{Sprite, SpriteHitBox, SpriteHooks};
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Lets a cloud burst at the place that is looked at now.

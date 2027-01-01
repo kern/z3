@@ -1,6 +1,6 @@
 use crate::mapping::OriginalImage;
+use z3_engine::drawing::load_gfx::*;
 use z3_engine::game_state::GameState;
-use z3_engine::load_gfx::*;
 
 #[test]
 fn default_graphics_preserves_the_c_final_tile_scratch_residue() {

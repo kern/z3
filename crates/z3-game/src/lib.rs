@@ -2,10 +2,12 @@
 //! scenes, items, location rules and story state.
 
 pub use z3_engine::{
-    ancilla, ancilla_state, assets, cel, characters, dungeon, frame_support, game, game_state,
-    garnish_state, history, hud, inventory_receipt, load_gfx, messaging, overlord_state, overworld,
-    player, player_cel, poly, position, quest, screen, sound, sprite, sprite_state, swim_state,
-    tile_detect, tile_map, velocity, world_state,
+    characters, characters::garnish_state, characters::overlord_state, characters::sprite,
+    characters::sprite_state, content::assets, drawing::cel, drawing::load_gfx, drawing::poly,
+    drawing::screen, effects::ancilla, effects::ancilla_state, game, game_state,
+    hero::inventory_receipt, hero::player, hero::player_cel, hero::swim_state, hero::tile_detect,
+    menus::hud, menus::messaging, overworld, overworld::world_state, quest, rooms::dungeon,
+    rooms::tile_map, sound, state::history, state::position, state::velocity, turn::frame_support,
 };
 
 pub mod ancilla_scenes;

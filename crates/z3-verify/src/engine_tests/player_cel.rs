@@ -2,7 +2,7 @@ use crate::mapping::{OriginalImage, OriginalPlace};
 use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::player_cel::*;
+use z3_engine::hero::player_cel::*;
 
 #[test]
 fn sparkle_at_last_entry_returns_one_past_without_advancing_global_pointer() {

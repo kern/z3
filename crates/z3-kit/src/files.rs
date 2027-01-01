@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 
-use z3_engine::artwork::Image;
+use z3_engine::drawing::artwork::Image;
 
 use crate::sheet::Artwork;
 

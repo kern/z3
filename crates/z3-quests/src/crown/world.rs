@@ -4,12 +4,12 @@
 
 use std::sync::LazyLock;
 
-use z3_engine::bodies::Gait;
+use z3_engine::characters::bodies::Gait;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::land::TilePlace;
-use z3_engine::numbers::Amount;
+use z3_engine::overworld::land::TilePlace;
 use z3_engine::scenes::QuestScenes;
+use z3_engine::state::numbers::Amount;
 
 use super::foes::{FOES, FOLK};
 use super::hero::GEAR;

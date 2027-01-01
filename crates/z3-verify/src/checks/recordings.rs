@@ -24,13 +24,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use z3_engine::canvas::Canvas;
+use z3_engine::drawing::canvas::Canvas;
 use z3_engine::fields::{self as at, Field};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::messaging::MessagingAssets;
+use z3_engine::menus::messaging::MessagingAssets;
 use z3_engine::overworld::{OverworldAssets, area_tile};
-use z3_engine::screen::{LayerMap, LineEffect, Margins, View};
+use z3_engine::drawing::screen::{LayerMap, LineEffect, Margins, View};
 use z3_engine::turn::Schedule;
 use z3_game::assets::RuntimeAssets;
 use z3_game::integration::NativeGameServices;
@@ -660,7 +660,7 @@ impl<'a> Stage<'a> {
         self.replaying = run_integrated_core_frame(
             &mut self.native,
             0,
-            z3_engine::publish::screen_assets(assets),
+            z3_engine::drawing::publish::screen_assets(assets),
             assets.bytes(0),
             assets,
             messages,

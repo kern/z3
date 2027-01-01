@@ -1,5 +1,5 @@
 use crate::mapping::{OriginalImage, OriginalPlace};
-use z3_engine::ancilla::*;
+use z3_engine::effects::ancilla::*;
 use z3_engine::fields::{self as at};
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;

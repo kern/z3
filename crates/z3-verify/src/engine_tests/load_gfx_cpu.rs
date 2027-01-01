@@ -1,7 +1,7 @@
 use crate::mapping::{OriginalImage, OriginalPlace};
+use z3_engine::drawing::load_gfx::*;
 use z3_engine::fields::{self as at};
 use z3_engine::game_state::GameState;
-use z3_engine::load_gfx::*;
 
 struct Assets;
 
@@ -22,7 +22,7 @@ impl GfxAssets for Assets {
 }
 
 struct Hooks {
-    canvas: Box<[u16; z3_engine::screen::PICTURE_WORDS]>,
+    canvas: Box<[u16; z3_engine::drawing::screen::PICTURE_WORDS]>,
     calls: Vec<u8>,
 }
 
@@ -69,7 +69,7 @@ fn mirror_callbacks_reenter_cpu_graphics_without_replacing_the_canvas_owner() {
         memory.legacy_write(0x6ba, 31);
         memory.legacy_write(0x10, 21);
         let mut hooks = Hooks {
-            canvas: Box::new([0xface; z3_engine::screen::PICTURE_WORDS]),
+            canvas: Box::new([0xface; z3_engine::drawing::screen::PICTURE_WORDS]),
             calls: Vec::new(),
         };
         let canvas_address = hooks.canvas.as_ptr();

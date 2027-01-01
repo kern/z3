@@ -4,7 +4,7 @@
 
 use std::error::Error;
 
-use z3_engine::assets::RuntimeAssets;
+use z3_engine::content::assets::RuntimeAssets;
 use z3_engine::fields as at;
 use z3_quests::lamp::{Host, content, new_player, next_buttons, progress, run_frame};
 

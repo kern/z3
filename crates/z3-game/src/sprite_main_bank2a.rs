@@ -22,8 +22,8 @@ use crate::sprite_main_bank0::{
     GANON_DRAW_CHARACTER, GANON_DRAW_CHARACTER_2, GANON_DRAW_FLAGS, GANON_DRAW_FLAGS_2,
     GANON_DRAW_X, GANON_DRAW_Y, LARGE_SHADOW_DRAW_DATA,
 };
-use z3_engine::numbers::Amount;
-use z3_engine::sprite::Sprite;
+use z3_engine::characters::sprite::Sprite;
+use z3_engine::state::numbers::Amount;
 use z3_kit::natives::gifts::GreatFish;
 use z3_kit::natives::minigames;
 use z3_kit::natives::trails;
@@ -48,7 +48,7 @@ const DIGGING: minigames::Game = minigames::Game {
     over: 0x18b,
 };
 
-pub trait SpriteMainBank2aRuntime: z3_engine::sprite::SpriteHooks {
+pub trait SpriteMainBank2aRuntime: z3_engine::characters::sprite::SpriteHooks {
     fn direction_to_face_link_with_differences(
         &mut self,
         _game: &mut Game<'_>,

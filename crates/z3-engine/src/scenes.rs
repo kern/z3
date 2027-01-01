@@ -7,7 +7,7 @@
 
 use crate::characters::DeathStart;
 use crate::game::Game;
-use crate::integration::{IntegratedGame, NativeGameServices};
+use crate::turn::integration::{IntegratedGame, NativeGameServices};
 
 pub trait QuestScenes: Default + Sized + 'static {
     /// Work queued until the picture and sound hardware can be reached.

@@ -3,8 +3,8 @@
 //! The state, what is shown and what is heard are in it. The saved games are
 //! not, so that an old snapshot never takes away a newer one.
 
-use z3_engine::canvas::Canvas;
-use z3_engine::screen::{CelList, LayerMap, PICTURE_WORDS, View};
+use z3_engine::drawing::canvas::Canvas;
+use z3_engine::drawing::screen::{CelList, LayerMap, PICTURE_WORDS, View};
 use z3_synth::Synth;
 
 use crate::lines::{LineState, Lines};
