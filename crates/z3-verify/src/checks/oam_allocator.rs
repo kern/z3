@@ -6,10 +6,10 @@ use std::process::{Child, Command, Stdio};
 use z3_game::{
     cel::{REGION_INITIAL_BASES, REGION_LIMITS},
     sprite::{Sprite, SpriteHooks},
-    sprite_main_bank0::SpriteMainBank0Runtime,
-    sprite_main_bank1::SpriteMainBank1Runtime,
-    sprite_main_bank2a::SpriteMainBank2aRuntime,
-    sprite_main_bank2b::SpriteMainBank2bRuntime,
+    folk::FolkRuntime,
+    creatures::CreaturesRuntime,
+    rulers::RulersRuntime,
+    dwellers::DwellersRuntime,
 };
 use z3_verify::image_session::ImageSession;
 use z3_verify::memory::WRAM_SIZE;
@@ -18,10 +18,10 @@ type Error = Box<dyn std::error::Error>;
 
 struct Hooks;
 impl SpriteHooks for Hooks {}
-impl SpriteMainBank0Runtime for Hooks {}
-impl SpriteMainBank1Runtime for Hooks {}
-impl SpriteMainBank2aRuntime for Hooks {}
-impl SpriteMainBank2bRuntime for Hooks {}
+impl FolkRuntime for Hooks {}
+impl CreaturesRuntime for Hooks {}
+impl RulersRuntime for Hooks {}
+impl DwellersRuntime for Hooks {}
 
 #[derive(Clone, Copy, Debug)]
 struct Case {

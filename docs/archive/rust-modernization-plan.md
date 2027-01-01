@@ -183,8 +183,8 @@ Key source entry points are the [RAM accessor](../crates/z3-game/src/ram.rs),
 [asset container](../crates/z3-core/src/assets.rs),
 [runtime asset adapter](../crates/z3-game/src/assets.rs),
 [entity movement](../crates/z3-game/src/ancilla.rs),
-[production composition](../crates/z3-game/src/integration.rs),
-[graphics service borrowing](../crates/z3-game/src/native_services.rs), and
+[production composition](../../crates/z3-game/src/integration.rs),
+[graphics service borrowing](../../crates/z3-game/src/native_services.rs), and
 [snapshot/replay runtime](../crates/z3-game/src/runtime.rs).
 
 ## Architecture to work toward

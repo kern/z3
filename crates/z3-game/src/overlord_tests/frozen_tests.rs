@@ -1,6 +1,6 @@
 use super::{frozen_boss::FrozenBoss, *};
 use crate::game_state::GameState;
-use crate::sprite_main_bank2a::{SpriteMainBank2a, SpriteMainBank2aRuntime};
+use crate::rulers::{Rulers, RulersRuntime};
 use z3_kit::natives::Mind;
 use z3_verify::mapping::{OriginalAccess, OriginalImage};
 
@@ -27,7 +27,7 @@ impl z3_engine::characters::sprite::SpriteHooks for Hooks {
     }
 }
 // The kit asks the engine itself about the hero and where a sound comes from.
-impl SpriteMainBank2aRuntime for Hooks {
+impl RulersRuntime for Hooks {
     fn sfx3_with_pan(&mut self, game: &mut Game<'_>, _: usize, _: u8) {
         self.event(game, 0);
     }
@@ -68,7 +68,7 @@ fn compare(initial: GameState, operation: u8, slot: usize, mutate: bool) {
     }
     {
         let mut game = Game::new(&mut new);
-        let mut bank = SpriteMainBank2a {
+        let mut bank = Rulers {
             game: &mut game,
             runtime: &mut new_hooks,
         };

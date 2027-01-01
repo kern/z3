@@ -1024,11 +1024,11 @@ mod tests {
             self.host_actions.push(NativeHostAction::Scene(next));
         }
     }
-    impl crate::sprite_main_bank0::SpriteMainBank0Runtime for Services {}
-    impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for Services {}
-    impl crate::sprite_main_bank1::SpriteMainBank1Runtime for Services {}
+    impl crate::folk::FolkRuntime for Services {}
+    impl crate::dwellers::DwellersRuntime for Services {}
+    impl crate::creatures::CreaturesRuntime for Services {}
     impl crate::sprite::SpriteHooks for Services {}
-    impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for Services {}
+    impl crate::rulers::RulersRuntime for Services {}
     impl crate::ancilla::AncillaRuntime for Services {}
     impl crate::player_cel::PlayerCelHooks for Services {}
 

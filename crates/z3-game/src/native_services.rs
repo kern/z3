@@ -274,7 +274,7 @@ impl AttractRuntime for NativeGameServices<'_> {
     }
 
     fn guard_handle_all_animation(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: self,
         }
@@ -387,7 +387,7 @@ impl EndingRuntime for NativeGameServices<'_> {
                 crate::dungeon::Dungeon::new(game.bytes_mut(), self).save_dungeon_keys();
             }
             EndingCall::SpriteSpawnBatCrashCutscene => {
-                crate::sprite_main_bank1::SpriteMainBank1 {
+                crate::creatures::Creatures {
                     game,
                     runtime: self,
                 }
@@ -445,7 +445,7 @@ impl EndingRuntime for NativeGameServices<'_> {
     }
 
     fn sprite_active_main(&mut self, game: &mut Game<'_>, k: usize) {
-        crate::sprite_main_bank1::SpriteMainBank1 {
+        crate::creatures::Creatures {
             game,
             runtime: self,
         }
@@ -460,9 +460,7 @@ impl EndingRuntime for NativeGameServices<'_> {
     }
 
     fn cel_allocate_region_a(&mut self, game: &mut Game<'_>, bytes: u8) {
-        crate::sprite_main_bank2a::SpriteMainBank2aRuntime::cel_allocate_region_a(
-            self, game, bytes,
-        );
+        crate::rulers::RulersRuntime::cel_allocate_region_a(self, game, bytes);
     }
 
     fn sprite_get_16_bit_coords(&mut self, game: &mut Game<'_>, k: usize) {

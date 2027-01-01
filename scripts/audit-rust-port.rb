@@ -38,7 +38,7 @@ PAIRS = {
   "c/src/select_file.c" => %w[crates/z3-game/src/select_file.rs],
   "c/src/spc_player.c" => %w[crates/z3-synth/src/spc_player.rs crates/z3-synth/src/spc_player/sfx.rs crates/z3-synth/src/spc_player/sfx_cursor.rs crates/z3-synth/src/spc_player/ram_mapping.rs crates/z3-synth/src/spc_player/phrase_cursor.rs crates/z3-synth/src/spc_player/pattern_cursor.rs crates/z3-synth/src/spc_player/data.rs crates/z3-synth/src/spc_player/upload.rs],
   "c/src/sprite.c" => %w[crates/z3-game/src/garnish_scenes.rs crates/z3-engine/src/characters/sprite.rs crates/z3-engine/src/characters/garnish_state.rs],
-  "c/src/sprite_main.c" => %w[crates/z3-engine/src/characters/sprite_effects.rs crates/z3-game/src/sprite_main_bank0.rs crates/z3-game/src/sprite_main_bank1.rs crates/z3-game/src/sprite_main_bank2a.rs crates/z3-game/src/sprite_main_bank2b.rs crates/z3-engine/src/characters/garnish_state.rs crates/z3-kit/src/natives/orbit.rs crates/z3-kit/src/natives/walkers.rs crates/z3-kit/src/natives/bosses.rs crates/z3-kit/src/natives/warlock.rs crates/z3-kit/src/natives/hooded.rs crates/z3-kit/src/natives/masked.rs crates/z3-kit/src/natives/shelled.rs crates/z3-kit/src/natives/trident.rs crates/z3-kit/src/natives/phantom.rs crates/z3-kit/src/natives/people.rs crates/z3-kit/src/natives/trades.rs crates/z3-kit/src/natives/gifts.rs crates/z3-kit/src/natives/minigames.rs crates/z3-kit/src/natives/ponds.rs],
+  "c/src/sprite_main.c" => %w[crates/z3-engine/src/characters/sprite_effects.rs crates/z3-game/src/folk.rs crates/z3-game/src/creatures.rs crates/z3-game/src/rulers.rs crates/z3-game/src/dwellers.rs crates/z3-engine/src/characters/garnish_state.rs crates/z3-kit/src/natives/orbit.rs crates/z3-kit/src/natives/walkers.rs crates/z3-kit/src/natives/bosses.rs crates/z3-kit/src/natives/warlock.rs crates/z3-kit/src/natives/hooded.rs crates/z3-kit/src/natives/masked.rs crates/z3-kit/src/natives/shelled.rs crates/z3-kit/src/natives/trident.rs crates/z3-kit/src/natives/phantom.rs crates/z3-kit/src/natives/people.rs crates/z3-kit/src/natives/trades.rs crates/z3-kit/src/natives/gifts.rs crates/z3-kit/src/natives/minigames.rs crates/z3-kit/src/natives/ponds.rs],
   "c/src/tagalong.c" => %w[crates/z3-game/src/tagalong.rs],
   "c/src/tile_detect.c" => %w[crates/z3-engine/src/hero/tile_detect.rs],
   # c/src/util.c is left out: strings, arrays and files are what the standard
@@ -95,6 +95,11 @@ EQUIVALENT_NAMES = {
   "TrinexxHeadMult" => "part",
   "TrinexxHeadSin" => "swing",
   "ChainBallMult" => "part",
+  "Kholdstare_CheckCollision" => "ice_eye_bounces",
+  "Leever_StopAttack" => "digger_rests",
+  "Sluggula_SetVelocity" => "slug_goes",
+  "Sprite_ZeroVelocity" => "stand",
+  "Tektite_ResetState" => "strider_rests",
   "ChainChomp_HandleLeash" => "chain_follows",
   "ChainChomp_MoveChain" => "chain_settles",
   "Guard_SetTimerAndAssertTileHitBox" => "guard_wakes",
@@ -599,8 +604,14 @@ def c_functions(path)
   end
 end
 
+# A file and the files it is split into, in the folder of the same name.
+def with_parts(path)
+  parts = Dir["#{path.delete_suffix('/mod.rs').delete_suffix('.rs')}/**/*.rs"]
+  ([path] + parts.reject { |part| part.match?(/tests?\.rs\z|frozen/) }).uniq
+end
+
 def rust_functions(paths)
-  paths.flat_map do |path|
+  paths.flat_map { |path| with_parts(path) }.flat_map do |path|
     next [] unless File.file?(path)
 
     File.read(path).scan(/(?:pub\s+)?(?:const\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/).flatten

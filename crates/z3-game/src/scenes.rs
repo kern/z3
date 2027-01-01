@@ -23,8 +23,8 @@ use z3_engine::turn::native_services::NoGfxHooks;
 pub struct OriginalScenes {
     pub last_sprite_cel: PrepCelCoordsRet,
     pub ending_sprite_cel: PrepCelCoordsRet,
-    pub last_bank1_spawn: Option<(usize, SpriteSpawnInfo)>,
-    pub last_bank2a_spawn: Option<(usize, SpriteSpawnInfo)>,
+    pub last_creature_spawn: Option<(usize, SpriteSpawnInfo)>,
+    pub last_ruler_spawn: Option<(usize, SpriteSpawnInfo)>,
 }
 
 impl QuestScenes for OriginalScenes {
@@ -229,14 +229,14 @@ impl QuestScenes for OriginalScenes {
         slot: usize,
         kind: u8,
     ) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: host,
         }
         .dispatch_prep(slot, kind);
     }
     fn run_sprite(host: &mut NativeGameServices<'_>, game: &mut Game<'_>, slot: usize, kind: u8) {
-        crate::sprite_main_bank0::SpriteMainBank0 {
+        crate::folk::Folk {
             game,
             runtime: host,
         }
@@ -357,7 +357,7 @@ impl QuestScenes for OriginalScenes {
         };
     }
     fn release_bee(host: &mut NativeGameServices<'_>, game: &mut Game<'_>, index: usize) -> bool {
-        crate::sprite_main_bank2b::SpriteMainBank2b {
+        crate::dwellers::Dwellers {
             game,
             runtime: host,
         }
