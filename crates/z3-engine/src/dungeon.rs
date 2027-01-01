@@ -442,7 +442,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn object_chest_platform_helper(&mut self, src: &[u16], mut destination: usize) {
         assert!(src.len() >= 19);
         self.set_bg2(destination, src[0]);
-        let width = usize::from(self.game.get_u8(at::DUNG_DRAW_WIDTH_INDICATOR));
+        let width = usize::from(self.game.room().object_width.to_le_bytes()[0]);
         for _ in 0..width {
             self.set_bg2(destination + 1, src[3]);
             destination += 1;
@@ -461,7 +461,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn object_hole(&mut self, src: &[u16], destination: Field) {
         self.object_size_a_to_a_plus15(4);
-        let width = usize::from(self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR));
+        let width = usize::from(self.game.room().object_width);
         assert!(!src.is_empty());
         for row in 0..width {
             self.object_fill_nx1(width, src[0], destination + xy(0, row) * 2);
@@ -519,7 +519,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn object_table_helper(&mut self, src: &[u16], mut dst: Field) {
         assert!(src.len() >= 4);
-        let width = usize::from(self.game.get_u8(at::DUNG_DRAW_WIDTH_INDICATOR));
+        let width = usize::from(self.game.room().object_width.to_le_bytes()[0]);
         self.w16(dst, src[0]);
         for _ in 0..width {
             self.w16(dst + 2, src[1]);
@@ -592,7 +592,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .hooks
             .dungeon_object_data(usize::from(parameter) / 2)
             .to_vec();
-        let width = |this: &Self| usize::from(this.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR));
+        let width = |this: &Self| usize::from(this.game.room().object_width);
         match index {
             0x00 | 0xb8 | 0xb9 => {
                 self.room_draw_get_object_size_1to15or32();
@@ -662,11 +662,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
             }
             0x21 => {
-                let count = (self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 2
-                    | self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR))
-                    * 2
-                    + 1;
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, count);
+                let count =
+                    (self.game.room().object_width << 2 | self.game.room().object_height) * 2 + 1;
+                self.game.room_mut().object_width = count;
                 self.room_draw_1x3_rightwards(2, &source, dst);
                 dst += 4;
                 for _ in 0..count {
@@ -795,8 +793,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x47 => {
                 self.room_draw_get_object_size_1to16();
-                let count = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 1;
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, count);
+                let count = self.game.room().object_width << 1;
+                self.game.room_mut().object_width = count;
                 self.room_draw_draw_object_2x2_and1(&source, dst);
                 dst += 2;
                 for _ in 0..count {
@@ -807,8 +805,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x48 => {
                 self.room_draw_get_object_size_1to16();
-                let count = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 1;
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, count);
+                let count = self.game.room().object_width << 1;
+                self.game.room_mut().object_width = count;
                 self.room_draw_1x3_rightwards(1, &source, dst);
                 dst += 2;
                 for _ in 0..count {
@@ -829,8 +827,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x4c => {
                 self.room_draw_get_object_size_1to16();
-                let count = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 1;
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, count);
+                let count = self.game.room().object_width << 1;
+                self.game.room_mut().object_width = count;
                 self.room_draw_rightward_bar_segment(&source, dst);
                 dst += 2;
                 for _ in 0..count {
@@ -862,8 +860,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x5d => {
                 self.room_draw_get_object_size_1to16();
-                let count = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) + 1;
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, count);
+                let count = self.game.room().object_width + 1;
+                self.game.room_mut().object_width = count;
                 self.room_draw_1x3_rightwards(2, &source, dst);
                 dst += 4;
                 for _ in 0..count {
@@ -1010,8 +1008,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x7c => {
                 self.room_draw_get_object_size_1to16();
-                let count = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) + 1;
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, count);
+                let count = self.game.room().object_width + 1;
+                self.game.room_mut().object_width = count;
                 for _ in 0..count {
                     self.w16(dst, source[0]);
                     dst += 128;
@@ -1070,8 +1068,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x8f => {
                 self.object_size_a_to_a_plus15(2);
-                let count = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 1;
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, count);
+                let count = self.game.room().object_width << 1;
+                self.game.room_mut().object_width = count;
                 self.w16(dst, source[0]);
                 self.w16(dst + 2, source[1]);
                 for _ in 0..count {
@@ -1155,8 +1153,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0xc0 | 0xc2 => {
                 let tile = source[0];
-                for by in 0..=usize::from(self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)) {
-                    for bx in 0..=usize::from(self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)) {
+                for by in 0..=usize::from(self.game.room().object_height) {
+                    for bx in 0..=usize::from(self.game.room().object_width) {
                         for y in 0..4 {
                             for x in 0..4 {
                                 self.w16(dst + xy(bx * 4 + x, by * 4 + y) * 2, tile);
@@ -1166,18 +1164,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
             }
             0xc1 => {
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(4);
-                let object_height = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
-                    .wrapping_add(1);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game
-                    .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, object_height);
+                let object_width = self.game.room().object_width.wrapping_add(4);
+                let object_height = self.game.room().object_height.wrapping_add(1);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = object_height;
                 let origin = dst;
                 self.room_draw_1x3_rightwards(3, &source, dst);
                 dst += 6;
@@ -1214,18 +1204,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.room_draw_rightwards_2x2(&overlay, overlay_dst);
             }
             0xc3 | 0xd7 => {
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(1);
-                let object_height = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
-                    .wrapping_add(1);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game
-                    .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, object_height);
+                let object_width = self.game.room().object_width.wrapping_add(1);
+                let object_height = self.game.room().object_height.wrapping_add(1);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = object_height;
                 for _ in 0..object_height {
                     for bx in 0..object_width {
                         for y in 0..3 {
@@ -1236,63 +1218,44 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     }
                     dst += 384;
                 }
-                self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+                self.game.room_mut().object_height = 0;
             }
             0xc4 | 0xdb | 0xc5..=0xca | 0xd1 | 0xd2 | 0xd9 | 0xdf..=0xe8 => {
                 if index == 0xc4 {
                     source = self
                         .hooks
-                        .dungeon_object_data(
-                            usize::from(self.game.get_u16(at::DUNG_FLOOR_2_FILLER_TILES)) / 2,
-                        )
+                        .dungeon_object_data(usize::from(self.game.room().second_floor_tiles) / 2)
                         .to_vec();
                 } else if index == 0xdb {
                     source = self
                         .hooks
-                        .dungeon_object_data(
-                            usize::from(self.game.get_u16(at::DUNG_FLOOR_1_FILLER_TILES)) / 2,
-                        )
+                        .dungeon_object_data(usize::from(self.game.room().first_floor_tiles) / 2)
                         .to_vec();
                 }
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(1);
-                let object_height = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
-                    .wrapping_add(1);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game
-                    .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, object_height);
+                let object_width = self.game.room().object_width.wrapping_add(1);
+                let object_height = self.game.room().object_height.wrapping_add(1);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = object_height;
                 for _ in 0..object_height {
                     self.room_draw_a_many_32x32_blocks(usize::from(object_width), &source, dst);
                     dst += 512;
                 }
-                self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+                self.game.room_mut().object_height = 0;
             }
             0xcd | 0xce => {
                 if !self.room_draw_check_if_wall_is_moved() {
                     return;
                 }
-                self.game.set_u8(
-                    at::DUNG_HDR_COLLISION_2_MIRROR,
-                    self.game
-                        .get_u8(at::DUNG_HDR_COLLISION_2_MIRROR)
-                        .wrapping_add(1),
-                );
-                let size0 = usize::from(
-                    MOVING_WALL_SIZES0
-                        [usize::from(self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) & 3)],
-                );
+                self.game.room_mut().front_follows_floor =
+                    self.game.room().front_follows_floor.wrapping_add(1);
+                let size0 =
+                    usize::from(MOVING_WALL_SIZES0[usize::from(self.game.room().object_width & 3)]);
                 let size1 = usize::from(
-                    MOVING_WALL_SIZES1
-                        [usize::from(self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR) & 3)],
+                    MOVING_WALL_SIZES1[usize::from(self.game.room().object_height & 3)],
                 );
                 self.game.set_u8(
                     at::MOVING_WALL_VAR2,
-                    (self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR) as u8).wrapping_mul(2),
+                    (self.game.room().object_height as u8).wrapping_mul(2),
                 );
                 if index == 0xcd {
                     self.moving_wall_fill_replacement_buffer(
@@ -1344,18 +1307,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
             }
             0xd8 => {
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(2);
-                let object_height = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
-                    .wrapping_add(2);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game
-                    .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, object_height);
+                let object_width = self.game.room().object_width.wrapping_add(2);
+                let object_height = self.game.room().object_height.wrapping_add(2);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = object_height;
                 self.game.set_u16(at::WATER_RASTER_VAR3, object_width << 4);
                 self.game.set_u16(at::WATER_RASTER_VAR2, object_height << 4);
                 self.game
@@ -1372,26 +1327,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         .wrapping_add(object_height << 4)
                         .wrapping_add(self.game.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY)),
                 );
-                if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x800 != 0 {
-                    self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
-                    self.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 0);
+                if self.game.room().progress & 0x800 != 0 {
+                    self.game.room_mut().tags[0x1] = 0;
+                    self.game.room_mut().back_layer = 0;
                     self.game.set_u16(
                         at::DUNG_NUM_INTERPSEUDO_UPNORTH_STAIRS,
-                        self.game.get_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER),
-                    );
-                    self.game.set_u16(
-                        at::DUNG_SOME_STAIRS_UNK4,
-                        self.game.get_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS),
-                    );
-                    self.game.set_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS, 0);
-                    self.game
-                        .set_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER, 0);
-                    self.game.set_u16(
-                        at::DUNG_NUM_STAIRS_WET,
-                        self.game.get_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER),
+                        self.game.room().wet_stairs_up_north,
                     );
                     self.game
-                        .set_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER, 0);
+                        .set_u16(at::DUNG_SOME_STAIRS_UNK4, self.game.room().active_ladders);
+                    self.game.room_mut().active_ladders = 0;
+                    self.game.room_mut().wet_stairs_up_north = 0;
+                    self.game.room_mut().wet_stairs = self.game.room().wet_stairs_up_south;
+                    self.game.room_mut().wet_stairs_up_south = 0;
                     dsto = dsto
                         .wrapping_add((object_width - 1) << 1)
                         .wrapping_add((object_height - 1) << 7);
@@ -1403,22 +1351,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         self.room_draw_a_many_32x32_blocks(usize::from(object_width), &source, dst);
                         dst += 512;
                     }
-                    self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+                    self.game.room_mut().object_height = 0;
                 }
             }
             0xda => {
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(2);
-                let object_height = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
-                    .wrapping_add(2);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game
-                    .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, object_height);
+                let object_width = self.game.room().object_width.wrapping_add(2);
+                let object_height = self.game.room().object_height.wrapping_add(2);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = object_height;
                 self.game
                     .set_u16(at::WATER_RASTER_VAR3, (object_width << 4).wrapping_sub(24));
                 self.game
@@ -1441,27 +1381,20 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         .wrapping_add(self.game.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY))
                         .wrapping_sub(8),
                 );
-                if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x800 != 0 {
-                    self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
+                if self.game.room().progress & 0x800 != 0 {
+                    self.game.room_mut().tags[0x1] = 0;
                 } else {
-                    self.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 0);
+                    self.game.room_mut().back_layer = 0;
                     self.game.set_u16(
                         at::DUNG_NUM_INTERPSEUDO_UPNORTH_STAIRS,
-                        self.game.get_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER),
-                    );
-                    self.game.set_u16(
-                        at::DUNG_SOME_STAIRS_UNK4,
-                        self.game.get_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS),
-                    );
-                    self.game.set_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS, 0);
-                    self.game
-                        .set_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER, 0);
-                    self.game.set_u16(
-                        at::DUNG_NUM_STAIRS_WET,
-                        self.game.get_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER),
+                        self.game.room().wet_stairs_up_north,
                     );
                     self.game
-                        .set_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER, 0);
+                        .set_u16(at::DUNG_SOME_STAIRS_UNK4, self.game.room().active_ladders);
+                    self.game.room_mut().active_ladders = 0;
+                    self.game.room_mut().wet_stairs_up_north = 0;
+                    self.game.room_mut().wet_stairs = self.game.room().wet_stairs_up_south;
+                    self.game.room_mut().wet_stairs_up_south = 0;
                 }
                 source = self.hooks.dungeon_object_data(0x110 / 2).to_vec();
                 let rows = object_height * 2 - 1;
@@ -1482,19 +1415,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 if self.game.get_u16(at::DUNG_LINE_PTRS_ROW0) == 0x4000 {
                     dsto |= 0x1000;
                 }
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(1);
+                let object_width = self.game.room().object_width.wrapping_add(1);
                 let object_height = self
                     .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
+                    .room()
+                    .object_height
                     .wrapping_mul(2)
                     .wrapping_add(5);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game
-                    .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, object_height);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = object_height;
                 source = self.hooks.dungeon_object_data(0xab4 / 2).to_vec();
                 for _ in 0..object_height {
                     self.object_chest_platform_helper(&source, usize::from(dsto));
@@ -1503,21 +1432,18 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.object_chest_platform_helper(&source[1..], usize::from(dsto));
                 dsto = dsto.wrapping_add(64);
                 self.object_chest_platform_helper(&source[2..], usize::from(dsto));
-                self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+                self.game.room_mut().object_height = 0;
             }
             0xdd => {
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(1);
+                let object_width = self.game.room().object_width.wrapping_add(1);
                 let middle = self
                     .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
+                    .room()
+                    .object_height
                     .wrapping_mul(2)
                     .wrapping_add(1);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, middle);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = middle;
                 self.object_table_helper(&source, dst);
                 dst += 128;
                 for _ in 0..middle {
@@ -1527,21 +1453,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.object_table_helper(&source[8..], dst);
                 dst += 128;
                 self.object_table_helper(&source[12..], dst);
-                self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+                self.game.room_mut().object_height = 0;
             }
             0xde => {
-                let object_width = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(1);
-                let object_height = self
-                    .game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
-                    .wrapping_add(1);
-                self.game
-                    .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, object_width);
-                self.game
-                    .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, object_height);
+                let object_width = self.game.room().object_width.wrapping_add(1);
+                let object_height = self.game.room().object_height.wrapping_add(1);
+                self.game.room_mut().object_width = object_width;
+                self.game.room_mut().object_height = object_height;
                 for _ in 0..object_height {
                     let mut row = dst;
                     for _ in 0..object_width {
@@ -1550,7 +1468,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     }
                     dst += 256;
                 }
-                self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+                self.game.room_mut().object_height = 0;
             }
             0xcb | 0xcc | 0xcf | 0xd0 | 0xd3..=0xd6 | 0xe9..=0xf7 | 0xf8..=0xff => {
                 panic!("invalid subtype-1 object {index:#04x}")
@@ -1577,7 +1495,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0x1d | 0x21 | 0x26 => self.room_draw_1x3_rightwards(2, &source, destination),
             0x1e => self.room_draw_rightwards_2x2(&source, destination),
             0x1f => {
-                let count = self.game.get_u16(at::DUNG_NUM_STAR_SHAPED_SWITCHES);
+                let count = self.game.room().star_switches_end;
                 let layer = if self.game.get_u16(at::DUNG_LINE_PTRS_ROW0) == 0x4000 {
                     0x1000
                 } else {
@@ -1587,21 +1505,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     at::STAR_SHAPED_SWITCHES_TILE + usize::from(count),
                     dsto | layer,
                 );
-                self.game
-                    .set_u16(at::DUNG_NUM_STAR_SHAPED_SWITCHES, count.wrapping_add(2));
+                self.game.room_mut().star_switches_end = count.wrapping_add(2);
                 self.room_draw_rightwards_2x2(&source, destination);
             }
             0x20 => {
-                self.game.set_u8(
-                    at::DUNG_NUM_LIT_TORCHES,
-                    self.game.get_u8(at::DUNG_NUM_LIT_TORCHES).wrapping_add(1),
-                );
+                self.game.room_mut().lit_torches = self.game.room().lit_torches.wrapping_add(1);
                 self.room_draw_rightwards_2x2(&source, destination);
             }
             0x22 | 0x28 => self.object_draw_5x4(&source, destination),
             0x23 => self.room_draw_1x3_rightwards(4, &source, destination),
             0x2a => {
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 1);
+                self.game.room_mut().object_width = 1;
                 self.room_draw_downwards_4x2_variable_spacing(1, &source, destination);
             }
             0x2c => self.room_draw_1x3_rightwards(6, &source, destination),
@@ -1621,12 +1535,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .to_vec();
         match index {
             0x00 => {
-                let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
-                let open = if self.game.get_u8(at::DUNG_HDR_TAG + 0x1) == 27 {
+                let room = usize::from(self.game.room().number);
+                let open = if self.game.room().tags[0x1] == 27 {
                     self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 != 0
                 } else {
-                    self.game.get_u8(at::DUNG_HDR_TAG + 0x1) == 25
-                        && self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x800 != 0
+                    self.game.room().tags[0x1] == 25 && self.game.room().progress & 0x800 != 0
                 };
                 if open {
                     source = self.hooks.dungeon_object_data(0x162c / 2).to_vec();
@@ -1669,7 +1582,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.room_draw_rightwards_2x2(&source, dst);
             }
             0x12 => {
-                if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x1000 != 0 {
+                if self.game.room().progress & 0x1000 != 0 {
                     return;
                 }
                 source = self.hooks.dungeon_object_data(0x1dd6 / 2).to_vec();
@@ -1692,18 +1605,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.room_draw_1x3_rightwards(4, &source, dst);
             }
             0x15 => {
-                if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0 {
+                if self.game.room().progress & 0x8000 == 0 {
                     source = self.hooks.dungeon_object_data(0x1dfa / 2).to_vec();
                     self.room_draw_some_big_decors(10, &source, usize::from(dsto));
                 }
             }
             0x16 => self.room_draw_hammer_peg_single(&source, dst, dsto),
             0x18 => {
-                let count = self.game.get_u16(at::DUNG_NUM_BIGKEY_LOCKS_X2);
+                let count = self.game.room().big_locks_end;
                 let slot = usize::from(count >> 1);
-                self.game
-                    .set_u16(at::DUNG_NUM_BIGKEY_LOCKS_X2, count.wrapping_add(2));
-                if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & CHEST_OPEN_MASKS[slot] == 0 {
+                self.game.room_mut().big_locks_end = count.wrapping_add(2);
+                if self.game.room().progress & CHEST_OPEN_MASKS[slot] == 0 {
                     self.game
                         .set_u16(at::DUNG_CHEST_LOCATIONS + slot * 2, dsto.wrapping_mul(2));
                     source = self.hooks.dungeon_object_data(0x1494 / 2).to_vec();
@@ -1800,7 +1712,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0x2f => self.room_draw_single_pot(&source, dst, dsto),
             0x30 => self.draw_big_gray_segment(0x1212, &source, dst, dsto),
             0x31 => {
-                let count = self.game.get_u16(at::DUNG_NUM_CHESTS_X2);
+                let count = self.game.room().chests_end;
                 let slot = usize::from(count >> 1);
                 let layer = if self.game.get_u16(at::DUNG_LINE_PTRS_ROW0) == 0x4000 {
                     0x2000
@@ -1811,14 +1723,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     at::DUNG_CHEST_LOCATIONS + slot * 2,
                     dsto.wrapping_mul(2) | 0x8000 | layer,
                 );
-                let open =
-                    self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & CHEST_OPEN_MASKS[slot] != 0;
+                let open = self.game.room().progress & CHEST_OPEN_MASKS[slot] != 0;
                 if open {
                     self.game.set_u16(at::DUNG_CHEST_LOCATIONS + slot * 2, 0);
                 }
                 let next = count.wrapping_add(2);
-                self.game.set_u16(at::DUNG_NUM_CHESTS_X2, next);
-                self.game.set_u16(at::DUNG_NUM_BIGKEY_LOCKS_X2, next);
+                self.game.room_mut().chests_end = next;
+                self.game.room_mut().big_locks_end = next;
                 source = self
                     .hooks
                     .dungeon_object_data(if open { 0x14c4 / 2 } else { 0x14ac / 2 })
@@ -1827,24 +1738,21 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             0x32 => self.room_draw_1x3_rightwards(4, &source, dst),
             0x33 => {
-                let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
-                if self.game.get_u8(at::DUNG_HDR_TAG + 0x1) == 27
+                let room = usize::from(self.game.room().number);
+                if self.game.room().tags[0x1] == 27
                     && self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 == 0
                 {
-                    self.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 0);
+                    self.game.room_mut().back_layer = 0;
                     self.load_subtype3_wet_stairs(&source, dst, dsto);
                 } else {
-                    if self.game.get_u8(at::DUNG_HDR_TAG + 0x1) == 27 {
+                    if self.game.room().tags[0x1] == 27 {
                         self.game.display_mut().blend_control = 2;
                         self.game.display_mut().blend_mode = 0x62;
                     }
-                    let count = self.game.get_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER);
+                    let count = self.game.room().wet_stairs_up_south;
                     self.game
                         .set_u16(at::DUNG_STAIRS_TABLE_2 + usize::from(count), dsto);
-                    self.game.set_u16(
-                        at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER,
-                        count.wrapping_add(2),
-                    );
+                    self.game.room_mut().wet_stairs_up_south = count.wrapping_add(2);
                     self.room_draw_4x4(&source, dst);
                 }
             }
@@ -1895,7 +1803,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
             }
             0x72 => {
-                if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0 {
+                if self.game.room().progress & 0x8000 == 0 {
                     self.room_draw_some_big_decors(10, &source, usize::from(dsto));
                 }
             }
@@ -1946,15 +1854,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.quest().is_credits(self.game.scene().module) {
             return;
         }
-        let count = self.game.get_u16(at::DUNG_NUM_CHESTS_X2).wrapping_add(2);
-        let slot = usize::from(self.game.get_u16(at::DUNG_NUM_CHESTS_X2) >> 1);
-        self.game.set_u16(at::DUNG_NUM_CHESTS_X2, count);
-        self.game.set_u16(at::DUNG_NUM_BIGKEY_LOCKS_X2, count);
+        let count = self.game.room().chests_end.wrapping_add(2);
+        let slot = usize::from(self.game.room().chests_end >> 1);
+        self.game.room_mut().chests_end = count;
+        self.game.room_mut().big_locks_end = count;
         let tag_matches =
             |tag: u8| tag == 0x27 || tag == 0x3c || tag == 0x3e || (0x29..0x33).contains(&tag);
-        let tag_index = if tag_matches(self.game.get_u8(at::DUNG_HDR_TAG)) {
+        let tag_index = if tag_matches(self.game.room().tags[0]) {
             Some(0usize)
-        } else if tag_matches(self.game.get_u8(at::DUNG_HDR_TAG + 0x1)) {
+        } else if tag_matches(self.game.room().tags[0x1]) {
             Some(1usize)
         } else {
             None
@@ -1968,19 +1876,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::DUNG_CHEST_LOCATIONS + slot * 2,
             (dsto | layer).wrapping_mul(2),
         );
-        if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & CHEST_OPEN_MASKS[slot] == 0 {
+        if self.game.room().progress & CHEST_OPEN_MASKS[slot] == 0 {
             if let Some(tag) = tag_index {
-                if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & CHEST_OPEN_MASKS[tag] == 0 {
+                if self.game.room().progress & CHEST_OPEN_MASKS[tag] == 0 {
                     return;
                 }
-                self.game.set_u8(at::DUNG_HDR_TAG + tag, 0);
+                self.game.room_mut().tags[tag] = 0;
             }
             let source = self.object_data::<4>(0x149c);
             self.room_draw_rightwards_2x2(&source, dst);
         } else {
             self.game.set_u16(at::DUNG_CHEST_LOCATIONS + slot * 2, 0);
             if let Some(tag) = tag_index {
-                self.game.set_u8(at::DUNG_HDR_TAG + tag, 0);
+                self.game.room_mut().tags[tag] = 0;
             }
             let source = self.object_data::<4>(0x14a4);
             self.room_draw_rightwards_2x2(&source, dst);
@@ -1996,11 +1904,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     fn load_subtype3_wet_stairs(&mut self, source: &[u16], dst: Field, dsto: u16) {
-        let count = self.game.get_u16(at::DUNG_NUM_STAIRS_WET);
+        let count = self.game.room().wet_stairs;
         self.game
             .set_u16(at::DUNG_STAIRS_TABLE_2 + usize::from(count), dsto);
-        self.game
-            .set_u16(at::DUNG_NUM_STAIRS_WET, count.wrapping_add(2));
+        self.game.room_mut().wet_stairs = count.wrapping_add(2);
         self.room_draw_4x4(source, dst);
     }
 
@@ -2124,37 +2031,32 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             ),
             0x30 | 0x3d => panic!("unused subtype-2 object"),
             0x31 => {
-                let old = self.game.get_u16(at::DUNG_NUM_INROOM_SOUTHDOWN_STAIRS);
+                let old = self.game.room().inner_stairs_down_south;
                 self.game
                     .set_u16(at::DUNG_STAIRS_TABLE_1 + usize::from(old), dsto);
                 let next = old.wrapping_add(2);
-                for address in [
-                    at::DUNG_NUM_INROOM_SOUTHDOWN_STAIRS,
-                    at::DUNG_NUM_WATER_LADDERS,
-                    at::DUNG_SOME_STAIRS_UNK4,
-                ] {
-                    self.game.set_u16(address, next);
-                }
+                let room = self.game.room_mut();
+                room.inner_stairs_down_south = next;
+                room.ladders = next;
+                self.game.set_u16(at::DUNG_SOME_STAIRS_UNK4, next);
                 self.object_draw_nx4_both_bgs(4, source, usize::from(dsto));
             }
             0x32 => self.record_non_submerged_stairs(source, destination, dsto),
             0x33 => {
-                let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
-                if self.game.get_u8(at::DUNG_HDR_TAG + 0x1) == 27
+                let room = usize::from(self.game.room().number);
+                if self.game.room().tags[0x1] == 27
                     && self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 == 0
                 {
-                    self.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 0);
+                    self.game.room_mut().back_layer = 0;
                     let tiles = self.hooks.dungeon_object_data(0x10c8 / 2).to_vec();
                     self.record_non_submerged_stairs(&tiles, destination, dsto);
                 } else {
-                    let old = self.game.get_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER);
+                    let old = self.game.room().wet_stairs_up_north;
                     self.game
                         .set_u16(at::DUNG_STAIRS_TABLE_1 + usize::from(old), dsto);
                     let next = old.wrapping_add(2);
-                    self.game
-                        .set_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER, next);
-                    self.game
-                        .set_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS, next);
+                    self.game.room_mut().wet_stairs_up_north = next;
+                    self.game.room_mut().active_ladders = next;
                     let tiles = self.hooks.dungeon_object_data(0x10c8 / 2).to_vec();
                     self.room_draw_4x4(&tiles, destination);
                 }
@@ -2240,32 +2142,31 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     fn load_water_ladder(&mut self, kind: u8, dst: Field, dsto: u16) {
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
+        let room = usize::from(self.game.room().number);
         let inactive = kind == 0x36
-            || self.game.get_u8(at::DUNG_HDR_TAG + 0x1) == 27
+            || self.game.room().tags[0x1] == 27
                 && self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) & 0x100 == 0;
         let tiles = self.hooks.dungeon_object_data(0x1108 / 2).to_vec();
         if inactive {
-            let old = self.game.get_u16(at::DUNG_NUM_WATER_LADDERS);
+            let old = self.game.room().ladders;
             self.game
                 .set_u16(at::DUNG_STAIRS_TABLE_1 + usize::from(old), dsto);
             let next = old.wrapping_add(2);
-            self.game.set_u16(at::DUNG_NUM_WATER_LADDERS, next);
+            self.game.room_mut().ladders = next;
             self.game.set_u16(at::DUNG_SOME_STAIRS_UNK4, next);
             self.object_draw_4x2_both_bgs(&tiles, usize::from(dsto));
         } else {
-            let old = self.game.get_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS);
+            let old = self.game.room().active_ladders;
             self.game
                 .set_u16(at::DUNG_STAIRS_TABLE_1 + usize::from(old), dsto);
-            self.game
-                .set_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS, old.wrapping_add(2));
-            self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 1);
+            self.game.room_mut().active_ladders = old.wrapping_add(2);
+            self.game.room_mut().object_width = 1;
             self.room_draw_downwards_4x2_variable_spacing(1, &tiles, dst);
         }
     }
 
     fn load_large_water_gate(&mut self, source: &[u16], dst: Field, dsto: u16) {
-        if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x800 == 0 {
+        if self.game.room().progress & 0x800 == 0 {
             self.room_draw_object_nx4(10, source, dst);
             self.game.set_u8(at::WATERGATE_VAR1, 0xf);
             self.game.set_u16(at::WATERGATE_POS, dsto.wrapping_mul(2));
@@ -2433,8 +2334,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u16(at::DUNG_LOAD_PTR_OFFS).wrapping_add(1),
         );
         let floor1 = floor_types & 0xf0;
-        self.game
-            .set_u16(at::DUNG_FLOOR_1_FILLER_TILES, u16::from(floor1));
+        self.game.room_mut().first_floor_tiles = u16::from(floor1);
         let source = self.hooks.dungeon_object_data(usize::from(floor1) / 2);
         assert!(source.len() >= 8);
         let mut tiles = [0u16; 8];
@@ -2445,8 +2345,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::DUNG_LINE_PTRS_ROW0 + index, value);
         }
         let floor2 = (floor_types & 0x0f) << 4;
-        self.game
-            .set_u16(at::DUNG_FLOOR_2_FILLER_TILES, u16::from(floor2));
+        self.game.room_mut().second_floor_tiles = u16::from(floor2);
         let source = self.hooks.dungeon_object_data(usize::from(floor2) / 2);
         assert!(source.len() >= 8);
         tiles.copy_from_slice(&source[..8]);
@@ -2458,8 +2357,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     /// slightly unusual ownership as the original parser.
     pub fn room_draw_draw_all_objects(&mut self, level_data: &[u8]) {
         loop {
-            self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-            self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+            self.game.room_mut().object_width = 0;
+            self.game.room_mut().object_height = 0;
             let offset = usize::from(self.game.get_u16(at::DUNG_LOAD_PTR_OFFS));
             assert!(offset + 1 < level_data.len());
             let descriptor = u16::from_le_bytes([level_data[offset], level_data[offset + 1]]);
@@ -2493,10 +2392,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game
             .set_u16(at::DUNG_LOAD_PTR_OFFS, (offset as u16).wrapping_add(3));
         if descriptor & 0xfc != 0xfc {
-            self.game
-                .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, descriptor & 3);
-            self.game
-                .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, (descriptor >> 8) & 3);
+            self.game.room_mut().object_width = descriptor & 3;
+            self.game.room_mut().object_height = (descriptor >> 8) & 3;
             let x = usize::from((descriptor as u8) >> 2);
             let y = usize::from(descriptor >> 10);
             let destination = (y * 64 + x) as u16;
@@ -2519,70 +2416,67 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_load_room(&mut self) {
         self.dungeon_load_header();
         self.game.set_u8(at::DUNG_UNK6, 0);
-        self.game.set_u16(at::BIG_KEY_DOOR_MESSAGE_TRIGGERED, 0);
-        self.game.set_u8(
-            at::DUNG_HDR_COLLISION_2_MIRROR,
-            self.game.get_u8(at::DUNG_HDR_COLLISION_2),
-        );
+        self.game.room_mut().told_of_big_key = 0;
+        self.game.room_mut().front_follows_floor = self.game.room().second_collision;
         self.game.set_u8(
             at::DUNG_HDR_COLLISION_2_MIRROR_PADDING,
-            self.game.get_u8(at::DUNG_HDR_TAG),
+            self.game.room().tags[0],
         );
-        self.game.set_u8(at::DUNG_SOME_SUBPIXEL, 0x30);
-        self.game.set_u8(at::DUNG_SOME_SUBPIXEL + 0x1, 0xff);
-        self.game.set_u16(at::DUNG_FLOOR_Y_VEL, 0);
-        self.game.set_u16(at::DUNG_FLOOR_X_VEL, 0);
+        self.game.room_mut().floor_fraction[0] = 0x30;
+        self.game.room_mut().floor_fraction[0x1] = 0xff;
+        self.game.room_mut().floor_speed_y = 0;
+        self.game.room_mut().floor_speed_x = 0;
         self.game.set_u16(at::WATER_RASTER_VAR5, 0); // water_raster_var5 is reset on every room load.
 
         // Room-construction scratch state. These are individual C globals, but
         // they form dense groups.
+        let room = self.game.room_mut();
+        room.floor_moves = 0;
+        room.floor_x = 0;
+        room.floor_y = 0;
+        room.objects_end = 0;
+        room.torches_end = 0;
+        room.star_switches_end = 0;
+        room.invisible_door = 0;
+        room.inner_stairs_up_north = 0;
+        room.inner_stairs_down_south = 0;
+        room.wet_stairs_up_north = 0;
+        room.active_ladders = 0;
+        room.ladders = 0;
+        room.blown_wall_step = 0;
+        room.blown_wall_width = 0;
+        room.door = 0;
+        room.torches_start = 0;
+        room.chests_end = 0;
+        room.big_locks_end = 0;
+        room.wet_stairs = 0;
+        room.wet_stairs_up_south = 0;
         for address in [
-            at::DUNG_FLOOR_MOVE_FLAGS,
             at::MOVING_WALL_MARK,
-            at::DUNG_FLOOR_X_OFFS,
-            at::DUNG_FLOOR_Y_OFFS,
-            at::DUNG_MISC_OBJS_INDEX,
-            at::DUNG_INDEX_OF_TORCHES,
             at::DUNG_DOOR_SWITCH_TRIGGERED,
-            at::DUNG_NUM_STAR_SHAPED_SWITCHES,
-            at::INVISIBLE_DOOR_DIR_AND_INDEX_X2,
             at::DUNG_NUM_INTER_ROOM_UPNORTH_STAIRS,
             at::DUNG_NUM_INTER_ROOM_SOUTHDOWN_STAIRS,
-            at::DUNG_NUM_INROOM_UPNORTH_STAIRS,
-            at::DUNG_NUM_INROOM_SOUTHDOWN_STAIRS,
             at::DUNG_NUM_INTERPSEUDO_UPNORTH_STAIRS,
-            at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER,
-            at::DUNG_NUM_ACTIVATED_WATER_LADDERS,
-            at::DUNG_NUM_WATER_LADDERS,
             at::DUNG_SOME_STAIRS_UNK4,
             at::DUNG_NUM_TOGGLE_FLOOR,
             at::DUNG_NUM_TOGGLE_PALACE,
             at::DUNG_BLASTWALL_FLAG_X,
-            at::DUNG_UNK_BLAST_WALLS_2,
-            at::DUNG_UNK_BLAST_WALLS_3,
             at::DUNG_CUR_QUADRANT_UPLOAD,
-            at::DUNG_CUR_DOOR_IDX,
-            at::DUNG_INDEX_OF_TORCHES_START,
             at::DUNG_NUM_WALL_UPNORTH_SPIRAL_STAIRS,
             at::DUNG_NUM_WALL_DOWNNORTH_SPIRAL_STAIRS,
             at::DUNG_NUM_WALL_UPNORTH_SPIRAL_STAIRS_2,
             at::DUNG_NUM_WALL_DOWNNORTH_SPIRAL_STAIRS_2,
-            at::DUNG_NUM_CHESTS_X2,
-            at::DUNG_NUM_BIGKEY_LOCKS_X2,
             at::DUNG_NUM_STAIRS_1,
             at::DUNG_NUM_STAIRS_2,
-            at::DUNG_NUM_STAIRS_WET,
             at::DUNG_NUM_INTER_ROOM_UPNORTH_STRAIGHT_STAIRS,
             at::DUNG_NUM_INTER_ROOM_UPSOUTH_STRAIGHT_STAIRS,
             at::DUNG_NUM_INTER_ROOM_DOWNNORTH_STRAIGHT_STAIRS,
             at::DUNG_NUM_INTER_ROOM_DOWNSOUTH_STRAIGHT_STAIRS,
-            at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER,
             at::DUNG_UNK5,
         ] {
             self.game.set_u16(address, 0);
         }
-        self.game
-            .set_u16(at::INVISIBLE_DOOR_DIR_AND_INDEX_X2, 0xffff);
+        self.game.room_mut().invisible_door = 0xffff;
         self.game.bytes_at_mut(at::DOOR_TYPE_AND_SLOT, 0x60).fill(0);
         self.game.bytes_at_mut(at::DUNG_EXIT_DOOR_COUNT, 10).fill(0);
         self.game.bytes_at_mut(at::DUNG_TORCH_TIMERS, 16).fill(0);
@@ -2596,14 +2490,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .bytes_at_mut(at::DUNG_OBJECT_TILEMAP_POS, 32)
             .fill(0);
 
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
+        let room = usize::from(self.game.room().number);
         let room_layout = self.hooks.dungeon_room_layout(room).to_vec();
         self.game.set_u16(at::DUNG_LOAD_PTR_OFFS, 0);
         self.room_draw_draw_floors(&room_layout);
         let old_offset = self.game.get_u16(at::DUNG_LOAD_PTR_OFFS);
         let layout = room_layout[usize::from(old_offset)];
-        self.game
-            .set_u16(at::DUNG_LAYOUT_AND_STARTING_QUADRANT, u16::from(layout));
+        self.game.room_mut().layout = u16::from(layout);
         let default_layout = self
             .hooks
             .default_room_layout(usize::from(layout >> 2))
@@ -2637,7 +2530,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             let tilemap = self
                 .game
                 .get_u16(at::MOVABLE_BLOCK_DATAS + 0x2 + object_offset);
-            if object_room == self.game.get_u16(at::DUNGEON_ROOM_INDEX) {
+            if object_room == self.game.room().number {
                 self.hooks.dungeon_draw_pushable_block(
                     &mut self.game,
                     tilemap,
@@ -2645,19 +2538,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 );
             }
         }
-        self.game.set_u16(
-            at::DUNG_INDEX_OF_TORCHES,
-            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX),
-        );
-        self.game.set_u16(
-            at::DUNG_INDEX_OF_TORCHES_START,
-            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX),
-        );
+        self.game.room_mut().torches_end = self.game.room().objects_end;
+        self.game.room_mut().torches_start = self.game.room().objects_end;
         let mut offset = 0usize;
         while offset != 0x120 {
-            if self.hooks.dungeon_torch_data(offset / 2)
-                == self.game.get_u16(at::DUNGEON_ROOM_INDEX)
-            {
+            if self.hooks.dungeon_torch_data(offset / 2) == self.game.room().number {
                 offset += 2;
                 loop {
                     let torch = self.hooks.dungeon_torch_data(offset / 2);
@@ -2687,8 +2572,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     fn prepare_quadrant_upload(&mut self, background: Field, target_adjustment: u8) {
         let table_index = usize::from(
-            (self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION) & 0x0f)
-                .wrapping_add(self.game.get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)),
+            (self.game.area().transition.to_le_bytes()[0] & 0x0f)
+                .wrapping_add(self.game.room().quadrant_to_draw),
         );
         let mut source = background + usize::from(UPLOAD_BG_SRCS[table_index]);
         let mut position = 0usize;
@@ -2725,12 +2610,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_prepare_next_room_quadrant_upload(&mut self) {
         self.prepare_quadrant_upload(at::DUNG_BG2, 0);
-        self.game.set_u8(
-            at::DUNG_CUR_QUADRANT_UPLOAD,
-            self.game
-                .get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)
-                .wrapping_add(4),
-        );
+        self.game.room_mut().quadrant_to_draw = self.game.room().quadrant_to_draw.wrapping_add(4);
     }
 
     pub fn tile_map_prep_not_water_on_tag(&mut self) {
@@ -2738,28 +2618,28 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn water_flood_build_one_quadrant_for_canvas(&mut self) {
-        assert_ne!(self.game.get_u8(at::DUNG_HDR_TAG), 25);
+        assert_ne!(self.game.room().tags[0], 25);
         self.tile_map_prep_not_water_on_tag();
     }
 
     #[must_use]
     pub fn room_draw_check_if_wall_is_moved(&mut self) -> bool {
-        self.game.set_u8(at::DUNG_SOME_SUBPIXEL, 0);
-        self.game.set_u8(at::DUNG_SOME_SUBPIXEL + 0x1, 0);
-        self.game.set_u16(at::DUNG_FLOOR_MOVE_FLAGS, 0);
-        let tag_index = if (0x1c..0x20).contains(&self.game.get_u8(at::DUNG_HDR_TAG)) {
+        self.game.room_mut().floor_fraction[0] = 0;
+        self.game.room_mut().floor_fraction[0x1] = 0;
+        self.game.room_mut().floor_moves = 0;
+        let tag_index = if (0x1c..0x20).contains(&self.game.room().tags[0]) {
             Some(0usize)
-        } else if (0x1c..0x20).contains(&self.game.get_u8(at::DUNG_HDR_TAG + 0x1)) {
+        } else if (0x1c..0x20).contains(&self.game.room().tags[0x1]) {
             Some(1usize)
         } else {
             None
         };
         if let Some(index) = tag_index
-            && self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & (0x1000 >> index) != 0
+            && self.game.room().progress & (0x1000 >> index) != 0
         {
-            self.game.set_u8(at::DUNG_HDR_COLLISION, 0);
-            self.game.set_u8(at::DUNG_HDR_TAG + index, 0);
-            self.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 0);
+            self.game.room_mut().collision = 0;
+            self.game.room_mut().tags[index] = 0;
+            self.game.room_mut().back_layer = 0;
             return false;
         }
         true
@@ -2875,7 +2755,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         mut destination: Field,
     ) {
         assert!(src.len() >= 8);
-        let count = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR);
+        let count = self.game.room().object_width;
         for _ in 0..count {
             for row in 0..2 {
                 for column in 0..4 {
@@ -2919,13 +2799,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         destination_offset: u16,
     ) {
         assert!(src.len() >= 4 && src_below.len() >= 4);
-        let index = usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1);
+        let index = usize::from(self.game.room().objects_end >> 1);
         self.game
             .set_u16(at::DUNG_REPLACEMENT_TILE_STATE + index * 2, state);
-        self.game.set_u16(
-            at::DUNG_MISC_OBJS_INDEX,
-            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX).wrapping_add(2),
-        );
+        self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
         self.game.set_u16(
             at::DUNG_OBJECT_POS_IN_OBJDATA + index * 2,
             self.game.get_u16(at::DUNG_LOAD_PTR_OFFS),
@@ -2961,13 +2838,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         destination_offset: u16,
     ) {
         assert!(src.len() >= 4);
-        let index = usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1);
+        let index = usize::from(self.game.room().objects_end >> 1);
         self.game
             .set_u16(at::DUNG_REPLACEMENT_TILE_STATE + index * 2, state);
-        self.game.set_u16(
-            at::DUNG_MISC_OBJS_INDEX,
-            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX).wrapping_add(2),
-        );
+        self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
         self.game.set_u16(
             at::DUNG_OBJECT_POS_IN_OBJDATA + index * 2,
             self.game.get_u16(at::DUNG_LOAD_PTR_OFFS),
@@ -2998,11 +2872,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         destination: Field,
         destination_offset: u16,
     ) {
-        let index = usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1);
-        self.game.set_u16(
-            at::DUNG_MISC_OBJS_INDEX,
-            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX).wrapping_add(2),
-        );
+        let index = usize::from(self.game.room().objects_end >> 1);
+        self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
         self.game
             .set_u16(at::DUNG_REPLACEMENT_TILE_STATE + index * 2, 0x1111);
         self.game.set_u16(
@@ -3040,11 +2911,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         destination: Field,
         destination_offset: u16,
     ) {
-        let index = usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1);
-        self.game.set_u16(
-            at::DUNG_MISC_OBJS_INDEX,
-            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX).wrapping_add(2),
-        );
+        let index = usize::from(self.game.room().objects_end >> 1);
+        self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
         self.game
             .set_u16(at::DUNG_REPLACEMENT_TILE_STATE + index * 2, 0x4040);
         self.game.set_u16(
@@ -3072,11 +2940,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn draw_objects_pushable_block(&mut self, destination_x2: u16, object_slot: u16) {
-        let index = usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1);
-        self.game.set_u16(
-            at::DUNG_MISC_OBJS_INDEX,
-            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX).wrapping_add(2),
-        );
+        let index = usize::from(self.game.room().objects_end >> 1);
+        self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
         self.game
             .set_u16(at::DUNG_REPLACEMENT_TILE_STATE + index * 2, 0);
         self.game
@@ -3097,11 +2962,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn draw_objects_lightable_torch(&mut self, destination_x2: u16, object_slot: u16) {
-        let index = usize::from(self.game.get_u16(at::DUNG_INDEX_OF_TORCHES) >> 1);
-        self.game.set_u16(
-            at::DUNG_INDEX_OF_TORCHES,
-            self.game.get_u16(at::DUNG_INDEX_OF_TORCHES).wrapping_add(2),
-        );
+        let index = usize::from(self.game.room().torches_end >> 1);
+        self.game.room_mut().torches_end = self.game.room().torches_end.wrapping_add(2);
         self.game
             .set_u16(at::DUNG_OBJECT_TILEMAP_POS + index * 2, destination_x2);
         self.game
@@ -3109,11 +2971,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let mut source_offset = 0xec2;
         if destination_x2 & 0x8000 != 0 {
             source_offset = 0xeca;
-            if self.game.get_u8(at::DUNG_NUM_LIT_TORCHES) < 3 {
-                self.game.set_u8(
-                    at::DUNG_NUM_LIT_TORCHES,
-                    self.game.get_u8(at::DUNG_NUM_LIT_TORCHES).wrapping_add(1),
-                );
+            if self.game.room().lit_torches < 3 {
+                self.game.room_mut().lit_torches = self.game.room().lit_torches.wrapping_add(1);
             }
         }
         let source = self.object_data::<4>(source_offset);
@@ -3127,14 +2986,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         destination: Field,
         destination_offset: u16,
     ) {
-        if let Some(bombed) = self
-            .game
-            .quest()
-            .bombed_floor_flag(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
-            && self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & bombed != 0
+        if let Some(bombed) = self.game.quest().bombed_floor_flag(self.game.room().number)
+            && self.game.room().progress & bombed != 0
         {
-            self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-            self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+            self.game.room_mut().object_width = 0;
+            self.game.room_mut().object_height = 0;
             let hole = self.object_data::<1>(0x5aa);
             self.object_hole(&hole, destination);
             return;
@@ -3226,10 +3082,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::TILE_EDITS_LENGTH,
             self.game.get_u16(at::TILE_EDITS_LENGTH).wrapping_add(24),
         );
-        self.game.set_u16(
-            at::DUNG_SAVEGAME_STATE_BITS,
-            self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x1000,
-        );
+        self.game.room_mut().progress |= 0x1000;
         self.game.display_mut().pending_map_stripes = 1;
     }
 
@@ -3310,7 +3163,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         );
 
         let random = self.hooks.get_random_number(&mut self.game);
-        let room = self.game.get_u8(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number.to_le_bytes()[0];
         let mut choice;
         let prize = match self.game.quest().chest_game(room) {
             ChestGame::Drawn { first, prizes } => {
@@ -3323,13 +3176,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     choice = choice.wrapping_add(1) & 7;
                 }
                 if choice == 7 {
-                    if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x4000 != 0 {
+                    if self.game.room().progress & 0x4000 != 0 {
                         choice = 0;
                     } else {
-                        self.game.set_u16(
-                            at::DUNG_SAVEGAME_STATE_BITS,
-                            self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x4000,
-                        );
+                        self.game.room_mut().progress |= 0x4000;
                     }
                 }
                 prizes[usize::from(choice)]
@@ -3351,7 +3201,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .game
             .get_u16(at::DUNG_CHEST_LOCATIONS + original_index * 2);
         let (position, source, attribute, data) = if location & 0x8000 != 0 {
-            let palace = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1);
+            let palace = usize::from(self.game.room().dungeon >> 1);
             if self.game.pack().big_keys & UPPER_BITMASKS.get(palace).copied().unwrap_or(0) == 0 {
                 let message = self
                     .game
@@ -3361,22 +3211,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.hooks.main_show_text_message(&mut self.game);
                 return 0xff;
             }
-            self.game.set_u16(
-                at::DUNG_SAVEGAME_STATE_BITS,
-                self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | CHEST_OPEN_MASKS[original_index],
-            );
+            self.game.room_mut().progress |= CHEST_OPEN_MASKS[original_index];
             self.game.sounds_mut().effect_a = 0x29;
             self.game.sounds_mut().effect_b = 0x15;
-            let source = self.object_data::<4>(usize::from(
-                self.game.get_u16(at::DUNG_FLOOR_2_FILLER_TILES),
-            ));
+            let source = self.object_data::<4>(usize::from(self.game.room().second_floor_tiles));
             (usize::from((location & 0x7fff) >> 1), source, 0, 0xff)
         } else {
             let chest_data = self.hooks.dungeon_room_chests().to_vec();
             let mut data = None;
             for record in chest_data.as_chunks::<3>().0.iter() {
                 let room = u16::from_le_bytes([record[0], record[1]]);
-                if room & 0x7fff == self.game.get_u16(at::DUNGEON_ROOM_INDEX) {
+                if room & 0x7fff == self.game.room().number {
                     chest_index -= 1;
                     if chest_index < 0 {
                         data = Some((room, record[2]));
@@ -3388,7 +3233,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 return 0xff;
             };
             if room & 0x8000 != 0 {
-                let palace = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1);
+                let palace = usize::from(self.game.room().dungeon >> 1);
                 if self.game.pack().big_keys & UPPER_BITMASKS.get(palace).copied().unwrap_or(0) == 0
                 {
                     let message = self
@@ -3399,18 +3244,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.hooks.main_show_text_message(&mut self.game);
                     return 0xff;
                 }
-                self.game.set_u16(
-                    at::DUNG_SAVEGAME_STATE_BITS,
-                    self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS)
-                        | CHEST_OPEN_MASKS[original_index],
-                );
+                self.game.room_mut().progress |= CHEST_OPEN_MASKS[original_index];
                 self.open_big_chest(location, chest_position);
                 return data;
             }
-            self.game.set_u16(
-                at::DUNG_SAVEGAME_STATE_BITS,
-                self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | CHEST_OPEN_MASKS[original_index],
-            );
+            self.game.room_mut().progress |= CHEST_OPEN_MASKS[original_index];
             (
                 usize::from(location >> 1),
                 self.object_data::<4>(0x14a4),
@@ -3524,7 +3362,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3571,7 +3409,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3610,7 +3448,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3653,13 +3491,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         position: usize,
     ) {
         if position >= 6 {
-            let saved_index = self.game.get_u16(at::DUNG_CUR_DOOR_IDX);
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index | 0x10);
+            let saved_index = self.game.room().door;
+            self.game.room_mut().door = saved_index | 0x10;
             self.room_draw_normal_ranged_doors_east(
                 door_type,
                 DOOR_POSITION_TO_TILEMAP_OFFS_RIGHT[position - 6] / 2,
             );
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index);
+            self.game.room_mut().door = saved_index;
         }
         let mut final_type =
             self.room_draw_flag_doors_and_get_final_type(2, door_type, destination);
@@ -3674,7 +3512,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3699,13 +3537,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         position: usize,
     ) {
         if position >= 6 {
-            let saved_index = self.game.get_u16(at::DUNG_CUR_DOOR_IDX);
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index | 0x10);
+            let saved_index = self.game.room().door;
+            self.game.room_mut().door = saved_index | 0x10;
             self.room_draw_one_sided_lower_shutters_east(
                 door_type,
                 DOOR_POSITION_TO_TILEMAP_OFFS_RIGHT[position - 6] / 2,
             );
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index);
+            self.game.room_mut().door = saved_index;
         }
         let mut final_type =
             self.room_draw_flag_doors_and_get_final_type(2, door_type, destination);
@@ -3717,7 +3555,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3777,7 +3615,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3802,13 +3640,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         position: usize,
     ) {
         if position >= 6 {
-            let saved_index = self.game.get_u16(at::DUNG_CUR_DOOR_IDX);
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index | 0x10);
+            let saved_index = self.game.room().door;
+            self.game.room_mut().door = saved_index | 0x10;
             self.room_draw_check_if_lower_layer_doors_y(
                 door_type,
                 DOOR_POSITION_TO_TILEMAP_OFFS_DOWN[position - 6] / 2,
             );
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index);
+            self.game.room_mut().door = saved_index;
         }
         self.room_draw_one_sided_shutters_north(door_type, destination);
     }
@@ -3824,7 +3662,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3856,13 +3694,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         position: usize,
     ) {
         if position >= 6 && door_type != 70 {
-            let saved_index = self.game.get_u16(at::DUNG_CUR_DOOR_IDX);
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index | 0x10);
+            let saved_index = self.game.room().door;
+            self.game.room_mut().door = saved_index | 0x10;
             self.room_draw_one_sided_lower_shutters_south(
                 door_type,
                 DOOR_POSITION_TO_TILEMAP_OFFS_DOWN[position - 6] / 2,
             );
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, saved_index);
+            self.game.room_mut().door = saved_index;
         }
         let mut final_type =
             self.room_draw_flag_doors_and_get_final_type(0, door_type, destination);
@@ -3874,7 +3712,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             None
         };
         if let Some(new_type) = new_type {
-            let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+            let slot = usize::from(self.game.room().door >> 1) - 1;
             self.game.set_u16(
                 at::DOOR_TYPE_AND_SLOT + slot * 2,
                 ((slot as u16) << 8) | new_type,
@@ -3914,7 +3752,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn door_up_stair_mask_locked(&mut self, door_type: u8, destination: u16) {
-        let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1);
+        let slot = usize::from(self.game.room().door >> 1);
         self.game.set_u16(at::DUNG_DOOR_DIRECTION + slot * 2, 0);
         self.game.set_u16(
             at::DUNG_DOOR_TILEMAP_ADDRESS + slot * 2,
@@ -3924,11 +3762,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             at::DOOR_TYPE_AND_SLOT + slot * 2,
             ((slot as u16) << 8) | u16::from(door_type),
         );
-        if self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) & UPPER_BITMASKS[slot & 7] != 0 {
-            self.game.set_u16(
-                at::DUNG_CUR_DOOR_IDX,
-                self.game.get_u16(at::DUNG_CUR_DOOR_IDX).wrapping_add(2),
-            );
+        if self.game.room().open_doors_around & UPPER_BITMASKS[slot & 7] != 0 {
+            self.game.room_mut().door = self.game.room().door.wrapping_add(2);
             return;
         }
         if door_type < 36 {
@@ -3966,35 +3801,29 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn room_draw_door_exploding_wall(&mut self, position: usize) {
         let destination = DOOR_BLAST_WALL_UP_DSTS[position] / 2;
-        let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1);
+        let slot = usize::from(self.game.room().door >> 1);
         self.game.set_u16(
             at::DUNG_DOOR_TILEMAP_ADDRESS + slot * 2,
             destination.wrapping_add(10).wrapping_mul(2),
         );
         self.game
             .set_u16(at::DOOR_TYPE_AND_SLOT + slot * 2, ((slot as u16) << 8) | 48);
-        if self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) & UPPER_BITMASKS[slot & 7] == 0 {
+        if self.game.room().open_doors_around & UPPER_BITMASKS[slot & 7] == 0 {
             self.game.set_u16(at::DUNG_DOOR_DIRECTION + slot * 2, 0);
-            self.game.set_u16(
-                at::DUNG_CUR_DOOR_IDX,
-                self.game.get_u16(at::DUNG_CUR_DOOR_IDX).wrapping_add(2),
-            );
+            self.game.room_mut().door = self.game.room().door.wrapping_add(2);
             return;
         }
         let tag_slot = usize::from(
-            self.game.get_u8(at::DUNG_HDR_TAG) != 0x20
-                && self.game.get_u8(at::DUNG_HDR_TAG) != 0x25
-                && self.game.get_u8(at::DUNG_HDR_TAG) != 0x28,
+            self.game.room().tags[0] != 0x20
+                && self.game.room().tags[0] != 0x25
+                && self.game.room().tags[0] != 0x28,
         );
-        self.game.set_u8(at::DUNG_HDR_TAG + tag_slot, 0);
-        self.game.set_u8(at::QUADRANT_FULLSIZE_Y, 2);
-        self.game.set_u8(at::DUNG_BLASTWALL_FLAG_Y, 1);
+        self.game.room_mut().tags[tag_slot] = 0;
+        self.game.room_mut().is_tall = 2;
+        self.game.room_mut().blown_wall_y = 1;
         let upper = self.object_data::<25>(usize::from(DOOR_TYPE_SRC_DATA2[42]));
         self.room_draw_exploding_wall_segment(&upper, destination);
-        self.game.set_u16(
-            at::DUNG_CUR_DOOR_IDX,
-            self.game.get_u16(at::DUNG_CUR_DOOR_IDX).wrapping_add(2),
-        );
+        self.game.room_mut().door = self.game.room().door.wrapping_add(2);
         self.game
             .set_u16(at::DUNG_UNK2, self.game.get_u16(at::DUNG_UNK2) | 0x200);
         let lower = self.object_data::<25>(usize::from(DOOR_TYPE_SRC_DATA[42]));
@@ -4164,7 +3993,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn door_prioritize_cur_door(&mut self) {
-        let index = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1) - 1;
+        let index = usize::from(self.game.room().door >> 1) - 1;
         self.game.set_u16(
             at::DUNG_DOOR_TILEMAP_ADDRESS + index * 2,
             self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + index * 2) | 0x2000,
@@ -4239,25 +4068,22 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     break;
                 }
                 if door_type == 0x44 || door_type == 0x18 {
-                    if room != usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX_PREV)) {
+                    if room != usize::from(self.game.room().previous) {
                         break;
                     }
-                    self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
+                    self.game.room_mut().trapdoors_down = 0;
                 } else if self.game.get_u16(at::TILE_EDITS_MAP) & adjacent_mask == 0 {
                     break;
                 }
-                self.game.set_u16(
-                    at::DUNG_DOOR_OPENED_INCL_ADJACENT,
-                    self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) | door_mask,
-                );
+                self.game.room_mut().open_doors_around |= door_mask;
                 break;
             }
         }
     }
 
     pub fn dungeon_load_header(&mut self) {
-        self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
-        self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+        self.game.room_mut().water_puzzle = 0;
+        self.game.room_mut().block_on_switch = 0;
         self.game.set_u8(at::DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED, 0);
         let submodule = self.game.scene().step;
         let (horizontal, vertical) = if submodule == 0 {
@@ -4295,23 +4121,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u16(at::DUNG_LOADE_BGOFFS_H_COPY, horizontal);
         self.game.set_u16(at::DUNG_LOADE_BGOFFS_V_COPY, vertical);
 
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
+        let room = usize::from(self.game.room().number);
         let source = self.hooks.dungeon_room_header(room);
         assert!(source.len() >= 14);
         let header = core::array::from_fn::<_, 14, _>(|index| source[index]);
-        self.game.set_u8(
-            at::DUNG_BG2_PROPERTIES_BACKUP,
-            self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES),
-        );
         self.game
-            .set_u8(at::DUNG_HDR_BG2_PROPERTIES, header[0] >> 5);
-        self.game
-            .set_u8(at::DUNG_HDR_COLLISION, (header[0] >> 2) & 7);
-        self.game.set_u8(
-            at::DUNG_WANT_LIGHTS_OUT_COPY,
-            self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT),
-        );
-        self.game.set_u8(at::DUNG_WANT_LIGHTS_OUT, header[0] & 1);
+            .set_u8(at::DUNG_BG2_PROPERTIES_BACKUP, self.game.room().back_layer);
+        self.game.room_mut().back_layer = header[0] >> 5;
+        self.game.room_mut().collision = (header[0] >> 2) & 7;
+        self.game.room_mut().was_dark = self.game.room().is_dark;
+        self.game.room_mut().is_dark = header[0] & 1;
         let palette = DUNG_PAL_INFOS[usize::from(header[1])];
         self.game.set_u8(at::PALETTE_MAIN_INDOORS, palette.pal0);
         self.game.set_u8(at::PALETTE_SP0L, palette.pal1);
@@ -4320,9 +4139,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::AUX_TILE_THEME_INDEX, header[2]);
         self.game
             .set_u8(at::SPRITE_GRAPHICS_INDEX, header[3].wrapping_add(0x40));
-        self.game.set_u8(at::DUNG_HDR_COLLISION_2, header[4]);
-        self.game.set_u8(at::DUNG_HDR_TAG, header[5]);
-        self.game.set_u8(at::DUNG_HDR_TAG + 0x1, header[6]);
+        self.game.room_mut().second_collision = header[4];
+        self.game.room_mut().tags[0] = header[5];
+        self.game.room_mut().tags[0x1] = header[6];
         self.game
             .set_u8(at::DUNG_HDR_HOLE_TELEPORTER_PLANE, header[7] & 3);
         self.game
@@ -4337,20 +4156,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game
                 .set_u8(at::DUNG_HDR_TRAVEL_DESTINATIONS + index, header[9 + index]);
         }
-        self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 1);
-        self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, 0);
+        self.game.room_mut().trapdoors_down = 1;
+        self.game.room_mut().overlay = 0;
         self.game
             .set_u16(at::DUNG_INDEX_X3, (room as u16).wrapping_mul(3));
 
         let saved = self.game.get_u16(at::SAVE_DUNG_INFO + room * 2);
-        self.game.set_u16(at::DUNG_DOOR_OPENED, saved & 0xf000);
-        self.game.set_u16(
-            at::DUNG_DOOR_OPENED_INCL_ADJACENT,
-            (saved & 0xf000) | 0x0f00,
-        );
-        self.game
-            .set_u16(at::DUNG_SAVEGAME_STATE_BITS, (saved & 0x0ff0) << 4);
-        self.game.set_u16(at::DUNG_QUADRANTS_VISITED, saved & 0xf);
+        self.game.room_mut().open_doors = saved & 0xf000;
+        self.game.room_mut().open_doors_around = (saved & 0xf000) | 0x0f00;
+        self.game.room_mut().progress = (saved & 0x0ff0) << 4;
+        self.game.room_mut().quadrants_visited = saved & 0xf;
 
         let source = self.hooks.dungeon_room_door_info(room);
         let end = source
@@ -4382,7 +4197,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn layer_effect_nothing(&mut self) {}
 
     pub fn dungeon_handle_layer_effect(&mut self) {
-        match self.game.get_u8(at::DUNG_HDR_COLLISION_2) {
+        match self.game.room().second_collision {
             0 | 1 => self.layer_effect_nothing(),
             2 => self.layer_effect_scroll(),
             3 => self.layer_effect_water_rapids(),
@@ -4393,39 +4208,32 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn layer_effect_scroll(&mut self) {
-        if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 != 0 {
-            self.game.set_u8(at::DUNG_HDR_COLLISION_2, 0);
+        if self.game.room().progress & 0x8000 != 0 {
+            self.game.room_mut().second_collision = 0;
             return;
         }
-        self.game.set_u16(at::DUNG_FLOOR_X_VEL, 0);
-        self.game.set_u16(at::DUNG_FLOOR_Y_VEL, 0);
-        let flags = self.game.get_u16(at::DUNG_FLOOR_MOVE_FLAGS);
+        self.game.room_mut().floor_speed_x = 0;
+        self.game.room_mut().floor_speed_y = 0;
+        let flags = self.game.room().floor_moves;
         if flags & 1 != 0 {
             return;
         }
-        let accumulated = u16::from(self.game.get_u8(at::DUNG_SOME_SUBPIXEL + 0x1)) + 0x80;
-        self.game
-            .set_u8(at::DUNG_SOME_SUBPIXEL + 0x1, accumulated as u8);
+        let accumulated = u16::from(self.game.room().floor_fraction[0x1]) + 0x80;
+        self.game.room_mut().floor_fraction[0x1] = accumulated as u8;
         let movement = if flags & 2 != 0 {
             (0u16).wrapping_sub(accumulated >> 8)
         } else {
             accumulated >> 8
         };
         if flags < 4 {
-            self.game.set_u16(at::DUNG_FLOOR_X_VEL, movement);
-            let offset = self
-                .game
-                .get_u16(at::DUNG_FLOOR_X_OFFS)
-                .wrapping_sub(movement);
-            self.game.set_u16(at::DUNG_FLOOR_X_OFFS, offset);
+            self.game.room_mut().floor_speed_x = movement;
+            let offset = self.game.room().floor_x.wrapping_sub(movement);
+            self.game.room_mut().floor_x = offset;
             self.game.camera_mut().front_x = self.game.camera().back_x.wrapping_add(offset);
         } else {
-            self.game.set_u16(at::DUNG_FLOOR_Y_VEL, movement);
-            let offset = self
-                .game
-                .get_u16(at::DUNG_FLOOR_Y_OFFS)
-                .wrapping_sub(movement);
-            self.game.set_u16(at::DUNG_FLOOR_Y_OFFS, offset);
+            self.game.room_mut().floor_speed_y = movement;
+            let offset = self.game.room().floor_y.wrapping_sub(movement);
+            self.game.room_mut().floor_y = offset;
             self.game.camera_mut().front_y = self.game.camera().back_y.wrapping_add(offset);
         }
     }
@@ -4451,11 +4259,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn layer_effect_water_rapids(&mut self) {
-        let accumulated = u16::from(self.game.get_u8(at::DUNG_SOME_SUBPIXEL + 0x1)) + 0x80;
-        self.game
-            .set_u8(at::DUNG_SOME_SUBPIXEL + 0x1, accumulated as u8);
-        self.game
-            .set_u16(at::DUNG_FLOOR_X_VEL, (0u16).wrapping_sub(accumulated >> 8));
+        let accumulated = u16::from(self.game.room().floor_fraction[0x1]) + 0x80;
+        self.game.room_mut().floor_fraction[0x1] = accumulated as u8;
+        self.game.room_mut().floor_speed_x = (0u16).wrapping_sub(accumulated >> 8);
     }
 
     pub fn write_attr1(&mut self, index: usize, attribute: u16) {
@@ -4492,37 +4298,27 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_draw_get_object_size_1to16(&mut self) {
-        let size = (self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 2
-            | self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR))
-        .wrapping_add(1);
-        self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, size);
-        self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+        let size =
+            (self.game.room().object_width << 2 | self.game.room().object_height).wrapping_add(1);
+        self.game.room_mut().object_width = size;
+        self.game.room_mut().object_height = 0;
     }
 
     pub fn object_size_a_to_a_plus15(&mut self, addend: u8) {
-        let size = (self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 2
-            | self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR))
-        .wrapping_add(u16::from(addend));
-        self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, size);
-        self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+        let size = (self.game.room().object_width << 2 | self.game.room().object_height)
+            .wrapping_add(u16::from(addend));
+        self.game.room_mut().object_width = size;
+        self.game.room_mut().object_height = 0;
     }
 
     pub fn room_draw_get_object_size_1to15or26(&mut self) {
-        let size = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 2
-            | self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR);
-        self.game.set_u16(
-            at::DUNG_DRAW_WIDTH_INDICATOR,
-            if size == 0 { 26 } else { size },
-        );
+        let size = self.game.room().object_width << 2 | self.game.room().object_height;
+        self.game.room_mut().object_width = if size == 0 { 26 } else { size };
     }
 
     pub fn room_draw_get_object_size_1to15or32(&mut self) {
-        let size = self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) << 2
-            | self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR);
-        self.game.set_u16(
-            at::DUNG_DRAW_WIDTH_INDICATOR,
-            if size == 0 { 32 } else { size },
-        );
+        let size = self.game.room().object_width << 2 | self.game.room().object_height;
+        self.game.room_mut().object_width = if size == 0 { 32 } else { size };
     }
 
     pub fn room_draw_flag_doors_and_get_final_type(
@@ -4531,7 +4327,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         door_type: u8,
         destination: u16,
     ) -> u16 {
-        let slot = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1);
+        let slot = usize::from(self.game.room().door >> 1);
         self.game
             .set_u16(at::DUNG_DOOR_DIRECTION + slot * 2, u16::from(direction));
         self.game.set_u16(
@@ -4544,24 +4340,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         );
 
         let mut remapped = door_type;
-        if slot & 7 < 4
-            && self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) & UPPER_BITMASKS[slot & 7] != 0
-        {
+        if slot & 7 < 4 && self.game.room().open_doors_around & UPPER_BITMASKS[slot & 7] != 0 {
             let trapdoor = door_type == 24 || door_type == 68;
-            if !(trapdoor && self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) != 0) {
+            if !(trapdoor && self.game.room().trapdoors_down != 0) {
                 remapped = DOOR_TYPE_REMAP[usize::from(door_type >> 1)];
                 if !trapdoor && door_type >= 26 && door_type != 64 && door_type != 70 {
-                    self.game.set_u16(
-                        at::DUNG_DOOR_OPENED,
-                        self.game.get_u16(at::DUNG_DOOR_OPENED) | UPPER_BITMASKS[slot],
-                    );
+                    self.game.room_mut().open_doors |= UPPER_BITMASKS[slot];
                 }
             }
         }
-        self.game.set_u16(
-            at::DUNG_CUR_DOOR_IDX,
-            (slot as u16).wrapping_mul(2).wrapping_add(2),
-        );
+        self.game.room_mut().door = (slot as u16).wrapping_mul(2).wrapping_add(2);
 
         if remapped == 50 || remapped == 8 {
             return 0x100 | u16::from(remapped);
@@ -4569,14 +4357,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if door_type != 26 {
             return u16::from(remapped);
         }
-        self.game.set_u16(
-            at::INVISIBLE_DOOR_DIR_AND_INDEX_X2,
-            (((slot as u16) << 8) | u16::from(direction)).wrapping_mul(2),
-        );
-        self.game.set_u16(
-            at::DUNG_DOOR_OPENED_INCL_ADJACENT,
-            self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) | UPPER_BITMASKS[slot],
-        );
+        self.game.room_mut().invisible_door =
+            (((slot as u16) << 8) | u16::from(direction)).wrapping_mul(2);
+        self.game.room_mut().open_doors_around |= UPPER_BITMASKS[slot];
         0
     }
 
@@ -4626,10 +4409,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.dungeon_load_single_door_tile_attribute();
         self.change_door_to_switch();
-        self.game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        self.game.area_mut().load_step = self.game.area().load_step.wrapping_add(1);
     }
 
     pub fn dungeon_load_single_door_attribute(&mut self, door: usize) {
@@ -4642,8 +4422,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         if !alpha && !beta {
             if door_type >= 64 {
-                if self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) & UPPER_BITMASKS[door] == 0
-                {
+                if self.game.room().open_doors_around & UPPER_BITMASKS[door] == 0 {
                     let position = usize::from(
                         self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2) >> 1,
                     );
@@ -4659,10 +4438,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 } else {
                     door & 7
                 };
-                if self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT)
-                    & UPPER_BITMASKS[mask_index]
-                    == 0
-                {
+                if self.game.room().open_doors_around & UPPER_BITMASKS[mask_index] == 0 {
                     let position = usize::from(
                         self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2) >> 1,
                     );
@@ -4778,7 +4554,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_load_object_attribute(&mut self) {
-        for index in 0..usize::from(self.game.get_u16(at::DUNG_NUM_STAR_SHAPED_SWITCHES) >> 1) {
+        for index in 0..usize::from(self.game.room().star_switches_end >> 1) {
             let position =
                 usize::from(self.game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + index * 2));
             self.write_attr2(position, 0x3b3b);
@@ -4854,18 +4630,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
 
         let mut offset = 0u16;
-        let (kind, attribute, end) = if self.game.get_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS) != 0 {
-            (
-                0,
-                0x1f1f,
-                self.game.get_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS),
-            )
-        } else if self.game.get_u16(at::DUNG_NUM_INROOM_SOUTHDOWN_STAIRS) != 0 {
-            (
-                1,
-                0x1e1e,
-                self.game.get_u16(at::DUNG_NUM_INROOM_SOUTHDOWN_STAIRS),
-            )
+        let (kind, attribute, end) = if self.game.room().inner_stairs_up_north != 0 {
+            (0, 0x1f1f, self.game.room().inner_stairs_up_north)
+        } else if self.game.room().inner_stairs_down_south != 0 {
+            (1, 0x1e1e, self.game.room().inner_stairs_down_south)
         } else {
             (
                 2,
@@ -4874,7 +4642,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             )
         };
         if end != 0 {
-            self.game.set_u16(at::KIND_OF_IN_ROOM_STAIRCASE, kind);
+            self.game.room_mut().inner_stairs = kind;
         }
         while offset != end {
             let position = usize::from(
@@ -4885,7 +4653,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             offset = offset.wrapping_add(2);
         }
         while offset != self.game.get_u16(at::DUNG_SOME_STAIRS_UNK4) {
-            self.game.set_u16(at::KIND_OF_IN_ROOM_STAIRCASE, 2);
+            self.game.room_mut().inner_stairs = 2;
             let position = usize::from(
                 self.game
                     .get_u16(at::DUNG_STAIRS_TABLE_1 + usize::from(offset)),
@@ -4899,8 +4667,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             offset = offset.wrapping_add(2);
         }
         offset = 0;
-        while offset != self.game.get_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER) {
-            self.game.set_u16(at::KIND_OF_IN_ROOM_STAIRCASE, 2);
+        while offset != self.game.room().wet_stairs_up_north {
+            self.game.room_mut().inner_stairs = 2;
             let position = usize::from(
                 self.game
                     .get_u16(at::DUNG_STAIRS_TABLE_1 + usize::from(offset)),
@@ -4913,8 +4681,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.write_attr2(position + xy(2, 1), 0x808);
             offset = offset.wrapping_add(2);
         }
-        while offset != self.game.get_u16(at::DUNG_NUM_ACTIVATED_WATER_LADDERS) {
-            self.game.set_u16(at::KIND_OF_IN_ROOM_STAIRCASE, 2);
+        while offset != self.game.room().active_ladders {
+            self.game.room_mut().inner_stairs = 2;
             let position = usize::from(
                 self.game
                     .get_u16(at::DUNG_STAIRS_TABLE_1 + usize::from(offset)),
@@ -4928,7 +4696,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
         let mut marker = 0x7070u16;
         offset = 0;
-        while offset != self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) {
+        while offset != self.game.room().objects_end {
             let index = usize::from(offset >> 1);
             if self
                 .game
@@ -4945,9 +4713,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             offset = offset.wrapping_add(2);
             marker = marker.wrapping_add(0x101);
         }
-        if offset != self.game.get_u16(at::DUNG_INDEX_OF_TORCHES) {
+        if offset != self.game.room().torches_end {
             marker = 0xc0c0;
-            while offset != self.game.get_u16(at::DUNG_INDEX_OF_TORCHES) {
+            while offset != self.game.room().torches_end {
                 let index = usize::from(offset >> 1);
                 let position = usize::from(
                     (self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + index * 2) & 0x3fff) >> 1,
@@ -4957,31 +4725,28 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 offset = offset.wrapping_add(2);
                 marker = (marker & 0xefef).wrapping_add(0x101);
             }
-            self.game.set_u16(at::DUNG_INDEX_OF_TORCHES, 0);
+            self.game.room_mut().torches_end = 0;
         }
 
         self.write_chest_attributes();
         self.write_lower_inroom_stair_attributes();
-        self.game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        self.game.area_mut().load_step = self.game.area().load_step.wrapping_add(1);
     }
 
     pub fn dungeon_load_attribute_selectable(&mut self) {
-        match self.game.get_u8(at::OVERWORLD_MAP_STATE) {
+        match self.game.area().load_step {
             0 => {
-                self.game.set_u8(at::OVERWORLD_MAP_STATE, 1);
-                self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-                self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+                self.game.area_mut().load_step = 1;
+                self.game.room_mut().object_width = 0;
+                self.game.room_mut().object_height = 0;
                 self.dungeon_load_basic_attribute_full(0x40);
             }
             1 => self.dungeon_load_basic_attribute_full(0x40),
             2 => self.dungeon_load_object_attribute(),
             3 => self.dungeon_load_door_attribute(),
             4 => {
-                self.game.set_u8(at::OVERWORLD_MAP_STATE, 5);
-                if self.game.get_u16(at::ORANGE_BLUE_BARRIER_STATE) != 0 {
+                self.game.area_mut().load_step = 5;
+                if self.game.room().barriers != 0 {
                     self.dungeon_flip_crystal_peg_attribute();
                 }
             }
@@ -4991,15 +4756,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_load_attribute_table(&mut self) {
-        self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-        self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+        self.game.room_mut().object_width = 0;
+        self.game.room_mut().object_height = 0;
         self.dungeon_load_basic_attribute_full(0x1000);
         self.dungeon_load_object_attribute();
         self.dungeon_load_door_attribute();
-        if self.game.get_u16(at::ORANGE_BLUE_BARRIER_STATE) != 0 {
+        if self.game.room().barriers != 0 {
             self.dungeon_flip_crystal_peg_attribute();
         }
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
     }
 
     fn write_upper_inroom_stair(&mut self, position: usize, attribute: u16) {
@@ -5020,13 +4785,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     fn write_chest_attributes(&mut self) {
         let mut offset = 0u16;
         let mut marker = 0x5858u16;
-        let chest_count = self.game.get_u16(at::DUNG_NUM_CHESTS_X2);
+        let chest_count = self.game.room().chests_end;
         if chest_count != 0 {
             let reveals =
                 |tag: u8| tag == 0x27 || tag == 0x3c || tag == 0x3e || (0x29..0x33).contains(&tag);
-            if reveals(self.game.get_u8(at::DUNG_HDR_TAG))
-                || reveals(self.game.get_u8(at::DUNG_HDR_TAG + 0x1))
-            {
+            if reveals(self.game.room().tags[0]) || reveals(self.game.room().tags[0x1]) {
                 return;
             }
             while offset != chest_count {
@@ -5047,7 +4810,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 marker = marker.wrapping_add(0x101);
             }
         }
-        while offset != self.game.get_u16(at::DUNG_NUM_BIGKEY_LOCKS_X2) {
+        while offset != self.game.room().big_locks_end {
             let address = at::DUNG_CHEST_LOCATIONS + usize::from(offset);
             let chest = self.game.get_u16(address);
             self.game.set_u16(address, chest | 0x8000);
@@ -5065,10 +4828,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         } else if self.game.get_u16(at::DUNG_NUM_STAIRS_2) != 0 {
             (1, 0x3e3e, self.game.get_u16(at::DUNG_NUM_STAIRS_2))
         } else {
-            (2, 0x3d3d, self.game.get_u16(at::DUNG_NUM_STAIRS_WET))
+            (2, 0x3d3d, self.game.room().wet_stairs)
         };
         if end != 0 {
-            self.game.set_u16(at::KIND_OF_IN_ROOM_STAIRCASE, kind);
+            self.game.room_mut().inner_stairs = kind;
         }
         let mut offset = 0u16;
         while offset != end {
@@ -5090,10 +4853,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             offset = offset.wrapping_add(2);
         }
-        if self.game.get_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER) != 0 {
-            self.game.set_u16(at::KIND_OF_IN_ROOM_STAIRCASE, 2);
+        if self.game.room().wet_stairs_up_south != 0 {
+            self.game.room_mut().inner_stairs = 2;
             offset = 0;
-            while offset != self.game.get_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER) {
+            while offset != self.game.room().wet_stairs_up_south {
                 let position = usize::from(
                     self.game
                         .get_u16(at::DUNG_STAIRS_TABLE_2 + usize::from(offset)),
@@ -5158,7 +4921,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_quadrant_trigger(&mut self, slot: usize) {
-        let tag = self.game.get_u8(at::DUNG_HDR_TAG + slot);
+        let tag = self.game.room().tags[slot];
         if tag >= 0xb {
             if tag >= 0x29 {
                 if self.hooks.sprite_check_if_screen_is_clear(&self.game) {
@@ -5166,12 +4929,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
             } else {
                 let down = self.game.get_u8(at::DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED) ^ 1;
-                if down != self.game.get_u8(at::DUNG_FLAG_TRAPDOORS_DOWN) {
-                    self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, down);
+                if down != self.game.room().trapdoors_down.to_le_bytes()[0] {
+                    at::put_low(down, &mut self.game.room_mut().trapdoors_down);
                     self.game.sounds_mut().effect_b = 37;
                     self.game.scene_mut().step = 5;
-                    self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
-                    self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+                    self.game.room_mut().door_position = 0;
+                    self.game.room_mut().door_step = 0;
                 }
             }
         } else if self.hooks.sprite_check_if_screen_is_clear(&self.game) {
@@ -5180,10 +4943,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dung_tag_routine_trapdoors_up(&mut self) {
-        if self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) != 0 {
-            self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
-            self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
-            self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+        if self.game.room().trapdoors_down != 0 {
+            self.game.room_mut().trapdoors_down = 0;
+            self.game.room_mut().door_position = 0;
+            self.game.room_mut().door_step = 0;
             self.game.sounds_mut().effect_b = 0x1b;
             self.game.scene_mut().step = 5;
         }
@@ -5191,7 +4954,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn room_tag_room_trigger(&mut self, slot: usize) {
         if self.hooks.sprite_check_if_room_is_clear(&self.game) {
-            if self.game.get_u8(at::DUNG_HDR_TAG + slot) == 10 {
+            if self.game.room().tags[slot] == 10 {
                 self.dung_tag_routine_trapdoors_up();
             } else {
                 self.room_tag_operate_chest_reveal(slot);
@@ -5202,33 +4965,31 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn room_tag_rekillable_boss(&mut self, _slot: usize) {
         if self.hooks.sprite_check_if_room_is_clear(&self.game) {
             self.game.set_u8(at::FLAG_BLOCK_LINK_MENU, 0);
-            self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
+            self.game.room_mut().tags[0x1] = 0;
         }
     }
 
     pub fn room_tag_room_trigger_block_door(&mut self, _slot: usize) {
-        if self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) != 0
-            && self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) != 0
-        {
-            self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
-            self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
-            self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+        if self.game.room().water_puzzle != 0 && self.game.room().trapdoors_down != 0 {
+            self.game.room_mut().trapdoors_down = 0;
+            self.game.room_mut().door_position = 0;
+            self.game.room_mut().door_step = 0;
             self.game.scene_mut().step = 5;
         }
     }
 
     pub fn room_tag_prize_trigger_door_door(&mut self, slot: usize) {
-        let palace = usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) >> 1);
+        let palace = usize::from(self.game.room().dungeon.to_le_bytes()[0] >> 1);
         if self
             .game
             .quest()
             .has_dungeon_prize(self.game.memory(), palace)
         {
-            self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
-            self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
-            self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+            self.game.room_mut().trapdoors_down = 0;
+            self.game.room_mut().door_position = 0;
+            self.game.room_mut().door_step = 0;
             self.game.scene_mut().step = 5;
-            self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
+            self.game.room_mut().tags[slot] = 0;
         }
     }
 
@@ -5238,15 +4999,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             && self.hooks.sprite_check_if_screen_is_clear(&self.game)
         {
             self.game.sounds_mut().effect_b = 0x1b;
-            self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
+            self.game.room_mut().tags[slot] = 0;
         }
     }
 
     pub fn room_tag_get_heart_for_prize(&mut self, slot: usize) {
-        if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0 {
+        if self.game.room().progress & 0x8000 == 0 {
             return;
         }
-        let palace = usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) >> 1);
+        let palace = usize::from(self.game.room().dungeon.to_le_bytes()[0] >> 1);
         if !self
             .game
             .quest()
@@ -5262,7 +5023,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 return;
             }
         }
-        self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
+        self.game.room_mut().tags[slot] = 0;
     }
 
     pub fn room_tag_push_block_for_chest(&mut self, slot: usize) {
@@ -5282,14 +5043,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn room_tag_switch_trigger_toggle_door(&mut self, _slot: usize) {
         if self.game.get_u8(at::DUNG_DOOR_SWITCH_TRIGGERED) == 0 {
             if let Some(attribute) = self.room_tag_maybe_check_shutters() {
-                self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
-                self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+                self.game.room_mut().door_position = 0;
+                self.game.room_mut().door_step = 0;
                 self.game.sounds_mut().effect_b = 0x25;
                 self.push_pressure_plate(attribute);
-                self.game.set_u16(
-                    at::DUNG_FLAG_TRAPDOORS_DOWN,
-                    self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) ^ 1,
-                );
+                self.game.room_mut().trapdoors_down ^= 1;
                 self.game.set_u8(at::DUNG_DOOR_SWITCH_TRIGGERED, 1);
             }
         } else if self.room_tag_maybe_check_shutters().is_none() {
@@ -5298,7 +5056,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_switch_trigger_hold_door(&mut self, _slot: usize) {
-        let count = usize::from(self.game.get_u16(at::DUNG_INDEX_OF_TORCHES_START) >> 1);
+        let count = usize::from(self.game.room().torches_start >> 1);
         let mut state = None;
         for index in 0..count {
             if self
@@ -5315,15 +5073,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         let state = state.unwrap_or_else(|| {
             u16::from(
-                self.game.get_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH) == 0
-                    && self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) == 0
+                self.game.room().block_on_switch == 0
+                    && self.game.room().water_puzzle == 0
                     && self.room_tag_check_for_pressed_switch().is_none(),
             )
         });
-        if state != self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) {
-            self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, state);
-            self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
-            self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+        if state != self.game.room().trapdoors_down {
+            self.game.room_mut().trapdoors_down = state;
+            self.game.room_mut().door_position = 0;
+            self.game.room_mut().door_step = 0;
             if state == 0 {
                 self.game.sounds_mut().effect_b = 0x25;
             }
@@ -5356,11 +5114,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_operate_chest_reveal(&mut self, slot: usize) {
-        self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
+        self.game.room_mut().tags[slot] = 0;
         self.game.set_u16(at::TILE_EDITS_LENGTH, 0);
         self.game.set_u16(at::OVERWORLD_MAP_STATE, 0);
         let mut attribute = 0x5858;
-        let count = usize::from(self.game.get_u16(at::DUNG_NUM_CHESTS_X2) >> 1);
+        let count = usize::from(self.game.room().chests_end >> 1);
         for index in 0..count {
             let position = usize::from(
                 (self.game.get_u16(at::DUNG_CHEST_LOCATIONS + index * 2) >> 1) & 0x1fff,
@@ -5410,10 +5168,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             })
             .count();
         let down = u16::from(lit < 4);
-        if down != self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) {
-            self.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, down);
-            self.game.set_u16(at::DUNG_CUR_DOOR_POS, 0);
-            self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+        if down != self.game.room().trapdoors_down {
+            self.game.room_mut().trapdoors_down = down;
+            self.game.room_mut().door_position = 0;
+            self.game.room_mut().door_step = 0;
             self.game.sounds_mut().effect_b = 0x1b;
             self.game.scene_mut().step = 5;
         }
@@ -5426,13 +5184,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_pull_switch_exploding_wall(&mut self, slot: usize) {
-        if self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) != 0 {
+        if self.game.room().water_puzzle != 0 {
             self.dung_tag_routine_blast_wall_stuff(slot);
         }
     }
 
     pub fn dung_tag_routine_blast_wall_stuff(&mut self, slot: usize) {
-        self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
+        self.game.room_mut().tags[slot] = 0;
         // The search goes on behind the list if the room has no such door.
         const BEHIND: usize = 0x8000;
         let Some(door) = (0..BEHIND).find(|&index| {
@@ -5443,8 +5201,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }) else {
             return;
         };
-        self.game
-            .set_u16(at::DUNG_UNK_BLAST_WALLS_3, (door * 2) as u16);
+        self.game.room_mut().blown_wall_width = (door * 2) as u16;
         let mut index = (((self.game.hero().y >> 8) & 1) + 1) * 2;
         if self
             .game
@@ -5474,7 +5231,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .wrapping_add(self.game.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY)),
         );
         self.game.sounds_mut().effect_b = 27;
-        self.game.set_u8(at::DUNG_UNK_BLAST_WALLS_2, 1);
+        at::put_low(1, &mut self.game.room_mut().blown_wall_step);
         self.hooks.ancilla_add_blast_wall(&mut self.game);
     }
 
@@ -5497,14 +5254,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         };
         self.game.camera_mut().shake_x = horizontal;
         self.game.camera_mut().shake_y = (0u16).wrapping_sub(horizontal);
-        if self.game.get_u8(at::DUNG_HDR_TAG + slot) == 0 {
+        if self.game.room().tags[slot] == 0 {
             self.game.camera_mut().shake_x = 0;
             self.game.camera_mut().shake_y = 0;
         }
     }
 
     pub fn room_tag_moving_wall_torches_check(&mut self, slot: usize) {
-        if self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) == 0 {
+        if self.game.room().water_puzzle == 0 {
             let lit = (0..16)
                 .filter(|&index| {
                     self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + index * 2) & 0x8000 != 0
@@ -5514,22 +5271,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 return;
             }
         }
-        self.game.set_u16(
-            at::DUNG_FLOOR_MOVE_FLAGS,
-            self.game.get_u16(at::DUNG_FLOOR_MOVE_FLAGS).wrapping_add(1),
-        );
+        self.game.room_mut().floor_moves = self.game.room().floor_moves.wrapping_add(1);
         self.game.set_u16(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
-        self.game.set_u16(
-            at::DUNG_SAVEGAME_STATE_BITS,
-            self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | (0x1000 >> slot),
-        );
+        self.game.room_mut().progress |= 0x1000 >> slot;
         self.game.sounds_mut().ambient = 7;
         self.game.hero_mut().is_held = 1;
         self.game.set_u8(at::FLAG_UNK1, 1);
     }
 
     pub fn room_tag_moving_wall_east(&mut self, slot: usize) {
-        let velocity = if self.game.get_u16(at::DUNG_FLOOR_MOVE_FLAGS) == 0 {
+        let velocity = if self.game.room().floor_moves == 0 {
             self.room_tag_moving_wall_torches_check(slot);
             0
         } else {
@@ -5537,12 +5288,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.room_tag_moving_wall_shake_it_up(slot);
             self.moving_wall_move_a_little()
         };
-        self.game.set_u16(at::DUNG_FLOOR_X_VEL, velocity);
-        let offset = self
-            .game
-            .get_u16(at::DUNG_FLOOR_X_OFFS)
-            .wrapping_sub(velocity);
-        self.game.set_u16(at::DUNG_FLOOR_X_OFFS, offset);
+        self.game.room_mut().floor_speed_x = velocity;
+        let offset = self.game.room().floor_x.wrapping_sub(velocity);
+        self.game.room_mut().floor_x = offset;
         self.game.camera_mut().front_x = self.game.camera().back_x.wrapping_add(offset);
         if velocity != 0 {
             let first =
@@ -5567,7 +5315,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_moving_wall_west(&mut self, slot: usize) {
-        let velocity = if self.game.get_u16(at::DUNG_FLOOR_MOVE_FLAGS) == 0 {
+        let velocity = if self.game.room().floor_moves == 0 {
             self.room_tag_moving_wall_torches_check(slot);
             0
         } else {
@@ -5575,12 +5323,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.room_tag_moving_wall_shake_it_up(slot);
             self.moving_wall_move_a_little()
         };
-        self.game.set_u16(at::DUNG_FLOOR_X_VEL, velocity);
-        let offset = self
-            .game
-            .get_u16(at::DUNG_FLOOR_X_OFFS)
-            .wrapping_add(velocity);
-        self.game.set_u16(at::DUNG_FLOOR_X_OFFS, offset);
+        self.game.room_mut().floor_speed_x = velocity;
+        let offset = self.game.room().floor_x.wrapping_add(velocity);
+        self.game.room_mut().floor_x = offset;
         self.game.camera_mut().front_x = self.game.camera().back_x.wrapping_add(offset);
         if velocity != 0 {
             let first = MOVING_WALL_TAB0[usize::from(self.game.get_u8(at::MOVING_WALL_VAR2) >> 1)];
@@ -5605,7 +5350,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     fn finish_moving_wall(&mut self, slot: usize) {
         self.game.sounds_mut().effect_b = 0x1b;
         self.game.sounds_mut().ambient = 5;
-        self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
+        self.game.room_mut().tags[slot] = 0;
         self.game.hero_mut().is_held = 0;
         self.game.set_u8(at::FLAG_UNK1, 0);
         self.game.camera_mut().shake_x = 0;
@@ -5613,16 +5358,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn moving_wall_move_a_little(&mut self) -> u16 {
-        let accumulated = u16::from(self.game.get_u8(at::DUNG_SOME_SUBPIXEL + 0x1)) + 0x22;
-        self.game
-            .set_u8(at::DUNG_SOME_SUBPIXEL + 0x1, accumulated as u8);
+        let accumulated = u16::from(self.game.room().floor_fraction[0x1]) + 0x22;
+        self.game.room_mut().floor_fraction[0x1] = accumulated as u8;
         accumulated >> 8
     }
 
     pub fn room_tag_advance_gigantic_wall(&mut self, slot: usize) -> u8 {
         let mut index = self.game.get_u8(at::MOVING_WALL_VAR2);
-        if self.game.get_u8(at::DUNG_HDR_TAG + slot) < 0x20 {
-            self.game.set_u8(at::DUNG_HDR_COLLISION, 0);
+        if self.game.room().tags[slot] < 0x20 {
+            self.game.room_mut().collision = 0;
             self.game.display_mut().visible_layers = 0x16;
             index = index.wrapping_add(8);
         }
@@ -5630,24 +5374,21 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_water_on(&mut self, _slot: usize) {
-        if self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) != 0 {
+        if self.game.room().water_puzzle != 0 {
             self.game.sounds_mut().effect_b = 0x1b;
             self.game.sounds_mut().effect_a = 0x2f;
             self.game.scene_mut().step = 12;
             self.game.scene_mut().substep = 0;
-            self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 1);
-            self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
-            self.game.set_u16(
-                at::DUNG_SAVEGAME_STATE_BITS,
-                self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x800,
-            );
-            self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
-            self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
+            at::put_low(1, &mut self.game.room_mut().floor_y);
+            self.game.room_mut().tags[0x1] = 0;
+            self.game.room_mut().progress |= 0x800;
+            self.game.room_mut().water_puzzle = 0;
+            self.game.room_mut().quadrant_to_draw = 0;
         }
     }
 
     pub fn room_tag_water_off(&mut self, _slot: usize) {
-        if self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) == 0 {
+        if self.game.room().water_puzzle == 0 {
             return;
         }
         self.game.display_mut().scenery_window = 3;
@@ -5655,19 +5396,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.display_mut().sprite_window = 0;
         self.game.display_mut().windowed_visible_layers = 22;
         self.game.display_mut().windowed_blend_layers = 1;
-        self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 1);
+        at::put_low(1, &mut self.game.room_mut().floor_y);
         self.hooks.adjust_water_raster_window(&mut self.game);
         self.game.scene_mut().step = 11;
         self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
         self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
         self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 31);
         self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
-        self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
-        self.game.set_u16(
-            at::DUNG_SAVEGAME_STATE_BITS,
-            self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x800,
-        );
-        self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
+        self.game.room_mut().tags[0x1] = 0;
+        self.game.room_mut().progress |= 0x800;
+        self.game.room_mut().water_puzzle = 0;
         let destination = ((self.game.get_u16(at::WATER_RASTER_VAR1) & 0x1ff).wrapping_sub(0x10)
             << 3)
             | ((self.game.get_u16(at::WATER_RASTER_VAR0) & 0x1ff).wrapping_sub(0x10) >> 3);
@@ -5684,19 +5422,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_water_gate(&mut self, _slot: usize) {
-        if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x800 != 0
-            || self.game.get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE) == 0
-        {
+        if self.game.room().progress & 0x800 != 0 || self.game.room().water_puzzle == 0 {
             return;
         }
         self.game.scene_mut().step = 13;
         self.game.scene_mut().substep = 0;
-        self.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0);
-        self.game.set_u16(
-            at::DUNG_SAVEGAME_STATE_BITS,
-            self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x800,
-        );
-        self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
+        self.game.room_mut().tags[0x1] = 0;
+        self.game.room_mut().progress |= 0x800;
+        self.game.room_mut().water_puzzle = 0;
         self.game.set_u8(at::WATER_RASTER_VAR2, 0);
         self.game.set_u8(at::SPOTLIGHT_VAR4, 0);
         self.game.display_mut().scenery_window = 3;
@@ -5713,7 +5446,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let position = self.game.get_u16(at::WATERGATE_POS);
         let horizontal = ((position & 0x7e) << 2).wrapping_add(
             self.game
-                .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
+                .room()
+                .object_width
                 .wrapping_mul(16)
                 .wrapping_add(self.game.get_u16(at::DUNG_LOADE_BGOFFS_H_COPY))
                 .wrapping_add(40),
@@ -5734,7 +5468,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_load_basic_attribute_full(&mut self, loops: u16) {
         assert_ne!(loops, 0);
         for _ in 0..loops {
-            let tile_index = usize::from(self.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR) / 2);
+            let tile_index = usize::from(self.game.room().object_width / 2);
             let tile0 = self.bg2_tile(TileWordIndex::new(tile_index));
             let tile1 = self.bg2_tile(TileWordIndex::new(tile_index + 1));
             let mut attribute0 = self
@@ -5749,36 +5483,23 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             if (0x10..0x1c).contains(&attribute1) {
                 attribute1 |= (tile1 >> 14) as u8;
             }
-            let destination = usize::from(self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR));
+            let destination = usize::from(self.game.room().object_height);
             self.set_collision_attribute(TileWordIndex::new(destination), attribute0);
             self.set_collision_attribute(TileWordIndex::new(destination + 1), attribute1);
-            self.game.set_u16(
-                at::DUNG_DRAW_HEIGHT_INDICATOR,
-                self.game
-                    .get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
-                    .wrapping_add(2),
-            );
-            self.game.set_u16(
-                at::DUNG_DRAW_WIDTH_INDICATOR,
-                self.game
-                    .get_u16(at::DUNG_DRAW_WIDTH_INDICATOR)
-                    .wrapping_add(4),
-            );
+            self.game.room_mut().object_height = self.game.room().object_height.wrapping_add(2);
+            self.game.room_mut().object_width = self.game.room().object_width.wrapping_add(4);
         }
-        if self.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR) == 0x2000 {
-            self.game.set_u8(
-                at::OVERWORLD_MAP_STATE,
-                self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-            );
+        if self.game.room().object_height == 0x2000 {
+            self.game.area_mut().load_step = self.game.area().load_step.wrapping_add(1);
         }
     }
 
     pub fn dung_tag_routine_0x00(&mut self, _slot: usize) {}
 
     pub fn dung_tag_routine_0x22_0x3b(&mut self, slot: usize, overlay: u8) {
-        if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x100 != 0 {
-            self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
-            self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, overlay);
+        if self.game.room().progress & 0x100 != 0 {
+            self.game.room_mut().tags[slot] = 0;
+            self.game.room_mut().overlay = overlay;
             self.game.set_u16(at::DUNG_LOAD_PTR_OFFS, 0);
             self.game.scene_mut().substep = 0;
             self.game.sounds_mut().effect_b = 0x1b;
@@ -5842,13 +5563,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dung_tag_routine_func2(&mut self, mut overlay: u8) {
-        if self.game.get_u8(at::DUNG_OVERLAY_TO_LOAD) == 0 {
-            self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, overlay);
+        if self.game.room().overlay == 0 {
+            self.game.room_mut().overlay = overlay;
         }
         if let Some(switch_offset) = self.room_tag_check_for_pressed_switch() {
             overlay = overlay.wrapping_add(switch_offset);
-            if overlay != self.game.get_u8(at::DUNG_OVERLAY_TO_LOAD) {
-                self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, overlay);
+            if overlay != self.game.room().overlay {
+                self.game.room_mut().overlay = overlay;
                 self.game.set_u16(at::DUNG_LOAD_PTR_OFFS, 0);
                 self.game.scene_mut().substep = 0;
                 self.game.sounds_mut().effect_b = 27;
@@ -5904,8 +5625,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn room_tag_holes2(&mut self, slot: usize) {
         if self.room_tag_check_for_pressed_switch().is_some() {
-            self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
-            self.game.set_u8(at::DUNG_OVERLAY_TO_LOAD, 5);
+            self.game.room_mut().tags[slot] = 0;
+            self.game.room_mut().overlay = 5;
             self.game.set_u16(at::DUNG_LOAD_PTR_OFFS, 0);
             self.game.scene_mut().substep = 0;
             self.game.sounds_mut().effect_b = 0x1b;
@@ -5918,8 +5639,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let source = self.object_data::<8>(0x110);
         let mut layout_offset = 0usize;
         loop {
-            self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-            self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+            self.game.room_mut().object_width = 0;
+            self.game.room_mut().object_height = 0;
             let encoded = u16::from(WATERGATE_LAYOUT[layout_offset])
                 | (u16::from(WATERGATE_LAYOUT[layout_offset + 1]) << 8);
             if encoded == 0xffff {
@@ -5927,10 +5648,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             let width = usize::from((encoded & 3) + 1);
             let height = usize::from(((encoded >> 8) & 3) + 1);
-            self.game
-                .set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, width as u16);
-            self.game
-                .set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, height as u16);
+            self.game.room_mut().object_width = width as u16;
+            self.game.room_mut().object_height = height as u16;
             self.game.set_u16(
                 at::DUNG_LOAD_PTR_OFFS,
                 self.game.get_u16(at::DUNG_LOAD_PTR_OFFS).wrapping_add(3),
@@ -5950,7 +5669,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     }
                 }
             }
-            self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+            self.game.room_mut().object_height = 0;
         }
     }
 
@@ -6011,7 +5730,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             for slot in 0..2 {
                 self.game.set_u8(at::WORK + 14, slot as u8);
-                self.run_room_tag(self.game.get_u8(at::DUNG_HDR_TAG + slot), slot);
+                self.run_room_tag(self.game.room().tags[slot], slot);
             }
         }
         self.game.set_u8(at::FLAG_SKIP_CALL_TAG_ROUTINES, 0);
@@ -6051,16 +5770,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().y = self.game.get_u16(at::LINK_Y_COORD_PREV);
             return;
         }
-        self.game.set_u8(at::WHICH_STAIRCASE_INDEX, staircase);
+        self.game.room_mut().stairs = staircase;
         self.game
             .set_u8(at::WHICH_STAIRCASE_INDEX_PADDING, (position >> 8) as u8);
-        self.game.set_u16(
-            at::DUNGEON_ROOM_INDEX_PREV,
-            self.game.get_u16(at::DUNGEON_ROOM_INDEX),
-        );
+        self.game.room_mut().previous = self.game.room().number;
         self.dungeon_flag_room_data_quadrants();
         if matches!(attribute, 0x38 | 0x39) {
-            self.game.set_u8(at::STAIRCASE_VAR1, 0x20);
+            self.game.room_mut().stairs_timer = 0x20;
             if attribute == 0x38 {
                 self.dungeon_start_inter_room_trans_up();
             } else {
@@ -6068,15 +5784,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
         }
         let index = usize::from(staircase & 3);
-        self.game.set_u8(
-            at::DUNGEON_ROOM_INDEX,
+        at::put_low(
             self.game
                 .get_u8(at::DUNG_HDR_TRAVEL_DESTINATIONS + 0x1 + index),
+            &mut self.game.room_mut().number,
         );
-        self.game.set_u8(
-            at::CUR_STAIRCASE_PLANE,
-            self.game.get_u8(at::DUNG_HDR_STAIRCASE_PLANE + index),
-        );
+        self.game.room_mut().stairs_plane = self.game.get_u8(at::DUNG_HDR_STAIRCASE_PLANE + index);
         self.game.set_u8(
             at::STAIR_ARRIVAL_PLANE,
             if self.game.hero().layer != 0 || self.game.hero().collision_layer != 0 {
@@ -6094,12 +5807,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         match attribute {
             0x26 => {
                 self.game.scene_mut().step = 6;
-                self.game.sounds_mut().effect_a =
-                    if self.game.get_u8(at::CUR_STAIRCASE_PLANE) < 0x34 {
-                        22
-                    } else {
-                        24
-                    };
+                self.game.sounds_mut().effect_a = if self.game.room().stairs_plane < 0x34 {
+                    22
+                } else {
+                    24
+                };
             }
             0x38 | 0x39 => {
                 self.game.scene_mut().step = if attribute == 0x38 { 18 } else { 19 };
@@ -6128,7 +5840,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     #[must_use]
     pub fn get_door_graphics_index(&self, door: usize, raw_door: usize) -> u8 {
         let mut door_type = self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
-        if self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) & UPPER_BITMASKS[raw_door] != 0 {
+        if self.game.room().open_doors_around & UPPER_BITMASKS[raw_door] != 0 {
             door_type = DOOR_TYPE_REMAP[usize::from(door_type >> 1)];
         }
         door_type
@@ -6156,7 +5868,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn get_door_draw_data_index_north(&mut self, door: usize, raw_door: usize) {
         let door_type = self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
-        let mut frame = self.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER);
+        let mut frame = self.game.room().door_counter;
         if frame == 0 || frame == 4 {
             self.draw_door_to_tile_map_north(door, raw_door);
             return;
@@ -6172,7 +5884,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn get_door_draw_data_index_south(&mut self, door: usize, raw_door: usize) {
         let door_type = self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
-        let mut frame = self.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER);
+        let mut frame = self.game.room().door_counter;
         if frame == 0 || frame == 4 {
             self.draw_door_to_tile_map_south(door, raw_door);
             return;
@@ -6191,7 +5903,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn get_door_draw_data_index_west(&mut self, door: usize, raw_door: usize) {
         let door_type = self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
-        let mut frame = self.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER);
+        let mut frame = self.game.room().door_counter;
         if frame == 0 || frame == 4 {
             self.draw_door_to_tile_map_west(door, raw_door);
             return;
@@ -6210,7 +5922,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn get_door_draw_data_index_east(&mut self, door: usize, raw_door: usize) {
         let door_type = self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
-        let mut frame = self.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER);
+        let mut frame = self.game.room().door_counter;
         if frame == 0 || frame == 4 {
             self.draw_door_to_tile_map_east(door, raw_door);
             return;
@@ -6312,7 +6024,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn draw_door_opening_step1(&mut self, door: usize, transfer: usize) -> usize {
-        self.game.set_u16(at::DUNG_CUR_DOOR_IDX, (door * 2) as u16);
+        self.game.room_mut().door = (door * 2) as u16;
         self.game.set_u16(at::DUNG_WHICH_KEY_X2, (door * 2) as u16);
         match self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) & 3 {
             0 => self.door_door_step1_north(door, transfer),
@@ -6324,7 +6036,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn draw_shutter_door_steps(&mut self, door: usize) {
-        self.game.set_u16(at::DUNG_CUR_DOOR_IDX, (door * 2) as u16);
+        self.game.room_mut().door = (door * 2) as u16;
         self.game.set_u16(at::DUNG_WHICH_KEY_X2, (door * 2) as u16);
         match self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) & 3 {
             0 => self.get_door_draw_data_index_north_clean_door_index(door),
@@ -6336,7 +6048,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn draw_eye_watch_door(&mut self, door: usize) {
-        self.game.set_u16(at::DUNG_CUR_DOOR_IDX, (door * 2) as u16);
+        self.game.room_mut().door = (door * 2) as u16;
         self.game.set_u16(at::DUNG_WHICH_KEY_X2, (door * 2) as u16);
         match self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) & 3 {
             0 => self.draw_door_to_tile_map_north(door, door),
@@ -6431,23 +6143,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_opening_locked_door_combined(&mut self, skip_animation: bool) {
         let mut counter = 2u8;
         if skip_animation {
-            self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 16);
+            self.game.room_mut().door_step = 16;
         } else {
-            let step = self
-                .game
-                .get_u16(at::DOOR_ANIMATION_STEP_INDICATOR)
-                .wrapping_add(1);
-            self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, step);
+            let step = self.game.room().door_step.wrapping_add(1);
+            self.game.room_mut().door_step = step;
             if step != 4 && step != 12 {
                 if step != 16 {
                     return;
                 }
             } else if step == 4 {
-                self.game
-                    .set_u16(at::DOOR_OPEN_CLOSED_COUNTER, u16::from(counter));
+                self.game.room_mut().door_counter = u16::from(counter);
                 let door = usize::from(
                     self.collision_attribute(TileWordIndex::new(usize::from(
-                        self.game.get_u16(at::DUNG_CUR_DOOR_POS),
+                        self.game.room().door_position,
                     ))) & 0xf,
                 );
                 let transfer = self.draw_door_opening_step1(door, 0);
@@ -6460,21 +6168,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
         }
         let door_attribute = self.collision_attribute(TileWordIndex::new(usize::from(
-            self.game.get_u16(at::DUNG_CUR_DOOR_POS),
+            self.game.room().door_position,
         )));
-        if self.game.get_u16(at::DOOR_ANIMATION_STEP_INDICATOR) == 12 || skip_animation {
+        if self.game.room().door_step == 12 || skip_animation {
             let mask = UPPER_BITMASKS[usize::from(door_attribute & 7)];
-            self.game.set_u16(
-                at::DUNG_DOOR_OPENED_INCL_ADJACENT,
-                self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) | mask,
-            );
-            self.game.set_u16(
-                at::DUNG_DOOR_OPENED,
-                self.game.get_u16(at::DUNG_DOOR_OPENED) | mask,
-            );
+            self.game.room_mut().open_doors_around |= mask;
+            self.game.room_mut().open_doors |= mask;
             counter = 4;
-            self.game
-                .set_u16(at::DOOR_OPEN_CLOSED_COUNTER, u16::from(counter));
+            self.game.room_mut().door_counter = u16::from(counter);
             let door = usize::from(door_attribute & 0xf);
             let transfer = self.draw_door_opening_step1(door, 0);
             let position = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
@@ -6483,7 +6184,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.sounds_mut().effect_b = 21;
             self.game.display_mut().pending_tile_edits = 1;
         }
-        if self.game.get_u16(at::DOOR_ANIMATION_STEP_INDICATOR) == 16 {
+        if self.game.room().door_step == 16 {
             let door = usize::from(door_attribute & 0xf);
             self.dungeon_load_toggle_door_attr_other_entry(door);
             if door_attribute >= 0xf0 {
@@ -6503,13 +6204,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn operate_shutter_doors(&mut self) {
         let mut transfer = 0usize;
         let mut frame = 2u8;
-        let step = self
-            .game
-            .get_u16(at::DOOR_ANIMATION_STEP_INDICATOR)
-            .wrapping_add(1);
-        self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, step);
+        let step = self.game.room().door_step.wrapping_add(1);
+        self.game.room_mut().door_step = step;
         if step != 4 {
-            frame = if self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) != 0 {
+            frame = if self.game.room().trapdoors_down != 0 {
                 0
             } else {
                 4
@@ -6523,24 +6221,20 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 return;
             }
         }
-        self.game
-            .set_u16(at::DOOR_OPEN_CLOSED_COUNTER, u16::from(frame));
+        self.game.room_mut().door_counter = u16::from(frame);
         let mut current = 0u16;
         while current != 0x18 {
-            self.game.set_u16(at::DUNG_CUR_DOOR_POS, current);
+            self.game.room_mut().door_position = current;
             let door = usize::from(current >> 1);
             let door_type = self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
             if door_type == 68 || door_type == 24 {
                 let mask = UPPER_BITMASKS[door];
-                let down = self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) != 0;
-                let opened = self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) & mask != 0;
+                let down = self.game.room().trapdoors_down != 0;
+                let opened = self.game.room().open_doors_around & mask != 0;
                 if down == opened {
                     if step == 8 {
                         self.game.sounds_mut().effect_b = if down { 22 } else { 21 };
-                        self.game.set_u16(
-                            at::DUNG_DOOR_OPENED_INCL_ADJACENT,
-                            self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) ^ mask,
-                        );
+                        self.game.room_mut().open_doors_around ^= mask;
                     }
                     self.draw_shutter_door_steps(door);
                     let position = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
@@ -6556,8 +6250,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             current = current.wrapping_add(2);
         }
-        self.game
-            .set_u16(at::DUNG_CUR_DOOR_POS, current.wrapping_sub(2));
+        self.game.room_mut().door_position = current.wrapping_sub(2);
         if transfer != 0 {
             self.game.display_mut().hold_updates = 1;
             self.game.display_mut().pending_tile_edits = 1;
@@ -6576,10 +6269,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             &source[..24],
         );
         let mut column = destination + 2;
-        let mut remaining = self
-            .game
-            .get_u16(at::DUNG_UNK_BLAST_WALLS_2)
-            .wrapping_sub(1);
+        let mut remaining = self.game.room().blown_wall_step.wrapping_sub(1);
         while remaining != 0 {
             for row in 0..12 {
                 self.set_bg2(column + xy(0, row), source[24]);
@@ -6601,9 +6291,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.set_u16(at::ROOM_LOAD_MARK, 0);
         self.game.set_u8(at::WORK + 12, 0);
-        self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-        let door_x2 = self.game.get_u16(at::DUNG_UNK_BLAST_WALLS_3);
-        self.game.set_u16(at::DUNG_CUR_DOOR_IDX, door_x2);
+        self.game.room_mut().door_step = 0;
+        let door_x2 = self.game.room().blown_wall_width;
+        self.game.room_mut().door = door_x2;
         let door = usize::from(door_x2 >> 1);
         let address = self
             .game
@@ -6615,35 +6305,26 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.door_blast_wall_exploding_draw(destination);
         self.clear_and_stripe_exploding_wall(destination as u16);
         self.game.set_u16(at::HOLD_SCREEN_UPDATES, 0xffff);
-        let width = self
-            .game
-            .get_u16(at::DUNG_UNK_BLAST_WALLS_2)
-            .wrapping_add(2);
-        self.game.set_u16(at::DUNG_UNK_BLAST_WALLS_2, width);
+        let width = self.game.room().blown_wall_step.wrapping_add(2);
+        self.game.room_mut().blown_wall_step = width;
         if width == 21 {
             let mask = UPPER_BITMASKS[door];
-            self.game.set_u16(
-                at::DUNG_DOOR_OPENED_INCL_ADJACENT,
-                self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) | mask,
-            );
-            self.game.set_u16(
-                at::DUNG_DOOR_OPENED,
-                self.game.get_u16(at::DUNG_DOOR_OPENED) | mask,
-            );
+            self.game.room_mut().open_doors_around |= mask;
+            self.game.room_mut().open_doors |= mask;
             if self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) & 2 != 0 {
-                self.game.set_u8(at::DUNG_BLASTWALL_FLAG_X, 1);
-                self.game.set_u8(at::QUADRANT_FULLSIZE_X, 2);
+                self.game.room_mut().blown_wall_x = 1;
+                self.game.room_mut().is_wide = 2;
             } else {
-                self.game.set_u8(at::DUNG_BLASTWALL_FLAG_Y, 1);
-                self.game.set_u8(at::QUADRANT_FULLSIZE_Y, 2);
+                self.game.room_mut().blown_wall_y = 1;
+                self.game.room_mut().is_tall = 2;
             }
             self.game.set_u16(
                 at::QUADRANT_FULLSIZE_X_CACHED,
                 self.game.get_u16(at::QUADRANT_FULLSIZE_X),
             );
             self.door_load_blast_wall_attr(door);
-            self.game.set_u16(at::DUNG_UNK_BLAST_WALLS_2, 0);
-            self.game.set_u16(at::DUNG_UNK_BLAST_WALLS_3, 0);
+            self.game.room_mut().blown_wall_step = 0;
+            self.game.room_mut().blown_wall_width = 0;
             self.dungeon_flag_room_data_quadrants();
             self.game.hero_mut().is_held = 0;
             self.game.set_u8(at::FLAG_UNK1, 0);
@@ -6700,7 +6381,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_is_pit_that_hurts_player(&self) -> bool {
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number;
         self.hooks
             .dungeon_pits_hurt_player()
             .iter()
@@ -6709,7 +6390,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn save_palace_deaths(&mut self) {
-        let palace = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8);
+        let palace = usize::from(self.game.room().dungeon as u8);
         self.game.set_u16(
             at::DEATHS_PER_PALACE + (palace >> 1) * 2,
             self.game.get_u16(at::DEATH_SAVE_COUNTER),
@@ -6722,15 +6403,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn prepare_dungeon_exit_from_boss_fight(&mut self) {
         self.save_palace_deaths();
         self.hooks.save_dungeon_keys(&mut self.game);
-        self.game.set_u16(
-            at::DUNG_SAVEGAME_STATE_BITS,
-            self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x8000,
-        );
+        self.game.room_mut().progress |= 0x8000;
         self.dungeon_flag_room_data_quadrants();
-        let room = self.game.get_u8(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number.to_le_bytes()[0];
         let quest = self.game.quest();
         let exit = quest.boss_exit(room).expect("boss room exit mapping");
-        self.game.set_u8(at::DUNGEON_ROOM_INDEX, exit.destination);
+        at::put_low(exit.destination, &mut self.game.room_mut().number);
         if exit.sequence == BossExitSequence::ChangeWorlds {
             quest.on_boss_changed_worlds(self.game.bytes_mut());
             self.game.world_state_mut().world ^= 0x40;
@@ -6750,7 +6428,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         } else if exit.sequence == BossExitSequence::FinalBattle {
             self.game.scene_mut().module = 24;
             self.game.scene_mut().step = 0;
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+            self.game.area_mut().load_step = 0;
             self.game.display_mut().blend_mode = 0x20;
         } else {
             if exit.sequence == BossExitSequence::GrandPrize {
@@ -6767,7 +6445,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn save_dungeon_keys(&mut self) {
-        let index = self.game.get_u8(at::CUR_PALACE_INDEX_X2);
+        let index = self.game.room().dungeon.to_le_bytes()[0];
         if index == 0xff {
             return;
         }
@@ -6776,7 +6454,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn mirror_save_room_data(&mut self) {
-        if self.game.get_u8(at::CUR_PALACE_INDEX_X2) == 0xff {
+        if self.game.room().dungeon.to_le_bytes()[0] == 0xff {
             self.game.sounds_mut().effect_a = 60;
             return;
         }
@@ -6788,8 +6466,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_adjust_after_spiral_stairs(&mut self) {
-        let x_delta = (((self.game.get_u16(at::DUNGEON_ROOM_INDEX) & 0x0f) as i16
-            - (self.game.get_u16(at::DUNGEON_ROOM_INDEX_PREV) & 0x0f) as i16)
+        let x_delta = (((self.game.room().number & 0x0f) as i16
+            - (self.game.room().previous & 0x0f) as i16)
             * 0x200) as u16;
         self.game.hero_mut().x = self.game.hero().x.wrapping_add(x_delta);
         self.game.camera_mut().back_x = self.game.camera().back_x.wrapping_add(x_delta);
@@ -6798,8 +6476,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.camera().bounds_x[edge].wrapping_add(x_delta);
         }
 
-        let y_delta = ((((self.game.get_u16(at::DUNGEON_ROOM_INDEX) & 0xf0) >> 4) as i16
-            - ((self.game.get_u16(at::DUNGEON_ROOM_INDEX_PREV) & 0xf0) >> 4) as i16)
+        let y_delta = ((((self.game.room().number & 0xf0) >> 4) as i16
+            - ((self.game.room().previous & 0xf0) >> 4) as i16)
             * 0x200) as u16;
         self.game.hero_mut().y = self.game.hero().y.wrapping_add(y_delta);
         self.game.camera_mut().back_y = self.game.camera().back_y.wrapping_add(y_delta);
@@ -6810,9 +6488,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_adjust_for_teleport_doors(&mut self, room: u8, flag: u8) {
-        self.game.set_u16(at::DUNGEON_ROOM_INDEX2, u16::from(room));
-        self.game
-            .set_u16(at::DUNGEON_ROOM_INDEX_PREV, u16::from(room));
+        self.game.room_mut().shown = u16::from(room);
+        self.game.room_mut().previous = u16::from(room);
         let x_delta = u16::from(room & 0x0f)
             .wrapping_mul(2)
             .wrapping_sub(self.game.hero().x >> 8)
@@ -6840,15 +6517,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn set_and_save_visited_quadrant_flags(&mut self) {
         let index = usize::from(
-            (self.game.get_u8(at::QUADRANT_FULLSIZE_Y) << 2)
-                .wrapping_add(self.game.get_u8(at::QUADRANT_FULLSIZE_X) << 1)
-                .wrapping_add(self.game.get_u8(at::LINK_QUADRANT_Y))
-                .wrapping_add(self.game.get_u8(at::LINK_QUADRANT_X)),
+            (self.game.room().is_tall << 2)
+                .wrapping_add(self.game.room().is_wide << 1)
+                .wrapping_add(self.game.room().quadrant_y)
+                .wrapping_add(self.game.room().quadrant_x),
         );
-        let visited = self.game.get_u16(at::DUNG_QUADRANTS_VISITED)
-            | u16::from(QUADRANT_VISITING_FLAGS[index]);
-        self.game.set_u16(at::DUNG_QUADRANTS_VISITED, visited);
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
+        let visited =
+            self.game.room().quadrants_visited | u16::from(QUADRANT_VISITING_FLAGS[index]);
+        self.game.room_mut().quadrants_visited = visited;
+        let room = usize::from(self.game.room().number);
         self.game.set_u16(
             at::SAVE_DUNG_INFO + room * 2,
             self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) | visited,
@@ -6856,53 +6533,44 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn save_quadrants_to_save_file(&mut self) {
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
+        let room = usize::from(self.game.room().number);
         self.game.set_u16(
             at::SAVE_DUNG_INFO + room * 2,
-            self.game.get_u16(at::SAVE_DUNG_INFO + room * 2)
-                | self.game.get_u16(at::DUNG_QUADRANTS_VISITED),
+            self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) | self.game.room().quadrants_visited,
         );
     }
 
     pub fn dung_save_data_for_current_room(&mut self) {
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
-        let value = (self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) >> 4)
-            | (self.game.get_u16(at::DUNG_DOOR_OPENED) & 0xf000)
-            | self.game.get_u16(at::DUNG_QUADRANTS_VISITED);
+        let room = usize::from(self.game.room().number);
+        let value = (self.game.room().progress >> 4)
+            | (self.game.room().open_doors & 0xf000)
+            | self.game.room().quadrants_visited;
         self.game.set_u16(at::SAVE_DUNG_INFO + room * 2, value);
     }
 
     pub fn dungeon_flag_room_data_quadrants(&mut self) {
         let index = usize::from(
-            (self.game.get_u8(at::QUADRANT_FULLSIZE_Y) << 2)
-                .wrapping_add(self.game.get_u8(at::QUADRANT_FULLSIZE_X) << 1)
-                .wrapping_add(self.game.get_u8(at::LINK_QUADRANT_Y))
-                .wrapping_add(self.game.get_u8(at::LINK_QUADRANT_X)),
+            (self.game.room().is_tall << 2)
+                .wrapping_add(self.game.room().is_wide << 1)
+                .wrapping_add(self.game.room().quadrant_y)
+                .wrapping_add(self.game.room().quadrant_x),
         );
-        self.game.set_u16(
-            at::DUNG_QUADRANTS_VISITED,
-            self.game.get_u16(at::DUNG_QUADRANTS_VISITED)
-                | u16::from(QUADRANT_VISITING_FLAGS[index]),
-        );
+        self.game.room_mut().quadrants_visited |= u16::from(QUADRANT_VISITING_FLAGS[index]);
         self.dung_save_data_for_current_room();
     }
 
     pub fn dungeon_adjust_quadrant(&mut self) {
-        self.game.set_u8(
-            at::COMPOSITE_OF_LAYOUT_AND_QUADRANT,
-            self.game.get_u8(at::DUNG_LAYOUT_AND_STARTING_QUADRANT)
-                | self.game.get_u8(at::LINK_QUADRANT_Y)
-                | self.game.get_u8(at::LINK_QUADRANT_X),
-        );
+        self.game.room_mut().layout_quadrant = self.game.room().layout.to_le_bytes()[0]
+            | self.game.room().quadrant_y
+            | self.game.room().quadrant_x;
     }
 
     pub fn dungeon_adjust_for_room_layout(&mut self) {
         self.dungeon_adjust_quadrant();
-        let layout = LAYOUT_QUADRANT_FLAGS
-            [usize::from(self.game.get_u8(at::COMPOSITE_OF_LAYOUT_AND_QUADRANT))];
-        let full_x = if self.game.get_u8(at::DUNG_BLASTWALL_FLAG_X) != 0
+        let layout = LAYOUT_QUADRANT_FLAGS[usize::from(self.game.room().layout_quadrant)];
+        let full_x = if self.game.room().blown_wall_x != 0
             || layout
-                & if self.game.get_u8(at::LINK_QUADRANT_X) != 0 {
+                & if self.game.room().quadrant_x != 0 {
                     2
                 } else {
                     1
@@ -6913,9 +6581,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         } else {
             0
         };
-        let full_y = if self.game.get_u8(at::DUNG_BLASTWALL_FLAG_Y) != 0
+        let full_y = if self.game.room().blown_wall_y != 0
             || layout
-                & if self.game.get_u8(at::LINK_QUADRANT_Y) != 0 {
+                & if self.game.room().quadrant_y != 0 {
                     8
                 } else {
                     4
@@ -6926,16 +6594,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         } else {
             0
         };
-        self.game.set_u8(at::QUADRANT_FULLSIZE_X, full_x);
-        self.game.set_u8(at::QUADRANT_FULLSIZE_Y, full_y);
+        self.game.room_mut().is_wide = full_x;
+        self.game.room_mut().is_tall = full_y;
         let override_value = self.game.get_u16(at::DUNG_UNK2);
         if override_value as u8 != 0 {
-            self.game
-                .set_u8(at::QUADRANT_FULLSIZE_X, override_value as u8);
+            self.game.room_mut().is_wide = override_value as u8;
         }
         if (override_value >> 8) as u8 != 0 {
-            self.game
-                .set_u8(at::QUADRANT_FULLSIZE_Y, (override_value >> 8) as u8);
+            self.game.room_mut().is_tall = (override_value >> 8) as u8;
         }
     }
 
@@ -6984,7 +6650,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn subtile_transition_calculate_landing(&mut self) {
-        let transition = self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION);
+        let transition = self.game.area().transition.to_le_bytes()[0];
         let mut landing = self.calculate_transition_landing();
         landing = match landing {
             2 => 1,
@@ -7004,7 +6670,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_transition_move_link_out_door(&mut self) -> bool {
-        let transition = self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION);
+        let transition = self.game.area().transition.to_le_bytes()[0];
         let index = usize::from(
             self.game
                 .get_u8(at::DOOR_EDGE)
@@ -7025,7 +6691,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     #[must_use]
     pub fn manip_block_something(&self) -> (u16, u16) {
-        let index = usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1);
+        let index = usize::from(self.game.room().objects_end >> 1);
         let position = self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + index * 2);
         (
             (self.game.hero().x & 0xfe00) | ((position & 0x007e) << 2),
@@ -7048,16 +6714,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.display_mut().blend_mode = 0x32;
         self.game.display_mut().blend_layers = 0;
         self.game.display_mut().scenery_window = 0;
-        self.game.set_u8(at::DUNG_HDR_COLLISION, 0);
+        self.game.room_mut().collision = 0;
         self.game.set_u16(at::WINDOWED_VISIBLE_LAYERS, 0);
 
-        let count = usize::from(self.game.get_u16(at::DUNG_NUM_INROOM_UPNORTH_STAIRS_WATER) >> 1);
+        let count = usize::from(self.game.room().wet_stairs_up_north >> 1);
         for index in 0..count {
             let destination = usize::from(self.game.get_u16(at::DUNG_STAIRS_TABLE_1 + index * 2));
             self.write_attr2(destination + xy(1, 1), 0x1d1d);
             self.write_attr2(destination + xy(1, 2), 0x1d1d);
         }
-        let count = usize::from(self.game.get_u16(at::DUNG_NUM_INROOM_UPSOUTH_STAIRS_WATER) >> 1);
+        let count = usize::from(self.game.room().wet_stairs_up_south >> 1);
         for index in 0..count {
             let destination = usize::from(self.game.get_u16(at::DUNG_STAIRS_TABLE_2 + index * 2));
             self.write_attr2(destination + xy(1, 1), 0x1d1d);
@@ -7113,7 +6779,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
         }
 
-        let count = usize::from(self.game.get_u16(at::DUNG_NUM_STAIRS_WET) >> 1);
+        let count = usize::from(self.game.room().wet_stairs >> 1);
         for index in 0..count {
             let destination = usize::from(self.game.get_u16(at::DUNG_STAIRS_TABLE_2 + index * 2));
             self.write_attr2(destination + xy(0, 3), 0x003);
@@ -7136,7 +6802,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let water = self.game.get_u8(at::WATER_RASTER_VAR2).wrapping_add(1);
         self.game.set_u8(at::WATER_RASTER_VAR2, water);
         if water.wrapping_add(self.game.get_u8(at::SPOTLIGHT_Y_UPPER)) >= 225 {
-            self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
+            self.game.room_mut().quadrant_to_draw = 0;
             self.game.scene_mut().step = 0;
             self.game.scene_mut().substep = 0;
             self.game.display_mut().windowed_visible_layers = 0;
@@ -7188,7 +6854,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let torch = usize::from(self.game.get_u8(at::TORCH_ATTRIBUTE) & 0xf);
         let object_x2 = self
             .game
-            .get_u16(at::DUNG_INDEX_OF_TORCHES_START)
+            .room()
+            .torches_start
             .wrapping_add((torch as u16).wrapping_mul(2));
         let object = usize::from(object_x2 >> 1);
         let mut position = self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + object * 2) & 0x7fff;
@@ -7212,11 +6879,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         );
         self.game.display_mut().pending_tile_edits = 1;
 
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) != 0
-            && self.game.get_u8(at::DUNG_NUM_LIT_TORCHES) != 0
-        {
-            let lit = self.game.get_u8(at::DUNG_NUM_LIT_TORCHES).wrapping_sub(1);
-            self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, lit);
+        if self.game.room().is_dark != 0 && self.game.room().lit_torches != 0 {
+            let lit = self.game.room().lit_torches.wrapping_sub(1);
+            self.game.room_mut().lit_torches = lit;
             if lit < 3 {
                 if lit == 0 {
                     self.game.display_mut().blend_layers = 1;
@@ -7273,7 +6938,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
                     if door_type == 0x28 {
                         if self.game.hero().is_running != 0 && self.game.hero().dash_count < 63 {
-                            self.game.set_u16(at::DUNG_CUR_DOOR_POS, position);
+                            self.game.room_mut().door_position = position;
                             let debris = self.hooks.ancilla_add_door_debris(&mut self.game);
                             if debris >= 0 {
                                 let debris = debris as usize;
@@ -7302,15 +6967,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                             return;
                         }
                     } else if door_type == 0x1e {
-                        self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-                        self.game.set_u16(at::DUNG_CUR_DOOR_POS, position);
-                        let palace = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1);
+                        self.game.room_mut().door_step = 0;
+                        self.game.room_mut().door_position = position;
+                        let palace = usize::from(self.game.room().dungeon >> 1);
                         if self.game.pack().big_keys & UPPER_BITMASKS[palace] != 0 {
                             self.open_key_door(door, position);
                             return;
                         }
-                        if self.game.get_u16(at::BIG_KEY_DOOR_MESSAGE_TRIGGERED) == 0 {
-                            self.game.set_u16(at::BIG_KEY_DOOR_MESSAGE_TRIGGERED, 1);
+                        if self.game.room().told_of_big_key == 0 {
+                            self.game.room_mut().told_of_big_key = 1;
                             let message = self
                                 .game
                                 .quest()
@@ -7327,26 +6992,25 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     }
                 }
             } else {
-                self.game.set_u16(at::BIG_KEY_DOOR_MESSAGE_TRIGGERED, 0);
+                self.game.room_mut().told_of_big_key = 0;
             }
         }
 
-        let invisible = self.game.get_u16(at::INVISIBLE_DOOR_DIR_AND_INDEX_X2);
+        let invisible = self.game.room().invisible_door;
         if invisible & 0x80 == 0
             && self.game.get_u8(at::IS_STANDING_IN_DOORWAY) == 0
             && self.game.hero().x >> 8 == 0x0c
         {
             let direction = invisible as u8;
             let door = usize::from((invisible >> 8) >> 1);
-            let mut opened = self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT);
+            let mut opened = self.game.room().open_doors_around;
             if direction != self.game.hero().facing && direction ^ 2 == self.game.hero().facing {
                 opened |= UPPER_BITMASKS[door];
             } else {
                 opened &= !UPPER_BITMASKS[door];
             }
-            if opened != self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) {
-                self.game
-                    .set_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT, opened);
+            if opened != self.game.room().open_doors_around {
+                self.game.room_mut().open_doors_around = opened;
                 self.draw_eye_watch_door(door);
                 let position = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
                 self.hooks
@@ -7417,23 +7081,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             address = position.wrapping_sub(xy(1, 1) as u16).wrapping_mul(2);
             self.room_draw_object_nx4(4, &source, at::DUNG_BG2 + usize::from(address));
         } else {
-            self.game.set_u16(at::DUNG_CUR_DOOR_POS, position);
+            self.game.room_mut().door_position = position;
             let door = usize::from(attribute & 0xf);
             if self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 != 0x32 {
                 return;
             }
             self.game.sounds_mut().effect_b = 27;
             address = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
-            self.game.set_u16(
-                at::DUNG_DOOR_OPENED_INCL_ADJACENT,
-                self.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT) | UPPER_BITMASKS[door],
-            );
-            self.game.set_u16(
-                at::DUNG_DOOR_OPENED,
-                self.game.get_u16(at::DUNG_DOOR_OPENED) | UPPER_BITMASKS[door],
-            );
-            self.game.set_u16(at::DOOR_OPEN_CLOSED_COUNTER, 0);
-            self.game.set_u16(at::DUNG_CUR_DOOR_IDX, (door as u16) * 2);
+            self.game.room_mut().open_doors_around |= UPPER_BITMASKS[door];
+            self.game.room_mut().open_doors |= UPPER_BITMASKS[door];
+            self.game.room_mut().door_counter = 0;
+            self.game.room_mut().door = (door as u16) * 2;
             self.game.set_u16(at::DUNG_WHICH_KEY_X2, (door as u16) * 2);
             let source = self.object_data::<16>(DOOR_TYPE_SRC_DATA[0x56 / 2] as usize);
             self.room_draw_object_nx4(4, &source, at::DUNG_BG2 + usize::from(address));
@@ -7449,8 +7107,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     fn open_key_door(&mut self, door: usize, position: u16) {
-        self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
-        self.game.set_u16(at::DUNG_CUR_DOOR_POS, position);
+        self.game.room_mut().door_step = 0;
+        self.game.room_mut().door_position = position;
         self.game.scene_mut().step = 4;
         self.game.sounds_mut().effect_b = 20
             | [0, 0, 0x80, 0x40]
@@ -7468,15 +7126,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             for probe in 0..3 {
                 let attribute = DungeonAttributes::read_near(&self.game, position);
                 if attribute == 0x62 {
-                    if let Some(bombed) = self
-                        .game
-                        .quest()
-                        .bombed_floor_flag(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
+                    if let Some(bombed) =
+                        self.game.quest().bombed_floor_flag(self.game.room().number)
                     {
-                        self.game.set_u16(
-                            at::DUNG_SAVEGAME_STATE_BITS,
-                            self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | bombed,
-                        );
+                        self.game.room_mut().progress |= bombed;
                     }
                     let mut point = (0, 0);
                     self.draw_lightened_hole(0, 0, &mut point);
@@ -7489,7 +7142,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     if !matches!(kind, 0x28 | 0x2a | 0x2e) {
                         return;
                     }
-                    self.game.set_u16(at::DUNG_CUR_DOOR_POS, position as u16);
+                    self.game.room_mut().door_position = position as u16;
                     let address = self.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS + door * 2);
                     let debris = usize::from(debris);
                     self.game.set_u16(
@@ -7519,16 +7172,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn spiral_stairs_make_nearby_walls_high_priority_entering(&mut self) {
-        let index = usize::from(self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 3);
+        let index = usize::from(self.game.room().stairs & 3);
         let position =
             usize::from(self.game.get_u16(at::DUNG_INTER_STARCASES + index * 2)).wrapping_sub(4);
-        self.game
-            .set_u16(at::STAIR_TILE_POSITION, (position as u16).wrapping_mul(2));
+        self.game.room_mut().stairs_position = (position as u16).wrapping_mul(2);
         self.spiral_stairs_set_nearby_wall_priority(position, true);
     }
 
     pub fn spiral_stairs_make_nearby_walls_low_priority(&mut self) {
-        let position = usize::from(self.game.get_u16(at::STAIR_TILE_POSITION) >> 1);
+        let position = usize::from(self.game.room().stairs_position >> 1);
         self.spiral_stairs_set_nearby_wall_priority(position, false);
     }
 
@@ -7558,8 +7210,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let mut source = source;
         loop {
             assert!(source.len() >= 2);
-            self.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-            self.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+            self.game.room_mut().object_width = 0;
+            self.game.room_mut().object_height = 0;
             if u16::from_le_bytes([source[0], source[1]]) == 0xffff {
                 return;
             }
@@ -7576,9 +7228,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.set_bg2(position + xy(column, 3), bottom);
                 }
             } else {
-                let filler = self.object_data::<6>(usize::from(
-                    self.game.get_u16(at::DUNG_FLOOR_2_FILLER_TILES),
-                ));
+                let filler =
+                    self.object_data::<6>(usize::from(self.game.room().second_floor_tiles));
                 for row in 0..4 {
                     for column in 0..4 {
                         let tile = filler[(row & 1) * 4 + (column & 1)];
@@ -7593,17 +7244,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn clear_and_stripe_exploding_wall(&mut self, mut destination: u16) {
         let mut mode = 0x80u16;
         let mut second_segment = false;
-        let mut columns = self
-            .game
-            .get_u16(at::DUNG_UNK_BLAST_WALLS_2)
-            .wrapping_add(3);
+        let mut columns = self.game.room().blown_wall_step.wrapping_add(3);
         let mut table_index = 0u16;
         if (columns.wrapping_sub(8) as i16) >= 0 {
             table_index = columns.wrapping_sub(6);
             second_segment = true;
             columns = 3;
         }
-        let door = usize::from(self.game.get_u16(at::DUNG_CUR_DOOR_IDX) >> 1);
+        let door = usize::from(self.game.room().door >> 1);
         if self.game.get_u16(at::DUNG_DOOR_DIRECTION + door * 2) & 2 == 0 {
             mode = mode.wrapping_add(1);
         }
@@ -7647,52 +7295,37 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_flood_prep_tile_map(&mut self) {
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::DUNG_CUR_QUADRANT_UPLOAD,
-            self.game
-                .get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)
-                .wrapping_add(4),
-        );
+        self.game.room_mut().quadrant_to_draw = self.game.room().quadrant_to_draw.wrapping_add(4);
         let state = self.game.scene().substep.wrapping_add(1);
         self.game.scene_mut().substep = state;
         if state == 6 {
-            self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
+            self.game.room_mut().quadrant_to_draw = 0;
             self.game.scene_mut().substep = 0;
             self.game.scene_mut().step = 0;
         }
     }
 
     pub fn flood_dam_prep_tiles_init(&mut self) {
-        self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
-        self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
+        self.game.room_mut().quadrant_to_draw = 0;
+        at::put_low(0, &mut self.game.area_mut().transition);
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::DUNG_CUR_QUADRANT_UPLOAD,
-            self.game
-                .get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)
-                .wrapping_add(4),
-        );
+        self.game.room_mut().quadrant_to_draw = self.game.room().quadrant_to_draw.wrapping_add(4);
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn watergate_main_state1(&mut self) {
-        self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
+        at::put_low(0, &mut self.game.area_mut().transition);
         self.water_flood_build_one_quadrant_for_canvas();
-        self.game.set_u8(
-            at::DUNG_CUR_QUADRANT_UPLOAD,
-            self.game
-                .get_u8(at::DUNG_CUR_QUADRANT_UPLOAD)
-                .wrapping_add(4),
-        );
+        self.game.room_mut().quadrant_to_draw = self.game.room().quadrant_to_draw.wrapping_add(4);
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn reset_then_cache_room_entry_properties(&mut self) {
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.game.scene_mut().substep = 0;
-        self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
+        at::put_low(0, &mut self.game.area_mut().transition);
         self.game.scene_mut().step = 0;
-        self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
+        self.game.room_mut().water_puzzle = 0;
         self.game.set_u8(at::DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED, 0);
         self.hooks.cache_camera_properties(&mut self.game);
     }
@@ -7713,11 +7346,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module_pre_dungeon_set_ambient_sfx(&mut self) {
         if self.game.quest().is_raining(self.game.memory()) {
             self.game.sounds_mut().ambient = 5;
-            if self.game.get_u8(at::DUNG_CUR_FLOOR) & 0x80 == 0
+            if self.game.room().floor & 0x80 == 0
                 && !self
                     .game
                     .quest()
-                    .rain_is_loud_on_entry(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
+                    .rain_is_loud_on_entry(self.game.room().number)
             {
                 self.game.sounds_mut().ambient = 3;
             }
@@ -7727,18 +7360,18 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module_pre_dungeon(&mut self) {
         self.game.sounds_mut().ambient = 5;
         self.game.sounds_mut().effect_a = 0;
-        self.game.set_u16(at::DUNGEON_ROOM_INDEX, 0);
-        self.game.set_u16(at::DUNGEON_ROOM_INDEX_PREV, 0);
-        self.game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
+        self.game.room_mut().number = 0;
+        self.game.room_mut().previous = 0;
+        self.game.room_mut().progress = 0;
         self.game
             .bytes_at_mut(at::POTS_REVEALED_IN_ROOM + 0x148, 6)
             .fill(0);
         self.dungeon_load_entrance();
-        let palace = self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8;
+        let palace = self.game.room().dungeon as u8;
         take_keys(&mut self.game, palace);
         self.hooks.hud_rebuild(&mut self.game);
-        self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
+        self.game.room_mut().lit_torches = 0;
+        self.game.room_mut().needs_lamp = 0;
         self.dungeon_load_and_draw_room();
         self.dungeon_load_custom_tile_attr();
         let theme = usize::from(self.game.get_u8(at::AUX_TILE_THEME_INDEX));
@@ -7754,26 +7387,26 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.set_u16(
             at::DUNG_LOADE_BGOFFS_H_COPY,
-            (self.game.get_u16(at::DUNGEON_ROOM_INDEX) & 0xf) << 9,
+            (self.game.room().number & 0xf) << 9,
         );
         self.game.set_u16(
             at::DUNG_LOADE_BGOFFS_V_COPY,
-            ((self.game.get_u16(at::DUNGEON_ROOM_INDEX) & 0xff0) >> 3).swap_bytes(),
+            ((self.game.room().number & 0xff0) >> 3).swap_bytes(),
         );
-        if self.game.quest().room_is_lit(
-            self.game.memory(),
-            self.game.get_u16(at::DUNGEON_ROOM_INDEX),
-        ) {
+        if self
+            .game
+            .quest()
+            .room_is_lit(self.game.memory(), self.game.room().number)
+        {
             self.game.set_u16(at::DUNG_WANT_LIGHTS_OUT, 0);
         }
         self.set_and_save_visited_quadrant_flags();
         self.game.display_mut().blend_control = 2;
         self.game.display_mut().blend_mode = 0xb3;
-        let mut lit = self.game.get_u8(at::DUNG_NUM_LIT_TORCHES);
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) == 0 {
+        let mut lit = self.game.room().lit_torches;
+        if self.game.room().is_dark == 0 {
             lit = 3;
-            self.game.display_mut().blend_mode = match self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES)
-            {
+            self.game.display_mut().blend_mode = match self.game.room().back_layer {
                 7 => 0x32,
                 4 => 0x62,
                 _ => 0x20,
@@ -7796,13 +7429,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dungeon_reset_torch_background_and_player();
         self.link_check_bunny_status();
         self.reset_then_cache_room_entry_properties();
-        if self
-            .game
-            .quest()
-            .bomb_follower(self.game.get_u8(at::FOLLOWER_INDICATOR))
-        {
-            self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
-            self.game.set_u8(at::SAVED_FOLLOWER_Y, 0);
+        if self.game.quest().bomb_follower(self.game.companion().kind) {
+            self.game.companion_mut().kind = 0;
+            at::put_low(0, &mut self.game.companion_mut().left_y);
             self.hooks.hud_remove_super_bomb_indicator(&mut self.game);
         }
         self.game.display_mut().layer_mode = 9;
@@ -7821,7 +7450,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.display_mut().tint_green = 0x50;
             self.game.display_mut().tint_blue = 0x80;
             self.game.set_u16(at::DUNG_WANT_LIGHTS_OUT, 0);
-            self.game.set_u8(at::DUNG_WANT_LIGHTS_OUT_COPY, 0);
+            self.game.room_mut().was_dark = 0;
             self.hooks.link_tuck_into_bed(&mut self.game);
         }
         self.game.scene_mut().interrupted = 7;
@@ -7861,7 +7490,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             state => panic!("invalid dungeon submodule {state}"),
         }
         if !self.hooks.misc_bug_fixes_enabled() || self.game.scene().module == 7 {
-            self.game.set_u16(at::DUNG_MISC_OBJS_INDEX, 0);
+            self.game.room_mut().objects_end = 0;
             self.dungeon_push_block_handler();
             if self.game.scene().step == 0 {
                 self.hooks.graphics_load_chr_half_slot(&mut self.game);
@@ -7870,7 +7499,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.dungeon_handle_room_tags();
                     if self.game.scene().step == 0 {
                         self.dungeon_process_torches_and_doors();
-                        if self.game.get_u16(at::DUNG_UNK_BLAST_WALLS_2) != 0 {
+                        if self.game.room().blown_wall_step != 0 {
                             self.dungeon_clear_away_exploding_wall();
                         }
                         if self.game.get_u8(at::IS_STANDING_IN_DOORWAY) == 0 {
@@ -7893,9 +7522,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.camera_mut().shown_back_x = adjusted_bg2x;
         self.game.camera_mut().back_y = adjusted_bg2y;
         self.game.camera_mut().shown_back_y = adjusted_bg2y;
-        if self.game.get_u8(at::DUNG_HDR_COLLISION_2_MIRROR) != 0 {
-            adjusted_bg1x = adjusted_bg2x.wrapping_add(self.game.get_u16(at::DUNG_FLOOR_X_OFFS));
-            adjusted_bg1y = adjusted_bg2y.wrapping_add(self.game.get_u16(at::DUNG_FLOOR_Y_OFFS));
+        if self.game.room().front_follows_floor != 0 {
+            adjusted_bg1x = adjusted_bg2x.wrapping_add(self.game.room().floor_x);
+            adjusted_bg1y = adjusted_bg2y.wrapping_add(self.game.room().floor_y);
             bg1x = adjusted_bg1x;
             bg1y = adjusted_bg1y;
         }
@@ -7939,13 +7568,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
         self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 31);
         self.game.set_u16(at::UNUSED_CONFIG_GFX, 0);
-        self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
-        self.game.set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, 0);
+        self.game.room_mut().block_on_switch = 0;
+        self.game.room_mut().water_puzzle = 0;
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn dungeon_transition_subtile_apply_filter(&mut self) {
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) == 0 {
+        if self.game.room().is_dark == 0 {
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         } else {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
@@ -7956,8 +7585,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_transition_subtile_reset_shutters(&mut self) {
-        self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, 0);
-        self.game.set_u8(at::DOOR_ANIMATION_STEP_INDICATOR, 7);
+        at::put_low(0, &mut self.game.room_mut().trapdoors_down);
+        at::put_low(7, &mut self.game.room_mut().door_step);
         let submodule = self.game.scene().step;
         self.operate_shutter_doors();
         self.game.scene_mut().step = submodule;
@@ -7991,7 +7620,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         {
             let mut handled = false;
             if self.game.buttons().pressed & 0x10 != 0 {
-                self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+                self.game.area_mut().load_step = 0;
                 self.game.scene_mut().step = 1;
                 self.game.scene_mut().interrupted = self.game.scene().module;
                 self.game.scene_mut().module = 14;
@@ -8010,13 +7639,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     fn try_open_dungeon_map(&mut self) -> bool {
-        let room = u16::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX) as u8);
-        if self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8 == 0xff
-            || self.game.quest().is_final_arena(room)
-        {
+        let room = u16::from(self.game.room().number as u8);
+        if self.game.room().dungeon as u8 == 0xff || self.game.quest().is_final_arena(room) {
             return false;
         }
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.game.scene_mut().step = 3;
         self.game.scene_mut().interrupted = self.game.scene().module;
         self.game.scene_mut().module = 14;
@@ -8027,31 +7654,28 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if !self.game.quest().hero_is_armed(self.game.memory()) {
             return false;
         }
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.hooks.display_select_menu(&mut self.game);
         true
     }
 
     pub fn dungeon_transition_subtile_trigger_shutters(&mut self) {
         self.reset_then_cache_room_entry_properties();
-        if self.game.get_u8(at::DUNG_FLAG_TRAPDOORS_DOWN) == 0 {
-            self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, 1);
-            self.game.set_u8(at::DUNG_CUR_DOOR_POS, 0);
-            self.game.set_u8(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+        if self.game.room().trapdoors_down.to_le_bytes()[0] == 0 {
+            at::put_low(1, &mut self.game.room_mut().trapdoors_down);
+            at::put_low(0, &mut self.game.room_mut().door_position);
+            at::put_low(0, &mut self.game.room_mut().door_step);
             self.game.scene_mut().step = 5;
         }
     }
 
     pub fn dungeon_inter_room_trans_state12(&mut self) {
         if self.game.scene().step == 2 {
-            if self.game.get_u8(at::OVERWORLD_MAP_STATE) != 5 {
+            if self.game.area().load_step != 5 {
                 return;
             }
             self.subtile_transition_calculate_landing();
-            if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT)
-                | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
-                != 0
-            {
+            if self.game.room().is_dark | self.game.room().was_dark != 0 {
                 self.hooks.apply_palette_filter_bounce(&mut self.game);
             }
         }
@@ -8065,13 +7689,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_reset_torch_background_and_player(&mut self) {
-        let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
+        let mut sub = SPIRAL_TAB1[usize::from(self.game.room().back_layer)] as u8;
         let mut main = 0x16;
         if sub & 0x80 != 0 {
             main = 0x17;
             sub = 0;
         }
-        if self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES) == 2 {
+        if self.game.room().back_layer == 2 {
             sub = 3;
         }
         self.game.display_mut().visible_layers = main;
@@ -8097,12 +7721,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_transition_run_filtering(&mut self) {
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT)
-            | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
-            != 0
-        {
-            let torch_index = if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) != 0 {
-                self.game.get_u8(at::DUNG_NUM_LIT_TORCHES)
+        if self.game.room().is_dark | self.game.room().was_dark != 0 {
+            let torch_index = if self.game.room().is_dark != 0 {
+                self.game.room().lit_torches
             } else {
                 3
             };
@@ -8122,14 +7743,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_inter_room_trans_state7(&mut self) {
         self.game.camera_mut().front_x = self.game.camera().back_x;
         self.game.camera_mut().front_y = self.game.camera().back_y;
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number;
         if !self.game.quest().keeps_layers_on_arrival(room) {
-            let layers =
-                if SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] != 0 {
-                    0x116
-                } else {
-                    0x16
-                };
+            let layers = if SPIRAL_TAB1[usize::from(self.game.room().back_layer)] != 0 {
+                0x116
+            } else {
+                0x16
+            };
             let current = u16::from(self.game.display().visible_layers)
                 | (u16::from(self.game.display().blend_layers) << 8);
             if layers != current
@@ -8146,25 +7766,22 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_inter_room_trans_state15(&mut self) {
         self.reset_then_cache_room_entry_properties();
-        if self.game.get_u8(at::DUNG_FLAG_TRAPDOORS_DOWN) == 0
-            && !self.game.quest().shutters_stay_open(
-                self.game.get_u16(at::DUNGEON_ROOM_INDEX),
-                self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS),
-            )
+        if self.game.room().trapdoors_down.to_le_bytes()[0] == 0
+            && !self
+                .game
+                .quest()
+                .shutters_stay_open(self.game.room().number, self.game.room().progress)
         {
-            self.game.set_u8(at::DUNG_FLAG_TRAPDOORS_DOWN, 1);
-            self.game.set_u8(at::DUNG_CUR_DOOR_POS, 0);
-            self.game.set_u8(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
+            at::put_low(1, &mut self.game.room_mut().trapdoors_down);
+            at::put_low(0, &mut self.game.room_mut().door_position);
+            at::put_low(0, &mut self.game.room_mut().door_step);
             self.game.scene_mut().step = 5;
         }
         self.dungeon_play_music_if_defeated();
     }
 
     pub fn module07_02_faded_filter(&mut self) {
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT)
-            | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
-            != 0
-        {
+        if self.game.room().is_dark | self.game.room().was_dark != 0 {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
             if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
                 self.hooks.apply_palette_filter_bounce(&mut self.game);
@@ -8175,20 +7792,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_inter_room_trans_state10(&mut self) {
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT)
-            | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
-            != 0
-        {
+        if self.game.room().is_dark | self.game.room().was_dark != 0 {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
         }
         self.dungeon_inter_room_trans_not_dark_room();
     }
 
     pub fn dungeon_inter_room_trans_state3(&mut self) {
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT)
-            | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
-            != 0
-        {
+        if self.game.room().is_dark | self.game.room().was_dark != 0 {
             self.game.display_mut().blend_layers = 0;
         }
         self.dungeon_adjust_for_room_layout();
@@ -8199,9 +7810,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_02_00_initialize_transition(&mut self) {
-        let dark = self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN);
+        let dark = self.game.room().needs_lamp;
         self.reset_transition_props_and_advance_submodule();
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, dark);
+        self.game.room_mut().needs_lamp = dark;
     }
 
     pub fn module07_02_supertile_transition(&mut self) {
@@ -8241,16 +7852,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.hooks.dungeon_restore_star_tile_chr(&mut self.game);
         self.hooks.dungeon_transition_aux_gfx_sprite(&mut self.game);
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(
-            at::DUNGEON_ROOM_INDEX2,
-            self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+        self.game.area_mut().load_step = 0;
+        at::put_low(
+            self.game.room().number.to_le_bytes()[0],
+            &mut self.game.room_mut().shown,
         );
         self.hooks.dungeon_reset_sprites(&mut self.game);
-        if self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) == 0 {
+        if self.game.room().needs_lamp == 0 {
             self.hooks.mirror_bg1_bg2_offsets(&mut self.game);
         }
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
+        self.game.room_mut().needs_lamp = 0;
     }
 
     pub fn dungeon_initialize_room_from_special(&mut self) {
@@ -8260,9 +7871,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.hooks.dungeon_restore_star_tile_chr(&mut self.game);
         self.hooks.dungeon_transition_aux_gfx(&mut self.game);
         self.dungeon_load_custom_tile_attr();
-        self.game.set_u8(
-            at::DUNGEON_ROOM_INDEX2,
-            self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+        at::put_low(
+            self.game.room().number.to_le_bytes()[0],
+            &mut self.game.room_mut().shown,
         );
         self.hooks.follower_initialize(&mut self.game);
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
@@ -8277,18 +7888,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if state >= 13 {
             self.hooks
                 .graphics_incremental_canvas_upload(&mut self.game);
-            let timer = self.game.get_u8(at::STAIRCASE_VAR1);
+            let timer = self.game.room().stairs_timer;
             if timer != 0 {
-                self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
+                self.game.room_mut().stairs_timer = timer.wrapping_sub(1);
                 if timer == 0x10 {
                     self.game.hero_mut().gait_change = 2;
                 }
-                self.game.hero_mut().direction =
-                    if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
-                        4
-                    } else {
-                        8
-                    };
+                self.game.hero_mut().direction = if self.game.room().stairs & 4 != 0 {
+                    4
+                } else {
+                    8
+                };
                 self.hooks.link_handle_velocity(&mut self.game);
                 self.dungeon_handle_camera();
             } else {
@@ -8323,7 +7933,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             16 if self.game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN)
                 | self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN)
                 == 0
-                && self.game.get_u8(at::OVERWORLD_MAP_STATE) == 5 =>
+                && self.game.area().load_step == 5 =>
             {
                 self.reset_then_cache_room_entry_properties()
             }
@@ -8366,7 +7976,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_07_06_sync_bg1and2(&mut self) {
         self.hooks.mirror_bg1_bg2_offsets(&mut self.game);
         self.dungeon_adjust_for_room_layout();
-        let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
+        let mut sub = SPIRAL_TAB1[usize::from(self.game.room().back_layer)] as u8;
         let mut main = 0x16;
         if sub & 0x80 != 0 {
             main = 0x17;
@@ -8379,7 +7989,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_07_11_cache_room_and_set_music(&mut self) {
-        if self.game.get_u8(at::OVERWORLD_MAP_STATE) == 5 {
+        if self.game.area().load_step == 5 {
             self.reset_then_cache_room_entry_properties();
             self.dungeon_play_music_if_defeated();
             self.hooks.graphics_load_chr_half_slot(&mut self.game);
@@ -8397,18 +8007,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             );
         self.game.set_u8(at::TILEDETECT_WHICH_Y_POS + 0x1, high);
         self.dungeon_set_boss_music_unorthodox();
-        let room = self.game.get_u8(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number.to_le_bytes()[0];
         match self.game.quest().floor_after_fall(room) {
             FloorChange::Keep => return,
             FloorChange::Set(floor) => {
                 self.game.set_u8(at::HUD_FLOOR_CHANGED_TIMER, 0);
-                self.game.set_u8(at::DUNG_CUR_FLOOR, floor);
+                self.game.room_mut().floor = floor;
                 return;
             }
-            FloorChange::Down => self.game.set_u8(
-                at::DUNG_CUR_FLOOR,
-                self.game.get_u8(at::DUNG_CUR_FLOOR).wrapping_sub(1),
-            ),
+            FloorChange::Down => {
+                self.game.room_mut().floor = self.game.room().floor.wrapping_sub(1)
+            }
         }
         self.dungeon_play_blip_and_cache_quadrant_visits();
     }
@@ -8431,10 +8040,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_inter_room_trans_state9(&mut self) {
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT)
-            | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
-            != 0
-        {
+        if self.game.room().is_dark | self.game.room().was_dark != 0 {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
         }
         self.dungeon_inter_room_trans_state4();
@@ -8448,62 +8054,60 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_spiral_staircase17(&mut self) {
         self.spiral_stairs_find_landing_spot();
-        let timer = self.game.get_u8(at::STAIRCASE_VAR1).wrapping_sub(1);
-        self.game.set_u8(at::STAIRCASE_VAR1, timer);
+        let timer = self.game.room().stairs_timer.wrapping_sub(1);
+        self.game.room_mut().stairs_timer = timer;
         if timer == 0 {
-            self.game.set_u8(
-                at::STAIRCASE_VAR1,
-                if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
-                    10
-                } else {
-                    24
-                },
-            );
+            self.game.room_mut().stairs_timer = if self.game.room().stairs & 4 != 0 {
+                10
+            } else {
+                24
+            };
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
     }
 
     pub fn dungeon_spiral_staircase18(&mut self) {
         self.spiral_stairs_find_landing_spot();
-        let timer = self.game.get_u8(at::STAIRCASE_VAR1).wrapping_sub(1);
-        self.game.set_u8(at::STAIRCASE_VAR1, timer);
+        let timer = self.game.room().stairs_timer.wrapping_sub(1);
+        self.game.room_mut().stairs_timer = timer;
         if timer == 0 {
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+            self.game.area_mut().load_step = 0;
         }
     }
 
     pub fn module07_0e_13_set_room_and_layer_and_cache(&mut self) {
-        let plane = usize::from(self.game.get_u8(at::CUR_STAIRCASE_PLANE));
+        let plane = usize::from(self.game.room().stairs_plane);
         self.game.hero_mut().collision_layer = TELEPORT_PIT_LEVEL1[plane] as u8;
         self.game.hero_mut().layer = TELEPORT_PIT_LEVEL2[plane] as u8;
         self.game.display_mut().visible_layers |= 0x10;
         self.game.display_mut().blend_layers &= 0x0f;
-        if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 == 0 {
+        if self.game.room().stairs & 4 == 0 {
             self.spiral_stairs_make_nearby_walls_low_priority();
         }
-        self.game.set_u8(
-            at::DUNGEON_ROOM_INDEX2,
-            self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+        at::put_low(
+            self.game.room().number.to_le_bytes()[0],
+            &mut self.game.room_mut().shown,
         );
         self.reset_then_cache_room_entry_properties();
     }
 
     pub fn dungeon_sync_backgrounds_from_spiral_stairs(&mut self) {
-        if self.game.quest().follower_leaves_on_stairs(
-            self.game.get_u8(at::FOLLOWER_INDICATOR),
-            self.game.get_u16(at::DUNGEON_ROOM_INDEX),
-        ) {
-            self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
+        if self
+            .game
+            .quest()
+            .follower_leaves_on_stairs(self.game.companion().kind, self.game.room().number)
+        {
+            self.game.companion_mut().kind = 0;
         }
         let old_layer = self.game.hero().layer;
-        let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
+        let descending = self.game.room().stairs & 4 != 0;
         self.game.hero_mut().y =
             self.game
                 .hero()
                 .y
                 .wrapping_add(if descending { 48 } else { 0xffd0 });
-        let plane = usize::from(self.game.get_u8(at::CUR_STAIRCASE_PLANE));
+        let plane = usize::from(self.game.room().stairs_plane);
         self.game.hero_mut().layer = TELEPORT_PIT_LEVEL2[plane] as u8;
         self.spiral_stairs_make_nearby_walls_high_priority_exiting();
         self.game.hero_mut().layer = old_layer;
@@ -8515,24 +8119,23 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.camera_mut().front_x = self.game.camera().back_x;
         self.game.camera_mut().front_y = self.game.camera().back_y;
         self.dungeon_adjust_for_room_layout();
-        let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
+        let mut sub = SPIRAL_TAB1[usize::from(self.game.room().back_layer)] as u8;
         let mut main = 0x16;
         if sub & 0x80 != 0 {
             main = 0x17;
             sub = 0;
         }
-        if self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES) == 2 {
+        if self.game.room().back_layer == 2 {
             sub = 3;
         }
         self.game.display_mut().visible_layers = main;
         self.game.display_mut().blend_layers = sub;
-        self.game.set_u8(
-            at::DUNG_CUR_FLOOR,
+        self.game.room_mut().floor =
             self.game
-                .get_u8(at::DUNG_CUR_FLOOR)
-                .wrapping_add(if descending { 0xff } else { 1 }),
-        );
-        self.game.set_u8(at::STAIRCASE_VAR1, 24);
+                .room()
+                .floor
+                .wrapping_add(if descending { 0xff } else { 1 });
+        self.game.room_mut().stairs_timer = 24;
         self.dungeon_play_blip_and_cache_quadrant_visits();
         self.hooks.hud_restore_torch_background(&mut self.game);
         self.dungeon_inter_room_trans_not_dark_room();
@@ -8542,7 +8145,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.camera_mut().front_x = self.game.camera().back_x;
         self.game.camera_mut().front_y = self.game.camera().back_y;
         self.dungeon_adjust_for_room_layout();
-        let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
+        let mut sub = SPIRAL_TAB1[usize::from(self.game.room().back_layer)] as u8;
         let mut main = 0x16;
         if sub & 0x80 != 0 {
             main = 0x17;
@@ -8551,19 +8154,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.display_mut().visible_layers = main;
         self.game.display_mut().blend_layers = sub;
         self.game.hero_mut().gait_change = 1;
-        if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
-            self.game.set_u8(
-                at::DUNG_CUR_FLOOR,
-                self.game.get_u8(at::DUNG_CUR_FLOOR).wrapping_sub(1),
-            );
-            self.game.set_u8(at::STAIRCASE_VAR1, 32);
+        if self.game.room().stairs & 4 != 0 {
+            self.game.room_mut().floor = self.game.room().floor.wrapping_sub(1);
+            self.game.room_mut().stairs_timer = 32;
             self.game.sounds_mut().effect_a = 0x19;
         } else {
-            self.game.set_u8(
-                at::DUNG_CUR_FLOOR,
-                self.game.get_u8(at::DUNG_CUR_FLOOR).wrapping_add(1),
-            );
-            self.game.set_u8(at::STAIRCASE_VAR1, 48);
+            self.game.room_mut().floor = self.game.room().floor.wrapping_add(1);
+            self.game.room_mut().stairs_timer = 48;
             self.game.sounds_mut().effect_a = 0x17;
         }
         self.game.sounds_mut().effect_b = 0x24;
@@ -8575,31 +8172,31 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 0);
         let (timer, sound) = if self.game.hero().direction & 8 != 0 {
             self.game.hero_mut().collision_layer = 0;
-            if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
+            if self.game.room().inner_stairs as u8 != 2 {
                 self.game.hero_mut().layer = 0;
             }
             (0x38, 23)
         } else {
             (0x3c, 25)
         };
-        self.game.set_u8(at::STAIRCASE_VAR1, timer);
+        self.game.room_mut().stairs_timer = timer;
         self.game.sounds_mut().effect_a = sound;
         self.game.hero_mut().gait_change = 1;
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_08_01_climb_stairs(&mut self) {
-        if self.game.get_u8(at::STAIRCASE_VAR1) != 0 {
+        if self.game.room().stairs_timer != 0 {
             return;
         }
         if self.game.hero().direction & 4 != 0 {
             self.game.hero_mut().collision_layer = 1;
-            if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
+            if self.game.room().inner_stairs as u8 != 2 {
                 self.game.hero_mut().layer = 1;
             }
         }
         self.game.scene_mut().substep = 0;
-        self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
+        at::put_low(0, &mut self.game.area_mut().transition);
         self.game.scene_mut().step = 0;
         self.set_and_save_visited_quadrant_flags();
     }
@@ -8607,39 +8204,39 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_10_00_init_stairs(&mut self) {
         let (timer, sound) = if self.game.hero().direction & 4 != 0 {
             self.game.hero_mut().collision_layer ^= 1;
-            if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
+            if self.game.room().inner_stairs as u8 != 2 {
                 self.game.hero_mut().layer ^= 1;
             }
             (0x38, 23)
         } else {
             (0x3c, 25)
         };
-        self.game.set_u8(at::STAIRCASE_VAR1, timer);
+        self.game.room_mut().stairs_timer = timer;
         self.game.sounds_mut().effect_a = sound;
         self.game.hero_mut().gait_change = 1;
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_10_01_climb_stairs(&mut self) {
-        if self.game.get_u8(at::STAIRCASE_VAR1) != 0 {
+        if self.game.room().stairs_timer != 0 {
             return;
         }
         if self.game.hero().direction & 8 != 0 {
             self.game.hero_mut().collision_layer ^= 1;
-            if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
+            if self.game.room().inner_stairs as u8 != 2 {
                 self.game.hero_mut().layer ^= 1;
             }
         }
         self.game.scene_mut().substep = 0;
-        self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
+        at::put_low(0, &mut self.game.area_mut().transition);
         self.game.scene_mut().step = 0;
         self.set_and_save_visited_quadrant_flags();
     }
 
     pub fn module07_08_north_intra_room_stairs(&mut self) {
-        let timer = self.game.get_u8(at::STAIRCASE_VAR1);
+        let timer = self.game.room().stairs_timer;
         if timer != 0 {
-            self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
+            self.game.room_mut().stairs_timer = timer.wrapping_sub(1);
             if timer == 20 {
                 self.game.hero_mut().gait_change = 2;
             }
@@ -8657,9 +8254,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_10_south_intra_room_stairs(&mut self) {
-        let timer = self.game.get_u8(at::STAIRCASE_VAR1);
+        let timer = self.game.room().stairs_timer;
         if timer != 0 {
-            self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
+            self.game.room_mut().stairs_timer = timer.wrapping_sub(1);
             if timer == 20 {
                 self.game.hero_mut().gait_change = 2;
             }
@@ -8677,7 +8274,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_11_0b_prep_destination(&mut self) {
-        let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
+        let mut sub = SPIRAL_TAB1[usize::from(self.game.room().back_layer)] as u8;
         let mut main = 0x16;
         if sub & 0x80 != 0 {
             main = 0x17;
@@ -8686,15 +8283,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.display_mut().visible_layers = main;
         self.game.display_mut().blend_layers = sub;
         self.game.hero_mut().gait_change = 1;
-        let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
-        self.game.set_u8(
-            at::DUNG_CUR_FLOOR,
+        let descending = self.game.room().stairs & 4 != 0;
+        self.game.room_mut().floor =
             self.game
-                .get_u8(at::DUNG_CUR_FLOOR)
-                .wrapping_add(if descending { 0xff } else { 1 }),
-        );
-        self.game
-            .set_u8(at::STAIRCASE_VAR1, if descending { 0x32 } else { 0x3c });
+                .room()
+                .floor
+                .wrapping_add(if descending { 0xff } else { 1 });
+        self.game.room_mut().stairs_timer = if descending { 0x32 } else { 0x3c };
         self.game.sounds_mut().effect_a = if descending { 25 } else { 23 };
         let mut changed_layer = false;
         let direction_adjust = if self.game.scene().step == 18 {
@@ -8706,7 +8301,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().y = self.game.hero().y.wrapping_add(direction_adjust);
             changed_layer = true;
         }
-        let plane = usize::from(self.game.get_u8(at::CUR_STAIRCASE_PLANE));
+        let plane = usize::from(self.game.room().stairs_plane);
         self.game.hero_mut().collision_layer = TELEPORT_PIT_LEVEL1[plane] as u8;
         self.game.hero_mut().layer = TELEPORT_PIT_LEVEL2[plane] as u8;
         if self.game.hero().layer != 0 {
@@ -8749,27 +8344,24 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn reset_transition_props_and_advance_reset_interface(&mut self) {
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.reset_transition_props_and_advance_submodule();
     }
 
     pub fn module07_0e_01_handle_music_and_reset_props(&mut self) {
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number;
         if let Some(approach) = self.game.quest().approach_song(self.game.memory(), room)
             && approach.cleared == Some(false)
             && !(approach.keep_if_playing && self.hooks.is_playing_music_track_here(approach.song))
         {
             self.game.sounds_mut().song = 0xf1;
         }
-        self.game.set_u8(
-            at::STAIRCASE_VAR1,
-            if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
-                106
-            } else {
-                88
-            },
-        );
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.room_mut().stairs_timer = if self.game.room().stairs & 4 != 0 {
+            106
+        } else {
+            88
+        };
+        self.game.area_mut().load_step = 0;
         self.reset_transition_props_and_advance_submodule();
     }
 
@@ -8779,19 +8371,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
         self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 31);
         self.game.set_u16(at::UNUSED_CONFIG_GFX, 0);
-        self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
-        if self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) != 0 {
+        self.game.room_mut().lit_torches = 0;
+        if self.game.room().needs_lamp != 0 {
             self.game.display_mut().blend_control = 2;
             self.game.display_mut().blend_mode = 0xb3;
         }
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
+        self.game.room_mut().needs_lamp = 0;
         self.dungeon_reset_torch_background_and_player_inner();
         self.hooks.overworld_copy_palettes_to_cache(&mut self.game);
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_07_00_handle_music_and_reset_room(&mut self) {
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number;
         if self
             .game
             .quest()
@@ -8804,7 +8396,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_play_music_if_defeated(&mut self) {
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number;
         let music = if let Some(song) = self.game.quest().door_song(room) {
             song
         } else {
@@ -8821,7 +8413,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_03_overlay_change(&mut self) {
         let overlay = self
             .hooks
-            .dungeon_room_overlay(usize::from(self.game.get_u8(at::DUNG_OVERLAY_TO_LOAD)))
+            .dungeon_room_overlay(usize::from(self.game.room().overlay))
             .to_vec();
         self.dungeon_draw_room_overlay(&overlay);
         let mut transfer = 0;
@@ -8867,7 +8459,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_0b_drain_pool(&mut self) {
         match self.game.scene().substep {
             0 => {
-                let counter = self.game.get_u8(at::DUNG_FLOOR_Y_OFFS);
+                let counter = self.game.room().floor_y.to_le_bytes()[0];
                 if counter & 7 == 0 {
                     let index = usize::from((counter >> 2) & 3);
                     if self.game.get_u16(at::WATER_RASTER_VAR2)
@@ -8886,8 +8478,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         self.game.get_u16(at::WATER_RASTER_VAR3).wrapping_add(delta),
                     );
                 }
-                self.game
-                    .set_u8(at::DUNG_FLOOR_Y_OFFS, counter.wrapping_add(1));
+                at::put_low(counter.wrapping_add(1), &mut self.game.room_mut().floor_y);
                 self.hooks.adjust_water_raster_window(&mut self.game);
             }
             1 => {
@@ -8895,7 +8486,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 for position in 0..0x1000 {
                     self.set_bg1(position, tile);
                 }
-                self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
+                self.game.room_mut().quadrant_to_draw = 0;
                 self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
             }
             2..=5 => self.dungeon_flood_prep_tile_map(),
@@ -8908,10 +8499,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         match state {
             0..=3 => self.dungeon_flood_prep_tile_map(),
             4..=8 => {
-                let counter = self.game.get_u8(at::DUNG_FLOOR_Y_OFFS).wrapping_sub(1);
-                self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, counter);
+                let counter = self.game.room().floor_y.to_le_bytes()[0].wrapping_sub(1);
+                at::put_low(counter, &mut self.game.room_mut().floor_y);
                 if counter == 0 {
-                    self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 4);
+                    at::put_low(4, &mut self.game.room_mut().floor_y);
                     let next_state = state.wrapping_add(1);
                     self.game.scene_mut().substep = next_state;
                     let depth = usize::from(next_state - 4);
@@ -8933,10 +8524,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.game.display_mut().blend_layers = 1;
                     self.game.display_mut().blend_control = 2;
                     self.game.display_mut().blend_mode = 98;
-                    self.game.set_u8(at::DUNG_FLOOR_Y_OFFS, 0);
+                    at::put_low(0, &mut self.game.room_mut().floor_y);
                     self.game.scene_mut().substep = 10;
                 }
-                let counter = self.game.get_u8(at::DUNG_FLOOR_Y_OFFS);
+                let counter = self.game.room().floor_y.to_le_bytes()[0];
                 let index = usize::from(counter & 3);
                 let target = 0x688u16
                     .wrapping_sub(self.game.camera().back_y)
@@ -8953,11 +8544,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     .wrapping_add(TURN_ON_WATER_TAB1[index] as u16);
                 self.game.set_u16(at::WATER_RASTER_VAR5, height);
                 if height >= target {
-                    self.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 7);
+                    self.game.room_mut().back_layer = 7;
                     self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
                 }
-                self.game
-                    .set_u8(at::DUNG_FLOOR_Y_OFFS, counter.wrapping_add(1));
+                at::put_low(counter.wrapping_add(1), &mut self.game.room_mut().floor_y);
                 let lower = 0x688u16
                     .wrapping_sub(self.game.camera().back_y)
                     .wrapping_sub(self.game.get_u16(at::WATER_RASTER_VAR2));
@@ -8968,7 +8558,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     .adjust_water_raster_window_x(&mut self.game, upper);
             }
             11 => {
-                let counter = self.game.get_u8(at::DUNG_FLOOR_Y_OFFS);
+                let counter = self.game.room().floor_y.to_le_bytes()[0];
                 if counter & 7 == 0 {
                     let index = usize::from((counter >> 2) & 3);
                     if self.game.get_u16(at::WATER_RASTER_VAR2)
@@ -8997,8 +8587,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         self.dungeon_adjust_water_vomit(&tiles, 5);
                     }
                 }
-                self.game
-                    .set_u8(at::DUNG_FLOOR_Y_OFFS, counter.wrapping_add(1));
+                at::put_low(counter.wrapping_add(1), &mut self.game.room_mut().floor_y);
                 self.hooks.adjust_water_raster_window(&mut self.game);
             }
             _ => {}
@@ -9013,13 +8602,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_advance_then_set_boss_music_unorthodox(&mut self) {
         self.dungeon_reset_torch_background_and_player_inner();
-        self.game.set_u8(at::STAIRCASE_VAR1, 0x38);
+        self.game.room_mut().stairs_timer = 0x38;
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         self.dungeon_set_boss_music_unorthodox();
     }
 
     pub fn dungeon_set_boss_music_unorthodox(&mut self) {
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = self.game.room().number;
         let Some(approach) = self.game.quest().approach_song(self.game.memory(), room) else {
             return;
         };
@@ -9032,7 +8621,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_0e_02_apply_filter_if(&mut self) {
-        let staircase = self.game.get_u8(at::STAIRCASE_VAR1);
+        let staircase = self.game.room().stairs_timer;
         if staircase < 9 {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
             if self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN) != 0 {
@@ -9040,10 +8629,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
         }
         if staircase != 0 {
-            self.game
-                .set_u8(at::STAIRCASE_VAR1, staircase.wrapping_sub(1));
+            self.game.room_mut().stairs_timer = staircase.wrapping_sub(1);
         } else {
-            self.game.set_u8(at::FOLLOWER_VAR5, 12);
+            self.game.companion_mut().waits = 12;
             self.game.hero_mut().hidden = 12;
         }
     }
@@ -9107,10 +8695,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn spiral_stairs_make_nearby_walls_high_priority_exiting(&mut self) {
-        if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+        if self.game.room().stairs & 4 != 0 {
             return;
         }
-        let target = self.game.get_u16(at::STAIR_TILE_POSITION).wrapping_add(8) & 0x7f;
+        let target = self.game.room().stairs_position.wrapping_add(8) & 0x7f;
         // The search goes on behind the list if no staircase of the room fits.
         const BEHIND: usize = 0x8000;
         let Some(staircase) = (0..BEHIND)
@@ -9123,8 +8711,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             return;
         };
         let position = usize::from(staircase.wrapping_sub(4));
-        self.game
-            .set_u16(at::STAIR_TILE_POSITION, (position as u16).wrapping_mul(2));
+        self.game.room_mut().stairs_position = (position as u16).wrapping_mul(2);
         for column in 0..5 {
             for row in 0..4 {
                 let address = at::DUNG_BG2 + (position + xy(column, row)) * 2;
@@ -9135,40 +8722,28 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn adjust_quadrant_and_camera_right(&mut self) {
-        self.game.set_u8(
-            at::LINK_QUADRANT_X,
-            self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
-        );
+        self.game.room_mut().quadrant_x ^= 1;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0x100);
         self.set_and_save_visited_quadrant_flags();
     }
 
     pub fn adjust_quadrant_and_camera_left(&mut self) {
-        self.game.set_u8(
-            at::LINK_QUADRANT_X,
-            self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
-        );
+        self.game.room_mut().quadrant_x ^= 1;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0xff00);
         self.set_and_save_visited_quadrant_flags();
     }
 
     pub fn adjust_quadrant_and_camera_down(&mut self) {
-        self.game.set_u8(
-            at::LINK_QUADRANT_Y,
-            self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
-        );
+        self.game.room_mut().quadrant_y ^= 2;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0x100);
         self.set_and_save_visited_quadrant_flags();
     }
 
     pub fn adjust_quadrant_and_camera_up(&mut self) {
-        self.game.set_u8(
-            at::LINK_QUADRANT_Y,
-            self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
-        );
+        self.game.room_mut().quadrant_y ^= 2;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0xff00);
         self.set_and_save_visited_quadrant_flags();
@@ -9180,90 +8755,76 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().collision_layer = self.game.hero().layer;
         }
         if self.game.get_u8(at::ROOM_TRANSITIONING_FLAGS) & 2 != 0 {
-            self.game.set_u16(
-                at::CUR_PALACE_INDEX_X2,
-                self.game.get_u16(at::CUR_PALACE_INDEX_X2) ^ 2,
-            );
+            self.game.room_mut().dungeon ^= 2;
         }
     }
 
     fn update_fullsize_x(&mut self) {
-        let flag = LAYOUT_QUADRANT_FLAGS
-            [usize::from(self.game.get_u8(at::COMPOSITE_OF_LAYOUT_AND_QUADRANT))];
-        self.game.set_u8(
-            at::QUADRANT_FULLSIZE_X,
-            if self.game.get_u8(at::DUNG_BLASTWALL_FLAG_X) != 0
-                || flag
-                    & if self.game.get_u8(at::LINK_QUADRANT_X) != 0 {
-                        2
-                    } else {
-                        1
-                    }
-                    == 0
-            {
-                2
-            } else {
-                0
-            },
-        );
+        let flag = LAYOUT_QUADRANT_FLAGS[usize::from(self.game.room().layout_quadrant)];
+        self.game.room_mut().is_wide = if self.game.room().blown_wall_x != 0
+            || flag
+                & if self.game.room().quadrant_x != 0 {
+                    2
+                } else {
+                    1
+                }
+                == 0
+        {
+            2
+        } else {
+            0
+        };
     }
 
     fn update_fullsize_y(&mut self) {
-        let flag = LAYOUT_QUADRANT_FLAGS
-            [usize::from(self.game.get_u8(at::COMPOSITE_OF_LAYOUT_AND_QUADRANT))];
-        self.game.set_u8(
-            at::QUADRANT_FULLSIZE_Y,
-            if self.game.get_u8(at::DUNG_BLASTWALL_FLAG_Y) != 0
-                || flag
-                    & if self.game.get_u8(at::LINK_QUADRANT_Y) != 0 {
-                        8
-                    } else {
-                        4
-                    }
-                    == 0
-            {
-                2
-            } else {
-                0
-            },
-        );
+        let flag = LAYOUT_QUADRANT_FLAGS[usize::from(self.game.room().layout_quadrant)];
+        self.game.room_mut().is_tall = if self.game.room().blown_wall_y != 0
+            || flag
+                & if self.game.room().quadrant_y != 0 {
+                    8
+                } else {
+                    4
+                }
+                == 0
+        {
+            2
+        } else {
+            0
+        };
     }
 
     pub fn dungeon_start_inter_room_trans_left(&mut self) {
         assert_eq!(self.game.scene().step, 0);
-        self.game.set_u8(
-            at::LINK_QUADRANT_X,
-            self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
-        );
+        self.game.room_mut().quadrant_x ^= 1;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0xff00);
         self.dung_save_data_for_current_room();
-        self.dungeon_transition_adjust_camera_x(self.game.get_u8(at::LINK_QUADRANT_X) ^ 1);
+        self.dungeon_transition_adjust_camera_x(self.game.room().quadrant_x ^ 1);
         self.handle_edge_transition_adjust_camera_boundaries(3);
         self.game.scene_mut().step = 1;
-        if self.game.get_u8(at::LINK_QUADRANT_X) != 0 {
+        if self.game.room().quadrant_x != 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_x, 1, 0xfe00);
-            self.game.set_u8(
-                at::DUNGEON_ROOM_INDEX_PREV,
-                self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+            at::put_low(
+                self.game.room().number.to_le_bytes()[0],
+                &mut self.game.room_mut().previous,
             );
             if self.game.get_u8(at::LINK_TILE_BELOW) & 0xcf == 0x89 {
                 let room = self.game.get_u8(at::DUNG_HDR_TRAVEL_DESTINATIONS + 0x3);
-                self.game.set_u8(at::DUNGEON_ROOM_INDEX, room);
+                at::put_low(room, &mut self.game.room_mut().number);
                 self.dungeon_adjust_for_teleport_doors(room.wrapping_add(1), 0xff);
             } else {
-                if self.game.get_u8(at::DUNGEON_ROOM_INDEX)
-                    != self.game.get_u8(at::DUNGEON_ROOM_INDEX2)
+                if self.game.room().number.to_le_bytes()[0]
+                    != self.game.room().shown.to_le_bytes()[0]
                 {
-                    self.game.set_u8(
-                        at::DUNGEON_ROOM_INDEX_PREV,
-                        self.game.get_u8(at::DUNGEON_ROOM_INDEX2),
+                    at::put_low(
+                        self.game.room().shown.to_le_bytes()[0],
+                        &mut self.game.room_mut().previous,
                     );
                     self.dungeon_adjust_after_spiral_stairs();
                 }
-                self.game.set_u8(
-                    at::DUNGEON_ROOM_INDEX,
-                    self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_sub(1),
+                at::put_low(
+                    self.game.room().number.to_le_bytes()[0].wrapping_sub(1),
+                    &mut self.game.room_mut().number,
                 );
             }
             self.game.scene_mut().step = 2;
@@ -9280,48 +8841,40 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_start_inter_room_trans_up(&mut self) {
         assert_eq!(self.game.scene().step, 0);
-        self.game.set_u8(
-            at::LINK_QUADRANT_Y,
-            self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
-        );
+        self.game.room_mut().quadrant_y ^= 2;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0xff00);
         self.dung_save_data_for_current_room();
-        self.dungeon_transition_adjust_camera_y(self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2);
+        self.dungeon_transition_adjust_camera_y(self.game.room().quadrant_y ^ 2);
         self.handle_edge_transition_adjust_camera_boundaries(1);
         self.game.scene_mut().step = 1;
-        if self.game.get_u8(at::LINK_QUADRANT_Y) != 0 {
+        if self.game.room().quadrant_y != 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_y, 1, 0xfe00);
-            self.game.set_u8(
-                at::DUNGEON_ROOM_INDEX_PREV,
-                self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+            at::put_low(
+                self.game.room().number.to_le_bytes()[0],
+                &mut self.game.room_mut().previous,
             );
             if self.game.get_u8(at::LINK_TILE_BELOW) == 0x8e {
                 self.dung_handle_exit_to_overworld();
                 return;
             }
-            if let Some(module) = self
-                .game
-                .quest()
-                .north_exit_module(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
-            {
+            if let Some(module) = self.game.quest().north_exit_module(self.game.room().number) {
                 self.save_dungeon_keys();
                 self.game.scene_mut().module = module;
                 self.game.scene_mut().step = 0;
                 self.game.scene_mut().substep = 0;
                 return;
             }
-            if self.game.get_u8(at::DUNGEON_ROOM_INDEX2) == self.game.get_u8(at::DUNGEON_ROOM_INDEX)
-            {
-                self.game.set_u8(
-                    at::DUNGEON_ROOM_INDEX_PREV,
-                    self.game.get_u8(at::DUNGEON_ROOM_INDEX2),
+            if self.game.room().shown.to_le_bytes()[0] == self.game.room().number.to_le_bytes()[0] {
+                at::put_low(
+                    self.game.room().shown.to_le_bytes()[0],
+                    &mut self.game.room_mut().previous,
                 );
                 self.dungeon_adjust_after_spiral_stairs();
             }
-            self.game.set_u8(
-                at::DUNGEON_ROOM_INDEX,
-                self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_sub(0x10),
+            at::put_low(
+                self.game.room().number.to_le_bytes()[0].wrapping_sub(0x10),
+                &mut self.game.room_mut().number,
             );
             self.game.scene_mut().step = 2;
             self.finish_room_edge_plane_change();
@@ -9332,37 +8885,33 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_start_inter_room_trans_down(&mut self) {
         assert_eq!(self.game.scene().step, 0);
-        self.game.set_u8(
-            at::LINK_QUADRANT_Y,
-            self.game.get_u8(at::LINK_QUADRANT_Y) ^ 2,
-        );
+        self.game.room_mut().quadrant_y ^= 2;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_y, 0, 0x100);
         self.dung_save_data_for_current_room();
-        self.dungeon_transition_adjust_camera_y(self.game.get_u8(at::LINK_QUADRANT_Y));
+        self.dungeon_transition_adjust_camera_y(self.game.room().quadrant_y);
         self.handle_edge_transition_adjust_camera_boundaries(0);
         self.game.scene_mut().step = 1;
-        if self.game.get_u8(at::LINK_QUADRANT_Y) == 0 {
+        if self.game.room().quadrant_y == 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_y, 1, 0x200);
-            self.game.set_u8(
-                at::DUNGEON_ROOM_INDEX_PREV,
-                self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+            at::put_low(
+                self.game.room().number.to_le_bytes()[0],
+                &mut self.game.room_mut().previous,
             );
             if self.game.get_u8(at::LINK_TILE_BELOW) == 0x8e {
                 self.dung_handle_exit_to_overworld();
                 return;
             }
-            if self.game.get_u8(at::DUNGEON_ROOM_INDEX) != self.game.get_u8(at::DUNGEON_ROOM_INDEX2)
-            {
-                self.game.set_u8(
-                    at::DUNGEON_ROOM_INDEX_PREV,
-                    self.game.get_u8(at::DUNGEON_ROOM_INDEX2),
+            if self.game.room().number.to_le_bytes()[0] != self.game.room().shown.to_le_bytes()[0] {
+                at::put_low(
+                    self.game.room().shown.to_le_bytes()[0],
+                    &mut self.game.room_mut().previous,
                 );
                 self.dungeon_adjust_after_spiral_stairs();
             }
-            self.game.set_u8(
-                at::DUNGEON_ROOM_INDEX,
-                self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_add(0x10),
+            at::put_low(
+                self.game.room().number.to_le_bytes()[0].wrapping_add(0x10),
+                &mut self.game.room_mut().number,
             );
             self.game.scene_mut().step = 2;
             self.finish_room_edge_plane_change();
@@ -9373,39 +8922,36 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_start_inter_room_trans_right(&mut self) {
         assert_eq!(self.game.scene().step, 0);
-        self.game.set_u8(
-            at::LINK_QUADRANT_X,
-            self.game.get_u8(at::LINK_QUADRANT_X) ^ 1,
-        );
+        self.game.room_mut().quadrant_x ^= 1;
         self.dungeon_adjust_quadrant();
         Camera::move_sides(&mut self.game.camera_mut().bounds_x, 0, 0x100);
         self.dung_save_data_for_current_room();
-        self.dungeon_transition_adjust_camera_x(self.game.get_u8(at::LINK_QUADRANT_X));
+        self.dungeon_transition_adjust_camera_x(self.game.room().quadrant_x);
         self.handle_edge_transition_adjust_camera_boundaries(2);
         self.game.scene_mut().step = 1;
-        if self.game.get_u8(at::LINK_QUADRANT_X) == 0 {
+        if self.game.room().quadrant_x == 0 {
             Camera::move_sides(&mut self.game.camera_mut().bounds_x, 1, 0x200);
-            self.game.set_u8(
-                at::DUNGEON_ROOM_INDEX_PREV,
-                self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+            at::put_low(
+                self.game.room().number.to_le_bytes()[0],
+                &mut self.game.room_mut().previous,
             );
             if self.game.get_u8(at::LINK_TILE_BELOW) & 0xcf == 0x89 {
                 let room = self.game.get_u8(at::DUNG_HDR_TRAVEL_DESTINATIONS + 0x4);
-                self.game.set_u8(at::DUNGEON_ROOM_INDEX, room);
+                at::put_low(room, &mut self.game.room_mut().number);
                 self.dungeon_adjust_for_teleport_doors(room.wrapping_sub(1), 1);
             } else {
-                if self.game.get_u8(at::DUNGEON_ROOM_INDEX)
-                    != self.game.get_u8(at::DUNGEON_ROOM_INDEX2)
+                if self.game.room().number.to_le_bytes()[0]
+                    != self.game.room().shown.to_le_bytes()[0]
                 {
-                    self.game.set_u8(
-                        at::DUNGEON_ROOM_INDEX_PREV,
-                        self.game.get_u8(at::DUNGEON_ROOM_INDEX2),
+                    at::put_low(
+                        self.game.room().shown.to_le_bytes()[0],
+                        &mut self.game.room_mut().previous,
                     );
                     self.dungeon_adjust_after_spiral_stairs();
                 }
-                self.game.set_u8(
-                    at::DUNGEON_ROOM_INDEX,
-                    self.game.get_u8(at::DUNGEON_ROOM_INDEX).wrapping_add(1),
+                at::put_low(
+                    self.game.room().number.to_le_bytes()[0].wrapping_add(1),
+                    &mut self.game.room_mut().number,
                 );
             }
             self.game.scene_mut().step = 2;
@@ -9477,12 +9023,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn handle_edge_transition_adjust_camera_boundaries(&mut self, transition: u8) {
-        self.game
-            .set_u8(at::OVERWORLD_SCREEN_TRANSITION, transition);
+        at::put_low(transition, &mut self.game.area_mut().transition);
         let direction = self.game.hero().direction;
         if direction & 3 != 0 {
             let mut index = if direction & 1 != 0 { 0 } else { 2 };
-            if self.game.get_u8(at::LINK_QUADRANT_X) != 0 {
+            if self.game.room().quadrant_x != 0 {
                 index += 1;
             }
             let low = CAMERA_BOUNDS_X[index];
@@ -9490,7 +9035,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.camera_mut().follow_x_high = low + 2;
         } else {
             let mut index = if direction & 4 != 0 { 0 } else { 2 };
-            if self.game.get_u8(at::LINK_QUADRANT_Y) != 0 {
+            if self.game.room().quadrant_y != 0 {
                 index += 1;
             }
             let low = CAMERA_BOUNDS_Y[index];
@@ -9511,7 +9056,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             let y = y.wrapping_add(12);
             let scroll = if y_velocity < 0 { -1i16 } else { 1i16 };
             for _ in 0..y_velocity.unsigned_abs() {
-                let mut quadrant = usize::from(self.game.get_u8(at::QUADRANT_FULLSIZE_Y) >> 1);
+                let mut quadrant = usize::from(self.game.room().is_tall >> 1);
                 let reached = if y_velocity < 0 {
                     y <= self.game.camera().follow_y_low
                 } else {
@@ -9523,7 +9068,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
                 self.game.camera_mut().back_y =
                     self.game.camera().back_y.wrapping_add_signed(scroll);
-                if self.game.get_u16(at::DUNGEON_ROOM_INDEX) == 0xffff {
+                if self.game.room().number == 0xffff {
                     continue;
                 }
                 self.game.camera_mut().front_y_fraction =
@@ -9543,7 +9088,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             let x = (self.game.hero().x & 0x1ff).wrapping_add(8);
             let scroll = if x_velocity < 0 { -1i16 } else { 1i16 };
             for _ in 0..x_velocity.unsigned_abs() {
-                let mut quadrant = usize::from(self.game.get_u8(at::QUADRANT_FULLSIZE_X) >> 1);
+                let mut quadrant = usize::from(self.game.room().is_wide >> 1);
                 let reached = if x_velocity < 0 {
                     x <= self.game.camera().follow_x_low
                 } else {
@@ -9555,7 +9100,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
                 self.game.camera_mut().back_x =
                     self.game.camera().back_x.wrapping_add_signed(scroll);
-                if self.game.get_u16(at::DUNGEON_ROOM_INDEX) == 0xffff {
+                if self.game.room().number == 0xffff {
                     continue;
                 }
                 self.game.camera_mut().front_x_fraction =
@@ -9570,11 +9115,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.game.camera().follow_x_low.wrapping_add(2);
             }
         }
-        if self.game.get_u16(at::DUNGEON_ROOM_INDEX) != 0xffff
-            && matches!(
-                self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES),
-                0 | 2 | 3 | 4 | 6..=u8::MAX
-            )
+        if self.game.room().number != 0xffff
+            && matches!(self.game.room().back_layer, 0 | 2 | 3 | 4 | 6..=u8::MAX)
         {
             self.game.camera_mut().front_x = self.game.camera().back_x;
             self.game.camera_mut().front_y = self.game.camera().back_y;
@@ -9594,7 +9136,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_transition_scroll_room(&mut self) {
         let counter = self.game.get_u8(at::TRANSITION_COUNTER).wrapping_add(1);
         self.game.set_u8(at::TRANSITION_COUNTER, counter);
-        let direction = usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION));
+        let direction = usize::from(self.game.area().transition.to_le_bytes()[0]);
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
         let delta = STAIRCASE_TAB3[direction] as u16;
@@ -9627,8 +9169,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_11_0a_scroll_camera(&mut self) {
         self.game.hero_mut().hidden = 12;
-        self.game.set_u8(at::FOLLOWER_VAR5, 12);
-        let mut direction = usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION));
+        self.game.companion_mut().waits = 12;
+        let mut direction = usize::from(self.game.area().transition.to_le_bytes()[0]);
         let value = self
             .game
             .camera()
@@ -9647,7 +9189,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .y
                 .wrapping_add(STAIRCASE_TAB5[direction] as u16);
             self.game.hero_mut().hidden = 0;
-            self.game.set_u8(at::FOLLOWER_VAR5, 0);
+            self.game.companion_mut().waits = 0;
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
     }
@@ -9656,19 +9198,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dungeon_reset_torch_background_and_player_inner();
         self.subtile_transition_calculate_landing();
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
+        let room = usize::from(self.game.room().number);
         self.game.set_u16(
             at::SAVE_DUNG_INFO + room * 2,
-            self.game.get_u16(at::SAVE_DUNG_INFO + room * 2)
-                | self.game.get_u16(at::DUNG_QUADRANTS_VISITED),
+            self.game.get_u16(at::SAVE_DUNG_INFO + room * 2) | self.game.room().quadrants_visited,
         );
     }
 
     pub fn dungeon_inter_room_trans_state13(&mut self) {
-        if self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT)
-            | self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT_COPY)
-            != 0
-        {
+        if self.game.room().is_dark | self.game.room().was_dark != 0 {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
         }
         self.dungeon_intra_room_trans_state5();
@@ -9685,12 +9223,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.set_u8(at::FORCE_MOVE_ANY_DIRECTION, 0);
         self.game.set_u8(at::DOOR_EDGE, 0);
-        self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
+        at::put_low(0, &mut self.game.area_mut().transition);
         self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
     }
 
     pub fn module07_11_11_keep_sliding(&mut self) {
-        if self.game.get_u8(at::STAIRCASE_VAR1) == 0 {
+        if self.game.room().stairs_timer == 0 {
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         } else {
             self.apply_grayscale_fixed_incremental();
@@ -9702,7 +9240,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().is_running = 0;
             self.game.hero_mut().gait = 2;
         }
-        self.game.sounds_mut().effect_a = if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+        self.game.sounds_mut().effect_a = if self.game.room().stairs & 4 != 0 {
             24
         } else {
             22
@@ -9710,7 +9248,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self
             .game
             .quest()
-            .staircase_song(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
+            .staircase_song(self.game.room().number)
             .is_some()
         {
             self.game.sounds_mut().song = 0xf1;
@@ -9727,9 +9265,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.hooks
                 .graphics_incremental_canvas_upload(&mut self.game);
         }
-        let timer = self.game.get_u8(at::STAIRCASE_VAR1);
+        let timer = self.game.room().stairs_timer;
         if timer != 0 {
-            self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
+            self.game.room_mut().stairs_timer = timer.wrapping_sub(1);
             if timer == 16 {
                 self.game.hero_mut().gait_change = 2;
             }
@@ -9771,7 +9309,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_11_01_fade_out(&mut self) {
-        if self.game.get_u8(at::STAIRCASE_VAR1) < 9 {
+        if self.game.room().stairs_timer < 9 {
             self.hooks.apply_palette_filter_bounce(&mut self.game);
             if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 23 {
                 self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
@@ -9787,9 +9325,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn module07_11_04_filter_do_bg_and_reset_sprites(&mut self) {
         self.hooks.apply_palette_filter_bounce(&mut self.game);
         self.dungeon_transition_trigger_bgc56_update_and_advance();
-        self.game.set_u8(
-            at::DUNGEON_ROOM_INDEX2,
-            self.game.get_u8(at::DUNGEON_ROOM_INDEX),
+        at::put_low(
+            self.game.room().number.to_le_bytes()[0],
+            &mut self.game.room_mut().shown,
         );
         self.hooks.dungeon_reset_sprites(&mut self.game);
     }
@@ -9803,15 +9341,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_11_19_set_song_and_filter(&mut self) {
-        if self.game.get_u8(at::OVERWORLD_MAP_STATE) == 5
+        if self.game.area().load_step == 5
             && self.game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN) == 0
         {
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
-            if let Some(song) = self
-                .game
-                .quest()
-                .staircase_song(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
-            {
+            if let Some(song) = self.game.quest().staircase_song(self.game.room().number) {
                 self.game.sounds_mut().song = song;
             }
         }
@@ -9834,7 +9368,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         {
             self.game.scene_mut().substep = self.game.scene().substep.wrapping_add(1);
         }
-        if self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) == 0 {
+        if self.game.room().needs_lamp == 0 {
             self.hooks.mirror_bg1_bg2_offsets(&mut self.game);
         }
     }
@@ -9891,16 +9425,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_15_04_sync_room_props_and_build_overlay(&mut self) {
         self.apply_grayscale_fixed_incremental();
-        if let Some(floor) = self
-            .game
-            .quest()
-            .staircase_floor(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
-        {
-            self.game.set_u8(at::DUNG_CUR_FLOOR, floor);
+        if let Some(floor) = self.game.quest().staircase_floor(self.game.room().number) {
+            self.game.room_mut().floor = floor;
         }
         self.hooks.mirror_bg1_bg2_offsets(&mut self.game);
         self.dungeon_adjust_for_room_layout();
-        let mut sub = SPIRAL_TAB1[usize::from(self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES))] as u8;
+        let mut sub = SPIRAL_TAB1[usize::from(self.game.room().back_layer)] as u8;
         let mut main = 0x16;
         if sub & 0x80 != 0 {
             main = 0x17;
@@ -9925,7 +9455,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_15_0f_finalize_and_cache_entry(&mut self) {
-        if self.game.get_u8(at::OVERWORLD_MAP_STATE) == 5 {
+        if self.game.area().load_step == 5 {
             self.set_and_save_visited_quadrant_flags();
             self.game.scene_mut().step = 0;
             self.reset_then_cache_room_entry_properties();
@@ -10243,10 +9773,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_push_block_handler(&mut self) {
-        while self.game.get_u16(at::DUNG_MISC_OBJS_INDEX)
-            != self.game.get_u16(at::DUNG_INDEX_OF_TORCHES_START)
-        {
-            let object_x2 = self.game.get_u16(at::DUNG_MISC_OBJS_INDEX);
+        while self.game.room().objects_end != self.game.room().torches_start {
+            let object_x2 = self.game.room().objects_end;
             let index = usize::from(object_x2 >> 1);
             match self
                 .game
@@ -10268,24 +9796,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.push_block_slide(object_x2 as u8);
                     if self.game.get_u16(
                         at::DUNG_REPLACEMENT_TILE_STATE
-                            + usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1) * 2,
+                            + usize::from(self.game.room().objects_end >> 1) * 2,
                     ) == 3
                     {
-                        self.push_block_check_for_pit(
-                            self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) as u8
-                        );
+                        self.push_block_check_for_pit(self.game.room().objects_end as u8);
                         let state = at::DUNG_REPLACEMENT_TILE_STATE
-                            + usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1) * 2;
+                            + usize::from(self.game.room().objects_end >> 1) * 2;
                         self.w16(state, self.r16(state).wrapping_add(1));
                     }
                 }
                 4 => self.push_block_handle_falling(object_x2 as u8),
                 _ => {}
             }
-            self.game.set_u16(
-                at::DUNG_MISC_OBJS_INDEX,
-                self.game.get_u16(at::DUNG_MISC_OBJS_INDEX).wrapping_add(2),
-            );
+            self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
         }
     }
 
@@ -10326,7 +9849,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if attribute == 0x23 {
             self.game.set_u16(
                 at::RELATED_TO_TRAPDOORS_SOMEHOW,
-                self.game.get_u16(at::DUNG_FLAG_TRAPDOORS_DOWN) ^ 1,
+                self.game.room().trapdoors_down ^ 1,
             );
             self.game
                 .set_u16(at::DUNG_REPLACEMENT_TILE_STATE + index * 2, 4);
@@ -10368,13 +9891,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .game
             .get_u16(at::DUNG_REPLACEMENT_TILE_STATE + index * 2);
         if replacement & 0xf0f0 == 0x1010 {
-            self.game
-                .set_u16(at::DUNG_MISC_OBJS_INDEX, (index * 2) as u16);
+            self.game.room_mut().objects_end = (index * 2) as u16;
             self.reveal_pot_item(
                 position as u16,
                 self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + index * 2),
             );
-            self.room_draw_16x16_single(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) as u8);
+            self.room_draw_16x16_single(self.game.room().objects_end as u8);
             *point = self.manip_block_something();
             DUNGEON_QUERY_IF_TILE_LIFTABLE_RV[usize::from(replacement & 0xf)] as u8
         } else if replacement & 0xf0f0 == 0x2020 {
@@ -10396,7 +9918,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         object_x2: u16,
         point: &mut (u16, u16),
     ) -> u8 {
-        self.game.set_u16(at::DUNG_MISC_OBJS_INDEX, object_x2);
+        self.game.room_mut().objects_end = object_x2;
         self.reveal_pot_item(
             position,
             self.game
@@ -10439,18 +9961,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             if !hammer {
                 return 0;
             }
-            self.game
-                .set_u16(at::DUNG_MISC_OBJS_INDEX, (index * 2) as u16);
-            self.room_draw_16x16_single(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) as u8);
+            self.game.room_mut().objects_end = (index * 2) as u16;
+            self.room_draw_16x16_single(self.game.room().objects_end as u8);
             self.game.sounds_mut().effect_a = 0x11;
         } else if replacement & 0xf0f0 == 0x1010 {
-            self.game
-                .set_u16(at::DUNG_MISC_OBJS_INDEX, (index * 2) as u16);
+            self.game.room_mut().objects_end = (index * 2) as u16;
             self.reveal_pot_item(
                 position as u16,
                 self.game.get_u16(at::DUNG_OBJECT_TILEMAP_POS + index * 2),
             );
-            self.room_draw_16x16_single(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) as u8);
+            self.room_draw_16x16_single(self.game.room().objects_end as u8);
             let point = self.manip_block_something();
             self.game.set_u8(
                 at::DUNG_SECRETS_UNK1,
@@ -10471,7 +9991,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn reveal_pot_item(&mut self, position: u16, object_position: u16) {
         self.game.set_u8(at::DUNG_SECRETS_UNK1, 0);
         let secrets = self.hooks.dungeon_secrets().to_vec();
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX));
+        let room = usize::from(self.game.room().number);
         assert!(secrets.len() >= room * 2 + 2);
         let mut cursor = usize::from(u16::from_le_bytes([
             secrets[room * 2],
@@ -10518,8 +10038,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     .get_u16(at::DUNG_REPLACEMENT_TILE_STATE + tile_index * 2)
                     & 0xf,
             ));
-            self.game
-                .set_u16(at::DUNG_MISC_OBJS_INDEX, (first * 2) as u16);
+            self.game.room_mut().objects_end = (first * 2) as u16;
             self.game.sounds_mut().effect_b = 0x1b;
             let source = self.object_data::<16>(0x5ba);
             for i in 0..4 {
@@ -10539,7 +10058,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 );
             }
         } else {
-            let index = usize::from(self.game.get_u16(at::DUNG_MISC_OBJS_INDEX) >> 1);
+            let index = usize::from(self.game.room().objects_end >> 1);
             self.game
                 .set_u16(at::REPLACEMENT_TILEMAP_UL + index * 2, 0xd0b);
             self.game
@@ -10566,7 +10085,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.hero_mut().push_delay = 28;
         self.game.set_u8(at::COUNTDOWN_TIMER_FOR_STAIRCASES, 32);
         self.game.hero_mut().untouchable = 1;
-        let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
+        let descending = self.game.room().stairs & 4 != 0;
         self.hooks
             .ancilla_sfx2_near(&mut self.game, if descending { 0x18 } else { 0x16 });
         self.game.set_u16(
@@ -10585,11 +10104,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         const Y: [i16; 4] = [16, -10, -10, -32];
 
         self.game.hero_mut().hidden = 0;
-        self.game.set_u8(at::FOLLOWER_VAR5, 0);
-        let plane = self.game.get_u8(at::CUR_STAIRCASE_PLANE);
+        self.game.companion_mut().waits = 0;
+        let plane = self.game.room().stairs_plane;
         let shape = self.game.get_u8(at::STAIR_ARRIVAL_PLANE);
         let index = usize::from(plane == 0 && shape != 0)
-            + if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+            + if self.game.room().stairs & 4 != 0 {
                 2
             } else {
                 0
@@ -10626,7 +10145,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.hero_mut().knocked_back_for = 0;
         self.game.hero_mut().recoil = 0;
 
-        let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
+        let descending = self.game.room().stairs & 4 != 0;
         self.game.hero_mut().speed_y = -2;
         let timer = self.game.hero().push_delay.wrapping_sub(1);
         self.game.hero_mut().push_delay = timer;
@@ -10658,7 +10177,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             return;
         }
         self.reposition_link_after_spiral_stairs();
-        if self.game.get_u8(at::FOLLOWER_INDICATOR) != 0 {
+        if self.game.companion().kind != 0 {
             self.hooks.follower_initialize(&mut self.game);
         }
         self.game.set_u16(
@@ -10691,7 +10210,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u8(at::COUNTDOWN_TIMER_FOR_STAIRCASES, 0);
             self.game.hero_mut().facing = 2;
         }
-        let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
+        let descending = self.game.room().stairs & 4 != 0;
         self.game.hero_mut().speed_x = if descending { -4 } else { 4 };
         self.game.hero_mut().speed_y = if descending { 2 } else { 0 };
         if self.game.get_u8(at::SOME_ANIMATION_TIMER_STEPS) == 2 {
@@ -10792,7 +10311,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.hooks.enable_force_blank(&mut self.game);
         self.game.display_mut().blend_control = 2;
         self.dungeon_load_entrance();
-        let palace = self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8;
+        let palace = self.game.room().dungeon as u8;
         take_keys(&mut self.game, palace);
         self.hooks.hud_rebuild(&mut self.game);
         self.game.hero_mut().fall_step = 4;
@@ -10803,16 +10322,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.hero_mut().carries = 0;
         self.game.hero_mut().lift_state = 0;
         self.game.set_u8(at::SOME_ANIMATION_TIMER, 0);
-        self.game.set_u16(
-            at::DUNGEON_ROOM_INDEX_PREV,
-            self.game.get_u16(at::DUNGEON_ROOM_INDEX),
-        );
+        self.game.room_mut().previous = self.game.room().number;
         self.game
             .set_u16(at::TILEDETECT_WHICH_Y_POS, self.game.hero().y);
         self.game.hero_mut().y = self.game.hero().y.wrapping_sub(u16::from(relative_y) + 16);
         let state = self.game.scene().substep;
-        self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
+        self.game.room_mut().lit_torches = 0;
+        self.game.room_mut().needs_lamp = 0;
         self.dungeon_load_and_draw_room();
         self.dungeon_load_custom_tile_attr();
         let theme = usize::from(self.game.get_u8(at::AUX_TILE_THEME_INDEX));
@@ -10842,10 +10358,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let raster = self.game.display().raster_effects;
         self.game.display_mut().raster_effects = 0;
         self.dungeon_load_room();
-        self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
-        self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
-        while self.game.get_u8(at::DUNG_CUR_QUADRANT_UPLOAD) != 16 {
+        at::put_low(0, &mut self.game.area_mut().transition);
+        self.game.area_mut().load_step = 0;
+        self.game.room_mut().quadrant_to_draw = 0;
+        while self.game.room().quadrant_to_draw != 16 {
             self.tile_map_prep_not_water_on_tag();
             self.hooks.dungeon_refresh_upload_tilemap(&mut self.game);
             self.dungeon_prepare_next_room_quadrant_upload();
@@ -10853,7 +10369,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.display_mut().raster_effects = raster;
         self.game.display_mut().pending_picture_job = 0;
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.game.scene_mut().substep = 0;
     }
 
@@ -10914,17 +10430,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.game.get_u8(at::MAIN_TILE_THEME_INDEX + i),
                 );
             }
-            self.game.set_u16(at::OVERWORLD_SCREEN_INDEX, 0);
-            self.game.set_u16(at::OVERLAY_INDEX, 0);
+            self.game.area_mut().number = 0;
+            self.game.area_mut().overlay = 0;
         }
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
         self.game.set_u16(at::DEATH_VAR5, 0);
-        let starting_point = self.game.get_u8(at::SAVED_FOLLOWER_Y) == 0
+        let starting_point = self.game.companion().left_y.to_le_bytes()[0] == 0
             && self
                 .game
                 .quest()
-                .follower_resumes_at_starting_point(self.game.get_u8(at::FOLLOWER_INDICATOR))
+                .follower_resumes_at_starting_point(self.game.companion().kind)
             || self.game.get_u16(at::DEATH_VAR4) != 0;
         let index = if starting_point {
             usize::from(self.game.world_state().starting_point)
@@ -10935,8 +10451,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if starting_point {
             self.game.set_u16(at::WHICH_ENTRANCE, entrance.entrance);
         }
-        self.game.set_u16(at::DUNGEON_ROOM_INDEX, entrance.room);
-        self.game.set_u16(at::DUNGEON_ROOM_INDEX2, entrance.room);
+        self.game.room_mut().number = entrance.room;
+        self.game.room_mut().shown = entrance.room;
         let value = entrance.scroll_y;
         let camera = self.game.camera_mut();
         camera.front_y = value;
@@ -10979,20 +10495,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         };
         self.game
             .set_u8(at::MAIN_TILE_THEME_INDEX, entrance.blockset);
-        self.game.set_u8(at::DUNG_CUR_FLOOR, entrance.floor);
-        self.game.set_u8(at::CUR_PALACE_INDEX_X2, entrance.palace);
+        self.game.room_mut().floor = entrance.floor;
+        at::put_low(entrance.palace, &mut self.game.room_mut().dungeon);
         self.game
             .set_u8(at::IS_STANDING_IN_DOORWAY, entrance.doorway_orientation);
         self.game.hero_mut().layer = entrance.starting_bg >> 4;
         self.game.hero_mut().collision_layer = entrance.starting_bg & 0xf;
-        self.game
-            .set_u8(at::QUADRANT_FULLSIZE_X, entrance.quadrant1 >> 4);
-        self.game
-            .set_u8(at::QUADRANT_FULLSIZE_Y, entrance.quadrant1 & 0xf);
-        self.game
-            .set_u8(at::LINK_QUADRANT_X, entrance.quadrant2 >> 4);
-        self.game
-            .set_u8(at::LINK_QUADRANT_Y, entrance.quadrant2 & 0xf);
+        self.game.room_mut().is_wide = entrance.quadrant1 >> 4;
+        self.game.room_mut().is_tall = entrance.quadrant1 & 0xf;
+        self.game.room_mut().quadrant_x = entrance.quadrant2 >> 4;
+        self.game.room_mut().quadrant_y = entrance.quadrant2 & 0xf;
         if starting_point {
             let song = self
                 .game
@@ -11007,8 +10519,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .quest()
                 .entrance_song(self.game.memory(), entrance.music);
             self.game.sounds_mut().next_song = music;
-            if self.game.get_u16(at::DUNGEON_ROOM_INDEX) >= 0x100 {
-                self.game.set_u8(at::DUNG_CUR_FLOOR, 0);
+            if self.game.room().number >= 0x100 {
+                self.game.room_mut().floor = 0;
             }
         }
         self.game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
@@ -11040,7 +10552,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game
             .bytes_at_mut(at::POTS_REVEALED_IN_ROOM, 0x280)
             .fill(0);
-        self.game.set_u16(at::ORANGE_BLUE_BARRIER_STATE, 0);
+        self.game.room_mut().barriers = 0;
         self.game.set_u8(at::FLOOR_PATTERN_SWAPPED, 0);
     }
 }
@@ -11307,8 +10819,8 @@ mod tests {
         assert_eq!(dungeon.game.get_u16(at::DUNG_LOAD_PTR_OFFS), 2);
         assert_eq!(
             (
-                dungeon.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR),
-                dungeon.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR)
+                dungeon.game.room().object_width,
+                dungeon.game.room().object_height
             ),
             (0, 0)
         );
@@ -11361,8 +10873,8 @@ mod tests {
         let mut hooks = AssetHooks { words: [0; 1024] };
         hooks.words[0x3d8 / 2..0x3d8 / 2 + 4].copy_from_slice(&[1, 2, 3, 4]);
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-        dungeon.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 1);
+        dungeon.game.room_mut().object_width = 0;
+        dungeon.game.room_mut().object_height = 1;
         dungeon.load_type1_object_subtype1(0x00, at::DUNG_BG2, 0);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2), 1);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2 + xy(0, 1) * 2), 2);
@@ -11376,8 +10888,8 @@ mod tests {
         let mut hooks = AssetHooks { words: [0; 1024] };
         hooks.words[0x328 / 2..0x328 / 2 + 8].copy_from_slice(&[10, 11, 12, 13, 14, 15, 16, 17]);
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-        dungeon.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+        dungeon.game.room_mut().object_width = 0;
+        dungeon.game.room_mut().object_height = 0;
         dungeon.load_type1_object_subtype1(0x03, at::DUNG_BG2, 9);
         for x in 0..2 {
             for y in 0..4 {
@@ -11395,8 +10907,8 @@ mod tests {
         let mut hooks = AssetHooks { words: [0; 1024] };
         hooks.words[0x63c / 2..0x63c / 2 + 3].copy_from_slice(&[20, 21, 22]);
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-        dungeon.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+        dungeon.game.room_mut().object_width = 0;
+        dungeon.game.room_mut().object_height = 0;
         dungeon.game.set_u16(at::DUNG_BG2, 0x1db);
         dungeon.load_type1_object_subtype1(0x23, at::DUNG_BG2, 0);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2), 0x1db);
@@ -11423,8 +10935,8 @@ mod tests {
             *word = 0x200 + index as u16;
         }
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u8(at::DUNG_HDR_TAG + 0x1, 27);
-        dungeon.game.set_u16(at::DUNGEON_ROOM_INDEX, 3);
+        dungeon.game.room_mut().tags[0x1] = 27;
+        dungeon.game.room_mut().number = 3;
         dungeon.game.set_u16(at::SAVE_DUNG_INFO + 3 * 2, 0x100);
         dungeon.game.set_u16(at::REPLACED_TILE_TARGET, 0xbeef);
         dungeon.load_type1_object_subtype3(0x00, at::DUNG_BG2, 0x123);
@@ -11441,13 +10953,13 @@ mod tests {
         };
         hooks.words[0x149c / 2..0x149c / 2 + 4].copy_from_slice(&[1, 2, 3, 4]);
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u8(at::DUNG_HDR_TAG, 0x27);
+        dungeon.game.room_mut().tags[0] = 0x27;
         dungeon.game.set_u16(at::DUNG_LINE_PTRS_ROW0, 0x4000);
         dungeon.load_type1_object_subtype3(0x19, at::DUNG_BG2, 0x20);
-        assert_eq!(dungeon.game.get_u16(at::DUNG_NUM_CHESTS_X2), 2);
-        assert_eq!(dungeon.game.get_u16(at::DUNG_NUM_BIGKEY_LOCKS_X2), 2);
+        assert_eq!(dungeon.game.room().chests_end, 2);
+        assert_eq!(dungeon.game.room().big_locks_end, 2);
         assert_eq!(dungeon.game.get_u16(at::DUNG_CHEST_LOCATIONS), 0x2040);
-        assert_eq!(dungeon.game.get_u8(at::DUNG_HDR_TAG), 0x27);
+        assert_eq!(dungeon.game.room().tags[0], 0x27);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2), 0);
     }
 
@@ -11553,7 +11065,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 2);
+        at::put_low(2, &mut dungeon.game.room_mut().object_width);
         let mut src = [0; 19];
         src[0] = 1;
         src[3] = 2;
@@ -11646,10 +11158,10 @@ mod tests {
         hooks.words[0x63c / 2..0x63c / 2 + 6].copy_from_slice(&[10, 11, 12, 13, 14, 15]);
         hooks.words[0x648 / 2..0x648 / 2 + 2].copy_from_slice(&[16, 17]);
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u16(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-        dungeon.game.set_u16(at::DUNG_DRAW_HEIGHT_INDICATOR, 0);
+        dungeon.game.room_mut().object_width = 0;
+        dungeon.game.room_mut().object_height = 0;
         dungeon.object_hole(&[9], at::DUNG_BG2);
-        assert_eq!(dungeon.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR), 4);
+        assert_eq!(dungeon.game.room().object_width, 4);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2 + xy(0, 0) * 2), 10);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2 + xy(3, 0) * 2), 12);
         assert_eq!(dungeon.game.get_u16(at::DUNG_BG2 + xy(0, 3) * 2), 13);
@@ -11664,14 +11176,14 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u8(at::DUNG_HDR_TAG + 0x1, 0x1e);
-        dungeon.game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0x800);
-        dungeon.game.set_u8(at::DUNG_HDR_COLLISION, 7);
-        dungeon.game.set_u8(at::DUNG_HDR_BG2_PROPERTIES, 9);
+        dungeon.game.room_mut().tags[0x1] = 0x1e;
+        dungeon.game.room_mut().progress = 0x800;
+        dungeon.game.room_mut().collision = 7;
+        dungeon.game.room_mut().back_layer = 9;
         assert!(!dungeon.room_draw_check_if_wall_is_moved());
-        assert_eq!(dungeon.game.get_u8(at::DUNG_HDR_TAG + 0x1), 0);
-        assert_eq!(dungeon.game.get_u8(at::DUNG_HDR_COLLISION), 0);
-        assert_eq!(dungeon.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES), 0);
+        assert_eq!(dungeon.game.room().tags[0x1], 0);
+        assert_eq!(dungeon.game.room().collision, 0);
+        assert_eq!(dungeon.game.room().back_layer, 0);
     }
 
     #[test]
@@ -11679,15 +11191,15 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u16(at::DUNGEON_ROOM_INDEX, 3);
-        dungeon.game.set_u8(at::QUADRANT_FULLSIZE_X, 2);
-        dungeon.game.set_u8(at::QUADRANT_FULLSIZE_Y, 2);
-        dungeon.game.set_u8(at::LINK_QUADRANT_X, 1);
-        dungeon.game.set_u8(at::LINK_QUADRANT_Y, 0);
-        dungeon.game.set_u16(at::DUNG_QUADRANTS_VISITED, 0x20);
+        dungeon.game.room_mut().number = 3;
+        dungeon.game.room_mut().is_wide = 2;
+        dungeon.game.room_mut().is_tall = 2;
+        dungeon.game.room_mut().quadrant_x = 1;
+        dungeon.game.room_mut().quadrant_y = 0;
+        dungeon.game.room_mut().quadrants_visited = 0x20;
         dungeon.game.set_u16(at::SAVE_DUNG_INFO + 3 * 2, 0x100);
         dungeon.set_and_save_visited_quadrant_flags();
-        assert_eq!(dungeon.game.get_u16(at::DUNG_QUADRANTS_VISITED), 0x2f);
+        assert_eq!(dungeon.game.room().quadrants_visited, 0x2f);
         assert_eq!(dungeon.game.get_u16(at::SAVE_DUNG_INFO + 3 * 2), 0x12f);
     }
 
@@ -11698,9 +11210,7 @@ mod tests {
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
         dungeon.game.set_u16(at::DOOR_TYPE_AND_SLOT + 2 * 2, 0x0144);
         assert_eq!(dungeon.get_door_graphics_index(2, 2), 0x44);
-        dungeon
-            .game
-            .set_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT, UPPER_BITMASKS[2]);
+        dungeon.game.room_mut().open_doors_around = UPPER_BITMASKS[2];
         assert_eq!(dungeon.get_door_graphics_index(2, 2), 0x58);
     }
 
@@ -11714,8 +11224,8 @@ mod tests {
         dungeon.dungeon_load_basic_attribute_full(1);
         assert_eq!(dungeon.game.get_u8(at::DUNG_BG2_ATTR_TABLE), 0x12 | 2);
         assert_eq!(dungeon.game.get_u8(at::DUNG_BG2_ATTR_TABLE + 0x1), 0x20);
-        assert_eq!(dungeon.game.get_u16(at::DUNG_DRAW_WIDTH_INDICATOR), 4);
-        assert_eq!(dungeon.game.get_u16(at::DUNG_DRAW_HEIGHT_INDICATOR), 2);
+        assert_eq!(dungeon.game.room().object_width, 4);
+        assert_eq!(dungeon.game.room().object_height, 2);
     }
 
     #[test]
@@ -11723,9 +11233,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon
-            .game
-            .set_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT, UPPER_BITMASKS[0]);
+        dungeon.game.room_mut().open_doors_around = UPPER_BITMASKS[0];
         assert_eq!(
             dungeon.room_draw_flag_doors_and_get_final_type(3, 0x48, 0x123),
             0x58
@@ -11733,31 +11241,20 @@ mod tests {
         assert_eq!(dungeon.game.get_u16(at::DUNG_DOOR_DIRECTION), 3);
         assert_eq!(dungeon.game.get_u16(at::DUNG_DOOR_TILEMAP_ADDRESS), 0x246);
         assert_eq!(dungeon.game.get_u16(at::DOOR_TYPE_AND_SLOT), 0x48);
-        assert_eq!(
-            dungeon.game.get_u16(at::DUNG_DOOR_OPENED),
-            UPPER_BITMASKS[0]
-        );
-        assert_eq!(dungeon.game.get_u16(at::DUNG_CUR_DOOR_IDX), 2);
+        assert_eq!(dungeon.game.room().open_doors, UPPER_BITMASKS[0]);
+        assert_eq!(dungeon.game.room().door, 2);
 
-        dungeon.game.set_u16(at::DUNG_FLAG_TRAPDOORS_DOWN, 1);
-        dungeon
-            .game
-            .set_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT, UPPER_BITMASKS[1]);
+        dungeon.game.room_mut().trapdoors_down = 1;
+        dungeon.game.room_mut().open_doors_around = UPPER_BITMASKS[1];
         assert_eq!(
             dungeon.room_draw_flag_doors_and_get_final_type(0, 68, 7),
             68
         );
 
-        dungeon.game.set_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT, 0);
+        dungeon.game.room_mut().open_doors_around = 0;
         assert_eq!(dungeon.room_draw_flag_doors_and_get_final_type(2, 26, 9), 0);
-        assert_eq!(
-            dungeon.game.get_u16(at::INVISIBLE_DOOR_DIR_AND_INDEX_X2),
-            0x0404
-        );
-        assert_eq!(
-            dungeon.game.get_u16(at::DUNG_DOOR_OPENED_INCL_ADJACENT),
-            UPPER_BITMASKS[2]
-        );
+        assert_eq!(dungeon.game.room().invisible_door, 0x0404);
+        assert_eq!(dungeon.game.room().open_doors_around, UPPER_BITMASKS[2]);
     }
 
     #[test]
@@ -11776,7 +11273,7 @@ mod tests {
         assert_eq!(dungeon.calculate_transition_landing(), 3);
         assert_eq!(dungeon.game.get_u8(at::DOOR_EDGE), 3);
 
-        dungeon.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 2);
+        at::put_low(2, &mut dungeon.game.area_mut().transition);
         dungeon.game.set_u8(at::DOOR_EDGE, 0);
         dungeon.game.hero_mut().x = 0x1234;
         let completed = dungeon.dungeon_transition_move_link_out_door();
@@ -11792,7 +11289,7 @@ mod tests {
         dungeon
             .game
             .set_u16(at::DUNG_NUM_INTERPSEUDO_UPNORTH_STAIRS, 2);
-        dungeon.game.set_u16(at::DUNG_NUM_STAIRS_WET, 2);
+        dungeon.game.room_mut().wet_stairs = 2;
         dungeon.game.set_u16(at::DUNG_STAIRS_TABLE_1, 0x120);
         dungeon.game.set_u16(at::DUNG_STAIRS_TABLE_2, 0x320);
         dungeon.game.scene_mut().step = 7;
@@ -11861,9 +11358,9 @@ mod tests {
         let mut hooks = Hooks;
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
         dungeon.game.hero_mut().direction = 1;
-        dungeon.game.set_u8(at::LINK_QUADRANT_X, 1);
+        dungeon.game.room_mut().quadrant_x = 1;
         dungeon.handle_edge_transition_adjust_camera_boundaries(2);
-        assert_eq!(dungeon.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION), 2);
+        assert_eq!(dungeon.game.area().transition.to_le_bytes()[0], 2);
         assert_eq!(
             (
                 dungeon.game.camera().follow_x_low,
@@ -11873,7 +11370,7 @@ mod tests {
         );
 
         dungeon.game.hero_mut().direction = 8;
-        dungeon.game.set_u8(at::LINK_QUADRANT_Y, 0);
+        dungeon.game.room_mut().quadrant_y = 0;
         dungeon.handle_edge_transition_adjust_camera_boundaries(3);
         assert_eq!(
             (
@@ -11925,8 +11422,8 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u16(at::DUNG_UNK_BLAST_WALLS_2, 0);
-        dungeon.game.set_u16(at::DUNG_CUR_DOOR_IDX, 0);
+        dungeon.game.room_mut().blown_wall_step = 0;
+        dungeon.game.room_mut().door = 0;
         dungeon.game.set_u16(at::DUNG_DOOR_DIRECTION, 0);
         for column in 0..3 {
             for row in 0..12 {

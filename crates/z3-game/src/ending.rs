@@ -256,7 +256,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::EraseTileMapsNormal);
         self.game.display_mut().blend_control = 0x82;
         let k = (self.game.scene().step >> 1) as usize;
-        self.game.set_u16(at::DUNGEON_ROOM_INDEX, ENDING_TAB1[k]);
+        self.game.room_mut().number = ENDING_TAB1[k];
         self.external(if k == 6 || k == 15 {
             EndingCall::OverworldEnterSpecialArea
         } else {
@@ -264,7 +264,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         });
         self.game.sounds_mut().song = 0;
         self.game.sounds_mut().ambient = 0;
-        let screen = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & !0x40;
+        let screen = self.game.area().number.to_le_bytes()[0] & !0x40;
         self.runtime.decompress_animated_overworld_tiles(
             self.game,
             if screen == 3 || screen == 5 || screen == 7 {
@@ -279,7 +279,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::OverworldLoadScreensPaletteSet);
         let bg = self
             .runtime
-            .get_overworld_bg_palette(self.game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+            .get_overworld_bg_palette(self.game.area().number.to_le_bytes()[0]);
         self.runtime
             .overworld_load_palettes(self.game, bg, ENDING_SPRITE_PAL[k]);
         self.game.set_u8(at::HUD_PALETTE, 1);
@@ -289,7 +289,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
         self.external(EndingCall::OverworldLoadPalettesInner);
         self.external(EndingCall::OverworldSetFixedColAndScroll);
-        if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) >= 128 {
+        if self.game.area().number.to_le_bytes()[0] >= 128 {
             self.external(EndingCall::PaletteSetOwBgColor)
         }
         self.game.display_mut().layer_mode = 9;
@@ -316,7 +316,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u8(at::AUX_TILE_THEME_INDEX, 59);
         self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, 45);
         self.external(EndingCall::InitializeTilesets);
-        self.game.set_u8(at::OVERWORLD_SCREEN_INDEX, 0x5b);
+        at::put_low(0x5b, &mut self.game.area_mut().number);
         let bg = self.runtime.get_overworld_bg_palette(0x5b);
         self.runtime.overworld_load_palettes(self.game, bg, 0x13);
         self.game.set_u8(at::OVERWORLD_PALETTE_AUX2_BP5TO7_HI, 3);
@@ -334,8 +334,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         let k = (self.game.scene().step >> 1) as usize;
         self.game.set_u16(at::WHICH_ENTRANCE, ENDING_TAB1[k]);
         self.external(EndingCall::DungeonLoadEntrance);
-        self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
+        self.game.room_mut().lit_torches = 0;
+        self.game.room_mut().needs_lamp = 0;
         self.external(EndingCall::DungeonLoadAndDrawRoom);
         let anim = self
             .runtime
@@ -425,29 +425,29 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         ] {
             self.game.set_u16(a, v)
         }
-        match self.game.get_u8(at::OVERWORLD_MAP_STATE) {
+        match self.game.area().load_step {
             0 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
                 self.external(EndingCall::CallForDuckIndoors);
                 self.external(EndingCall::SaveDungeonKeys);
-                self.inc8(at::OVERWORLD_MAP_STATE);
+                at::count(&mut self.game.area_mut().load_step);
                 self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);
             }
             1 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
                 if self.game.scene().step == 10 {
-                    self.game.set_u16(at::OVERWORLD_SCREEN_INDEX, 91);
+                    self.game.area_mut().number = 91;
                     self.game.scene_mut().indoors = 0;
                     self.game.scene_mut().module = 24;
                     self.game.scene_mut().step = 0;
-                    self.game.set_u8(at::OVERWORLD_MAP_STATE, 2)
+                    self.game.area_mut().load_step = 2
                 }
             }
             2 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
                 if at::count_down(&mut self.game.display_mut().brightness) == 0 {
                     self.external(EndingCall::EnableForceBlank);
-                    self.inc8(at::OVERWORLD_MAP_STATE);
+                    at::count(&mut self.game.area_mut().load_step);
                     self.external(EndingCall::HudRebuildIndoor);
                     self.game.hero_mut().step_x = 0;
                     self.game.hero_mut().step_y = 0
@@ -466,20 +466,20 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             5 => {
                 if at::count(&mut self.game.display_mut().brightness) == 15 {
-                    self.game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
+                    self.game.room_mut().progress = 0;
                     self.game.set_u8(at::FLAG_UNK1, 0);
                     self.external(EndingCall::SpriteSpawnBatCrashCutscene);
                     self.game.hero_mut().facing = 2;
                     self.game.scene_mut().interrupted = 9;
                     self.game.scene_mut().indoors = 0;
-                    self.inc8(at::OVERWORLD_MAP_STATE);
+                    at::count(&mut self.game.area_mut().load_step);
                     self.game.scene_mut().substep = 128;
-                    self.game.set_u8(at::CUR_PALACE_INDEX_X2, 255)
+                    at::put_low(255, &mut self.game.room_mut().dungeon)
                 }
             }
             7 => {
                 if at::count_down(&mut self.game.scene_mut().substep) == 0 {
-                    self.inc8(at::OVERWORLD_MAP_STATE);
+                    at::count(&mut self.game.area_mut().load_step);
                 }
             }
             8 => self.external(EndingCall::BirdTravelFinishDoit),
@@ -503,7 +503,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             2 => {
                 self.external(EndingCall::EnableForceBlank);
                 self.external(EndingCall::LoadCreditsSongs);
-                self.game.set_u16(at::DUNGEON_ROOM_INDEX, 0x189);
+                self.game.room_mut().number = 0x189;
                 self.external(EndingCall::EraseTileMapsNormal);
                 self.external(EndingCall::PaletteRevertTranslucencySwap);
                 self.external(EndingCall::OverworldEnterSpecialArea);
@@ -584,7 +584,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.advance_polyhedral();
                 self.external(EndingCall::RenderText);
                 if self.game.scene().step == 0 {
-                    self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+                    self.game.area_mut().load_step = 0;
                     self.game.scene_mut().module = 25;
                     at::count(&mut self.game.scene_mut().substep);
                 }
@@ -774,7 +774,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.runtime
             .decompress_animated_dungeon_tiles(self.game, 0x5d);
         self.game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
-        self.game.set_u8(at::OVERWORLD_SCREEN_INDEX, 0);
+        at::put_low(0, &mut self.game.area_mut().number);
         self.game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
         self.game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
         self.game.set_u16(at::SEQUENCE_COUNTER, 0);
@@ -1482,7 +1482,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         let num = ENDING_SPRITES_IDX[scene + 1] as usize - idx;
         let dungeon = matches!(scene, 1 | 10 | 11);
         if dungeon {
-            let ri = self.game.get_u16(at::DUNGEON_ROOM_INDEX2);
+            let ri = self.game.room().shown;
             self.game
                 .set_u8(at::ROOM_ORIGIN_Y_HIGH, (ri >> 3 & 254) as u8);
             self.game
@@ -1490,13 +1490,13 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
         for k in (0..num).rev() {
             let (x, y) = if dungeon {
-                let ri = self.game.get_u16(at::DUNGEON_ROOM_INDEX2);
+                let ri = self.game.room().shown;
                 (
                     ((ri & 15) << 9).wrapping_add(ENDING_SPRITES_X[idx + k]),
                     ((ri >> 3 & 254) << 8).wrapping_add(ENDING_SPRITES_Y[idx + k]),
                 )
             } else {
-                let a = self.game.get_u16(at::OVERWORLD_AREA_INDEX);
+                let a = self.game.area().region;
                 (
                     ((a << 1).swap_bytes() & 0xf00).wrapping_add(ENDING_SPRITES_X[idx + k]),
                     ((a >> 2).swap_bytes() & 0xe00).wrapping_add(ENDING_SPRITES_Y[idx + k]),
@@ -2168,7 +2168,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn credits_operate_scrolling_and_tile_map(&mut self) {
         self.credits_handle_camera_scroll_control();
-        if self.game.get_u8(at::OVERWORLD_SCREEN_TRANS_DIR_BITS2) != 0 {
+        if self.game.area().scrolls_towards.to_le_bytes()[0] != 0 {
             self.external(EndingCall::OverworldHandleMapScroll)
         }
     }
@@ -2195,7 +2195,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             1,
             false,
         );
-        let oi = self.game.get_u8(at::OVERLAY_INDEX);
+        let oi = self.game.area().overlay.to_le_bytes()[0];
         if oi == 0x9c {
             let t = (u32::from(self.game.camera().front_y) << 16
                 | u32::from(self.game.camera().front_y_fraction))
@@ -2215,7 +2215,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.set_u16(a, (t >> 16) as u16)
             }
         }
-        if self.game.get_u16(at::DUNGEON_ROOM_INDEX) == 0x181 {
+        if self.game.room().number == 0x181 {
             self.game.camera_mut().front_y = self.game.camera().back_y | 0x100;
             self.game.camera_mut().front_x = self.game.camera().back_x
         }
@@ -2242,11 +2242,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         let (w, other) = if vel < 0 { (pos, neg) } else { (neg, pos) };
         let n = self.game.get_u16(w).wrapping_add(vel.unsigned_abs() as u16);
         let n2 = if (n.wrapping_sub(0x10) as i16) >= 0 {
-            self.game.set_u16(
-                at::OVERWORLD_SCREEN_TRANS_DIR_BITS2,
-                self.game.get_u16(at::OVERWORLD_SCREEN_TRANS_DIR_BITS2)
-                    | (if vel < 0 { negbit } else { posbit }),
-            );
+            self.game.area_mut().scrolls_towards |= if vel < 0 { negbit } else { posbit };
             n - 0x10
         } else {
             n
@@ -2262,7 +2258,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             },
             rv,
         );
-        let oi = self.game.get_u8(at::OVERLAY_INDEX);
+        let oi = self.game.area().overlay.to_le_bytes()[0];
         if oi == 0x97 || oi == 0x9d {
             return;
         }
@@ -2963,7 +2959,7 @@ mod tests {
                 ) {
                     // Later palette routing must observe the area loaded by
                     // this call in the same scene, before it advances.
-                    game.set_u8(at::OVERWORLD_SCREEN_INDEX, 128);
+                    at::put_low(128, &mut game.area_mut().number);
                 }
             }
         }
@@ -3023,7 +3019,7 @@ mod tests {
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
         game.scene_mut().step = 2;
-        game.set_u16(at::DUNGEON_ROOM_INDEX2, 0x12);
+        game.room_mut().shown = 0x12;
         Ending {
             game: &mut game,
             runtime: &mut rt,

@@ -554,7 +554,7 @@ pub(crate) fn begin_turn(game: &mut Game<'_>) {
     let ready = matches!(module, ROOM..=OUTDOORS);
     let mut next = game.bytes_mut().lands.next.take_if(|_| ready);
     if next.is_none() && module == LEAVE && game.memory().lands.visit.is_none() {
-        let room = game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = game.room().number;
         next = game.quest().land_outside(game.memory(), room);
     }
     if next.is_none() && matches!(module, ROOM | LEAVE) {
@@ -629,13 +629,14 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     display.windowed_blend_layers = 0;
     display.mosaic = 0;
     display.mosaic_level = 0;
+    let room = game.room_mut();
+    room.needs_lamp = 0;
+    room.is_dark = 0;
+    room.collision = 0;
     for flag in [
         at::PLAYER_IS_INDOORS,
-        at::HDR_DUNGEON_DARK_WITH_LANTERN,
         at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
         at::DUNG_UNK6,
-        at::DUNG_WANT_LIGHTS_OUT,
-        at::DUNG_HDR_COLLISION,
         at::IS_STANDING_IN_DOORWAY,
         at::DRAW_WATER_RIPPLES_OR_GRASS,
         at::DEATH_VAR4,
@@ -646,19 +647,17 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     let camera = game.camera_mut();
     camera.shake_x = 0;
     camera.shake_y = 0;
-    for word in [
-        at::OVERWORLD_SCREEN_INDEX,
-        at::OVERWORLD_AREA_INDEX,
-        at::DUNGEON_ROOM_INDEX,
-        at::DUNG_SAVEGAME_STATE_BITS,
-        at::NUM_MEMORIZED_TILES,
-        at::OVERWORLD_OFFSET_BASE_X,
-        at::OVERWORLD_OFFSET_BASE_Y,
-    ] {
-        game.set_u16(word, 0);
-    }
+    let room = game.room_mut();
+    room.number = 0;
+    room.progress = 0;
+    room.remembered_tiles_end = 0;
+    let area = game.area_mut();
+    area.number = 0;
+    area.region = 0;
+    area.base_x = 0;
+    area.base_y = 0;
     game.hero_mut().z = 0;
-    game.set_u16(at::CUR_PALACE_INDEX_X2, 0xff);
+    game.room_mut().dungeon = 0xff;
     game.pack_mut().keys = 0xff;
     hooks.initialize_tilesets(game);
     hooks.initialize_follower(game);
@@ -673,8 +672,8 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     const EIGHTS: u16 = !7;
     let mask = ((WINDOW - 1) * TILE_SIZE) as u16;
     game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, EIGHTS);
-    game.set_u16(at::OVERWORLD_OFFSET_MASK_Y, mask);
-    game.set_u16(at::OVERWORLD_OFFSET_MASK_X, mask >> 3);
+    game.area_mut().mask_y = mask;
+    game.area_mut().mask_x = mask >> 3;
     // Text and characters; the land lies behind them.
     const SHOWN: u8 = 0x14;
     game.display_mut().visible_layers = SHOWN;

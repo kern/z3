@@ -273,7 +273,7 @@ impl NativeRuntime {
             .copy_field(at::RASTER_LINES_EARLY, HDMA_TABLE_LEN, at::RASTER_LINES);
         self.audio.restore_music_after_load(false);
         if let Some(path_prefix) = self.audio.msu_path_prefix.clone() {
-            let area = self.memory.get_u8(at::OVERWORLD_AREA_INDEX);
+            let area = self.memory.area().region.to_le_bytes()[0];
             let entrance = u16::from(self.memory.get_u8(at::WHICH_ENTRANCE));
             let _ = self.audio.restore_msu_from_memory_from_files(
                 &self.memory,
@@ -726,7 +726,7 @@ mod tests {
             patch.patch(&mut game, at::Field::original(0x200), 9);
         }
         assert_eq!(game.bytes_at(at::LINK_TRANSFER_GRAPHICS_INDEX, 2), &[7, 8]);
-        assert_eq!(game.get_u8(at::OVERWORLD_MAP_STATE), 9);
+        assert_eq!(game.area().load_step, 9);
         assert_eq!(recorder.log(), [0xc4, 1, 0, 7, 8, 0xc0, 2, 0, 9]);
     }
 

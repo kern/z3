@@ -540,10 +540,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.ganon_bat_draw(k);
             if self.game.sprite(k).pause() != 0 {
                 self.game.set_sprite_state(k, 0);
-                self.game.set_u16(
-                    at::DUNG_SAVEGAME_STATE_BITS,
-                    self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x8000,
-                );
+                self.game.room_mut().progress |= 0x8000;
             }
             self.mind().phantom_flies(k);
         }
@@ -932,9 +929,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     pub fn sprite_prep_blind_prepare_battle(&mut self, k: usize) {
-        if self.game.get_u8(at::FOLLOWER_INDICATOR) != 6
-            && self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x2000 != 0
-        {
+        if self.game.companion().kind != 6 && self.game.room().progress & 0x2000 != 0 {
             self.game.set_sprite_aux2_delay(k, 96);
             self.game.set_sprite_scratch_c(k, 1);
             self.game.set_sprite_scratch_d(k, 2);
@@ -2416,7 +2411,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.game.set_sprite_cel_flags(k, f);
         self.game.set_sprite_graphics(
             k,
-            GFX[j] + u8::from(self.game.get_u8(at::DUNGEON_ROOM_INDEX2) == 0x20) * 4,
+            GFX[j] + u8::from(self.game.room().shown.to_le_bytes()[0] == 0x20) * 4,
         );
         self.runtime.draw_single_large(self.game, k);
         Mind::new(self.game, self.runtime).lightning(k, &mut |mind, k| {
@@ -2552,7 +2547,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     const S: [u8; 4] = [0x58, 0x5d, 0x72, 0x6b];
                     j = S
                         .iter()
-                        .position(|&v| v == self.game.get_u8(at::OVERWORLD_SCREEN_INDEX))
+                        .position(|&v| v == self.game.area().number.to_le_bytes()[0])
                         .unwrap_or(4) as u8;
                     if (j as usize) < M.len() {
                         self.body().sprite_show_message_unconditional(M[j as usize]);
@@ -3343,7 +3338,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn sprite_d5_dig_game_guy(&mut self, k: usize) {
         self.digging_game_guy_draw(k);
-        let refuses = (self.game.get_u8(at::FOLLOWER_INDICATOR) != 0).then_some(0x18c);
+        let refuses = (self.game.companion().kind != 0).then_some(0x18c);
         self.mind()
             .digging_host(k, DIGGING, 30, [14, 9], refuses, &mut |mind, _| {
                 mind.host.initialize_secondary_item_minigame(mind.game, 1);
@@ -4137,10 +4132,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 self.game.hero_mut().is_held = 0;
                 self.game.set_sprite_state(k, 0);
                 self.body().sprite_manually_set_death_flag_uw(k);
-                self.game.set_u16(
-                    at::DUNG_SAVEGAME_STATE_BITS,
-                    self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | 0x4000,
-                );
+                self.game.room_mut().progress |= 0x4000;
             }
             _ => {}
         }

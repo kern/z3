@@ -492,7 +492,7 @@ pub fn drips(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8
 pub fn moving_floor(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize) {
     if read_index(game, at::SPRITE_STATE, 0) == 4 {
         game.set_controller_kind(k, 0);
-        game.set_u8(at::DUNG_FLOOR_MOVE_FLAGS, 1);
+        at::put_low(1, &mut game.room_mut().floor_moves);
         return;
     }
     if game.controller_scratch_a(k) == 0 {
@@ -502,12 +502,12 @@ pub fn moving_floor(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize) {
             game.set_controller_timer(k, 0);
             let mask = if game.controller_x_low(k) != 0 { 3 } else { 1 };
             let direction = (hooks.random_number(game) & mask) * 2;
-            game.set_u8(at::DUNG_FLOOR_MOVE_FLAGS, direction);
+            at::put_low(direction, &mut game.room_mut().floor_moves);
             let delay = (hooks.random_number(game) & 127).wrapping_add(128);
             game.set_controller_timer(k, delay);
             game.set_controller_scratch_a(k, 1);
         } else {
-            game.set_u8(at::DUNG_FLOOR_MOVE_FLAGS, 1);
+            at::put_low(1, &mut game.room_mut().floor_moves);
         }
     } else {
         let timer = game.controller_timer(k).wrapping_sub(1);

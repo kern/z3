@@ -1,7 +1,7 @@
 //! Story modules of `c/src/misc.c`.
 //!
 //! Operations owned by other modules are exposed through [`MiscHooks`].
-use crate::fields::{self as at, Field};
+use crate::fields::{self as at};
 pub use crate::frame_support::{
     ancilla_sfx2_near, ancilla_sfx3_near, calculate_sfx_pan, calculate_sfx_pan_arbitrary,
     get_random_number, link_calculate_sfx_pan, main_show_text_message, refresh_prepare_sprites,
@@ -27,22 +27,22 @@ pub fn module_unknown1() {
 
 fn kill_agahnim_load_music<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.display_mut().hold_updates = 0;
-    inc8(r, at::OVERWORLD_MAP_STATE);
+    at::count(&mut r.area_mut().load_step);
     at::count(&mut r.scene_mut().step);
     hooks.call(r, MiscCall::LoadOwMusicIfNeeded);
 }
 fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.sounds_mut().song = 8;
-    r.set_u8(at::OVERWORLD_SCREEN_TRANS_DIR_BITS, 8);
+    at::put_low(8, &mut r.area_mut().leaves_towards);
     hooks.call(r, MiscCall::InitializeMirrorRaster);
-    r.set_u8(at::OVERWORLD_MAP_STATE, 0);
+    r.area_mut().load_step = 0;
     hooks.call(r, MiscCall::PaletteWhiteFilter);
     hooks.call(r, MiscCall::OverworldLoadGfx);
     at::count(&mut r.scene_mut().step);
     r.hero_mut().action = 20;
     r.camera_mut().shake_x = 0;
     r.camera_mut().shake_y = 0;
-    r.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
+    r.room_mut().progress = 0;
     (r.hero_mut().step_y, r.hero_mut().step_x) = (0, 0);
     r.set_u16(at::MAIN_PALETTE_BUFFER, 0x7fff);
     r.set_u16(at::MAIN_PALETTE_BUFFER + 64, 0x7fff);
@@ -96,7 +96,7 @@ fn kill_agahnim_func6(r: &mut Game<'_>) {
 fn kill_agahnim_func7<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::RenderText);
     if r.scene().step == 0 {
-        r.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        r.area_mut().load_step = 0;
         r.sounds_mut().ambient = 5;
         if r.pack().moon_pearl == 0 {
             r.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x36);
@@ -128,9 +128,9 @@ fn kill_agahnim_func12<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         at::SAVE_OW_EVENT_INFO + 0x1b,
         r.get_u8(at::SAVE_OW_EVENT_INFO + 0x1b) | 32,
     );
-    r.set_u8(at::CUR_PALACE_INDEX_X2, 255);
+    at::put_low(255, &mut r.room_mut().dungeon);
     r.scene_mut().step = 0;
-    r.set_u8(at::OVERWORLD_MAP_STATE, 0);
+    r.area_mut().load_step = 0;
     r.display_mut().hold_updates = 0;
     r.scene_mut().module = 9;
     r.set_u8(at::FRONT_SCROLL_Y, 0);
@@ -183,8 +183,4 @@ pub fn triforce_room_link_approach_triforce(r: &mut Game<'_>) {
         r.hero_mut().facing = 0;
         r.hero_mut().swing_delay = 64;
     }
-}
-
-fn inc8(r: &mut Game<'_>, address: Field) {
-    r.set_u8(address, r.get_u8(address).wrapping_add(1));
 }

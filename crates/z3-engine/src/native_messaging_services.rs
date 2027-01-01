@@ -46,8 +46,8 @@ pub fn dungeon_map_recover_graphics<Q: QuestScenes>(
         runtime: services,
     }
     .rebuild();
-    game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
-    game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
+    at::put_low(0, &mut game.area_mut().transition);
+    game.room_mut().quadrant_to_draw = 0;
     loop {
         {
             let mut dungeon = Dungeon::new(game.bytes_mut(), services);
@@ -59,7 +59,7 @@ pub fn dungeon_map_recover_graphics<Q: QuestScenes>(
             dungeon.dungeon_prepare_next_room_quadrant_upload();
         }
         DungeonHooks::dungeon_refresh_upload_tilemap(services, game);
-        if game.get_u8(at::DUNG_CUR_QUADRANT_UPLOAD) == 0x10 {
+        if game.room().quadrant_to_draw == 0x10 {
             break;
         }
     }
@@ -77,10 +77,7 @@ pub fn dungeon_map_recover_graphics<Q: QuestScenes>(
     game.sounds_mut().song = 0xf3;
     services.with_load_gfx(game, |gfx| gfx.recover_peg_gfx_from_mapping());
     game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
-    game.set_u8(
-        at::OVERWORLD_MAP_STATE,
-        game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-    );
+    game.area_mut().load_step = game.area().load_step.wrapping_add(1);
     game.display_mut().brightness = 0;
     game.display_mut().hold_updates = 0;
 }
@@ -96,10 +93,7 @@ pub fn dungeon_map_terminal_step<Q: QuestScenes>(
         6 => dungeon_map_recover_graphics(services, game),
         7 | 0x1b => {
             services.with_load_gfx(game, |gfx| gfx.dungeon_restore_star_tile_chr());
-            game.set_u8(
-                at::OVERWORLD_MAP_STATE,
-                game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-            );
+            game.area_mut().load_step = game.area().load_step.wrapping_add(1);
         }
         _ => return false,
     }
@@ -258,7 +252,7 @@ pub fn death_step<Q: QuestScenes>(
             .configure_revival_ancillae();
             game.set_amount(Amount::HealthRefill, 56);
             game.scene_mut().step = game.scene().step.wrapping_add(1);
-            game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+            game.area_mut().load_step = 0;
         }
         11 => revival_fairy_main(services, game),
         // Restore0D still refills the HUD while its heart animation runs.

@@ -5,17 +5,22 @@
 //! implement [`Stored`], add a field to [`GameState`], and list it in `owners`
 //! and `split`.
 
+use std::sync::OnceLock;
+
 use crate::ancilla_state::Effects;
+use crate::area::Area;
 use crate::artwork::Placed;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
+use crate::companion::Companion;
 use crate::cues::Cue;
 use crate::delays::LargeDelays;
 use crate::display::Display;
 use crate::facts::Facts;
-use crate::fields::store::{Memory, Stored, owner_of};
+use crate::fields::store::{Directory, Memory, Stored, owner_of};
 use crate::fields::{Field, Place};
 use crate::garnish_state::GarnishPool;
+use crate::ground::Ground;
 use crate::groups::CharacterGroup;
 use crate::hero::Hero;
 use crate::land::Lands;
@@ -24,6 +29,7 @@ use crate::overlord_state::Controllers;
 use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
+use crate::room::Room;
 use crate::saves::Saves;
 use crate::scene::Scene;
 use crate::sounds::Sounds;
@@ -45,6 +51,10 @@ pub struct GameState {
     pub(crate) buttons: Buttons,
     pub(crate) sounds: Sounds,
     pub(crate) display: Display,
+    pub(crate) room: Room,
+    pub(crate) area: Area,
+    pub(crate) companion: Companion,
+    pub(crate) ground: Ground,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -78,6 +88,10 @@ impl PartialEq for GameState {
             && self.buttons == other.buttons
             && self.sounds == other.sounds
             && self.display == other.display
+            && self.room == other.room
+            && self.area == other.area
+            && self.companion == other.companion
+            && self.ground == other.ground
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -130,6 +144,10 @@ impl GameState {
             buttons: Buttons::default(),
             sounds: Sounds::default(),
             display: Display::default(),
+            room: Room::default(),
+            area: Area::default(),
+            companion: Companion::default(),
+            ground: Ground::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -192,7 +210,8 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 13] = [
+        let owners: [&dyn Stored; 17] = [
+            &*self.quest_state,
             &self.hero,
             &self.pack,
             &self.characters,
@@ -203,15 +222,19 @@ impl GameState {
             &self.buttons,
             &self.sounds,
             &self.display,
+            &self.room,
+            &self.area,
+            &self.companion,
+            &self.ground,
             &self.garnish,
-            &*self.quest_state,
             &self.world,
         ];
         owners.into_iter()
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 13] = [
+        let owners: [&mut dyn Stored; 17] = [
+            &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
             &mut self.characters,
@@ -222,8 +245,11 @@ impl GameState {
             &mut self.buttons,
             &mut self.sounds,
             &mut self.display,
+            &mut self.room,
+            &mut self.area,
+            &mut self.companion,
+            &mut self.ground,
             &mut self.garnish,
-            &mut *self.quest_state,
             &mut self.world,
         ];
         (&mut self.memory, owners.into_iter())
@@ -275,6 +301,42 @@ impl GameState {
     }
 
     #[must_use]
+    pub fn room(&self) -> &Room {
+        &self.room
+    }
+
+    pub fn room_mut(&mut self) -> &mut Room {
+        &mut self.room
+    }
+
+    #[must_use]
+    pub fn area(&self) -> &Area {
+        &self.area
+    }
+
+    pub fn area_mut(&mut self) -> &mut Area {
+        &mut self.area
+    }
+
+    #[must_use]
+    pub fn companion(&self) -> &Companion {
+        &self.companion
+    }
+
+    pub fn companion_mut(&mut self) -> &mut Companion {
+        &mut self.companion
+    }
+
+    #[must_use]
+    pub fn ground(&self) -> &Ground {
+        &self.ground
+    }
+
+    pub fn ground_mut(&mut self) -> &mut Ground {
+        &mut self.ground
+    }
+
+    #[must_use]
     pub fn hero(&self) -> &Hero {
         &self.hero
     }
@@ -317,14 +379,44 @@ impl GameState {
     pub fn stored_byte(&self, position: Field) -> u8 {
         self.memory
             .byte(position)
-            .unwrap_or_else(|| self.memory.owned_byte(self.owners(), position))
+            .unwrap_or_else(|| self.owned_byte(position))
+    }
+
+    fn owned_byte(&self, position: Field) -> u8 {
+        match self.directory().find(position) {
+            Some(spot) => {
+                let owner = self.owners().nth(1 + usize::from(spot.owner));
+                let owner = owner.expect("an owner of the directory");
+                owner.byte(usize::from(spot.place), usize::from(spot.offset))
+            }
+            None => self.memory.owned_byte(self.owners().take(1), position),
+        }
+    }
+
+    /// Who has each byte, except for what the quest keeps: that is another
+    /// for each quest.
+    fn directory(&self) -> &'static Directory {
+        static DIRECTORY: OnceLock<Directory> = OnceLock::new();
+        DIRECTORY.get_or_init(|| Directory::of(self.owners().skip(1)))
     }
 
     #[inline]
     pub fn set_stored_byte(&mut self, position: Field, value: u8) {
         if !self.memory.set_byte(position, value) {
-            let (memory, owners) = self.split();
-            memory.set_owned_byte(owners, position, value);
+            self.set_owned_byte(position, value);
+        }
+    }
+
+    fn set_owned_byte(&mut self, position: Field, value: u8) {
+        let spot = self.directory().find(position);
+        let (memory, mut owners) = self.split();
+        match spot {
+            Some(spot) => {
+                let owner = owners.nth(1 + usize::from(spot.owner));
+                let owner = owner.expect("an owner of the directory");
+                owner.set_byte(usize::from(spot.place), usize::from(spot.offset), value);
+            }
+            None => memory.set_owned_byte(owners.take(1), position, value),
         }
     }
 

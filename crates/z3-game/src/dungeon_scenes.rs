@@ -41,10 +41,10 @@ pub trait DungeonScenes {
 impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     fn room_tag_agahnim(&mut self, _slot: usize) {
         if self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5b) & 0x20 == 0
-            && self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 != 0
+            && self.game.room().progress & 0x8000 != 0
         {
             self.hooks.palette_revert_translucency_swap(&mut self.game);
-            self.game.set_u8(at::DUNG_HDR_TAG, 0);
+            self.game.room_mut().tags[0] = 0;
             self.prepare_dungeon_exit_from_boss_fight();
         }
     }
@@ -60,7 +60,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             self.game.hero_mut().is_held = 26;
             self.game.scene_mut().step = 26;
             self.game.scene_mut().substep = 0;
-            self.game.set_u8(at::DUNG_HDR_TAG, 0);
+            self.game.room_mut().tags[0] = 0;
             self.game.hero_mut().holds_sword_up = 1;
             self.game.hero_mut().tool_buttons = 0;
             self.game.hero_mut().sword_step = 0;
@@ -69,20 +69,18 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     }
 
     fn layer_effect_trinexx(&mut self) {
-        self.game.set_u16(
-            at::DUNG_FLOOR_X_OFFS,
-            self.game
-                .get_u16(at::DUNG_FLOOR_X_OFFS)
-                .wrapping_add(self.game.get_u16(at::DUNG_FLOOR_X_VEL)),
-        );
-        self.game.set_u16(
-            at::DUNG_FLOOR_Y_OFFS,
-            self.game
-                .get_u16(at::DUNG_FLOOR_Y_OFFS)
-                .wrapping_add(self.game.get_u16(at::DUNG_FLOOR_Y_VEL)),
-        );
-        self.game.set_u16(at::DUNG_FLOOR_X_VEL, 0);
-        self.game.set_u16(at::DUNG_FLOOR_Y_VEL, 0);
+        self.game.room_mut().floor_x = self
+            .game
+            .room()
+            .floor_x
+            .wrapping_add(self.game.room().floor_speed_x);
+        self.game.room_mut().floor_y = self
+            .game
+            .room()
+            .floor_y
+            .wrapping_add(self.game.room().floor_speed_y);
+        self.game.room_mut().floor_speed_x = 0;
+        self.game.room_mut().floor_speed_y = 0;
     }
 
     fn layer_effect_agahnim2(&mut self) {
@@ -159,17 +157,17 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                 }
                 self.game.camera_mut().shake_y = 0;
                 self.game.camera_mut().shake_x = 0;
-                self.game.set_u16(at::DUNG_FLOOR_X_OFFS, 0);
-                self.game.set_u16(at::DUNG_FLOOR_Y_OFFS, 0);
-                self.game.set_u8(at::OVERWORLD_SCREEN_TRANSITION, 0);
-                self.game.set_u8(at::DUNG_CUR_QUADRANT_UPLOAD, 0);
+                self.game.room_mut().floor_x = 0;
+                self.game.room_mut().floor_y = 0;
+                at::put_low(0, &mut self.game.area_mut().transition);
+                self.game.room_mut().quadrant_to_draw = 0;
                 self.game.scene_mut().substep = 1;
             }
             1 => {
                 self.hooks.palette_filter_crystal(&mut self.game);
                 self.game.display_mut().blend_layers = 1;
                 self.game.hero_mut().is_held = 2;
-                let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+                let room = self.game.room().number;
                 let boss = BOSS_ROOMS
                     .iter()
                     .position(|&candidate| candidate == room)
@@ -290,26 +288,22 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             .ancilla_terminate_select_interactives(&mut self.game, sprite as u8);
         self.game.set_sprite_scratch_a(sprite, interactive);
         self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
-        let companion = prize_companion(self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8);
+        let companion = prize_companion(self.game.room().dungeon as u8);
         if let Some(palette) = companion.palette {
             self.game.set_sprite_cel_flags(sprite, palette);
         }
-        self.game.set_u8(at::FOLLOWER_INDICATOR, companion.follower);
+        self.game.companion_mut().kind = companion.follower;
         self.hooks.load_follower_graphics(&mut self.game);
-        self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
-        self.game.set_u16(
-            at::DUNG_FLOOR_X_OFFS,
-            self.game
-                .camera()
-                .back_x
-                .wrapping_sub(self.game.hero().x)
-                .wrapping_add(0x79),
-        );
-        self.game.set_u16(
-            at::DUNG_FLOOR_Y_OFFS,
-            0x30u16.wrapping_sub(u16::from(self.game.camera().front_y as u8)),
-        );
-        self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 1);
+        self.game.companion_mut().kind = 0;
+        self.game.room_mut().floor_x = self
+            .game
+            .camera()
+            .back_x
+            .wrapping_sub(self.game.hero().x)
+            .wrapping_add(0x79);
+        self.game.room_mut().floor_y =
+            0x30u16.wrapping_sub(u16::from(self.game.camera().front_y as u8));
+        self.game.room_mut().front_follows_floor = 1;
     }
 
     fn load_subtype3_agahnim_altar(&mut self, dsto: u16) {

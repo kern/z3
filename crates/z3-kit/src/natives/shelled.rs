@@ -210,8 +210,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_head_direction(k, 255);
             } else if d < 255 {
                 if d & 3 == 0 {
-                    self.game.set_u16(at::DUNG_FLOOR_Y_VEL, u16::MAX);
-                    self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 1);
+                    self.game.room_mut().floor_speed_y = u16::MAX;
+                    self.game.room_mut().front_follows_floor = 1;
                 }
                 self.game.set_sprite_velocity_y(k, 248);
                 self.move_y(k);
@@ -307,15 +307,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     let bx = self.game.sprite(k).x_low();
                     let by = self.game.sprite(k).y_low();
                     self.move_xy(k);
-                    self.game.set_u16(
-                        at::DUNG_FLOOR_Y_VEL,
-                        (by.wrapping_sub(self.game.sprite(k).y_low()) as i8 as i16) as u16,
-                    );
-                    self.game.set_u16(
-                        at::DUNG_FLOOR_X_VEL,
-                        (bx.wrapping_sub(self.game.sprite(k).x_low()) as i8 as i16) as u16,
-                    );
-                    self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 1);
+                    self.game.room_mut().floor_speed_y =
+                        (by.wrapping_sub(self.game.sprite(k).y_low()) as i8 as i16) as u16;
+                    self.game.room_mut().floor_speed_x =
+                        (bx.wrapping_sub(self.game.sprite(k).x_low()) as i8 as i16) as u16;
+                    self.game.room_mut().front_follows_floor = 1;
                     self.notes_place(k);
                     self.game
                         .set_sprite_scratch_c(k, self.game.sprite(k).y_low().wrapping_sub(12));

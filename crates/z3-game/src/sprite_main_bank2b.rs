@@ -624,7 +624,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     }
                 }
                 1 => {
-                    self.game.set_u8(at::FOLLOWER_INDICATOR, 4);
+                    self.game.companion_mut().kind = 4;
                     self.runtime.become_follower(self.game, k);
                     self.game.world_state_mut().starting_point = 5;
                     self.game.set_sprite_state(k, 0);
@@ -917,10 +917,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 } else {
                     1
                 };
-                self.game.set_u16(at::DUNG_FLOOR_X_OFFS, x);
-                self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 1);
+                self.game.room_mut().floor_x = x;
+                self.game.room_mut().front_follows_floor = 1;
             } else {
-                self.game.set_u8(at::DUNG_HDR_COLLISION_2_MIRROR, 0);
+                self.game.room_mut().front_follows_floor = 0;
             }
         } else {
             let old = self.game.sprite(k).ai_state();
@@ -1455,7 +1455,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                         at::FOLLOWER_EVENT_FLAGS,
                         self.game.get_u8(at::FOLLOWER_EVENT_FLAGS) & !3,
                     );
-                    self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
+                    self.game.companion_mut().kind = 0;
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);
                 }
@@ -1594,7 +1594,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                         .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
                     self.game
                         .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-                    self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 1);
+                    self.game.area_mut().special_entrance = 1;
                     self.game.scene_mut().substep = 0;
                     self.game.set_u8(at::SEQUENCE_COUNTER, 0);
                     self.game.set_sprite_scratch_d(k, 0);
@@ -1651,7 +1651,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_sprite_subtype2(j, 1);
         self.game.hero_mut().is_held = 1;
         self.game.hero_mut().untouchable = 1;
-        self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
+        self.game.companion_mut().kind = 0;
         self.game.hero_mut().gait = 0;
     }
 
@@ -1717,11 +1717,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         self.mind().gives_once(k, 0x176, &mut |mind, k| {
-            let bits = mind.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS);
+            let bits = mind.game.room().progress;
             let is_left = bits & 0x4000 == 0;
             if is_left {
-                mind.game
-                    .set_u16(at::DUNG_SAVEGAME_STATE_BITS, bits | 0x4000);
+                mind.game.room_mut().progress = bits | 0x4000;
                 SpriteMainBank2b::of(mind).shop_item_handle_receipt(k, 0x46);
             }
             is_left
@@ -1991,7 +1990,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 const MSG: [u16; 9] = [
                     0x133, 0x132, 0x137, 0x134, 0x136, 0x132, 0x135, 0x138, 0x13c,
                 ];
-                let mut j = self.game.get_u8(at::CUR_PALACE_INDEX_X2).wrapping_sub(10);
+                let mut j = self.game.room().dungeon.to_le_bytes()[0].wrapping_sub(10);
                 if j == 2 && self.game.story().map_marker < 7 {
                     self.game.story_mut().map_marker = 7;
                 }
@@ -2793,7 +2792,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         self.game.hero_mut().item_pose &= !0x20;
-        let desert = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) == 48;
+        let desert = self.game.area().number.to_le_bytes()[0] == 48;
         if self.game.hero().facing != 0 || !self.body().sprite_check_damage_to_link_same_layer(k) {
             return;
         }
@@ -2998,10 +2997,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
     }
     pub fn sprite_prep_eyegore(&mut self, k: usize) {
-        if matches!(
-            self.game.get_u8(at::DUNGEON_ROOM_INDEX2),
-            12 | 27 | 75 | 107
-        ) {
+        if matches!(self.game.room().shown.to_le_bytes()[0], 12 | 27 | 75 | 107) {
             self.game
                 .set_sprite_scratch_b(k, self.game.sprite(k).scratch_b().wrapping_add(1));
             if self.game.sprite(k).kind() == 0x83 {
@@ -3164,13 +3160,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
         if self.game.sprite(k).ai_state() == 0 {
             if self.body().sprite_show_message_on_contact(k, 0x116) & 0x100 != 0
-                && self.game.get_u8(at::FOLLOWER_INDICATOR) == 0
+                && self.game.companion().kind == 0
             {
                 self.game.set_sprite_ai_state(k, 1)
             }
         } else {
             self.game.set_sprite_state(k, 0);
-            self.game.set_u8(at::FOLLOWER_INDICATOR, 12);
+            self.game.companion_mut().kind = 12;
             self.runtime.load_follower_graphics(self.game);
             self.runtime.become_follower(self.game, k)
         }
@@ -3189,7 +3185,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             }
         } else {
             self.game.set_sprite_state(k, 0);
-            self.game.set_u8(at::FOLLOWER_INDICATOR, 6);
+            self.game.companion_mut().kind = 6;
             self.runtime.load_follower_graphics(self.game);
             self.runtime.become_follower(self.game, k)
         }
@@ -3493,7 +3489,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.body().sprite_behave_as_barrier(k);
         if self.shop_item_check_for_a_press(k) {
             self.sells(k, (100, true), Refusal::Beeps, |this| {
-                this.game.set_u8(at::FOLLOWER_INDICATOR, 13);
+                this.game.companion_mut().kind = 13;
                 this.runtime.load_follower_graphics(this.game);
                 this.runtime.become_follower(this.game, k);
                 this.game.set_sprite_state(k, 0);
@@ -3700,13 +3696,13 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             at::CUR_SPRITE_X,
             self.game
                 .get_u16(at::CUR_SPRITE_X)
-                .wrapping_sub(self.game.get_u16(at::DUNG_FLOOR_X_OFFS)),
+                .wrapping_sub(self.game.room().floor_x),
         );
         self.game.set_u16(
             at::CUR_SPRITE_Y,
             self.game
                 .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(self.game.get_u16(at::DUNG_FLOOR_Y_OFFS)),
+                .wrapping_sub(self.game.room().floor_y),
         );
         if self.game.sprite(k).ai_state() >= 3 {
             self.runtime.crystal_maiden_draw(self.game, k)
@@ -3719,7 +3715,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_ba_whirlpool(&mut self, k: usize) {
-        let _screen = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX);
+        let _screen = self.game.area().number.to_le_bytes()[0];
         Mind::new(self.game, self.runtime).whirlpool(
             k,
             &mut |mind, k| SpriteMainBank2bRuntime::prep_cel(mind.host, mind.game, k),
@@ -4021,7 +4017,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                                 self.somaria_platform_handle_drag(k);
                             }
                         }
-                        if self.game.get_u8(at::DUNGEON_ROOM_INDEX) != 36 {
+                        if self.game.room().number.to_le_bytes()[0] != 36 {
                             let d = self.game.sprite(k).scratch_d() as usize;
                             self.game.set_u16(
                                 at::DRAG_PLAYER_X,

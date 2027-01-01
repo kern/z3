@@ -174,7 +174,7 @@ fn a_thousand_worlds_keep_their_own_past() {
         play_until_in_room(&mut player, &mut contents);
         assert_eq!(player.world(), world);
         assert_eq!(
-            player.state.get_u16(at::DUNGEON_ROOM_INDEX),
+            player.state.room().number,
             room_of(world),
             "each world has its own rooms"
         );

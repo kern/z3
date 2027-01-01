@@ -7,6 +7,7 @@
 
 pub mod ancilla;
 pub mod ancilla_state;
+pub mod area;
 pub mod artwork;
 pub mod assets;
 pub mod bodies;
@@ -15,6 +16,7 @@ pub mod camera;
 pub mod canvas;
 pub mod cel;
 pub mod characters;
+pub mod companion;
 pub mod content;
 pub mod cues;
 pub mod delays;
@@ -26,6 +28,7 @@ pub mod frame_support;
 pub mod game;
 pub mod game_state;
 pub mod garnish_state;
+pub mod ground;
 pub mod groups;
 pub mod hero;
 pub mod host;
@@ -52,6 +55,7 @@ pub mod quest;
 #[cfg(any(test, feature = "test-support"))]
 mod raw_access;
 pub mod reach;
+pub mod room;
 pub mod saves;
 pub mod scene;
 pub mod scenes;

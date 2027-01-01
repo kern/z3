@@ -174,7 +174,7 @@ pub(crate) fn powder_effect(memory: &GameState, kind: u8) -> PowderEffect {
     if kind != kind::CUCCO || memory.scene().indoors == 0 {
         return PowderEffect::Damage;
     }
-    match memory.get_u16(at::DUNGEON_ROOM_INDEX2) as u8 {
+    match memory.room().shown as u8 {
         1 => PowderEffect::Transforms,
         // The original reuses the register that held the kind for the room
         // number, so a cucco in room 14 passes for a buzzblob.
@@ -240,7 +240,7 @@ pub(crate) fn uncover(game: &mut Game<'_>, slot: usize, kind: u8) -> bool {
     match kind {
         kind::CUCCO => {
             game.sounds_mut().effect_a = 0x30;
-            if game.get_u8(at::DUNGEON_ROOM_INDEX2) == 1 {
+            if game.room().shown.to_le_bytes()[0] == 1 {
                 game.set_sprite_subtype(slot, 1);
             }
             false

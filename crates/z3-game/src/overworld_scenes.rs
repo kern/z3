@@ -17,7 +17,7 @@ pub enum EntranceAnimation {
 
 #[must_use]
 pub fn animate_entrance(game: &mut Game<'_>) -> EntranceAnimation {
-    let sequence = game.get_u8(at::TRIGGER_SPECIAL_ENTRANCE);
+    let sequence = game.area().special_entrance;
     game.hero_mut().is_held = sequence;
     game.set_u8(at::FLAG_UNK1, sequence);
     game.display_mut().hold_updates = sequence;
@@ -86,7 +86,7 @@ pub fn animate_entrance_skull_woods(game: &mut Game<'_>, assets: &impl Overworld
     game.scene_mut().substep = state.wrapping_add(1);
     let updates: &[(u16, u16)] = match state {
         0 => {
-            let screen = usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+            let screen = usize::from(game.area().number.to_le_bytes()[0]);
             game.set_u8(
                 at::SAVE_OW_EVENT_INFO + screen,
                 game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
@@ -175,7 +175,7 @@ pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl Overworld
             return;
         }
         entrance_advance_and_boom(game);
-        let screen = usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+        let screen = usize::from(game.area().number.to_le_bytes()[0]);
         game.set_u8(
             at::SAVE_OW_EVENT_INFO + screen,
             game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
@@ -213,7 +213,7 @@ pub fn animate_entrance_turtle_rock(
     match state {
         0..=3 => {
             if state == 0 {
-                let screen = usize::from(game.get_u16(at::OVERWORLD_SCREEN_INDEX));
+                let screen = usize::from(game.area().number);
                 game.set_u8(
                     at::SAVE_OW_EVENT_INFO + screen,
                     game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
@@ -321,7 +321,7 @@ pub fn animate_entrance_ganons_tower(
     let state = game.scene().substep;
     match state {
         0 | 1 => {
-            let screen = usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+            let screen = usize::from(game.area().number.to_le_bytes()[0]);
             game.set_u8(
                 at::SAVE_OW_EVENT_INFO + screen,
                 game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
@@ -506,7 +506,7 @@ pub fn alter_weathervane(
     assets: &impl OverworldAssets,
     mut update_map_32x32: impl FnMut(&mut Game<'_>),
 ) {
-    game.set_u16(at::DOOR_OPEN_CLOSED_COUNTER, 0x68);
+    game.room_mut().door_counter = 0x68;
     game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0xc3e);
     update_map_32x32(game);
     draw_map16_persist(game, assets, 0xc42, 0xe21);
@@ -579,7 +579,7 @@ pub fn overworld_entrance_draw_many_tr(game: &mut Game<'_>, assets: &impl Overwo
 
 pub fn entrance_play_jingle(game: &mut Game<'_>) {
     game.sounds_mut().effect_b = 27;
-    game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 0);
+    game.area_mut().special_entrance = 0;
     game.scene_mut().substep = 0;
     game.display_mut().hold_updates = 0;
     game.hero_mut().is_held = 0;
@@ -851,7 +851,7 @@ mod tests {
         let data = assets();
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::OVERWORLD_SCREEN_INDEX, 7);
+        game.area_mut().number = 7;
         game.scene_mut().frame = 1;
         let mut fixed_color = None;
         animate_entrance_turtle_rock(
@@ -880,7 +880,7 @@ mod tests {
         let data = assets();
         game.scene_mut().substep = 12;
         game.set_u8(at::SEQUENCE_COUNTER, 71);
-        game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 5);
+        game.area_mut().special_entrance = 5;
         game.display_mut().hold_updates = 5;
         game.hero_mut().is_held = 5;
         game.set_u8(at::FLAG_UNK1, 5);
@@ -888,7 +888,7 @@ mod tests {
         animate_entrance_ganons_tower(&mut game, &data, |_| panic!());
         assert_eq!(game.scene().substep, 0);
         assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
-        assert_eq!(game.get_u8(at::TRIGGER_SPECIAL_ENTRANCE), 0);
+        assert_eq!(game.area().special_entrance, 0);
         assert_eq!(game.display().hold_updates, 0);
         assert_eq!(game.camera().shake_x, 0);
         assert_eq!(game.sounds().effect_b, 27);
@@ -948,7 +948,7 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, sequence as u8 + 1);
+            game.area_mut().special_entrance = sequence as u8 + 1;
             assert_eq!(animate_entrance(&mut game), expected);
             assert_eq!(game.hero().is_held, sequence as u8 + 1);
             assert_eq!(game.get_u8(at::FLAG_UNK1), sequence as u8 + 1);

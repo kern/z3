@@ -171,6 +171,11 @@ pub const fn count(number: &mut u8) -> u8 {
     *number
 }
 
+/// Changes the low half of a number, as some of the original's rules do.
+pub const fn put_low(low: u8, number: &mut u16) {
+    *number = *number & 0xff00 | low as u16;
+}
+
 /// Counts a number down, over from 0 to 255, and gives the new one.
 pub const fn count_down(number: &mut u8) -> u8 {
     *number = number.wrapping_sub(1);

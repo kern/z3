@@ -5,7 +5,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use z3_console::driver::{run_integrated_core_frame, step_integrated_raw};
 use z3_console::runtime::NativeRuntime;
-use z3_engine::fields as at;
 use z3_engine::quest::ActiveQuest;
 use z3_game::assets::RuntimeAssets;
 use z3_game::integration::NativeGameServices;
@@ -100,8 +99,8 @@ impl<'a> Player<'a> {
         [
             u16::from(memory.scene().module),
             u16::from(memory.scene().step),
-            memory.get_u16(at::DUNGEON_ROOM_INDEX),
-            memory.get_u16(at::OVERWORLD_SCREEN_INDEX),
+            memory.room().number,
+            memory.area().number,
         ]
     }
 }

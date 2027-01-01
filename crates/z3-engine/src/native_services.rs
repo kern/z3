@@ -295,15 +295,12 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     }
 
     fn world_map_load_dark(&mut self, game: &mut Game<'_>) {
-        if game.get_u16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0 {
+        if game.area().number & 0x40 != 0 {
             game.bytes_at_mut(at::TILE_EDITS_LENGTH, 1024)
                 .copy_from_slice(&self.assets.bytes(68)[..1024]);
             game.display_mut().pending_picture_job = 21;
         }
-        game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        game.area_mut().load_step = game.area().load_step.wrapping_add(1);
     }
 
     fn world_map_load_sprite_gfx(&mut self, game: &mut Game<'_>) {
@@ -316,10 +313,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         }
         .graphics_load_chr_half_slot();
         game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
-        game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        game.area_mut().load_step = game.area().load_step.wrapping_add(1);
     }
 
     fn world_map_restore_gfx(&mut self, game: &mut Game<'_>) {
@@ -329,10 +323,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             return;
         }
         self.with_load_gfx(game, |gfx| gfx.enable_force_blank());
-        game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        game.area_mut().load_step = game.area().load_step.wrapping_add(1);
         let palette = game.bytes_at(at::AUX_PALETTE_BUFFER, 512).to_vec();
         game.bytes_at_mut(at::MAIN_PALETTE_BUFFER, 512)
             .copy_from_slice(&palette);
@@ -360,15 +351,15 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
         self.with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
         game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
-        game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
-        game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        at::put_low(0, &mut game.room_mut().object_width);
+        game.area_mut().load_step = 0;
         game.scene_mut().substep = 0;
         game.scene_mut().module = game.scene().interrupted;
         game.scene_mut().step = 32;
         game.set_u16(at::TILE_EDITS_LENGTH, 0);
         game.display_mut().raster_effects = game.get_u8(at::MAPBAK_RASTER_EFFECTS);
         let music =
-            game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX)));
+            game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]));
         game.sounds_mut().ambient = music >> 4;
         game.sounds_mut().effect_b = 0x10;
         game.sounds_mut().song = 0xf3;
@@ -466,7 +457,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         );
         let animated_tiles = game
             .quest()
-            .animated_tiles(game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+            .animated_tiles(game.area().number.to_le_bytes()[0]);
         services.borrow_mut().with_load_gfx(game, |gfx| {
             gfx.decompress_animated_overworld_tiles(animated_tiles);
         });
@@ -476,16 +467,13 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         overworld::overworld_set_fixed_col_and_scroll(game);
         game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
-        game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
-        game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
+        game.area_mut().load_step = game.area().load_step.wrapping_add(1);
+        at::put_low(0, &mut game.room_mut().object_width);
         overworld::overworld_load_overlays2(game, assets);
         game.scene_mut().step = game.scene().step.wrapping_sub(1);
         game.sounds_mut().effect_b = 16;
         let music =
-            game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX)));
+            game.get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]));
         game.sounds_mut().ambient = music >> 4;
         let playing =
             OverworldServices::is_playing_music_track(&mut **services.borrow_mut(), music & 0x0f);
@@ -547,7 +535,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.set_u8(at::MAIN_TILE_THEME_INDEX, 32);
         game.set_u8(
             at::SPRITE_GRAPHICS_INDEX,
-            0x80 | (game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1) as u8,
+            0x80 | (game.room().dungeon >> 1) as u8,
         );
         game.set_u8(at::AUX_TILE_THEME_INDEX, 64);
         game.display_mut().visible_layers = 0x16;
@@ -634,29 +622,23 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                 overworld::force_nonbunny_status(game);
             }
         }
-        if game
-            .quest()
-            .is_final_arena(game.get_u16(at::DUNGEON_ROOM_INDEX))
-        {
+        if game.quest().is_final_arena(game.room().number) {
             game.scene_mut().indoors = 0;
         }
-        let room = game.get_u8(at::DUNGEON_ROOM_INDEX);
+        let room = game.room().number.to_le_bytes()[0];
         crate::player::Player {
             game,
             runtime: self,
             applied_movement_to_camera: false,
         }
         .reset_some_things_after_death(room);
-        if game
-            .quest()
-            .follower_leaves_on_death(game.get_u8(at::FOLLOWER_INDICATOR))
-        {
-            game.set_u8(at::FOLLOWER_INDICATOR, 0);
+        if game.quest().follower_leaves_on_death(game.companion().kind) {
+            game.companion_mut().kind = 0;
         }
         let health = crate::messaging::health_after_death(game);
         game.set_u8(at::DEATH_VAR4, health.min(0xff) as u8);
         game.set_amount(Amount::Health, health);
-        let palace = game.get_u8(at::CUR_PALACE_INDEX_X2);
+        let palace = game.room().dungeon.to_le_bytes()[0];
         if palace != 0xff {
             let slot = game.quest().key_slot(palace);
             crate::dungeon::leave_keys(game, slot);
@@ -687,7 +669,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             if game.scene().indoors != 0 {
                 if !game
                     .quest()
-                    .follower_restarts_outside(game.get_u8(at::FOLLOWER_INDICATOR))
+                    .follower_restarts_outside(game.companion().kind)
                     && palace != 0xff
                 {
                     game.set_u8(at::DEATH_VAR4, 0);
@@ -697,7 +679,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                 }
             }
             if game.scene().indoors == 0 && game.world_state().world != 0 {
-                game.set_u16(at::DUNGEON_ROOM_INDEX, game.quest().second_world_room());
+                game.room_mut().number = game.quest().second_world_room();
             }
             if game.quest().hero_is_armed(game.memory()) {
                 if game.scene().substep == 0 {
@@ -1066,7 +1048,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         self.with_load_gfx(game, |g| g.overworld_copy_palettes_to_cache());
     }
     fn orient_lamp_light_cone(&mut self, game: &mut Game<'_>) {
-        if game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) == 0 || game.scene().step == 20 {
+        if game.room().needs_lamp == 0 || game.scene().step == 20 {
             return;
         }
         const T0: [u16; 4] = [0, 256, 0, 256];
@@ -2010,7 +1992,7 @@ impl<Q: QuestScenes> OverworldServices for NativeGameServices<'_, Q> {
                 game.set_u16(at::MAIN_MODULE_INDEX, module);
             }
             OverworldCall::WhirlpoolReloadPalettes => {
-                let screen = usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+                let screen = usize::from(game.area().number.to_le_bytes()[0]);
                 let background =
                     overworld::OverworldAssets::background_palettes(self.assets)[screen];
                 let sprites = game.get_u8(at::OVERWORLD_SPRITE_PALETTES + screen);

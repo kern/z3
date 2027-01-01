@@ -226,7 +226,7 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
     let bg_count = r.get_u16(at::BG_TILE_ANIMATION_COUNTDOWN).wrapping_sub(1);
     r.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, bg_count);
     if bg_count == 0 {
-        let overlay = r.get_u16(at::OVERLAY_INDEX) as u8;
+        let overlay = r.area().overlay as u8;
         r.set_u16(
             at::BG_TILE_ANIMATION_COUNTDOWN,
             if matches!(overlay, 0xb5 | 0xbc) {

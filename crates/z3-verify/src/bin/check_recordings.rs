@@ -291,7 +291,7 @@ fn draw_large(
         let area = area_tile(&state, &painter.blocks, x, y);
         // While Turtle Rock opens, the area has the new entrance already, but
         // the original fades it in on the other layer first.
-        let fading = state.get_u16(at::OVERWORLD_SCREEN_INDEX) == 0x47
+        let fading = state.area().number == 0x47
             && matches!(state.scene().substep, 6 | 7)
             && (0xef0..0xf30).contains(&x)
             && (0x130..0x170).contains(&y);

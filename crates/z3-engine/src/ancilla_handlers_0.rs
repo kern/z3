@@ -941,7 +941,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_tile_attribute(k, 0);
             return 0;
         }
-        let dungeon_collision = self.game.get_u8(at::DUNG_HDR_COLLISION);
+        let dungeon_collision = self.game.room().collision;
         if dungeon_collision == 0 {
             return self.check_tile_collision_one_floor(k) as u8;
         }
@@ -982,7 +982,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn check_tile_collision_class2(&mut self, k: usize) -> bool {
-        let dungeon_collision = self.game.get_u8(at::DUNG_HDR_COLLISION);
+        let dungeon_collision = self.game.room().collision;
         if dungeon_collision == 0 {
             return self.check_tile_collision_class2_inner(k);
         }
@@ -1175,7 +1175,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
         self.game.set_u16(at::SCRATCH_B, y);
         self.game.set_u16(at::SCRATCH_C, x);
-        self.game.set_u8(at::INDEX_OF_INTERACTING_TILE, direction);
+        at::put_low(direction, &mut self.game.ground_mut().number);
         if self.check_for_presence(kind) {
             return None;
         }
@@ -1235,7 +1235,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if self
                 .game
                 .quest()
-                .prize_lands_mid_quadrant(self.game.get_u8(at::CUR_PALACE_INDEX_X2))
+                .prize_lands_mid_quadrant(self.game.room().dungeon.to_le_bytes()[0])
             {
                 (
                     self.game.hero().x & 0xff00 | 0x100,
@@ -2288,7 +2288,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if self.kind(i) == 0x3e {
                 selected = i as u8;
             } else if self.kind(i) == 0x2c {
-                self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+                self.game.room_mut().block_on_switch = 0;
                 if self.game.hero().pushes & 0x80 != 0 {
                     self.game.hero_mut().pushes = 0;
                     self.game.hero_mut().gait = 0;
@@ -2342,7 +2342,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr1(k, 0);
         self.set_state_r(k, 0);
         self.set_object_priority(k, 0);
-        self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+        self.game.room_mut().block_on_switch = 0;
         self.game.sounds_mut().effect_b =
             frame_support::calculate_sfx_pan(self.game, self.get_x(k)) | 1;
     }
@@ -2363,7 +2363,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             self.add_exploding_somaria_block(j);
             self.clear(k);
-            self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+            self.game.room_mut().block_on_switch = 0;
             if self.game.hero().gait == 0x12 {
                 self.game.hero_mut().pushes = 0;
                 self.game.hero_mut().gait = 0;
@@ -2961,7 +2961,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 && self
                     .game
                     .quest()
-                    .fire_can_open_entrance(self.game.get_u8(at::OVERWORLD_SCREEN_INDEX))
+                    .fire_can_open_entrance(self.game.area().number.to_le_bytes()[0])
             {
                 let tile = self.tile_attribute(k);
                 self.runtime.burn_scenery(self.game, tile);
@@ -3851,8 +3851,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 if self.step(k) == 0 {
                     self.game.hero_mut().pose_step = 0;
                     self.game.hero_mut().hidden = 0;
-                    let bunny =
-                        u8::from(self.game.get_u16(at::OVERWORLD_SCREEN_INDEX) as u8 & 0x40 != 0);
+                    let bunny = u8::from(self.game.area().number as u8 & 0x40 != 0);
                     self.game.hero_mut().is_bunny = bunny;
                     self.game.hero_mut().looks_like_bunny = bunny;
                     if bunny != 0 {
@@ -4706,16 +4705,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     if self.step(k) != 0 {
                         self.set_step(k, 0);
                         self.game.hero_mut().hidden = 0;
-                        self.game.set_u8(at::FOLLOWER_VAR5, 0);
+                        self.game.companion_mut().waits = 0;
                         self.game.hero_mut().receive_pose = 0;
                         self.set_y_velocity(k, 0);
                         self.game.hero_mut().is_held = 0;
                         self.game.hero_mut().untouchable = 0;
                         self.game.set_u8(at::FLUTE_BIRD_INDOORS, 0);
                         self.game.hero_mut().blinks_for = 144;
-                        let follower = self.game.get_u8(at::FOLLOWER_INDICATOR);
+                        let follower = self.game.companion().kind;
                         let waits = self.game.quest().follower_waits_when_dropped(follower);
-                        if !waits || self.game.get_u8(at::FOLLOWER_DROPPED) == 0 {
+                        if !waits || self.game.companion().was_left == 0 {
                             self.runtime.follower_initialize(self.game);
                         }
                     }
@@ -4740,10 +4739,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                                 self.clear(slot);
                             }
                         }
-                        let follower = self.game.get_u8(at::FOLLOWER_INDICATOR);
+                        let follower = self.game.companion().kind;
                         if self.game.quest().follower_leaves_in_flight(follower) {
-                            self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
-                            self.game.set_u8(at::FOLLOWER_VAR5, 0);
+                            self.game.companion_mut().kind = 0;
+                            self.game.companion_mut().waits = 0;
                         }
                     }
                     self.game.hero_mut().carries = 0;
@@ -4758,7 +4757,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.game.hero_mut().receive_pose = 1;
                     self.game.hero_mut().is_held = 1;
                     self.game.hero_mut().untouchable = 1;
-                    self.game.set_u8(at::FOLLOWER_VAR5, 1);
+                    self.game.companion_mut().waits = 1;
                     self.set_step(k, 2);
                     self.game.set_u8(
                         at::FLAG_UNK1,
@@ -4959,7 +4958,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         && let Some(voice) = self.game.quest().voice_after_sword()
                     {
                         self.game.set_u16(at::FOLLOWER_MESSAGE_TIMER, 0xdf3);
-                        self.game.set_u8(at::FOLLOWER_INDICATOR, voice);
+                        self.game.companion_mut().kind = voice;
                         flow = Flow::Message;
                     }
                 } else {
@@ -5008,7 +5007,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let item = self.item_to_link(k);
         let is_grand = self.game.quest().celebration(item) == Celebration::GrandPrize;
         if !falls_from_sky(item) {
-            let room_state = self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS);
+            let room_state = self.game.room().progress;
             if room_state & 0x4000 != 0 {
                 self.clear(k);
                 return;
@@ -5083,11 +5082,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_state_l(k, if frame == 3 { 0 } else { frame });
         }
         let shadow = if self.height(k) == 0 {
-            if self
-                .game
-                .quest()
-                .prize_floats(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
-            {
+            if self.game.quest().prize_floats(self.game.room().number) {
                 usize::from(self.state_l(k)) + 4
             } else {
                 0
@@ -5151,15 +5146,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     .unwrap(),
             );
             let old = if features & 4096 != 0 {
-                self.game.get_u8(at::FOLLOWER_INDICATOR)
+                self.game.companion().kind
             } else {
                 0
             };
             let bomb = self.game.quest().exploding_follower();
-            self.game.set_u8(at::FOLLOWER_INDICATOR, bomb);
+            self.game.companion_mut().kind = bomb;
             self.runtime
                 .bomb_check_for_destructibles(self.game, self.get_x(k), self.get_y(k), 0);
-            self.game.set_u8(at::FOLLOWER_INDICATOR, old);
+            self.game.companion_mut().kind = old;
         }
     }
 
@@ -5182,7 +5177,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     fn somaria_block_check_for_switch(&mut self, k: usize) -> bool {
         const X: [i8; 4] = [0, 0, -4, 4];
         const Y: [i8; 4] = [-4, 4, 0, 0];
-        self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+        self.game.room_mut().block_on_switch = 0;
         self.set_arr24(k, 0);
         for j in (0..4).rev() {
             let x = self.get_x(k).wrapping_add(i16::from(X[j]) as u16);
@@ -5202,7 +5197,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.hero_mut().pushes = 0;
             self.game.hero_mut().gait = 0;
         }
-        self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+        self.game.room_mut().block_on_switch = 0;
         self.set_kind(k, 0x2d);
         self.set_aux_timer(k, 0);
         self.set_step(k, 0);
@@ -5266,7 +5261,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             table += 1;
         }
         if self.somarian_block_check_empty(original) {
-            self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+            self.game.room_mut().block_on_switch = 0;
             self.clear(k);
             if picked {
                 self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
@@ -5325,19 +5320,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     } else if !self.somaria_block_check_for_switch(k)
                         && matches!(self.height(k), 0 | 0xff)
                     {
-                        self.game.set_u8(
-                            at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH,
-                            self.game
-                                .get_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH)
-                                .wrapping_add(1),
-                        );
+                        self.game.room_mut().block_on_switch =
+                            self.game.room().block_on_switch.wrapping_add(1);
                     }
                 } else if picked {
-                    self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+                    self.game.room_mut().block_on_switch = 0;
                 }
             }
         } else if picked {
-            self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
+            self.game.room_mut().block_on_switch = 0;
         }
         let mut old_y = self.latch_y_coord_to_z(k);
         let old_direction = self.direction(k);
@@ -5413,18 +5404,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     }
                 }
             } else if matches!(attribute, 0x0c | 0x1c) {
-                if self.game.get_u8(at::DUNG_HDR_COLLISION) != 3 {
+                if self.game.room().collision != 3 {
                     if self.floor(k) == 0 && !matches!(self.height(k), 0 | 0xff) {
                         self.set_floor(k, 1);
                     }
                 } else {
-                    old_y = self
-                        .get_y(k)
-                        .wrapping_add(self.game.get_u16(at::DUNG_FLOOR_Y_VEL));
+                    old_y = self.get_y(k).wrapping_add(self.game.room().floor_speed_y);
                     self.set_x(
                         k,
-                        self.get_x(k)
-                            .wrapping_add(self.game.get_u16(at::DUNG_FLOOR_X_VEL)),
+                        self.get_x(k).wrapping_add(self.game.room().floor_speed_x),
                     );
                 }
             } else if attribute == 0x20
@@ -5626,7 +5614,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.hero_mut().knocked_back_for = DELAY[displacement];
         self.game.hero_mut().recoil = 1;
         self.game.hero_mut().blinks_for = 58;
-        if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0 {
+        if self.game.room().progress & 0x8000 == 0 {
             self.game.hero_mut().damage = DAMAGE[usize::from(self.game.pack().armor)];
         }
     }
@@ -6100,18 +6088,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     }
                 }
             } else if matches!(attribute, 0x0c | 0x1c) {
-                if self.game.get_u8(at::DUNG_HDR_COLLISION) != 3 {
+                if self.game.room().collision != 3 {
                     if self.floor(k) == 0 && !matches!(self.height(k), 0 | 0xff) {
                         self.set_floor(k, 1);
                     }
                 } else {
-                    old_y = self
-                        .get_y(k)
-                        .wrapping_add(self.game.get_u16(at::DUNG_FLOOR_Y_VEL));
+                    old_y = self.get_y(k).wrapping_add(self.game.room().floor_speed_y);
                     self.set_x(
                         k,
-                        self.get_x(k)
-                            .wrapping_add(self.game.get_u16(at::DUNG_FLOOR_X_VEL)),
+                        self.get_x(k).wrapping_add(self.game.room().floor_speed_x),
                     );
                 }
             } else if attribute == 0x20
@@ -6789,7 +6774,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             .quest()
             .spell_opens_entrance(self.game.memory(), Spell::Ether)
         {
-            self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, entrance);
+            self.game.area_mut().special_entrance = entrance;
             self.game.scene_mut().substep = 0;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
@@ -7482,7 +7467,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             .quest()
             .spell_opens_entrance(self.game.memory(), Spell::Quake)
         {
-            self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, entrance);
+            self.game.area_mut().special_entrance = entrance;
             self.game.scene_mut().substep = 0;
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
@@ -7952,11 +7937,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.runtime.hookshot_check_tile_collision(self.game, k);
         let ledge = if self.game.scene().indoors != 0 {
             if self.direction(k) & 2 == 0 {
-                (self.game.get_u8(at::TILEDETECT_VERTICAL_LEDGE)
-                    | (self.game.get_u8(at::TILEDETECT_VERTICAL_LEDGE) >> 4))
-                    & 3
+                (self.game.ground().ledge_across | (self.game.ground().ledge_across >> 4)) & 3
             } else {
-                self.game.get_u8(at::DETECTION_OF_LEDGE_TILES_HORIZ_UPHORIZ) & 3
+                self.game.ground().ledge_up & 3
             }
         } else {
             0
@@ -7964,9 +7947,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let detected = if self.game.scene().indoors != 0 {
             ledge != 0
         } else {
-            ((self.game.get_u8(at::DETECTION_OF_LEDGE_TILES_HORIZ_UPHORIZ) & 3
-                | self.game.get_u8(at::TILEDETECT_VERTICAL_LEDGE)
-                | self.game.get_u8(at::DETECTION_OF_UNKNOWN_TILE_TYPES))
+            ((self.game.ground().ledge_up & 3
+                | self.game.ground().ledge_across
+                | self.game.ground().ledge_corner)
                 & 0x33)
                 != 0
         };
@@ -7976,7 +7959,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if (delay as i8) < 0 {
                 if self.state_k(k) != 0
                     && (ledge & 3 != 0
-                        || self.state_k(k) != self.game.get_u8(at::INDEX_OF_INTERACTING_TILE))
+                        || self.state_k(k) != self.game.ground().number.to_le_bytes()[0])
                 {
                     self.set_state_g(k, 2);
                     let l = self.state_l(k).wrapping_sub(1);
@@ -7986,7 +7969,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     }
                 } else {
                     self.set_state_l(k, self.state_l(k).wrapping_add(1));
-                    self.set_state_k(k, self.game.get_u8(at::INDEX_OF_INTERACTING_TILE));
+                    self.set_state_k(k, self.game.ground().number.to_le_bytes()[0]);
                     self.set_state_g(k, 1);
                 }
             }
@@ -8002,7 +7985,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         let obstacle = ((self.game.get_u16(at::WORK + 14) >> 4)
             | self.game.get_u16(at::WORK + 14)
-            | u16::from(self.game.get_u8(at::TILEDETECT_STAIR_TILE))
+            | u16::from(self.game.ground().stairs)
             | self.game.get_u16(at::WORK + 12))
             & 3
             != 0;
@@ -8010,11 +7993,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_step(k, 1);
             self.set_y_velocity(k, self.y_velocity(k).wrapping_neg());
             self.set_x_velocity(k, self.x_velocity(k).wrapping_neg());
-            if self.game.get_u16(at::TILEDETECT_MISC_TILES) & 3 == 0 {
+            if self.game.ground().misc & 3 == 0 {
                 self.add_hookshot_wall_clink(k);
                 self.sfx2_pan(
                     k,
-                    if self.game.get_u16(at::TILEDETECT_MISC_TILES) & 0x30 != 0 {
+                    if self.game.ground().misc & 0x30 != 0 {
                         6
                     } else {
                         5
@@ -8022,7 +8005,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 );
             }
         }
-        if self.game.get_u16(at::TILEDETECT_MISC_TILES) & 3 != 0 {
+        if self.game.ground().misc & 3 != 0 {
             if self.item_to_link(k) < 4 {
                 self.clear(k);
                 return;

@@ -835,7 +835,7 @@ impl Quest for OriginalQuest {
             Spell::Quake => (0x47, 0xf10, 0x100, 12, 4),
         };
         let distance = |from: u16, to: u16| from.wrapping_sub(to).cast_signed().unsigned_abs();
-        (memory.get_u8(at::OVERWORLD_SCREEN_INDEX) == screen
+        (memory.area().number.to_le_bytes()[0] == screen
             && memory.get_u8(at::SAVE_OW_EVENT_INFO + usize::from(screen)) & 0x20 == 0
             && distance(memory.hero().y.wrapping_add(12), y) < reach
             && distance(memory.hero().x.wrapping_add(8), x) < 16)
@@ -893,7 +893,7 @@ impl Quest for OriginalQuest {
     }
     fn receipt_message(&self, memory: &GameState, item: u8, source: u8) -> Option<ItemMessage> {
         const LETTER_SOUND: u8 = 9;
-        let room = memory.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = memory.room().number;
         let in_shop = matches!(room, 0xff | 0x10f | 0x110 | 0x112 | 0x11f);
         if memory.scene().indoors != 0 && in_shop {
             return None;
@@ -983,7 +983,7 @@ impl Quest for OriginalQuest {
 /// translated map update without hiding an external gameplay dependency.
 #[must_use]
 pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
-    match game.get_u16(at::OVERWORLD_SCREEN_INDEX) {
+    match game.area().number {
         7 => {
             if game.get_u8(at::SAVE_OW_EVENT_INFO + 7) & 0x20 != 0 {
                 return false;
@@ -1019,7 +1019,7 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
                 let event = game.get_u8(at::SAVE_OW_EVENT_INFO + 0x62) | 0x20;
                 game.set_u8(at::SAVE_OW_EVENT_INFO + 0x62, event);
                 game.sounds_mut().effect_b = 27;
-                game.set_u16(at::DOOR_OPEN_CLOSED_COUNTER, 0x50);
+                game.room_mut().door_counter = 0x50;
                 game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0xd20);
                 return true;
             }

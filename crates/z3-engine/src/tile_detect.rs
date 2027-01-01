@@ -2,6 +2,7 @@
 
 use crate::fields::{self as at, Field};
 use crate::game::Game;
+use crate::ground::Ground;
 use crate::tile_map::{DungeonAttributes, OVERWORLD_MAP16, TileByteOffset, TileWordIndex};
 
 /// ROM data and object coordinates owned by modules outside this port.
@@ -10,10 +11,6 @@ pub trait TileDetectHooks {
     fn map8_to_tile_attr(&self, index: usize) -> u8;
     fn ancilla_x(&self, game: &Game<'_>, index: usize) -> u16;
     fn ancilla_y(&self, game: &Game<'_>, index: usize) -> u16;
-}
-
-fn or8(game: &mut Game<'_>, address: Field, bits: u8) {
-    game.set_u8(address, game.get_u8(address) | bits);
 }
 
 fn or16(game: &mut Game<'_>, address: Field, bits: u16) {
@@ -30,11 +27,9 @@ pub fn overworld_tile_attribute(
     if let Some(kind) = game.memory().land_ground(x, y) {
         return kind;
     }
-    let mut t = y.wrapping_sub(game.get_u16(at::OVERWORLD_OFFSET_BASE_Y))
-        & game.get_u16(at::OVERWORLD_OFFSET_MASK_Y);
+    let mut t = y.wrapping_sub(game.area().base_y) & game.area().mask_y;
     t = t.wrapping_mul(8);
-    t |= x.wrapping_sub(game.get_u16(at::OVERWORLD_OFFSET_BASE_X))
-        & game.get_u16(at::OVERWORLD_OFFSET_MASK_X);
+    t |= x.wrapping_sub(game.area().base_x) & game.area().mask_x;
     t = OVERWORLD_MAP16
         .read_at_byte(game, TileByteOffset::new(usize::from(t)).aligned())
         .wrapping_mul(4);
@@ -165,11 +160,11 @@ fn detect_box(
 }
 
 pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, index: usize) {
-    let room = game.get_u8(at::DUNGEON_ROOM_INDEX);
+    let room = game.room().number.to_le_bytes()[0];
     let lower = game.hero().layer;
     if game.ancilla(index).arr1() != 0 {
-        if game.get_u8(at::KIND_OF_IN_ROOM_STAIRCASE) == 0 {
-            game.set_u8(at::DUNGEON_ROOM_INDEX, room.wrapping_add(0x10));
+        if game.room().inner_stairs.to_le_bytes()[0] == 0 {
+            at::put_low(room.wrapping_add(0x10), &mut game.room_mut().number);
         }
         game.hero_mut().layer = lower ^ 1;
     }
@@ -177,7 +172,7 @@ pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, ind
     let y = hooks.ancilla_y(game, index);
     let direction = usize::from(game.ancilla(index).direction());
     reset_state(game);
-    if game.get_u8(at::DUNG_HDR_COLLISION) == 2 {
+    if game.room().collision == 2 {
         game.hero_mut().layer = 1;
         let x2 = x
             .wrapping_add(game.camera().front_x)
@@ -190,7 +185,7 @@ pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, ind
     }
     hookshot_single_layer(game, hooks, x, y, direction);
     game.hero_mut().layer = lower;
-    game.set_u8(at::DUNGEON_ROOM_INDEX, room);
+    at::put_low(room, &mut game.room_mut().number);
 }
 
 pub fn hookshot_single_layer(
@@ -237,12 +232,8 @@ pub fn nudge_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, speed: i
     let x = (game.hero().x.wrapping_add_signed(i16::from(XO[which])) & mask) >> 3;
     let y = game.hero().y.wrapping_add_signed(i16::from(YO[which])) & mask;
     execute(game, hooks, x, y, 1);
-    let first = (game.get_u16(at::WORK + 14)
-        | u16::from(game.get_u8(at::DETECTION_OF_LEDGE_TILES_HORIZ_UPHORIZ)))
-        & 3;
-    let second = (game.get_u8(at::TILEDETECT_VERTICAL_LEDGE)
-        | game.get_u8(at::DETECTION_OF_UNKNOWN_TILE_TYPES))
-        & 0x33;
+    let first = (game.get_u16(at::WORK + 14) | u16::from(game.ground().ledge_up)) & 3;
+    let second = (game.ground().ledge_across | game.ground().ledge_corner) & 0x33;
     if first == 0 && second == 0 {
         return;
     }
@@ -268,42 +259,15 @@ pub fn sword_swing_deep_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHook
 }
 
 pub fn reset_state(game: &mut Game<'_>) {
-    for address in [
-        (at::WORK + 12),
-        (at::WORK + 14),
-        at::TILEDETECT_DIAGONAL_TILE,
-        at::TILEDETECT_VAR2,
-        at::TILEDETECT_VAR1,
-        at::TILEDETECT_INROOM_STAIRCASE,
-        at::TILEDETECT_CHEST,
-        at::TILEDETECT_MISC_TILES,
-        at::TILEDETECT_MOVING_FLOOR_TILES,
-        at::TILEDETECT_DEEPWATER,
-        at::TILEDETECT_NORMAL_TILES,
-        at::TILEDETECT_ICY_FLOOR,
-        at::TILEDETECT_WATER_STAIRCASE,
-        at::TILEDETECT_THICK_GRASS,
-        at::TILEDETECT_SHALLOW_WATER,
-        at::TILEDETECT_DESTRUCTION_AFTERMATH,
-        at::TILEDETECT_READ_SOMETHING,
-        at::TILEDETECT_VAR4,
-    ] {
-        game.set_u16(address, 0);
-    }
-    for address in [
-        at::TILEDETECT_STAIR_TILE,
-        at::TILEDETECT_PIT_TILE,
-        at::TILEDETECT_KEY_LOCK_GRAVESTONES,
-        at::BITFIELD_SPIKE_CACTUS_TILES,
-        at::TILEDETECT_SPIKE_FLOOR_AND_TILE_TRIGGERS,
-        at::BITMASK_FOR_DASHABLE_TILES,
-        at::TILEDETECT_VERTICAL_LEDGE,
-        at::DETECTION_OF_LEDGE_TILES_HORIZ_UPHORIZ,
-        at::TILEDETECT_LEDGES_DOWN_LEFTRIGHT,
-        at::DETECTION_OF_UNKNOWN_TILE_TYPES,
-    ] {
-        game.set_u8(address, 0);
-    }
+    game.set_u16(at::WORK + 12, 0);
+    game.set_u16(at::WORK + 14, 0);
+    let ground = game.ground_mut();
+    *ground = Ground {
+        diagonal_side: ground.diagonal_side,
+        kind: ground.kind,
+        number: ground.number,
+        ..Ground::default()
+    };
 }
 
 pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16, bits: u16) {
@@ -352,7 +316,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
         | 0xbe..=0xbf
         | 0xd0..=0xef => {
             if !indoors {
-                or16(game, at::TILEDETECT_NORMAL_TILES, bits);
+                game.ground_mut().plain |= bits;
             }
         }
         0x01..=0x03 | 0x26 | 0x43 => or16(game, at::WORK + 14, bits),
@@ -360,124 +324,102 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
             if indoors {
                 or16(game, at::WORK + 14, bits);
             } else {
-                or16(game, at::TILEDETECT_NORMAL_TILES, bits);
+                game.ground_mut().plain |= bits;
             }
         }
         0x04 => {
             if indoors {
                 or16(game, at::WORK + 14, bits);
             } else {
-                or16(game, at::TILEDETECT_THICK_GRASS, bits);
+                game.ground_mut().grass |= bits;
             }
         }
         0x0b => {
             if indoors {
                 or16(game, at::WORK + 14, bits);
             } else {
-                game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-                or16(game, at::TILEDETECT_DEEPWATER, bits << 4);
+                game.ground_mut().number = u16::from(tile);
+                game.ground_mut().deep_water |= bits << 4;
             }
         }
-        0x08 => or16(game, at::TILEDETECT_DEEPWATER, bits),
-        0x09 => or16(game, at::TILEDETECT_SHALLOW_WATER, bits),
-        0x0a => or16(game, at::TILEDETECT_NORMAL_TILES, bits),
-        0x0c => or16(game, at::TILEDETECT_MOVING_FLOOR_TILES, bits),
+        0x08 => game.ground_mut().deep_water |= bits,
+        0x09 => game.ground_mut().shallow_water |= bits,
+        0x0a => game.ground_mut().plain |= bits,
+        0x0c => game.ground_mut().moving_floor |= bits,
         0x0d => {
-            if game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 0
-                && game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0
-            {
-                or8(
-                    game,
-                    at::TILEDETECT_SPIKE_FLOOR_AND_TILE_TRIGGERS,
-                    (bits << 4) as u8,
-                );
+            if game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 0 && game.room().progress & 0x8000 == 0 {
+                game.ground_mut().spike_floor |= (bits << 4) as u8;
             }
         }
-        0x0e => or16(game, at::TILEDETECT_ICY_FLOOR, bits),
-        0x0f => or16(game, at::TILEDETECT_ICY_FLOOR, bits << 4),
+        0x0e => game.ground_mut().ice |= bits,
+        0x0f => game.ground_mut().ice |= bits << 4,
         0x10..=0x13 => {
             or16(game, at::WORK + 12, bits);
-            game.set_u16(
-                at::TILEDETECT_DIAG_STATE,
-                [4, 0, 6, 2][usize::from(tile & 3)],
-            );
+            game.ground_mut().diagonal_side = [4, 0, 6, 2][usize::from(tile & 3)];
         }
         0x18..=0x1b => {
-            or16(game, at::TILEDETECT_DIAGONAL_TILE, bits);
+            game.ground_mut().diagonal |= bits;
             or16(game, at::WORK + 12, bits);
-            game.set_u16(
-                at::TILEDETECT_DIAG_STATE,
-                [4, 0, 6, 2][usize::from(tile & 3)],
-            );
+            game.ground_mut().diagonal_side = [4, 0, 6, 2][usize::from(tile & 3)];
         }
-        0x1c => or16(game, at::TILEDETECT_WATER_STAIRCASE, bits),
+        0x1c => game.ground_mut().water_stairs |= bits,
         0x1d..=0x1f => {
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or16(game, at::TILEDETECT_INROOM_STAIRCASE, bits);
-            or8(game, at::TILEDETECT_STAIR_TILE, bits as u8);
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().inner_stairs |= bits;
+            game.ground_mut().stairs |= bits as u8;
         }
         0x20 | 0xb0..=0xbd => {
             if game.hero().on_platform == 0 {
-                or8(game, at::TILEDETECT_PIT_TILE, bits as u8);
+                game.ground_mut().pit |= bits as u8;
             }
         }
-        0x22 | 0x30..=0x37 => or8(game, at::TILEDETECT_STAIR_TILE, bits as u8),
+        0x22 | 0x30..=0x37 => game.ground_mut().stairs |= bits as u8,
         0x27 => {
             or16(game, at::WORK + 14, bits);
-            or16(game, at::TILEDETECT_MISC_TILES, bits);
+            game.ground_mut().misc |= bits;
         }
         0x28 => {
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or8(game, at::TILEDETECT_VERTICAL_LEDGE, bits as u8);
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_across |= bits as u8;
         }
         0x29 => {
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or8(game, at::TILEDETECT_VERTICAL_LEDGE, (bits << 4) as u8);
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_across |= (bits << 4) as u8;
         }
         0x2a..=0x2b => {
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or8(game, at::DETECTION_OF_LEDGE_TILES_HORIZ_UPHORIZ, bits as u8);
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_up |= bits as u8;
         }
         0x2c | 0x2e => {
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or8(
-                game,
-                at::DETECTION_OF_LEDGE_TILES_HORIZ_UPHORIZ,
-                (bits << 4) as u8,
-            );
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_up |= (bits << 4) as u8;
         }
         0x2d | 0x2f => {
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or8(game, at::TILEDETECT_LEDGES_DOWN_LEFTRIGHT, bits as u8);
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().ledge_down_side |= bits as u8;
         }
         0x3d..=0x3f => {
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or16(game, at::TILEDETECT_INROOM_STAIRCASE, bits << 4);
-            or8(game, at::TILEDETECT_STAIR_TILE, bits as u8);
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().inner_stairs |= bits << 4;
+            game.ground_mut().stairs |= bits as u8;
         }
-        0x40 => or16(game, at::TILEDETECT_THICK_GRASS, bits),
+        0x40 => game.ground_mut().grass |= bits,
         0x44 => {
-            if game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 0
-                && game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0
-            {
-                or8(game, at::BITFIELD_SPIKE_CACTUS_TILES, bits as u8);
+            if game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 0 && game.room().progress & 0x8000 == 0 {
+                game.ground_mut().spikes |= bits as u8;
             } else {
                 or16(game, at::WORK + 14, bits);
             }
         }
         0x46 => {
-            or8(
-                game,
-                at::TILEDETECT_SPIKE_FLOOR_AND_TILE_TRIGGERS,
-                bits as u8,
-            );
+            game.ground_mut().spike_floor |= bits as u8;
             or16(game, at::WORK + 14, bits);
         }
         0x48 | 0x4a => {
-            or16(game, at::TILEDETECT_DESTRUCTION_AFTERMATH, bits);
-            or16(game, at::TILEDETECT_NORMAL_TILES, bits);
+            game.ground_mut().rubble |= bits;
+            game.ground_mut().plain |= bits;
         }
-        0x4b => or16(game, at::TILEDETECT_THICK_GRASS, bits << 4),
+        0x4b => game.ground_mut().grass |= bits << 4,
         0x50..=0x56 => {
             const ORDER: [u8; 7] = [0x54, 0x52, 0x50, 0x51, 0x53, 0x55, 0x56];
             let i = ORDER
@@ -485,81 +427,78 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
                 .rposition(|&v| v == tile)
                 .expect("liftable tile");
             if matches!(tile, 0x50 | 0x51) {
-                or8(game, at::BITMASK_FOR_DASHABLE_TILES, (bits << 4) as u8);
+                game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
             }
-            or16(game, at::TILEDETECT_READ_SOMETHING, bits);
+            game.ground_mut().readable |= bits;
             game.set_u8(at::INTERACTING_WITH_LIFTABLE_TILE_X2, (i * 2) as u8);
             or16(game, at::WORK + 14, bits);
-            or16(game, at::TILEDETECT_MISC_TILES, bits);
+            game.ground_mut().misc |= bits;
         }
         0x57 => {
             or16(game, at::WORK + 14, bits);
-            or8(game, at::BITMASK_FOR_DASHABLE_TILES, (bits << 4) as u8);
+            game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
         }
         0x58..=0x5d => {
-            or16(game, at::TILEDETECT_MISC_TILES, bits);
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
+            game.ground_mut().misc |= bits;
+            game.ground_mut().number = u16::from(tile);
             let loc = game.get_u16(at::DUNG_CHEST_LOCATIONS + usize::from(tile - 0x58) * 2);
             if loc >= 0x8000 {
                 or16(game, at::WORK + 14, bits);
-                or8(game, at::TILEDETECT_KEY_LOCK_GRAVESTONES, (bits << 4) as u8);
+                game.ground_mut().lock_or_grave |= (bits << 4) as u8;
                 if bits & 2 != 0 {
-                    game.set_u16(at::TILEDETECT_TILE_TYPE, u16::from(tile));
+                    game.ground_mut().kind = u16::from(tile);
                 }
             } else {
-                or16(game, at::TILEDETECT_CHEST, bits);
+                game.ground_mut().chest |= bits;
                 or16(game, at::WORK + 14, bits);
             }
         }
         0x60 => {
             if indoors {
-                or16(
-                    game,
-                    at::TILEDETECT_MISC_TILES,
+                game.ground_mut().misc |=
                     if DungeonAttributes::read(game, TileWordIndex::new(offset + 64)) == 0x60 {
                         bits << 8
                     } else {
                         bits << 12
-                    },
-                );
+                    };
             } else {
-                or16(game, at::TILEDETECT_NORMAL_TILES, bits);
+                game.ground_mut().plain |= bits;
             }
         }
         0x63 => {
-            or16(game, at::TILEDETECT_MISC_TILES, bits);
-            game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-            or16(game, at::TILEDETECT_CHEST, bits);
+            game.ground_mut().misc |= bits;
+            game.ground_mut().number = u16::from(tile);
+            game.ground_mut().chest |= bits;
             or16(game, at::WORK + 14, bits);
         }
         0x67 => {
             or16(game, at::WORK + 14, bits);
-            or16(game, at::TILEDETECT_MISC_TILES, bits);
-            or8(game, at::BITFIELD_SPIKE_CACTUS_TILES, (bits << 4) as u8);
+            game.ground_mut().misc |= bits;
+            game.ground_mut().spikes |= (bits << 4) as u8;
         }
-        0x68 => or16(game, at::TILEDETECT_VAR4, bits),
-        0x69 => or16(game, at::TILEDETECT_VAR4, bits << 4),
-        0x6a => or16(game, at::TILEDETECT_VAR4, bits << 8),
-        0x6b => or16(game, at::TILEDETECT_VAR4, bits << 12),
+        0x68 => game.ground_mut().conveyor |= bits,
+        0x69 => game.ground_mut().conveyor |= bits << 4,
+        0x6a => game.ground_mut().conveyor |= bits << 8,
+        0x6b => game.ground_mut().conveyor |= bits << 12,
         0x70..=0x7f => {
             if bits & 2 != 0 {
-                or16(game, at::TILEDETECT_VAR2, 1 << (tile & 0xf));
+                game.ground_mut().replaceable |= 1 << (tile & 0xf);
             }
             or16(game, at::WORK + 14, bits);
-            or16(game, at::TILEDETECT_MISC_TILES, bits);
+            game.ground_mut().misc |= bits;
         }
         0x80..=0x81 | 0x84..=0x8d => {
             or16(game, at::WORK + 14, bits << 4);
-            game.set_u16(at::TILEDETECT_VAR1, u16::from(2 * (tile & 1)));
+            game.ground_mut().door_side = u16::from(2 * (tile & 1));
         }
         0x82..=0x83 => {
             or16(game, at::WORK + 14, (bits << 4) | (bits << 8));
-            game.set_u16(at::TILEDETECT_VAR1, u16::from(2 * (tile & 1)));
+            game.ground_mut().door_side = u16::from(2 * (tile & 1));
         }
         0x8e..=0x8f => {
             or16(game, at::WORK + 14, bits << 4);
-            or8(game, at::BITMASK_FOR_DASHABLE_TILES, bits as u8);
-            game.set_u16(at::TILEDETECT_VAR1, 0);
+            game.ground_mut().breaks_when_run_into |= bits as u8;
+            game.ground_mut().door_side = 0;
         }
         0x90..=0x97 => door(game, tile, bits, 1, true),
         0x98..=0x9f | 0xa8..=0xaf => door(game, tile, bits, 3, true),
@@ -567,28 +506,28 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
         0xa2..=0xa3 => door(game, tile, bits, 2, true),
         0xc0..=0xcf => {
             or16(game, at::WORK + 14, bits);
-            or16(game, at::TILEDETECT_MISC_TILES, bits);
+            game.ground_mut().misc |= bits;
         }
         0xf0..=0xff => {
             or16(game, at::WORK + 14, bits);
-            or16(game, at::TILEDETECT_MISC_TILES, bits << 4);
+            game.ground_mut().misc |= bits << 4;
         }
         0x42 => {
             if !indoors {
-                or8(game, at::TILEDETECT_KEY_LOCK_GRAVESTONES, bits as u8);
+                game.ground_mut().lock_or_grave |= bits as u8;
                 or16(game, at::WORK + 14, bits);
             }
         }
         0x4c..=0x4d => {
             if !indoors {
-                game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-                or8(game, at::DETECTION_OF_UNKNOWN_TILE_TYPES, bits as u8);
+                game.ground_mut().number = u16::from(tile);
+                game.ground_mut().ledge_corner |= bits as u8;
             }
         }
         0x4e..=0x4f => {
             if !indoors {
-                game.set_u16(at::INDEX_OF_INTERACTING_TILE, u16::from(tile));
-                or8(game, at::DETECTION_OF_UNKNOWN_TILE_TYPES, (bits << 4) as u8);
+                game.ground_mut().number = u16::from(tile);
+                game.ground_mut().ledge_corner |= (bits << 4) as u8;
             }
         }
     }
@@ -601,7 +540,7 @@ fn door(game: &mut Game<'_>, tile: u8, bits: u16, flags: u8, shutter: bool) {
         at::WORK + 14,
         (bits << 4) | if shutter { bits << 8 } else { 0 },
     );
-    game.set_u16(at::TILEDETECT_VAR1, u16::from(2 * (tile & 1)));
+    game.ground_mut().door_side = u16::from(2 * (tile & 1));
 }
 
 #[cfg(test)]
@@ -653,18 +592,18 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         execute_inner(&mut game, 0x11, 0, 4, true);
         assert_eq!(game.get_u16(at::WORK + 12), 4);
-        assert_eq!(game.get_u16(at::TILEDETECT_DIAG_STATE), 0);
+        assert_eq!(game.ground().diagonal_side, 0);
         execute_inner(&mut game, 0x99, 0, 2, true);
         assert_eq!(game.get_u8(at::ROOM_TRANSITIONING_FLAGS), 3);
         assert_eq!(game.get_u16(at::WORK + 14), 0x220);
-        assert_eq!(game.get_u16(at::TILEDETECT_VAR1), 2);
+        assert_eq!(game.ground().door_side, 2);
     }
     #[test]
     fn overworld_slope_attribute_inherits_map8_flip_bit() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::OVERWORLD_OFFSET_MASK_X, 0);
-        game.set_u16(at::OVERWORLD_OFFSET_MASK_Y, 0);
+        game.area_mut().mask_x = 0;
+        game.area_mut().mask_y = 0;
         assert_eq!(
             overworld_tile_attribute(
                 &game,
@@ -690,7 +629,7 @@ mod tests {
         game.hero_mut().layer = 1;
         execute(&mut game, &hooks, 0, 0, 1);
         assert_eq!(game.get_u8(at::LINK_TILE_BELOW), 0x09);
-        assert_eq!(game.get_u16(at::TILEDETECT_SHALLOW_WATER), 1);
+        assert_eq!(game.ground().shallow_water, 1);
 
         game.scene_mut().indoors = 0;
         game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, 0xffff);

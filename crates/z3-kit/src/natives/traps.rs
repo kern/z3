@@ -240,12 +240,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_scratch_a(k, a);
                 if a == 10 {
                     self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_u8(
-                        at::DUNG_FLAG_STATECHANGE_WATERPUZZLE,
-                        self.game
-                            .get_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE)
-                            .wrapping_add(1),
-                    );
+                    self.game.room_mut().water_puzzle =
+                        self.game.room().water_puzzle.wrapping_add(1);
                     self.sfx3(k, 0x25);
                 } else {
                     self.game.set_sprite_main_delay(k, DELAY[usize::from(a)]);
@@ -311,7 +307,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game
             .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
         let j = (self.game.sprite(k).kind() - 0x7e) as usize
-            + usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) == 18) * 2;
+            + usize::from(self.game.room().dungeon.to_le_bytes()[0] == 18) * 2;
         let angle = (self.game.sprite(k).scratch_a() as i16
             | (self.game.sprite(k).scratch_b() as i16) << 8)
             .wrapping_add(INC[j])
@@ -599,10 +595,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         } else {
             self.game.set_sprite_scratch_f(k, f.wrapping_sub(1));
             if f == 11 {
-                self.game.set_u16(
-                    at::ORANGE_BLUE_BARRIER_STATE,
-                    self.game.get_u16(at::ORANGE_BLUE_BARRIER_STATE) ^ 1,
-                );
+                self.game.room_mut().barriers ^= 1;
                 self.game.scene_mut().step = 22;
                 self.sfx3(k, 0x25);
             }
@@ -626,8 +619,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         blocks_others(self, k);
         let on_switch = is_on_switch(self, k);
-        self.game
-            .set_u8(at::DUNG_FLAG_STATECHANGE_WATERPUZZLE, u8::from(on_switch));
+        self.game.room_mut().water_puzzle = u8::from(on_switch);
         self.move_xy(k);
         self.get_16bit_coords(k);
         self.check_tile_collision2(k);
@@ -857,7 +849,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         is_shown: &mut impl FnMut(&mut Self, usize),
     ) {
         const FLAGS: [u8; 4] = [0, 0x40, 0xc0, 0x80];
-        let screen = self.game.get_u8(at::OVERWORLD_SCREEN_INDEX);
+        let screen = self.game.area().number.to_le_bytes()[0];
         if screen == 0x1b {
             begins_drawing(self, k);
             if self.return_if_inactive(k) {
@@ -882,7 +874,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.hero_mut().action = 20;
                 self.game.set_u8(
                     at::LAST_LIGHT_VS_DARK_WORLD,
-                    self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & 0x40,
+                    self.game.area().number.to_le_bytes()[0] & 0x40,
                 )
             }
         } else {

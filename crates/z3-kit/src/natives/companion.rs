@@ -111,14 +111,11 @@ pub fn begins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &H) {
     r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
     let hero = r.hero_mut();
     hero.gait = 0;
-    for a in [
-        at::FOLLOWER_VAR2,
-        at::FOLLOWER_VAR1,
-        at::FOLLOWER_VAR3,
-        at::FOLLOWER_VAR4,
-    ] {
-        r.set_u8(a, 0);
-    }
+    let companion = r.companion_mut();
+    companion.step = 0;
+    companion.newest_step = 0;
+    companion.is_pulled = 0;
+    r.set_u8(at::FOLLOWER_VAR4, 0);
     if hooks.enhanced_features0() & 4 != 0 {
         r.hero_mut().action = 0;
         r.hero_mut().is_running = 0;
@@ -177,16 +174,13 @@ pub fn joins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
     r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
     let hero = r.hero_mut();
     hero.gait = 0;
-    for a in [
-        at::FOLLOWER_VAR1,
-        at::FOLLOWER_VAR2,
-        at::FOLLOWER_VAR3,
-        at::FOLLOWER_VAR4,
-        at::FOLLOWER_VAR5,
-        at::FOLLOWER_DROPPED,
-    ] {
-        r.set_u8(a, 0);
-    }
+    let companion = r.companion_mut();
+    companion.newest_step = 0;
+    companion.step = 0;
+    companion.is_pulled = 0;
+    companion.waits = 0;
+    companion.was_left = 0;
+    r.set_u8(at::FOLLOWER_VAR4, 0);
     comes_closer(r, hooks);
 }
 

@@ -145,10 +145,7 @@ impl AttractRuntime for NativeGameServices<'_> {
         game.display_mut().pending_picture_job = 7;
         game.display_mut().brightness = 0;
         game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
-        game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        game.area_mut().load_step = game.area().load_step.wrapping_add(1);
     }
 
     fn load_common_sprites(&mut self, game: &mut Game<'_>) {
@@ -241,7 +238,7 @@ impl AttractRuntime for NativeGameServices<'_> {
         });
         self.with_load_gfx(game, |gfx| gfx.decompress_animated_dungeon_tiles(0x5d));
         game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
-        game.set_u8(at::OVERWORLD_SCREEN_INDEX, 0);
+        at::put_low(0, &mut game.area_mut().number);
         game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
         game.set_u16(at::SEQUENCE_COUNTER, 0);

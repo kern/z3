@@ -126,6 +126,42 @@ fn locate(owner: &dyn Stored, position: Field) -> Option<(usize, usize)> {
     places.find_map(|(index, place)| Some((index, place.offset_of(position)?)))
 }
 
+/// Which owner has each byte, for rules that work with positions.
+pub struct Directory {
+    spots: Box<[Option<Spot>]>,
+}
+
+/// A byte of an owner: `places()[place]` at an offset.
+#[derive(Clone, Copy)]
+pub struct Spot {
+    pub owner: u8,
+    pub place: u8,
+    pub offset: u16,
+}
+
+impl Directory {
+    pub fn of<'a>(owners: impl IntoIterator<Item = &'a dyn Stored>) -> Self {
+        let mut spots = vec![None; SIZE].into_boxed_slice();
+        for (owner, stored) in owners.into_iter().enumerate() {
+            for (place, covered) in stored.places().iter().enumerate() {
+                for offset in 0..covered.length {
+                    spots[covered.field.start() + offset] = Some(Spot {
+                        owner: u8::try_from(owner).expect("few owners"),
+                        place: u8::try_from(place).expect("few places"),
+                        offset: u16::try_from(offset).expect("short places"),
+                    });
+                }
+            }
+        }
+        Self { spots }
+    }
+
+    #[must_use]
+    pub fn find(&self, position: Field) -> Option<Spot> {
+        self.spots[position.start()]
+    }
+}
+
 /// Everything that Rust data does not own yet.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Memory {

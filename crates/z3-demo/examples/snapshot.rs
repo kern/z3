@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "module {:#x}/{:#x}, room {:#x}, hero at {:#x},{:#x}, {:?}",
         state.scene().module,
         state.scene().step,
-        state.get_u16(at::DUNGEON_ROOM_INDEX),
+        state.room().number,
         state.hero().x,
         state.hero().y,
         progress(state)

@@ -445,10 +445,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
     }
 
     pub fn palette_get_ow_bg_color(&self) -> u16 {
-        self.memory.quest().backdrop_color(
-            self.memory.get_u16(at::OVERWORLD_SCREEN_INDEX),
-            self.memory.get_u16(at::DUNGEON_ROOM_INDEX),
-        )
+        self.memory
+            .quest()
+            .backdrop_color(self.memory.area().number, self.memory.room().number)
     }
 
     pub fn palette_set_ow_bg_color(&mut self) {

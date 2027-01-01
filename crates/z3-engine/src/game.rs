@@ -1,13 +1,17 @@
 //! The engine's view of the state it is working on.
 
 use crate::ancilla_state::{AncillaMut, AncillaRef};
+use crate::area::Area;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
+use crate::companion::Companion;
 use crate::display::Display;
 use crate::fields as at;
 use crate::game_state::GameState;
+use crate::ground::Ground;
 use crate::hero::Hero;
 use crate::pack::Pack;
+use crate::room::Room;
 use crate::scene::Scene;
 use crate::sounds::Sounds;
 
@@ -95,6 +99,42 @@ impl<'a> Game<'a> {
 
     pub fn display_mut(&mut self) -> &mut Display {
         self.bytes.display_mut()
+    }
+
+    #[must_use]
+    pub fn room(&self) -> &Room {
+        self.bytes.room()
+    }
+
+    pub fn room_mut(&mut self) -> &mut Room {
+        self.bytes.room_mut()
+    }
+
+    #[must_use]
+    pub fn area(&self) -> &Area {
+        self.bytes.area()
+    }
+
+    pub fn area_mut(&mut self) -> &mut Area {
+        self.bytes.area_mut()
+    }
+
+    #[must_use]
+    pub fn companion(&self) -> &Companion {
+        self.bytes.companion()
+    }
+
+    pub fn companion_mut(&mut self) -> &mut Companion {
+        self.bytes.companion_mut()
+    }
+
+    #[must_use]
+    pub fn ground(&self) -> &Ground {
+        self.bytes.ground()
+    }
+
+    pub fn ground_mut(&mut self) -> &mut Ground {
+        self.bytes.ground_mut()
     }
 
     #[must_use]

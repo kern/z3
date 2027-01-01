@@ -267,7 +267,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_velocity_y(k, 1);
                 if self.check_tile_collision(k) == 0 {
                     self.game.set_sprite_ai_state(k, 1);
-                    if self.game.get_u8(at::FOLLOWER_INDICATOR) != 0 {
+                    if self.game.companion().kind != 0 {
                         self.game.set_sprite_ai_state(k, 5);
                     }
                 }
@@ -281,7 +281,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.check_if_link_is_busy() {
                     return;
                 }
-                let result = if self.game.get_u8(at::FOLLOWER_DROPPED) != 0 {
+                let result = if self.game.companion().was_left != 0 {
                     self.show_solicited_message(k, asks)
                 } else {
                     self.show_message_on_contact(k, asks)
@@ -292,13 +292,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             3 => {
                 if self.hears_yes() {
-                    if self.game.get_u8(at::FOLLOWER_DROPPED) != 0 {
+                    if self.game.companion().was_left != 0 {
                         self.show_message(calls);
                         self.game.set_sprite_ai_state(k, 2);
                     } else {
                         does(self, k, Secret::Pays);
                         self.game.set_sprite_ai_state(k, 4);
-                        self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
+                        self.game.companion_mut().kind = 0;
                     }
                 } else {
                     self.show_message(no);

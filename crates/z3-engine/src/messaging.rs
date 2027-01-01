@@ -1155,7 +1155,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
 
     pub fn dungeon_map(&mut self) {
-        let state = self.game.get_u8(at::OVERWORLD_MAP_STATE);
+        let state = self.game.area().load_step;
         match state {
             0 => self.dungeon_map_backup(),
             1 => self.dungeon_map_draw(),
@@ -1169,7 +1169,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     fn palace(&self) -> usize {
-        usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1)
+        usize::from(self.game.room().dungeon >> 1)
     }
     fn dungeon_facts(&self) -> DungeonFacts {
         self.game.quest().dungeon_facts(self.palace())
@@ -1466,7 +1466,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         );
         self.game.display_mut().brightness = 0x80;
         self.game.display_mut().raster_effects = 0;
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 1);
+        self.game.area_mut().load_step = 1;
         self.game.set_u8(at::DUNGMAP_INIT_STATE, 0);
         self.game.display_mut().tint_red = 0x20;
         self.game.display_mut().tint_green = 0x40;
@@ -1511,15 +1511,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let a = self.game.display().brightness.wrapping_add(1);
         self.game.display_mut().brightness = a;
         if a == 15 {
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 3)
+            self.game.area_mut().load_step = 3
         }
     }
     pub fn dungeon_map_handle_input(&mut self) {
         if self.did_press_button_for_map() {
-            self.game.set_u8(
-                at::OVERWORLD_MAP_STATE,
-                self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(2),
-            );
+            self.game.area_mut().load_step = self.game.area().load_step.wrapping_add(2);
             self.game.set_u8(at::DUNGMAP_INIT_STATE, 0);
             return;
         }
@@ -1606,10 +1603,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let n = self.game.get_u8(at::BOTTLE_MENU_EXPAND_ROW).wrapping_sub(1);
         self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, n);
         if n == 0 {
-            self.game.set_u8(
-                at::OVERWORLD_MAP_STATE,
-                self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_sub(1),
-            )
+            self.game.area_mut().load_step = self.game.area().load_step.wrapping_sub(1)
         }
     }
     pub fn dungeon_map_fade(&mut self) {
@@ -1620,10 +1614,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
         self.game.display_mut().brightness = 0x80;
         self.game.display_mut().raster_effects = 0;
-        self.game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        self.game.area_mut().load_step = self.game.area().load_step.wrapping_add(1);
         self.game.set_u16(
             at::BLEND_CONTROL,
             self.game.get_u16(at::MAPBAK_BLEND_CONTROL),
@@ -1648,7 +1639,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
         self.game.scene_mut().module = self.game.scene().interrupted;
         self.game.scene_mut().step = 0;
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.game.scene_mut().substep = 0;
         self.game.display_mut().raster_effects = self.game.get_u8(at::MAPBAK_RASTER_EFFECTS);
     }
@@ -1921,7 +1912,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
 
     pub fn overworld_map(&mut self) {
-        match self.game.get_u8(at::OVERWORLD_MAP_STATE) {
+        match self.game.area().load_step {
             0 => self.world_map_fade_out(),
             1 => self.runtime.world_map_load_light(self.game),
             2 => self.runtime.world_map_load_dark(self.game),
@@ -1945,7 +1936,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         );
         self.runtime.enable_force_blank(self.game);
         self.game.display_mut().mosaic = 3;
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 1);
+        self.game.area_mut().load_step = 1;
         self.game
             .set_u16(at::MAPBAK_TM, self.game.get_u16(at::VISIBLE_LAYERS));
         for (dst, src) in [
@@ -1968,7 +1959,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game.get_u16(at::BLEND_CONTROL),
         );
         self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x1fc);
-        if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) < 0x80 {
+        if self.game.area().number.to_le_bytes()[0] < 0x80 {
             self.game
                 .set_u16(at::LINK_Y_COORD_SPEXIT, self.game.hero().y);
             self.game
@@ -1987,10 +1978,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let a = self.game.display().brightness.wrapping_add(1);
         self.game.display_mut().brightness = a;
         if a == 15 {
-            self.game.set_u8(
-                at::OVERWORLD_MAP_STATE,
-                self.game.get_u8(at::OVERWORLD_MAP_STATE) + 1,
-            )
+            self.game.area_mut().load_step = self.game.area().load_step + 1
         }
     }
     pub fn did_press_button_for_map(&self) -> bool {
@@ -2009,15 +1997,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.overworld_map_setup_raster();
         }
         if self.game.get_u8(at::OVERWORLD_MAP_FLAGS) == 0 && self.did_press_button_for_map() {
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 6);
+            self.game.area_mut().load_step = 6;
             return;
         }
-        let wait = self.game.get_u8(at::DUNG_DRAW_WIDTH_INDICATOR);
+        let wait = self.game.room().object_width.to_le_bytes()[0];
         if wait != 0 {
-            self.game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, wait - 1)
+            at::put_low(wait - 1, &mut self.game.room_mut().object_width)
         } else if self.game.buttons().pressed_more & 0x30 != 0 || self.did_press_button_for_map() {
             self.game.sounds_mut().effect_b = 36;
-            self.game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 8);
+            at::put_low(8, &mut self.game.room_mut().object_width);
             let zoom = usize::from(self.game.get_u8(at::OVERWORLD_MAP_FLAGS) ^ 1);
             self.game.set_u8(at::OVERWORLD_MAP_FLAGS, zoom as u8 | 0x80);
             self.game.set_u8(at::MAP_ZOOM_TIMER, [33, 12][zoom]);
@@ -2135,7 +2123,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
 
     pub fn flute_menu(&mut self) {
-        match self.game.get_u8(at::OVERWORLD_MAP_STATE) {
+        match self.game.area().load_step {
             0 => self.world_map_fade_out(),
             1 => {
                 self.game.set_u8(at::BIRDTRAVEL_VAR1, 0);
@@ -2145,7 +2133,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             3 => self.world_map_brighten(),
             4 => {
                 self.game.set_u8(at::SEQUENCE_COUNTER, 0x10);
-                self.game.set_u8(at::OVERWORLD_MAP_STATE, 5)
+                self.game.area_mut().load_step = 5
             }
             5 => self.flute_handle_selection(),
             6 => self.runtime.world_map_restore_gfx(self.game),
@@ -2167,7 +2155,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         const BIRD_CHAR: [u8; 8] = [0x7f, 0x79, 0x6c, 0x6d, 0x6e, 0x6f, 0x7c, 0x7d];
         let timer = self.game.get_u8(at::SEQUENCE_COUNTER);
         if timer == 0 && (self.game.buttons().held_more | self.game.buttons().held) & 0xc0 != 0 {
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 6);
+            self.game.area_mut().load_step = 6;
             return;
         }
         if timer != 0 {
@@ -2268,7 +2256,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn module0e_interface(&mut self) {
         let indoors = self.game.scene().indoors != 0;
         let submodule = self.game.scene().step;
-        let map_state = self.game.get_u8(at::OVERWORLD_MAP_STATE);
+        let map_state = self.game.area().load_step;
         let skip_world = if indoors {
             submodule == 3 && map_state != 0 && map_state != 7
         } else {
@@ -2554,7 +2542,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         );
         self.game.sounds_mut().song = 0xf1;
         self.game.sounds_mut().ambient = 5;
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 5);
+        self.game.area_mut().load_step = 5;
         self.game.hero_mut().on_conveyor_belt = 0;
         self.game.set_u8(at::MOVE_CHECK_FLAGS, 0);
         self.game.hero_mut().wears_cape = 0;
@@ -2616,7 +2604,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn game_over_initialize_revival_fairy(&mut self) {
         self.game.set_amount(Amount::HealthRefill, 56);
         self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.runtime.death_step(self.game, 10);
     }
     pub fn revival_fairy_main_bounce(&mut self) {
@@ -2649,7 +2637,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     pub fn bird_travel_finish_doit(&mut self) {
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.game.scene_mut().substep = 0;
         self.game.scene_mut().module = self.game.scene().interrupted;
         self.game.scene_mut().step = 0;
@@ -2693,7 +2681,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let saved_y = self.game.get_u16(at::LINK_Y_COORD_SPEXIT);
         let saved_x = self.game.get_u16(at::LINK_X_COORD_SPEXIT);
         let bird = 15usize;
-        if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) < 0x40
+        if self.game.area().number.to_le_bytes()[0] < 0x40
             && (self.game.get_u8(at::BIRD_TRAVEL_X_LO + bird)
                 | self.game.get_u8(at::BIRD_TRAVEL_X_HI + bird)
                 | self.game.get_u8(at::BIRD_TRAVEL_Y_LO + bird)
@@ -2818,8 +2806,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn dungeon_map_draw_room_markers(&mut self) {
         let palace = self.palace();
         let low_floors = (self.dungeon_facts().floors & 0xf) as u8;
-        let floor = usize::from(low_floors.wrapping_add(self.game.get_u8(at::DUNG_CUR_FLOOR)));
-        let mut room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let floor = usize::from(low_floors.wrapping_add(self.game.room().floor));
+        let mut room = self.game.room().number;
         room = self.game.quest().room_on_map(room);
         let layout =
             z3_core::assets::packed_array_entry(self.assets.dungeon_map_floor_layout, palace)
@@ -2866,10 +2854,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 )
                 .wrapping_add(DUNG_TAB24[0]),
         );
-        self.game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            self.game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        self.game.area_mut().load_step = self.game.area().load_step.wrapping_add(1);
         self.game.display_mut().brightness = 0;
         self.game.set_u8(at::DUNGMAP_INIT_STATE, 0);
     }
@@ -2891,7 +2876,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn dungeon_map_draw_sprites(&mut self) {
         let low_floors = (self.dungeon_facts().floors & 0xf) as u8;
-        let floor = low_floors.wrapping_add(self.game.get_u8(at::DUNG_CUR_FLOOR));
+        let floor = low_floors.wrapping_add(self.game.room().floor);
         let mut sprite = 0;
         self.dungeon_map_draw_link_pointing(sprite, low_floors, floor);
         sprite += 1;
@@ -3416,7 +3401,7 @@ mod tests {
     #[test]
     fn dungeon_floor_backdrop_emits_terminated_canvas_packet() {
         fixture(|m| {
-            m.game.set_u16(at::CUR_PALACE_INDEX_X2, 0);
+            m.game.room_mut().dungeon = 0;
             m.dungeon_map_draw_floors_backdrop();
             let offset = usize::from(m.game.get_u16(at::TILE_EDITS_LENGTH));
             assert_eq!(m.game.get_u8(at::TILE_EDITS + offset), 0xff);

@@ -178,7 +178,7 @@ impl Margins {
         let mut shown = match module {
             9 if main_module == MESSAGE
                 && game.scene().step == LARGE_MAP
-                && game.get_u8(at::OVERWORLD_MAP_STATE) >= 4 =>
+                && game.area().load_step >= 4 =>
             {
                 wanted
             }
@@ -192,11 +192,10 @@ impl Margins {
                 let far = |bounds: [u16; 4], quadrant: u8, side: usize| {
                     bounds[usize::from(quadrant >> 1) + side]
                 };
-                let across = game.get_u8(at::QUADRANT_FULLSIZE_X);
-                let down = game.get_u8(at::QUADRANT_FULLSIZE_Y);
+                let across = game.room().is_wide;
+                let down = game.room().is_tall;
                 // A lantern lights only the middle.
-                let dark = game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) != 0
-                    && game.display().blend_layers != 0;
+                let dark = game.room().needs_lamp != 0 && game.display().blend_layers != 0;
                 let side = |dots: u16| if dark { 0 } else { usize::from(dots) };
                 Self {
                     left: side(x.saturating_sub(far(camera.bounds_x, across, 0))),

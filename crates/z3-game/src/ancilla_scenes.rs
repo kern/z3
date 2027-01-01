@@ -215,7 +215,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         let timer = self.game.get_u8(at::BREAKTOWERSEAL_VAR5).wrapping_sub(1);
                         self.game.set_u8(at::BREAKTOWERSEAL_VAR5, timer);
                         if timer == 0 {
-                            self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 5);
+                            self.game.area_mut().special_entrance = 5;
                             self.game.scene_mut().substep = 0;
                             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
                             self.set_step(k, self.step(k).wrapping_add(1));
@@ -362,7 +362,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             self.set_item_to_link(k, frame);
             if frame == 3 {
                 self.clear(k);
-                self.game.set_u8(at::FOLLOWER_VAR5, 0);
+                self.game.companion_mut().waits = 0;
                 return;
             }
         }
@@ -383,7 +383,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         if self.get_y(k).wrapping_sub(scroll) < 0x49 {
             self.set_y(k, scroll.wrapping_add(0x49));
             if self.game.scene().step == 0 {
-                let palace = usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) >> 1);
+                let palace = usize::from(self.game.room().dungeon.to_le_bytes()[0] >> 1);
                 self.game.pack_mut().crystals |= CRYSTAL_BITS[palace];
                 self.game.scene_mut().step = 0x18;
                 self.game.scene_mut().substep = 0;
@@ -500,7 +500,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let k = self.add_ancilla(kind, limit)?;
         self.game.sounds_mut().effect_a =
             frame_support::calculate_sfx_pan(self.game, self.game.hero().x)
-                | if self.game.get_u8(at::FOLLOWER_INDICATOR) == 8 {
+                | if self.game.companion().kind == 8 {
                     0x14
                 } else {
                     0x15
@@ -508,8 +508,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.set_item_to_link(k, 0);
         self.set_step(k, 0);
         self.set_aux_timer(k, 7);
-        self.game.set_u8(at::FOLLOWER_VAR5, 1);
-        let history = usize::from(self.game.get_u8(at::FOLLOWER_VAR2));
+        self.game.companion_mut().waits = 1;
+        let history = usize::from(self.game.companion().step);
         let x = u16::from_le_bytes([
             self.game.get_u8(at::FOLLOWER_X_LO + history),
             self.game.get_u8(at::FOLLOWER_X_HI + history),
@@ -959,13 +959,12 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 }
                 let position = POSITION[j];
                 self.game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, position);
-                self.game
-                    .set_u16(at::DOOR_OPEN_CLOSED_COUNTER, u16::from(COUNTER[j]));
+                self.game.room_mut().door_counter = u16::from(COUNTER[j]);
                 if COUNTER[j] == 0x58 {
                     self.game.sounds_mut().effect_b =
                         frame_support::link_calculate_sfx_pan(self.game) | 0x1b;
                 } else if COUNTER[j] == 0x38 {
-                    let screen = usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+                    let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
                     self.game.set_u8(
                         at::SAVE_OW_EVENT_INFO + screen,
                         self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
@@ -1056,9 +1055,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
     }
 
     fn fire_rod_shot_become_skull_woods_fire(&mut self) {
-        if self.game.scene().indoors != 0
-            || self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) & 0x40 == 0
-        {
+        if self.game.scene().indoors != 0 || self.game.area().number.to_le_bytes()[0] & 0x40 == 0 {
             return;
         }
         self.set_kind(0, 0x34);
@@ -1077,7 +1074,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.set_u16(at::SKULLWOODSFIRE_VAR10, 0x100);
         self.game.set_u16(at::SKULLWOODSFIRE_VAR11, 0x98);
         self.game.set_u16(at::SKULLWOODSFIRE_VAR12, 0x98);
-        self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 2);
+        self.game.area_mut().special_entrance = 2;
         self.game.scene_mut().substep = 0;
         self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         self.set_floor(0, self.game.hero().layer);
@@ -1268,7 +1265,7 @@ mod tests {
             ctx.game.hero_mut().y = 0x540;
             let k = ctx.add_gravestone(0x24, 4).unwrap();
             assert_eq!(ctx.game.get_u16(at::BIG_ROCK_STARTING_ADDRESS), 0x99e);
-            assert_eq!(ctx.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER), 0x30);
+            assert_eq!(ctx.game.room().door_counter, 0x30);
             assert_eq!(ctx.get_x(k), 0x8f0);
             assert_eq!(ctx.get_y(k), 0x52e);
             assert_eq!(ctx.game.hero().pushes, 4);

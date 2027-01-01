@@ -542,7 +542,7 @@ mod tests {
         game.set_controller_timer(1, 31);
         game.set_controller_x_low(1, 1);
         moving_floor(&mut game, &mut hooks, 1);
-        assert_eq!(game.get_u8(at::DUNG_FLOOR_MOVE_FLAGS), 6);
+        assert_eq!(game.room().floor_moves.to_le_bytes()[0], 6);
         assert_eq!(game.controller_timer(1), 133);
         assert_eq!(game.controller_scratch_a(1), 1);
     }

@@ -858,9 +858,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_amount(amount, health);
         }
         let room = if self.game.scene().indoors != 0 {
-            self.game.get_u8(at::DUNGEON_ROOM_INDEX2)
+            self.game.room().shown.to_le_bytes()[0]
         } else {
-            self.game.get_u8(at::OVERWORLD_AREA_INDEX)
+            self.game.area().region.to_le_bytes()[0]
         };
         self.game.set_sprite_room(slot, room);
     }
@@ -1035,7 +1035,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                     && state != 0
                     && kind != props::PORTAL
                     && sprites.game.sprite(slot).room()
-                        != sprites.game.get_u8(at::OVERWORLD_AREA_INDEX)
+                        != sprites.game.area().region.to_le_bytes()[0]
                 {
                     sprites.game.set_sprite_state(slot, 0);
                 }
@@ -1044,7 +1044,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         for slot in (0..8).rev() {
             if self.game.controller_kind(slot) != 0
                 && self.game.controller_spawned_area(slot)
-                    != self.game.get_u8(at::OVERWORLD_AREA_INDEX)
+                    != self.game.area().region.to_le_bytes()[0]
             {
                 self.game.set_controller_kind(slot, 0);
             }
@@ -1126,11 +1126,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         ] {
             self.game.set_u8(address, 0);
         }
-        if !self
-            .game
-            .quest()
-            .bomb_follower(self.game.get_u8(at::FOLLOWER_INDICATOR))
-        {
+        if !self.game.quest().bomb_follower(self.game.companion().kind) {
             self.game.set_u8(at::SUPER_BOMB_INDICATOR_UNK2, 0xfe);
         }
         self.in_every_group(|sprites, _| {
@@ -1157,8 +1153,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         {
             return;
         }
-        let address =
-            at::SPRITE_WHERE_IN_ROOM + usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX2)) * 2;
+        let address = at::SPRITE_WHERE_IN_ROOM + usize::from(self.game.room().shown) * 2;
         self.game.set_u16(
             address,
             self.game.get_u16(address) | 1u16 << self.game.sprite(slot).scratch_n(),
@@ -1178,7 +1173,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.dungeon_load_single_overlord(source);
             return slot.wrapping_sub(1);
         }
-        let room = usize::from(self.game.get_u16(at::DUNGEON_ROOM_INDEX2));
+        let room = usize::from(self.game.room().shown);
         if self.game.quest().sprite_stats(kind).deflection_bits & 1 == 0
             && self.game.get_u16(at::SPRITE_WHERE_IN_ROOM + room * 2) & (1u16 << slot) != 0
         {
@@ -1230,7 +1225,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_controller_x_low(slot, xpos as u8);
         self.game.set_controller_x_high(slot, (xpos >> 8) as u8);
         self.game
-            .set_controller_spawned_area(slot, self.game.get_u8(at::OVERWORLD_AREA_INDEX));
+            .set_controller_spawned_area(slot, self.game.area().region.to_le_bytes()[0]);
         self.game.set_controller_scratch_a(slot, 0);
         self.game.set_controller_scratch_c(slot, 0);
         let start = self.game.quest().overlord_start(kind);
@@ -1257,7 +1252,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn dungeon_load_sprites(&mut self) {
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX2);
+        let room = self.game.room().shown;
         self.game
             .set_u8(at::ROOM_ORIGIN_Y_HIGH, ((room >> 3) as u8) & 0xfe);
         self.game
@@ -1299,7 +1294,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.sprite_disable_all();
         self.game.set_u16(at::SPRCOLL_X_SIZE, 0xffff);
         self.game.set_u16(at::SPRCOLL_Y_SIZE, 0xffff);
-        let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX2);
+        let room = self.game.room().shown;
         let found =
             (0..4).any(|index| self.game.get_u16(at::DUNGEON_ROOM_HISTORY + index * 2) == room);
         if !found {
@@ -1538,7 +1533,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_module_carried(&mut self, slot: usize) {
         self.game
-            .set_sprite_room(slot, self.game.get_u16(at::OVERWORLD_AREA_INDEX) as u8);
+            .set_sprite_room(slot, self.game.area().region as u8);
         if self.game.sprite(slot).unknown3() != 3 {
             if self.game.sprite(slot).main_delay() == 0 {
                 self.game.set_sprite_main_delay(
@@ -1957,10 +1952,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 let flag =
                     u16::from(ABSORB_BIG_KEY[usize::from(self.game.sprite(slot).death_action())])
                         << 8;
-                self.game.set_u16(
-                    at::DUNG_SAVEGAME_STATE_BITS,
-                    self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | flag,
-                );
+                self.game.room_mut().progress |= flag;
                 self.sprite_manually_set_death_flag_uw(slot);
             }
             14 => {
@@ -2363,7 +2355,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         if self.game.character_rules(slot).blocks_the_way {
             let address =
-                at::SAVE_OW_EVENT_INFO + usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_INDEX));
+                at::SAVE_OW_EVENT_INFO + usize::from(self.game.area().number.to_le_bytes()[0]);
             self.game.set_u8(address, self.game.get_u8(address) | 0x40);
         } else if kind == props::SCENERY {
             if self.game.sprite(slot).scratch_c() == 2 {
@@ -2500,7 +2492,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if let Some(song) = self.game.quest().song_after_death_of(
             self.game.memory(),
             kind,
-            self.game.get_u8(at::OVERWORLD_AREA_INDEX),
+            self.game.area().region.to_le_bytes()[0],
         ) {
             self.game.sounds_mut().song = song;
         }
@@ -2545,7 +2537,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_death_draw_poof(&mut self, slot: usize) {
-        if self.game.get_u8(at::DUNG_HDR_COLLISION) == 4 {
+        if self.game.room().collision == 4 {
             self.game.set_sprite_object_priority(slot, 0x30);
         }
         let mut info = PrepCelCoordsRet::default();
@@ -3490,7 +3482,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if self
             .game
             .quest()
-            .ordinary_secrets(self.game.get_u8(at::OVERWORLD_AREA_INDEX) & 0x3f)
+            .ordinary_secrets(self.game.area().region.to_le_bytes()[0] & 0x3f)
             & SLOT_MASKS[index]
             == 0
         {
@@ -3575,9 +3567,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_check_tile_collision2(&mut self, slot: usize) {
         self.game.set_sprite_wall_collision(slot, 0);
-        if (self.game.sprite(slot).flags4() as i8) < 0
-            || self.game.get_u8(at::DUNG_HDR_COLLISION) == 0
-        {
+        if (self.game.sprite(slot).flags4() as i8) < 0 || self.game.room().collision == 0 {
             self.sprite_check_tile_collision_single_layer(slot);
             return;
         }
@@ -3585,7 +3575,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             .set_u8(at::CHARACTER_TEMP, self.game.sprite(slot).floor());
         self.game.set_sprite_floor(slot, 1);
         self.sprite_check_tile_collision_single_layer(slot);
-        if self.game.get_u8(at::DUNG_HDR_COLLISION) == 4 {
+        if self.game.room().collision == 4 {
             self.game
                 .set_sprite_floor(slot, self.game.get_u8(at::CHARACTER_TEMP));
             return;
@@ -3609,9 +3599,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             }
             return;
         }
-        if (self.game.sprite(slot).flags4() as i8) < 0
-            || self.game.get_u8(at::DUNG_HDR_COLLISION) == 0
-        {
+        if (self.game.sprite(slot).flags4() as i8) < 0 || self.game.room().collision == 0 {
             let y_velocity = self.game.sprite(slot).velocity_y();
             if y_velocity != 0 {
                 self.sprite_check_for_tile_in_direction_vertical(
@@ -3668,9 +3656,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 );
             }
             0x68..=0x6b => self.sprite_apply_conveyor(slot, tile),
-            8 if self.game.get_u8(at::DUNG_HDR_COLLISION) == 4 => {
-                self.sprite_apply_conveyor(slot, 0x6a)
-            }
+            8 if self.game.room().collision == 4 => self.sprite_apply_conveyor(slot, 0x6a),
             _ => {}
         }
     }
@@ -3832,8 +3818,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_fall_adjust_position(&mut self, slot: usize) {
         self.sprite_add_xy(
             slot,
-            self.game.get_u16(at::DUNG_FLOOR_X_VEL) as i16,
-            self.game.get_u16(at::DUNG_FLOOR_Y_VEL) as i16,
+            self.game.room().floor_speed_x as i16,
+            self.game.room().floor_speed_y as i16,
         );
     }
 
@@ -3993,7 +3979,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             );
             self.game.set_controller_floor(slot, 0);
             self.game
-                .set_controller_spawned_area(slot, self.game.get_u8(at::OVERWORLD_AREA_INDEX));
+                .set_controller_spawned_area(slot, self.game.area().region.to_le_bytes()[0]);
             self.game.set_controller_scratch_a(slot, 0);
             self.game.set_controller_timer(slot, 0);
             self.game.set_controller_scratch_c(slot, 0);
@@ -4116,7 +4102,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn overworld_load_sprites(&mut self) {
-        let area = self.game.get_u16(at::OVERWORLD_AREA_INDEX);
+        let area = self.game.area().region;
         self.game.set_u16(at::SPRCOLL_X_BASE, (area & 7) << 9);
         self.game
             .set_u16(at::SPRCOLL_Y_BASE, ((area & 0x3f) >> 2 & 0x0e) << 8);
@@ -5083,7 +5069,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 if self
                     .game
                     .quest()
-                    .lightning_tiles_are_low(self.game.get_u8(at::DUNGEON_ROOM_INDEX2))
+                    .lightning_tiles_are_low(self.game.room().shown.to_le_bytes()[0])
                 {
                     0x80
                 } else {
@@ -5657,7 +5643,7 @@ mod tests {
                         game.set_sprite_kind(slot, kind);
                         game.set_sprite_state(slot, state);
                         game.set_sprite_room(slot, if room_differs { 0x35 } else { 0x34 });
-                        game.set_u8(at::OVERWORLD_AREA_INDEX, 0x34);
+                        at::put_low(0x34, &mut game.area_mut().region);
                         game.hero_mut().carries = 0xa5;
                         game.hero_mut().lift_state = 0x5a;
                         let mut expected = game.memory().clone();
@@ -5961,7 +5947,7 @@ mod tests {
         let mut bytes = GameState::filled(0x55);
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
-        sprites.game.set_u8(at::FOLLOWER_INDICATOR, 0);
+        sprites.game.companion_mut().kind = 0;
         sprites.sprite_reset_all_no_disable();
         assert_eq!(sprites.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2), 0xfe);
         assert!(
@@ -6021,7 +6007,7 @@ mod tests {
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
         sprites.game.scene_mut().indoors = 1;
-        sprites.game.set_u16(at::DUNGEON_ROOM_INDEX2, 3);
+        sprites.game.room_mut().shown = 3;
         sprites.game.set_sprite_scratch_n(12, 12);
         sprites.sprite_manually_set_death_flag_uw(12);
         assert_eq!(sprites.game.get_u16(at::SPRITE_WHERE_IN_ROOM + 6), 0x1000);
@@ -6113,7 +6099,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = LoaderHooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
-        sprites.game.set_u16(at::DUNGEON_ROOM_INDEX2, 0x0020);
+        sprites.game.room_mut().shown = 0x0020;
         sprites.dungeon_load_sprites();
         assert_eq!(sprites.game.get_u8(at::SORT_SPRITES_SETTING), 1);
         assert_eq!(sprites.game.sprite(0).state(), 8);
@@ -6122,7 +6108,7 @@ mod tests {
         assert_eq!(sprites.sprite_get_x(0), 0x0140);
         assert_eq!(sprites.sprite_get_y(0), 0x0520);
 
-        sprites.game.set_u16(at::OVERWORLD_AREA_INDEX, 0);
+        sprites.game.area_mut().region = 0;
         sprites.overworld_load_sprites();
         let page: u8 = ((0x23u8 >> 4) << 2).wrapping_add(0x45 >> 4);
         let cell: u8 = (0x45 & 0x0f) | 0x23 << 4;

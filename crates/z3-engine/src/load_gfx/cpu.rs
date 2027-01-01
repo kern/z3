@@ -64,7 +64,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn load_overworld_map_palette(&mut self) {
-        let offset = if self.read16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0 {
+        let offset = if self.memory.area().number & 0x40 != 0 {
             0x80
         } else {
             0
@@ -234,7 +234,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn load_follower_graphics(&mut self) {
-        let follower = self.memory.get_u8(at::FOLLOWER_INDICATOR);
+        let follower = self.memory.companion().kind;
         let artwork = self.memory.quest().follower_artwork(follower);
         self.decomp_spr_to_memory(at::MAP16_DECODE_TMP + 0x1be, artwork.pack);
         self.decomp_spr_to_memory(at::UNPACKED_PICTURES, 0x65);
@@ -350,13 +350,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn animate_mirror_warp(&mut self) {
-        let state = self.memory.get_u8(at::OVERWORLD_MAP_STATE);
-        self.memory
-            .set_u8(at::OVERWORLD_MAP_STATE, state.wrapping_add(1));
+        let state = self.memory.area().load_step;
+        self.memory.area_mut().load_step = state.wrapping_add(1);
         let refresh = MIRROR_WARP_REFRESH_LOAD[usize::from(state)];
         self.memory.display_mut().pending_picture_job = refresh;
         self.memory.display_mut().hold_updates = refresh;
-        let xt = if self.read16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0 {
+        let xt = if self.memory.area().number & 0x40 != 0 {
             8
         } else {
             0
@@ -369,7 +368,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                     .wrapping_add(1);
                 self.memory.set_u8(at::DUNG_STAIRS_TABLE_1 + 0x2, ctr);
                 if ctr != 32 {
-                    self.memory.set_u8(at::OVERWORLD_MAP_STATE, 0);
+                    self.memory.area_mut().load_step = 0;
                 } else {
                     self.hooks.load_warp_destination(self.memory);
                 }
@@ -427,7 +426,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 if self
                     .memory
                     .quest()
-                    .has_distant_backdrop(self.read8(at::OVERWORLD_SCREEN_INDEX))
+                    .has_distant_backdrop(self.memory.area().number.to_le_bytes()[0])
                 {
                     self.memory.display_mut().blend_layers = 1;
                 }
@@ -449,7 +448,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 self.memory.display_mut().hold_updates = 12;
             }
             10 => {
-                let screen = self.read8(at::OVERWORLD_SCREEN_INDEX);
+                let screen = self.memory.area().number.to_le_bytes()[0];
                 self.decompress_animated_overworld_tiles(
                     if self.memory.quest().is_highland(screen) {
                         0x58
@@ -459,7 +458,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 );
             }
             11 => {
-                let screen = self.read8(at::OVERWORLD_SCREEN_INDEX);
+                let screen = self.memory.area().number.to_le_bytes()[0];
                 self.memory.display_mut().blend_layers = u8::from(matches!(
                     screen,
                     0 | 0x70 | 0x40 | 0x5b | 3 | 5 | 7 | 0x43 | 0x45 | 0x47
@@ -504,7 +503,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 self.convert_planes(at::TILE_STAGING, at::UNPACKED_PICTURES, 128, false);
                 self.hooks.handle_followers_after_mirroring(self.memory);
             }
-            14 => self.memory.set_u8(at::OVERWORLD_MAP_STATE, 14),
+            14 => self.memory.area_mut().load_step = 14,
             _ => {}
         }
     }
@@ -820,7 +819,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         if self
             .memory
             .quest()
-            .white_fade_clears_backdrop(self.read16(at::OVERWORLD_SCREEN_INDEX))
+            .white_fade_clears_backdrop(self.memory.area().number)
         {
             for i in [0, 32] {
                 self.set_palette(at::AUX_PALETTE_BUFFER, i, 0);
@@ -954,10 +953,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_get_ow_bg_color(&self) -> u16 {
-        self.memory.quest().backdrop_color(
-            self.read16(at::OVERWORLD_SCREEN_INDEX),
-            self.read16(at::DUNGEON_ROOM_INDEX),
-        )
+        self.memory
+            .quest()
+            .backdrop_color(self.memory.area().number, self.memory.room().number)
     }
 
     pub fn palette_set_ow_bg_color(&mut self) {
@@ -1026,7 +1024,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let [red, green, blue] = self
             .memory
             .quest()
-            .resting_tint(self.read8(at::OVERWORLD_SCREEN_INDEX));
+            .resting_tint(self.memory.area().number.to_le_bytes()[0]);
         self.memory.display_mut().tint_red = red;
         self.memory.display_mut().tint_green = green;
         self.memory.display_mut().tint_blue = blue;
@@ -1141,7 +1139,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_load_sprite_main(&mut self) {
-        let offset = if self.read16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0 {
+        let offset = if self.memory.area().number & 0x40 != 0 {
             60
         } else {
             0
@@ -1207,7 +1205,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_misc_sprite_outdoors(&mut self) {
-        let index = if self.read16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0 {
+        let index = if self.memory.area().number & 0x40 != 0 {
             9
         } else {
             7
@@ -1516,13 +1514,13 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn overworld_load_screens_palette_set(&mut self) {
-        let screen = self.read8(at::OVERWORLD_SCREEN_INDEX);
+        let screen = self.memory.area().number.to_le_bytes()[0];
         let mut index = if self.memory.quest().is_highland(screen) {
             2
         } else {
             0
         };
-        if self.read16(at::OVERWORLD_SCREEN_INDEX) & 0x40 != 0 {
+        if self.memory.area().number & 0x40 != 0 {
             index += 1;
         }
         self.overworld_load_area_palettes_ex(index);
@@ -1560,9 +1558,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         }
         self.memory.display_mut().blend_control = 2;
         self.memory.display_mut().blend_mode = 0xb3;
-        let mut torch = self.memory.get_u8(at::DUNG_NUM_LIT_TORCHES);
-        if self.memory.get_u8(at::DUNG_WANT_LIGHTS_OUT) == 0 {
-            let property = self.memory.get_u8(at::DUNG_HDR_BG2_PROPERTIES);
+        let mut torch = self.memory.room().lit_torches;
+        if self.memory.room().is_dark == 0 {
+            let property = self.memory.room().back_layer;
             let mut color_math = match property {
                 7 => 0x32,
                 4 => 0x62,
@@ -1573,7 +1571,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 let palettes = self
                     .memory
                     .quest()
-                    .apparition_palettes(self.read16(at::DUNGEON_ROOM_INDEX));
+                    .apparition_palettes(self.memory.room().number);
                 if !palettes.is_empty() {
                     self.memory.fill_field(at::SCENE_PALETTE_SETTING, 12, 0);
                     for palette in palettes {
@@ -1865,7 +1863,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         if matches!(self.memory.scene().module, 7 | 16) {
             if self.memory.scene().indoors == 0 {
                 self.memory.sounds_mut().ambient = self.memory.get_u8(
-                    at::OVERWORLD_MUSIC + usize::from(self.read8(at::OVERWORLD_SCREEN_INDEX)),
+                    at::OVERWORLD_MUSIC + usize::from(self.memory.area().number.to_le_bytes()[0]),
                 ) >> 4;
             }
             if self.memory.sounds().next_song != 0xff {
@@ -2073,7 +2071,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn recover_peg_gfx_from_mapping(&mut self) {
-        if self.memory.get_u8(at::ORANGE_BLUE_BARRIER_STATE) != 0 {
+        if self.memory.room().barriers.to_le_bytes()[0] != 0 {
             self.dungeon_update_peg_gfx_buffer(0x180, 0);
         } else {
             self.dungeon_update_peg_gfx_buffer(0, 0x180);
@@ -2081,7 +2079,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn update_pegs_step_1(&mut self) {
-        if self.memory.get_u8(at::ORANGE_BLUE_BARRIER_STATE) != 0 {
+        if self.memory.room().barriers.to_le_bytes()[0] != 0 {
             self.dungeon_update_peg_gfx_buffer(0x80, 0x100);
         } else {
             self.dungeon_update_peg_gfx_buffer(0x100, 0x80);
@@ -2089,7 +2087,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn update_pegs_step_2(&mut self) {
-        if self.memory.get_u8(at::ORANGE_BLUE_BARRIER_STATE) != 0 {
+        if self.memory.room().barriers.to_le_bytes()[0] != 0 {
             self.dungeon_update_peg_gfx_buffer(0x100, 0x80);
         } else {
             self.dungeon_update_peg_gfx_buffer(0x80, 0x100);

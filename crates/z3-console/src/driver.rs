@@ -36,7 +36,7 @@ where
     ) -> Result<(), PublishError> {
         let mut sound = crate::audio::SoundAdapter {
             runtime: self.audio,
-            area: game.get_u16(at::OVERWORLD_AREA_INDEX) as u8,
+            area: game.area().region as u8,
             entrance: u16::from(game.get_u8(at::WHICH_ENTRANCE)),
             load_pcm_track: &mut self.load_pcm_track,
         };

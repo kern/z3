@@ -452,7 +452,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         }
         self.draw_nxn(hud_xy(22, 22), &LABELS[..8], 8, 1);
         self.draw_nxn(hud_xy(22, 26), &LABELS[8..], 8, 1);
-        let palace = self.game.get_u16(at::CUR_PALACE_INDEX_X2);
+        let palace = self.game.room().dungeon;
         if palace == 0xff {
             for x in 22..30 {
                 self.menu_set(hud_xy(x, 26), 0x24f5);
@@ -713,7 +713,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn check_palace_item_possession(&self) -> bool {
-        let dungeon = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1);
+        let dungeon = usize::from(self.game.room().dungeon >> 1);
         self.game
             .quest()
             .has_dungeon_treasure(self.game.memory(), dungeon)
@@ -746,7 +746,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.set_tile(0x134 / 2, 0x251f);
         self.set_tile(0x132 / 2, 0x2520);
         self.set_tile(0xf4 / 2, 0x250f);
-        let floor = self.game.get_u8(at::DUNG_CUR_FLOOR);
+        let floor = self.game.room().floor;
         let (k, j) = if (floor as i8) < 0 {
             self.game.sounds_mut().ambient = 5;
             (1, usize::from(floor ^ 0xff))
@@ -755,7 +755,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
                 && self
                     .game
                     .quest()
-                    .rain_is_muffled_indoors(self.game.get_u16(at::DUNGEON_ROOM_INDEX))
+                    .rain_is_muffled_indoors(self.game.room().number)
                 && self.game.quest().is_raining(self.game.memory())
             {
                 self.game.sounds_mut().ambient = 3;
@@ -811,7 +811,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn refill_logic(&mut self) {
-        if self.game.get_u8(at::OVERWORLD_MAP_STATE) != 0 {
+        if self.game.area().load_step != 0 {
             return;
         }
         self.refill_magic_counter();
@@ -968,12 +968,12 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.search_for_equipped_item();
         self.update_hud();
         self.rebuild();
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
     }
 
     pub fn run_module(&mut self) {
         self.increment(at::HUD_FRAME);
-        match self.game.get_u8(at::OVERWORLD_MAP_STATE) {
+        match self.game.area().load_step {
             0 => self.clear_tilemap(),
             1 => self.init_menu(),
             2 => self.bring_menu_down(),
@@ -998,7 +998,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.game.sounds_mut().effect_b = 17;
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
-        self.increment(at::OVERWORLD_MAP_STATE);
+        at::count(&mut self.game.area_mut().load_step);
     }
 
     pub fn init_menu(&mut self) {
@@ -1025,14 +1025,14 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 16);
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
-        self.increment(at::OVERWORLD_MAP_STATE);
+        at::count(&mut self.game.area_mut().load_step);
     }
 
     pub fn bring_menu_down(&mut self) {
         let y = self.game.camera().text_y.wrapping_sub(8);
         self.game.camera_mut().text_y = y;
         if y == 0xff18 {
-            self.increment(at::OVERWORLD_MAP_STATE);
+            at::count(&mut self.game.area_mut().load_step);
         }
     }
 
@@ -1041,16 +1041,13 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             self.game.display_mut().pending_picture_job = 1;
             self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
             self.draw_selected_y_button_item();
-            self.game.set_u8(
-                at::OVERWORLD_MAP_STATE,
-                if self.game.get_u8(at::HUD_CUR_ITEM) == 16 {
-                    10
-                } else {
-                    4
-                },
-            );
+            self.game.area_mut().load_step = if self.game.get_u8(at::HUD_CUR_ITEM) == 16 {
+                10
+            } else {
+                4
+            };
         } else if self.game.buttons().pressed != 0 {
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 5);
+            self.game.area_mut().load_step = 5;
         }
     }
 
@@ -1086,7 +1083,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         }
         let filtered = self.game.buttons().pressed;
         if filtered & JOY_START != 0 {
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 5);
+            self.game.area_mut().load_step = 5;
             self.game.sounds_mut().effect_b = 18;
             return;
         }
@@ -1135,14 +1132,14 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.draw_y_button_items();
         self.draw_selected_y_button_item();
         if self.game.get_u8(at::HUD_CUR_ITEM) == 16 {
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 7);
+            self.game.area_mut().load_step = 7;
         }
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
     }
 
     pub fn update_hud(&mut self) {
-        self.increment(at::OVERWORLD_MAP_STATE);
+        at::count(&mut self.game.area_mut().load_step);
         self.rebuild();
         self.update_equipped_item();
     }
@@ -1174,7 +1171,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             return;
         }
         self.rebuild();
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+        self.game.area_mut().load_step = 0;
         self.game.scene_mut().step = 0;
         self.game.scene_mut().module = self.game.scene().interrupted;
         // The C source tests `submodule_index` immediately after clearing it,
@@ -1190,7 +1187,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
 
     pub fn goto_bottle_menu(&mut self) {
         self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 0);
-        self.increment(at::OVERWORLD_MAP_STATE);
+        at::count(&mut self.game.area_mut().load_step);
     }
 
     pub fn init_bottle_menu(&mut self) {
@@ -1201,7 +1198,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         let next = row + 1;
         self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, next);
         if next == 19 {
-            self.increment(at::OVERWORLD_MAP_STATE);
+            at::count(&mut self.game.area_mut().load_step);
             self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 17);
         }
         self.game.display_mut().pending_picture_job = 1;
@@ -1225,7 +1222,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         let row = self.game.get_u8(at::BOTTLE_MENU_EXPAND_ROW).wrapping_sub(1);
         self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, row);
         if (row as i8) < 0 {
-            self.increment(at::OVERWORLD_MAP_STATE);
+            at::count(&mut self.game.area_mut().load_step);
         }
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
@@ -1236,7 +1233,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         let input = self.game.buttons().pressed;
         if input & JOY_START != 0 {
             self.game.sounds_mut().effect_b = 18;
-            self.game.set_u8(at::OVERWORLD_MAP_STATE, 5);
+            self.game.area_mut().load_step = 5;
         } else if input & (JOY_LEFT | JOY_RIGHT) != 0 {
             let mut item = self.game.get_u8(at::HUD_CUR_ITEM);
             if input & JOY_LEFT != 0 {
@@ -1249,7 +1246,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             self.game.sounds_mut().effect_b = 32;
             self.draw_y_button_items();
             self.draw_selected_y_button_item();
-            self.increment(at::OVERWORLD_MAP_STATE);
+            at::count(&mut self.game.area_mut().load_step);
             self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 0);
             return;
         }
@@ -1282,7 +1279,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         }
         self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, row + 1);
         if row + 1 == 19 {
-            self.increment(at::OVERWORLD_MAP_STATE);
+            at::count(&mut self.game.area_mut().load_step);
         }
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
@@ -1291,7 +1288,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     pub fn restore_normal_menu(&mut self) {
         self.draw_progress_icons();
         self.draw_equipment_box();
-        self.game.set_u8(at::OVERWORLD_MAP_STATE, 4);
+        self.game.area_mut().load_step = 4;
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
     }
@@ -1350,14 +1347,14 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
 
     pub fn restore_torch_background(&mut self) {
         if self.game.pack().lamp == 0
-            || self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) == 0
-            || self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) != 0
-            || self.game.get_u8(at::DUNG_NUM_LIT_TORCHES) != 0
+            || self.game.room().is_dark == 0
+            || self.game.room().needs_lamp != 0
+            || self.game.room().lit_torches != 0
         {
             return;
         }
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 1);
-        if self.game.get_u8(at::DUNG_HDR_BG2_PROPERTIES) != 2 {
+        self.game.room_mut().needs_lamp = 1;
+        if self.game.room().back_layer != 2 {
             self.game.display_mut().blend_layers = 1;
         }
     }

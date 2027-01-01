@@ -1,7 +1,7 @@
 //! Shared parts of `c/src/misc.c`: loading, torches, sounds, victories, receipts.
 //!
 //! Operations owned by other modules are exposed through [`MiscHooks`].
-use crate::fields::{self as at, Field};
+use crate::fields::{self as at};
 pub use crate::frame_support::{
     ancilla_sfx2_near, ancilla_sfx3_near, calculate_sfx_pan, calculate_sfx_pan_arbitrary,
     get_random_number, link_calculate_sfx_pan, main_show_text_message, refresh_prepare_sprites,
@@ -232,14 +232,13 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
         r.set_u8(at::TORCH_ATTRIBUTE, 0);
         return;
     }
-    let room = u16::from(r.get_u8(at::DUNGEON_ROOM_INDEX));
+    let room = u16::from(r.room().number.to_le_bytes()[0]);
     let timer = if r.quest().is_final_arena(room) {
         0x80
     } else {
         0xc0
     };
-    let i =
-        usize::from(selector & 0xf) + usize::from(r.get_u16(at::DUNG_INDEX_OF_TORCHES_START) >> 1);
+    let i = usize::from(selector & 0xf) + usize::from(r.room().torches_start >> 1);
     let opos = usize::from(r.get_u16(at::DUNG_OBJECT_POS_IN_OBJDATA + i * 2));
     let mut tilemap = r.get_u16(at::DUNG_OBJECT_TILEMAP_POS + i * 2);
     if tilemap & 0x8000 != 0 {
@@ -257,9 +256,9 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
     let pan = calculate_sfx_pan_arbitrary(r, ((x & 0x7f) * 2) as u8);
     r.sounds_mut().effect_a = 42 | pan;
     r.display_mut().pending_tile_edits = 1;
-    if r.get_u8(at::DUNG_WANT_LIGHTS_OUT) != 0 {
-        let old = r.get_u8(at::DUNG_NUM_LIT_TORCHES);
-        r.set_u8(at::DUNG_NUM_LIT_TORCHES, old.wrapping_add(1));
+    if r.room().is_dark != 0 {
+        let old = r.room().lit_torches;
+        r.room_mut().lit_torches = old.wrapping_add(1);
         if old < 3 {
             r.display_mut().blend_layers = 0;
             r.set_u8(
@@ -298,7 +297,7 @@ pub fn load_dungeon_room_rebuild_hud<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut
 
 pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::EnableForceBlank);
-    r.set_u8(at::OVERWORLD_MAP_STATE, 0);
+    r.area_mut().load_step = 0;
     r.set_u8(at::DUNG_UNK6, 0);
     for a in [
         at::FOLLOWER_MARK,
@@ -339,7 +338,7 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
             hooks.call(r, call);
         }
         r.set_u8(at::DEATH_VAR5, 0);
-        r.set_u16(at::DUNGEON_ROOM_INDEX, r.quest().second_world_room());
+        r.room_mut().number = r.quest().second_world_room();
         r.scene_mut().module = 8;
         r.scene_mut().step = 0;
         r.scene_mut().substep = 0;
@@ -363,12 +362,12 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
 
 pub fn boss_victory_heal<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if !hooks.refill_magic(r) {
-        inc8(r, at::OVERWORLD_MAP_STATE);
+        at::count(&mut r.area_mut().load_step);
     }
     if !hooks.refill_health(r) {
-        inc8(r, at::OVERWORLD_MAP_STATE);
+        at::count(&mut r.area_mut().load_step);
     }
-    if r.get_u8(at::OVERWORLD_MAP_STATE) == 0 {
+    if r.area().load_step == 0 {
         r.hero_mut().tool_buttons &= !0x40;
         hooks.call(r, MiscCall::DungeonResetTorchAndPlayer);
         r.hero_mut().facing = 2;
@@ -378,7 +377,7 @@ pub fn boss_victory_heal<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         r.scene_mut().substep = 16;
         r.hero_mut().is_held = r.hero().is_held.wrapping_add(1);
     }
-    r.set_u8(at::OVERWORLD_MAP_STATE, 0);
+    r.area_mut().load_step = 0;
     hooks.call(r, MiscCall::HudRefillLogic);
 }
 
@@ -515,7 +514,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
             hooks.call(r, MiscCall::RefreshIcon);
         }
         if is_prize {
-            inc8(r, at::OVERWORLD_MAP_STATE);
+            at::count(&mut r.area_mut().load_step);
         }
         if prize == Celebration::GrandPrize {
             drop_everything(r, hooks);
@@ -525,7 +524,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
             r.set_inventory_byte(p, 1);
         }
     } else if matches!(j, 0x25 | 0x32 | 0x33) {
-        let shift = r.get_u8(at::CUR_PALACE_INDEX_X2) >> 1;
+        let shift = r.room().dungeon.to_le_bytes()[0] >> 1;
         // C does this with 32 bits. Outside every palace the shift is larger, for
         // which C has no rule; processors use its lowest five bits.
         let bit = 0x8000_u32.wrapping_shr(u32::from(shift)) as u16;
@@ -722,10 +721,6 @@ pub fn wallmaster_send_player_to_last_entrance<H: MiscHooks>(r: &mut Game<'_>, h
     r.scene_mut().step = 0;
     r.display_mut().pending_map_stripes = 0;
     hooks.call(r, MiscCall::ResetAfterDeath(17));
-}
-
-fn inc8(r: &mut Game<'_>, address: Field) {
-    r.set_u8(address, r.get_u8(address).wrapping_add(1));
 }
 
 /// Addresses for the frozen receipt code below.

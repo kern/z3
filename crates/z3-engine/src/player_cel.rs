@@ -1068,7 +1068,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     let submodule = game.scene().step;
     if submodule == 18 || submodule == 19 {
         let mut t = if submodule == 18 { 0 } else { 12 };
-        if game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+        if game.room().stairs & 4 != 0 {
             t += 6;
         }
         let anim = game.hero().pose_step;
@@ -1099,7 +1099,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
             game.get_u16(at::CEL_PRIORITY_VALUE),
         );
     }
-    game.set_u8(at::INDEX_OF_INTERACTING_TILE, rt);
+    at::put_low(rt, &mut game.ground_mut().number);
     let dir = usize::from(game.hero().facing >> 1);
     let r2 = usize::from(kPlayerCelOtherOffs[dir * 40 + usize::from(yt)]) + usize::from(rt);
     let mut r4loc = usize::from(kPlayerCelSpriteLocs[r2]);
@@ -1176,7 +1176,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if moving_on_stairs {
         if !matches!(game.hero().facing, 4 | 6) {
             rt = kPlayerCel_Tab1[usize::from(game.hero().pose_step)] as u8;
-            yt = if game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+            yt = if game.room().stairs & 4 != 0 {
                 0x1a
             } else {
                 0x19
@@ -1340,7 +1340,7 @@ fn draw_extra_body_parts(
         return;
     };
     let j = usize::from(kPlayerCel_Tab6[xt + usize::from(game.hero().facing >> 1) * 7])
-        + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE));
+        + usize::from(game.ground().number.to_le_bytes()[0]);
     game.set_u16(at::SCRATCH_C, j as u16);
     let z = visible_z(game);
     let sort = usize::from(game.get_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER));
@@ -1411,12 +1411,12 @@ fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swor
         kDrawSword_y[usize::from(
             kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
                 + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
-        ) + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE))],
+        ) + usize::from(game.ground().number.to_le_bytes()[0])],
     );
     let r2 = usize::from(
         kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
             + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
-    ) + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE));
+    ) + usize::from(game.ground().number.to_le_bytes()[0]);
     let mut ox = add_i8(x, kDrawSword_x[r2]);
     let held = game.hero().item_in_hand;
     if if held & 2 != 0 {
@@ -1474,7 +1474,7 @@ fn draw_shield(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swo
     let r2 = usize::from(
         kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
             + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
-    ) + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE));
+    ) + usize::from(game.ground().number.to_le_bytes()[0]);
     let mut oy = add_i8(
         y.wrapping_sub(1).wrapping_sub(visible_z(game)),
         kShieldStuff_y[r2],

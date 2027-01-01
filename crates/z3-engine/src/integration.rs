@@ -1137,13 +1137,13 @@ fn dispatch_overworld_submodule<S: GameServices>(
                 game.hero_mut().blinks_for = 144;
                 call!(game, C::ReloadPreviouslyLoadedSheets);
                 game.display_mut().raster_effects = 0x80;
-                game.sounds_mut().ambient = game.get_u8(
-                    at::OVERWORLD_MUSIC + usize::from(game.get_u8(at::OVERWORLD_SCREEN_INDEX)),
-                ) >> 4;
+                game.sounds_mut().ambient = game
+                    .get_u8(at::OVERWORLD_MUSIC + usize::from(game.area().number.to_le_bytes()[0]))
+                    >> 4;
                 game.sounds_mut().song = crate::overworld::world_song(game);
                 game.scene_mut().step = 0;
                 game.scene_mut().substep = 0;
-                game.set_u8(at::OVERWORLD_MAP_STATE, 0);
+                game.area_mut().load_step = 0;
                 game.display_mut().hold_updates = 0;
             } else if game.scene().substep == 5 {
                 game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
@@ -1158,7 +1158,7 @@ fn dispatch_overworld_submodule<S: GameServices>(
                 game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
                 game.set_u8(at::HUD_PALETTE, 0);
                 call!(game, C::FindPartnerWhirlpoolExit);
-                game.set_u8(at::DUNG_DRAW_WIDTH_INDICATOR, 0);
+                at::put_low(0, &mut game.room_mut().object_width);
                 overworld::overworld_load_overlays2(game, assets);
                 game.scene_mut().step = game.scene().step.wrapping_sub(1);
                 game.display_mut().pending_picture_job = 12;
@@ -1305,10 +1305,7 @@ impl<S: GameServices> GameLoop<'_, '_, '_, S> {
                         game.display_mut().brightness = 0;
                         game.display_mut().hold_updates =
                             game.display().hold_updates.wrapping_add(1);
-                        game.set_u8(
-                            at::OVERWORLD_MAP_STATE,
-                            game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-                        );
+                        game.area_mut().load_step = game.area().load_step.wrapping_add(1);
                     }
                     NativeHostAction::TransferMode7Characters => {
                         let map_graphics = self.overworld_assets.bytes(66);
@@ -1335,7 +1332,7 @@ impl<S: GameServices> GameLoop<'_, '_, '_, S> {
         self.services.set_soundtrack(
             self.audio.soundtrack(),
             game.sounds().playing,
-            game.get_u16(at::OVERWORLD_AREA_INDEX) as u8,
+            game.area().region as u8,
             u16::from(game.get_u8(at::WHICH_ENTRANCE)),
         );
         {

@@ -282,8 +282,8 @@ pub fn do_updates(
                 "map stream {bg}: length={:04x} first={:02x?} room={:04x} mapstate={:02x}",
                 game.get_u16(at::TILE_EDITS_LENGTH),
                 &source[..source.len().min(8)],
-                game.get_u16(at::DUNGEON_ROOM_INDEX),
-                game.get_u8(at::OVERWORLD_MAP_STATE)
+                game.room().number,
+                game.area().load_step
             );
             return Err(error);
         }

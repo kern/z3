@@ -274,8 +274,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     pub fn dungeon_load_and_draw_entrance_room(&mut self, a: u8) {
         self.game.set_u8(at::WHICH_ENTRANCE, a);
         self.runtime.dungeon_load_entrance(self.game);
-        self.game.set_u8(at::DUNG_NUM_LIT_TORCHES, 0);
-        self.game.set_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN, 0);
+        self.game.room_mut().lit_torches = 0;
+        self.game.room_mut().needs_lamp = 0;
         self.runtime.dungeon_load_and_draw_room(self.game);
         self.runtime
             .dungeon_reset_torch_background_and_player(self.game);
