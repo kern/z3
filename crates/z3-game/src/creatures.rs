@@ -24,11 +24,11 @@ use crate::scene_data::Rescue;
 use crate::story_state::StoryAccess;
 use z3_engine::characters::sprite::Sprite;
 use z3_engine::drawing::cel::CelEnt;
-use z3_kit::natives::Mind;
 use z3_kit::natives::gifts::{Player, Secret, Tune};
 use z3_kit::natives::ponds::{Pond, WellSays};
 use z3_kit::natives::trades::{Offer, Smith, SmithSays, Smithy};
 use z3_kit::natives::trails;
+use z3_kit::natives::{Cover, Mind};
 
 pub const DASH_TREE_TOP_CHAR_FLAGS: [u16; 16] = [
     0x3100, 0x3102, 0x7102, 0x7100, 0x3120, 0x3122, 0x7122, 0x7120, 0x3104, 0x3106, 0x7106, 0x7104,
@@ -638,9 +638,7 @@ impl<R: CreaturesRuntime> Creatures<'_, '_, R> {
         Mind::new(self.game, self.runtime).fish(
             k,
             &mut |mind, k| CreaturesRuntime::spawn_small_splash(mind.host, mind.game, k),
-            &mut |mind, source, kind| {
-                CreaturesRuntime::spawn_dynamic(mind.host, mind.game, source, kind)
-            },
+            &mut |mind, source| CreaturesRuntime::spawn_dynamic(mind.host, mind.game, source, 0xdb),
             &mut |mind, slot| CreaturesRuntime::set_spawned_coordinates(mind.host, mind.game, slot),
         );
     }

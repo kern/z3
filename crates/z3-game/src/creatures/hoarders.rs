@@ -13,14 +13,19 @@ impl<R: CreaturesRuntime> Creatures<'_, '_, R> {
 
     pub fn sprite_hoarder_covered(&mut self, k: usize) {
         self.covered_rupee_crab_draw(k);
+        let kind = self.game.sprite(k).kind();
+        let cover = Cover {
+            is_heavy: kind == 0x3e,
+            breaks_as: if kind == 0x17 { 2 } else { 1 },
+            thrown: 0xec,
+        };
         Mind::new(self.game, self.runtime).hoarder_hidden(
             k,
+            cover,
             &mut |mind, k| {
                 CreaturesRuntime::direction_to_face_link_with_differences(mind.host, mind.game, k)
             },
-            &mut |mind, source, kind| {
-                CreaturesRuntime::spawn_dynamic(mind.host, mind.game, source, kind)
-            },
+            &mut |mind, source| CreaturesRuntime::spawn_dynamic(mind.host, mind.game, source, 0x3e),
             &mut |mind, slot| CreaturesRuntime::set_spawned_coordinates(mind.host, mind.game, slot),
         );
     }
@@ -29,6 +34,7 @@ impl<R: CreaturesRuntime> Creatures<'_, '_, R> {
         self.runtime.draw_single_large(self.game, k);
         Mind::new(self.game, self.runtime).hoarder(
             k,
+            [0xd9, 0xdb],
             &mut |mind, source, kind, slot| {
                 CreaturesRuntime::spawn_dynamic_ex(mind.host, mind.game, source, kind, slot)
             },

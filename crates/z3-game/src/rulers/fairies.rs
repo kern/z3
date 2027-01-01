@@ -164,9 +164,7 @@ impl<R: RulersRuntime> Rulers<'_, '_, R> {
         Mind::new(self.game, self.runtime).big_fairy(
             k,
             &mut |mind, k| Rulers::of(mind).faerie_cloud_draw(k),
-            &mut |mind, source, kind| {
-                RulersRuntime::spawn_dynamic(mind.host, mind.game, source, kind)
-            },
+            &mut |mind, source| RulersRuntime::spawn_dynamic(mind.host, mind.game, source, 0xc8),
             &mut |mind, slot| RulersRuntime::set_spawned_coordinates(mind.host, mind.game, slot),
         );
     }

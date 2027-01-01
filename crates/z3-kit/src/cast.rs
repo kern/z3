@@ -24,7 +24,9 @@ use crate::folk;
 use crate::gear::{self, Gear};
 use crate::habits::{self, Area, STAGE, chance, live, speed_of, throw_ahead, throw_in_line};
 use crate::natives::orbit::swing;
+use crate::natives::{Native, Thrower};
 use crate::partner::Partner;
+use crate::rulers::Ruler;
 use crate::sheet::{FLASHES, flashing, picture};
 use crate::sounds;
 use crate::stage::{self, Body, Host, middle_of_character as middle, tile_of, toward, turns};
@@ -59,6 +61,12 @@ pub enum Act {
     Loose,
     /// Hops after the hero, at a speed.
     Hop(u8),
+    /// Lives as one of the natives who need nothing else.
+    Like(Native),
+    /// The same for one who throws something.
+    Throws(Thrower, What),
+    /// Rules a dungeon.
+    Rule(Ruler),
     /// What the quest makes of the natives and the moves in
     /// [`rulers`](crate::rulers).
     Own,
@@ -590,6 +598,13 @@ impl Actor {
                 live(host, game, slot, |mind| mind.slime(slot, speed));
                 return Some(Look::pose((turns(game.memory()) / 12 % 2) as u8));
             }
+            Act::Like(native) => live(host, game, slot, |mind| mind.lives_as(slot, native)),
+            Act::Throws(thrower, what) => live(host, game, slot, |mind| {
+                mind.throws_as(slot, thrower, &mut |mind, slot| {
+                    throw_ahead(mind.game, slot, what);
+                });
+            }),
+            Act::Rule(ruler) => return ruler.run(host, game, self),
             Act::Own | Act::Talk(_) | Act::Join(..) | Act::Find(_) => {}
         }
         None
@@ -800,17 +815,17 @@ impl Cast {
         }
     }
 
-    /// For a hero with weapons, and dungeons whose rooms keep everyone inside.
+    /// For a hero with weapons, and perhaps dungeons whose rooms keep everyone inside.
     #[must_use]
     pub const fn armed(
         kinds: &'static [Kind],
         gear: &'static Gear,
-        dungeons: &'static Dungeons,
+        dungeons: Option<&'static Dungeons>,
     ) -> Self {
         Self {
             kinds,
             gear: Some(gear),
-            dungeons: Some(dungeons),
+            dungeons,
             sword: 1,
             pictures: OnceLock::new(),
         }
@@ -981,6 +996,9 @@ impl Cast {
         if self.get(sprite.kind()).is_some_and(Kind::is_trap) {
             game.set_sprite_scratch_a(slot, x);
             game.set_sprite_scratch_c(slot, y);
+        }
+        if let Some(Act::Like(native)) = self.get(game.sprite(slot).kind()).map(|kind| kind.act) {
+            native.begins(game, slot);
         }
         let state = game.memory();
         let tile = tile_of(middle(state.character_place(slot)));

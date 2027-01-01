@@ -130,7 +130,8 @@ impl<R: CreaturesRuntime> Creatures<'_, '_, R> {
     }
 
     pub fn sprite_absorbable_main(&mut self, k: usize) {
-        Mind::new(self.game, self.runtime).pickup(k, &mut |mind, k| {
+        let clinks = self.game.sprite(k).kind() >= 0xe4;
+        Mind::new(self.game, self.runtime).pickup(k, clinks, &mut |mind, k| {
             CreaturesRuntime::spawn_small_splash(mind.host, mind.game, k)
         });
     }

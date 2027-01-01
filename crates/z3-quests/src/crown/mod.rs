@@ -6,7 +6,6 @@ mod cast;
 mod dungeon;
 mod hero;
 mod maps;
-mod rulers;
 mod talk;
 #[cfg(test)]
 mod tests;
@@ -23,11 +22,11 @@ use dungeon::DUNGEONS;
 use world::ISLAND;
 
 use z3_kit::adventure::{Adventure, Below};
-use z3_kit::cast::{Actor, Kind, Look};
+use z3_kit::cast::Kind;
 use z3_kit::gear;
 use z3_kit::guide::Guide;
 use z3_kit::sounds;
-use z3_kit::stage::{self, Beginning, Host, middle_of, standing_on, turns};
+use z3_kit::stage::{self, Beginning, middle_of, standing_on, turns};
 use z3_kit::tale::{Tale, Told};
 
 /// The numbers that the quest keeps.
@@ -119,9 +118,6 @@ pub struct HollowCrown;
 impl Tale for HollowCrown {
     fn adventure() -> &'static Adventure {
         &ADVENTURE
-    }
-    fn act(host: &mut Host<'_, Scenes>, game: &mut Game<'_>, actor: &Actor) -> Option<Look> {
-        rulers::run(host, game, actor)
     }
     fn run(game: &mut Game<'_>) {
         ISLAND.run(game);

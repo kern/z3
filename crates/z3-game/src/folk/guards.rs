@@ -1226,8 +1226,14 @@ impl<R: FolkRuntime> Folk<'_, '_, R> {
     }
 
     pub fn sprite_bush_guard_main(&mut self, slot: usize) {
+        let row = if self.game.sprite(slot).kind() == 0x49 {
+            32
+        } else {
+            0
+        };
         Mind::new(self.game, self.runtime).bush_guard(
             slot,
+            row,
             &mut |mind, slot| Folk::of(mind).bush_guard_spawn_foliage(slot),
             &mut |mind, slot, graphics| Folk::of(mind).bush_guard_retreat(slot, graphics),
             &mut |mind, slot| Folk::of(mind).guard_launch_projectile(slot),

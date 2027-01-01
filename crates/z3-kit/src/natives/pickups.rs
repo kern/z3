@@ -4,10 +4,12 @@ use z3_engine::characters::sprite_state::SpriteField;
 use z3_engine::state::numbers::Amount;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
-    /// Lies there, blinks and vanishes, or is taken.
+    /// Lies there, blinks and vanishes, or is taken. Something that `clinks` is
+    /// heard when it falls on a floor indoors.
     pub fn pickup(
         &mut self,
         k: usize,
+        clinks: bool,
         splashes: &mut impl FnMut(&mut Self, usize) -> Option<usize>,
     ) {
         if self.return_if_inactive(k) {
@@ -53,7 +55,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         self.set_sprite_x(j, x);
                         self.set_sprite_y(j, y);
                     }
-                } else if self.game.sprite(k).kind() >= 0xe4 && self.game.scene().indoors != 0 {
+                } else if clinks && self.game.scene().indoors != 0 {
                     self.sfx2(k, 5);
                 }
             }

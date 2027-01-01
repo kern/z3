@@ -7,12 +7,13 @@ use z3_kit::adventure::Adventure;
 use z3_kit::cast::{Act, Cast, Guard, Kind, Lift, Rank, Size, kind, person};
 use z3_kit::dungeon::{fact as kept, show_way_out};
 use z3_kit::partner::Partner;
+use z3_kit::rulers::{ASLEEP, HEAP, Ruler};
 use z3_kit::stage::tile_of;
 use z3_kit::things::{self, What};
 
 use super::dungeon::DUNGEONS;
 use super::hero::GEAR;
-use super::{fact, rulers, talk, words};
+use super::{fact, talk, words};
 
 const fn strong(kind: Kind, title: &'static str) -> Kind {
     Kind {
@@ -47,23 +48,41 @@ const KINDS: &[Kind] = &[
     kind(b'l', "loose-tile", 16, (1, 1), Act::Loose),
     kind(b'w', "wizard", 16, (6, 1), Act::Phantom),
     Kind {
-        guard: Guard::HardIn(rulers::ASLEEP),
+        guard: Guard::HardIn(ASLEEP),
         ..strong(
-            kind(b'Y', "cyclops", 22, (28, 1), Act::Own),
+            kind(
+                b'Y',
+                "cyclops",
+                22,
+                (28, 1),
+                Act::Rule(Ruler::Warden(What::Spell)),
+            ),
             "One-Eyed Warden",
         )
     },
     Kind {
-        guard: Guard::BareIn(rulers::HEAP),
+        guard: Guard::BareIn(HEAP),
         ..strong(
-            kind(b'O', "bonelord", 24, (32, 1), Act::Own),
+            kind(
+                b'O',
+                "bonelord",
+                24,
+                (32, 1),
+                Act::Rule(Ruler::Captain(What::Star)),
+            ),
             "Bone Captain",
         )
     },
     Kind {
         lift: Lift::Ground,
         ..ruler(
-            kind(b'M', "moth", 28, (48, 1), Act::Own),
+            kind(
+                b'M',
+                "moth",
+                28,
+                (48, 1),
+                Act::Rule(Ruler::Moth(What::Fire, [5, 8])),
+            ),
             "Ember Moth",
             (0, 0, 0),
         )
@@ -72,7 +91,13 @@ const KINDS: &[Kind] = &[
         guard: Guard::Hard,
         chill: 60,
         ..ruler(
-            kind(b'I', "eye", 28, (72, 1), Act::Own),
+            kind(
+                b'I',
+                "eye",
+                28,
+                (72, 1),
+                Act::Rule(Ruler::Eye(What::Star, [(3, 120), (6, 90)])),
+            ),
             "Winter Eye",
             (6, 4, 9),
         )
@@ -84,7 +109,13 @@ const KINDS: &[Kind] = &[
         guard: Guard::Mask(3),
         chill: 20,
         ..ruler(
-            kind(b'D', "beast", 44, (80, 2), Act::Own),
+            kind(
+                b'D',
+                "beast",
+                44,
+                (80, 2),
+                Act::Rule(Ruler::Beast(What::Fire)),
+            ),
             "Masked Guardian",
             (0, 0, 0),
         )
@@ -93,7 +124,13 @@ const KINDS: &[Kind] = &[
     Kind {
         chill: 0,
         ..ruler(
-            kind(b'K', "king", 26, (130, 2), Act::Own),
+            kind(
+                b'K',
+                "king",
+                26,
+                (130, 2),
+                Act::Rule(Ruler::King([What::Fire, What::Star], What::Spell)),
+            ),
             "The Hollow King",
             (4, 3, 6),
         )
@@ -119,7 +156,7 @@ pub const STRAY: u8 = b'7';
 /// A penguin far from home, in colors of its own.
 pub static PIP: Partner = Partner::new(("penguin", 2), &Gait::LOOKS_LEFT, fact::PIP);
 
-pub static CAST: Cast = Cast::armed(KINDS, &GEAR, &DUNGEONS);
+pub static CAST: Cast = Cast::armed(KINDS, &GEAR, Some(&DUNGEONS));
 
 /// A ruler fell, and leaves what the story needs.
 pub fn on_ruler_fallen(state: &mut GameState, ruler: &Kind, place: WidePlace) {
