@@ -1040,21 +1040,18 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
     }
     fn sprite_check_if_screen_is_clear(&self, game: &Game<'_>) -> bool {
         (0..16).all(|i| {
-            let x = u16::from(game.get_u8(at::SPRITE_X_LO + i))
-                | u16::from(game.get_u8(at::SPRITE_X_HI + i)) << 8;
-            let y = u16::from(game.get_u8(at::SPRITE_Y_LO + i))
-                | u16::from(game.get_u8(at::SPRITE_Y_HI + i)) << 8;
-            game.get_u8(at::SPRITE_STATE + i) == 0
-                || game.get_u8(at::SPRITE_FLAGS4 + i) & 0x40 != 0
+            let x = game.sprite(i).x();
+            let y = game.sprite(i).y();
+            game.sprite(i).state() == 0
+                || game.sprite(i).flags4() & 0x40 != 0
                 || x.wrapping_sub(game.get_u16(at::BACK_SCROLL_X)) >= 256
                 || y.wrapping_sub(game.get_u16(at::BACK_SCROLL_Y)) >= 256
         }) && game.controllers().room_clear()
             && !crate::sprite::blocks_other_groups(game, true)
     }
     fn sprite_check_if_room_is_clear(&self, game: &Game<'_>) -> bool {
-        (0..16).all(|i| {
-            game.get_u8(at::SPRITE_STATE + i) == 0 || game.get_u8(at::SPRITE_FLAGS4 + i) & 0x40 != 0
-        }) && game.controllers().room_clear()
+        (0..16).all(|i| game.sprite(i).state() == 0 || game.sprite(i).flags4() & 0x40 != 0)
+            && game.controllers().room_clear()
             && !crate::sprite::blocks_other_groups(game, false)
     }
     fn load_overworld_songs(&mut self, game: &mut Game<'_>) {
@@ -1100,19 +1097,19 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         const T2: [i16; 4] = [52, -2, 56, 6];
         const T3: [i16; 4] = [64, 64, 82, -176];
         const T4: [i16; 4] = [128, 384, 160, 160];
-        let a = usize::from(game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
+        let a = usize::from(game.hero().facing >> 1);
         let doorway = game.get_u8(at::IS_STANDING_IN_DOORWAY);
         let mut idx = a;
         if doorway != 0 {
             idx = usize::from(doorway & 0xfe);
             if idx != 0 {
                 if a < 2 {
-                    idx += usize::from(game.get_u8(at::LINK_X_COORD).wrapping_add(8) >= 0x80);
+                    idx += usize::from(game.hero().x_low().wrapping_add(8) >= 0x80);
                 } else {
                     idx = a;
                 }
             } else if a >= 2 {
-                idx += usize::from(game.get_u8(at::LINK_Y_COORD) >= 0x80);
+                idx += usize::from(game.hero().y_low() >= 0x80);
             } else {
                 idx = a;
             }
@@ -1121,12 +1118,12 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             game.set_u16(
                 at::FRONT_SCROLL_X,
                 game.get_u16(at::BACK_SCROLL_X)
-                    .wrapping_sub(game.get_u16(at::LINK_X_COORD).wrapping_sub(0x77))
+                    .wrapping_sub(game.hero().x.wrapping_sub(0x77))
                     .wrapping_add(T0[idx]),
             );
             let v = game
                 .get_u16(at::BACK_SCROLL_Y)
-                .wrapping_sub(game.get_u16(at::LINK_Y_COORD).wrapping_sub(0x58))
+                .wrapping_sub(game.hero().y.wrapping_sub(0x58))
                 .wrapping_add(T1[idx])
                 .wrapping_add_signed(T2[idx])
                 .wrapping_add_signed(T3[idx]);
@@ -1140,12 +1137,12 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             game.set_u16(
                 at::FRONT_SCROLL_Y,
                 game.get_u16(at::BACK_SCROLL_Y)
-                    .wrapping_sub(game.get_u16(at::LINK_Y_COORD).wrapping_sub(0x72))
+                    .wrapping_sub(game.hero().y.wrapping_sub(0x72))
                     .wrapping_add(T1[idx]),
             );
             let v = game
                 .get_u16(at::BACK_SCROLL_X)
-                .wrapping_sub(game.get_u16(at::LINK_X_COORD).wrapping_sub(0x58))
+                .wrapping_sub(game.hero().x.wrapping_sub(0x58))
                 .wrapping_add(T0[idx])
                 .wrapping_add_signed(T2[idx])
                 .wrapping_add_signed(T3[idx]);
@@ -1719,8 +1716,7 @@ impl<Q: QuestScenes> MiscHooks for NativeGameServices<'_, Q> {
         context.set_y(ancilla, y);
     }
     fn sprite_x(&self, game: &Game<'_>, sprite: usize) -> u16 {
-        u16::from(game.get_u8(at::SPRITE_X_LO + sprite))
-            | u16::from(game.get_u8(at::SPRITE_X_HI + sprite)) << 8
+        game.sprite(sprite).x()
     }
     fn dungeon_item_tile_action(&mut self, game: &mut Game<'_>, x: u16, y: u16) -> u8 {
         crate::dungeon::Dungeon::new(game.bytes_mut(), self).handle_item_tile_action_dungeon(x, y)

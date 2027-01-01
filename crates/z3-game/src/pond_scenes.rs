@@ -56,10 +56,10 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         if graphics == 6 {
             self.runtime.decompress_sword_graphics(self.game);
         }
-        self.game.set_u8(at::LINK_STATE_BITS, 0x80);
-        self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
-        self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
-        self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
+        self.game.hero_mut().carries = 0x80;
+        self.game.hero_mut().lift_state = 0;
+        self.game.hero_mut().facing = 0;
+        self.game.hero_mut().pose_step = 0;
         self.set_z_velocity(k, 20);
         self.set_y_velocity(k, (-40_i8) as u8);
         self.set_x_velocity(k, 0);
@@ -69,10 +69,12 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         self.set_xy(
             k,
             self.game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_add(u16::from(X[usize::from(item)])),
             self.game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_add(i16::from(Y[usize::from(item)]) as u16),
         );
         Some(k)
@@ -86,9 +88,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         let index =
             self.receive_item_draw(k, x, y.wrapping_sub(i16::from(self.height(k) as i8) as u16));
         let z_velocity = self.z_velocity(k);
-        if self.game.get_u8(at::LINK_PICKING_THROW_STATE) != 2
-            || (z_velocity as i8) >= 0 && z_velocity >= 2
-        {
+        if self.game.hero().lift_state != 2 || (z_velocity as i8) >= 0 && z_velocity >= 2 {
             return;
         }
         let kind = self.runtime.generated_wish_pond_item(self.item_to_link(k));
@@ -104,8 +104,8 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
     fn wish_pond_item(&mut self, k: usize) {
         self.allocate_cel_from_region_a_d_f(k, 0x10);
         if self.game.get_u8(at::SUBMODULE_INDEX) == 0 && self.timer(k) == 0 {
-            self.game.set_u8(at::LINK_PICKING_THROW_STATE, 2);
-            self.game.set_u8(at::LINK_STATE_BITS, 0);
+            self.game.hero_mut().lift_state = 2;
+            self.game.hero_mut().carries = 0;
             self.set_z_velocity(k, self.z_velocity(k).wrapping_sub(2));
             self.move_z(k);
             self.move_y(k);
@@ -142,13 +142,13 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         );
         self.runtime
             .decode_animated_sprite_tile(self.game, RECEIVE_ITEM_GFX[0x35]);
-        self.game.set_u8(at::LINK_STATE_BITS, 0x80);
-        self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
-        self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
-        self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
+        self.game.hero_mut().carries = 0x80;
+        self.game.hero_mut().lift_state = 0;
+        self.game.hero_mut().facing = 0;
+        self.game.hero_mut().pose_step = 0;
         self.game.bytes_at_mut(at::BOMBOS_Y_HI + 0x8, 10).fill(0);
-        let x = self.game.get_u16(at::LINK_X_COORD).wrapping_add(4);
-        let y = self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(12);
+        let x = self.game.hero().x.wrapping_add(4);
+        let y = self.game.hero().y.wrapping_sub(12);
         let mut item = START[usize::from(arg)];
         let end = END[usize::from(arg)];
         let mut slot = 9_usize;
@@ -306,8 +306,8 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
     }
 
     fn happiness_pond_rupees(&mut self, k: usize) {
-        self.game.set_u8(at::LINK_PICKING_THROW_STATE, 2);
-        self.game.set_u8(at::LINK_STATE_BITS, 0);
+        self.game.hero_mut().lift_state = 2;
+        self.game.hero_mut().carries = 0;
         for pond in (0..10).rev() {
             if self.game.get_u8(at::BOMBOS_Y_HI + 0x8 + pond) != 0 {
                 self.happiness_pond_execute_rupee(k, pond);
@@ -324,8 +324,8 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
     fn add_blanket(&mut self, kind: u8) {
         self.set_kind(0, kind);
         self.set_sprite_count(0, PFLAGS[usize::from(kind)]);
-        self.set_floor(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-        self.set_floor2(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+        self.set_floor(0, self.game.hero().layer);
+        self.set_floor2(0, self.game.hero().collision_layer);
         self.set_object_priority(0, 0);
         self.set_xy(0, 0x938, 0x2162);
     }
@@ -334,7 +334,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         const CHAR: [u8; 8] = [0x0a, 0x0a, 0x0a, 0x0a, 0x0c, 0x0c, 0x0a, 0x0a];
         const FLAGS: [u8; 8] = [0, 0x60, 0xa0, 0xe0, 0, 0x60, 0xa0, 0xe0];
         let (mut x, mut y) = self.prep_cel_coord(k);
-        let opening_pose = self.game.get_u8(at::LINK_POSE_DURING_OPENING) != 0;
+        let opening_pose = self.game.hero().bed_pose != 0;
         self.runtime
             .allocate_cel_region(self.game, if opening_pose { b'A' } else { b'B' }, 0x10);
         let mut frame = if opening_pose { 4 } else { 0 };
@@ -366,8 +366,8 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         self.set_step(k, 0xff);
         self.set_xy(
             k,
-            self.game.get_u16(at::LINK_X_COORD).wrapping_add(16),
-            self.game.get_u16(at::LINK_Y_COORD).wrapping_add(4),
+            self.game.hero().x.wrapping_add(16),
+            self.game.hero().y.wrapping_add(4),
         );
         Some(k)
     }
@@ -389,7 +389,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         }
         self.move_y(k);
         self.move_x(k);
-        if self.get_y(k) <= self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(24) {
+        if self.get_y(k) <= self.game.hero().y.wrapping_sub(24) {
             self.clear(k);
         }
         self.game.set_u8(

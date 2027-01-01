@@ -150,7 +150,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let graphics = usize::from(self.game.sprite(slot).graphics());
                 self.game.set_sprite_x_low(slot, TARGET_X[graphics]);
                 self.game
-                    .set_sprite_x_high(slot, (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8);
+                    .set_sprite_x_high(slot, (self.game.hero().x >> 8) as u8);
                 self.game.set_sprite_aux1_delay(slot, 32);
                 self.game.set_sprite_scratch_g(slot, 0);
             }
@@ -188,7 +188,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_velocity_x(k, 0);
         match self.game.sprite(k).ai_state() {
             0 => {
-                if self.game.sprite(k).y_low().wrapping_add(7) < self.game.get_u8(at::LINK_Y_COORD)
+                if self.game.sprite(k).y_low().wrapping_add(7) < self.game.hero().y_low()
                     && self.direction_to_face_link(k) == 2
                 {
                     if let Some(message) = refuses {
@@ -235,7 +235,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             4 => {
                 if (self.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2) as i8) > 0
-                    || self.game.get_u8(at::LINK_POSITION_MODE) & 1 != 0
+                    || self.game.hero().item_pose & 1 != 0
                 {
                     return;
                 }
@@ -337,7 +337,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.show_message(message);
                 self.game.set_sprite_ai_state(k, state);
                 if state != 4 {
-                    let handler = self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE);
+                    let handler = self.game.hero().action;
                     self.game.set_sprite_scratch_d(k, handler);
                     self.game.set_sprite_head_direction(k, handler);
                 }
@@ -366,7 +366,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_head_direction(k, head);
         match self.game.sprite(k).ai_state() {
             0 => {
-                let message = if self.game.sprite(k).x_low() < self.game.get_u8(at::LINK_X_COORD) {
+                let message = if self.game.sprite(k).x_low() < self.game.hero().x_low() {
                     begins
                 } else {
                     cheats

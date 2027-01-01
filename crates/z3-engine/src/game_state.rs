@@ -13,11 +13,14 @@ use crate::fields::store::{Memory, Stored, owner_of};
 use crate::fields::{Field, Place};
 use crate::garnish_state::GarnishPool;
 use crate::groups::CharacterGroup;
+use crate::hero::Hero;
 use crate::land::Lands;
 use crate::numbers::LargeAmounts;
+use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
 use crate::saves::Saves;
+use crate::sprite_state::Characters;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
 
@@ -25,6 +28,9 @@ use crate::worlds::Worlds;
 #[derive(Clone, Debug)]
 pub struct GameState {
     memory: Memory,
+    pub(crate) hero: Hero,
+    pub(crate) pack: Pack,
+    pub(crate) characters: Characters,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -43,13 +49,14 @@ pub struct GameState {
     pub(crate) drawing_near: Option<Spot>,
     pub(crate) cel_places: Places,
     pub(crate) saves: Saves,
-    #[cfg(any(test, feature = "test-support"))]
-    flat: bool,
 }
 
 impl PartialEq for GameState {
     fn eq(&self, other: &Self) -> bool {
         self.memory == other.memory
+            && self.hero == other.hero
+            && self.pack == other.pack
+            && self.characters == other.characters
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -92,6 +99,9 @@ impl GameState {
     pub(crate) fn adopting(quest: ActiveQuest, memory: Memory) -> Self {
         let mut state = Self {
             memory,
+            hero: Hero::default(),
+            pack: Pack::default(),
+            characters: Characters::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -109,8 +119,6 @@ impl GameState {
             drawing_near: None,
             cel_places: Places::default(),
             saves: Saves::default(),
-            #[cfg(any(test, feature = "test-support"))]
-            flat: false,
         };
         state.hand_over();
         state
@@ -155,31 +163,47 @@ impl GameState {
         self.hand_over();
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    const fn is_flat(&self) -> bool {
-        self.flat
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) const fn set_flat(&mut self) {
-        self.flat = true;
-    }
-
-    #[cfg(not(any(test, feature = "test-support")))]
-    const fn is_flat(&self) -> bool {
-        false
-    }
-
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 3] = [&self.garnish, &*self.quest_state, &self.world];
-        owners.into_iter().filter(|_| !self.is_flat())
+        let owners: [&dyn Stored; 6] = [
+            &self.hero,
+            &self.pack,
+            &self.characters,
+            &self.garnish,
+            &*self.quest_state,
+            &self.world,
+        ];
+        owners.into_iter()
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let flat = self.is_flat();
-        let owners: [&mut dyn Stored; 3] =
-            [&mut self.garnish, &mut *self.quest_state, &mut self.world];
-        (&mut self.memory, owners.into_iter().filter(move |_| !flat))
+        let owners: [&mut dyn Stored; 6] = [
+            &mut self.hero,
+            &mut self.pack,
+            &mut self.characters,
+            &mut self.garnish,
+            &mut *self.quest_state,
+            &mut self.world,
+        ];
+        (&mut self.memory, owners.into_iter())
+    }
+
+    #[must_use]
+    pub fn hero(&self) -> &Hero {
+        &self.hero
+    }
+
+    pub fn hero_mut(&mut self) -> &mut Hero {
+        &mut self.hero
+    }
+
+    /// What the hero owns.
+    #[must_use]
+    pub fn pack(&self) -> &Pack {
+        &self.pack
+    }
+
+    pub fn pack_mut(&mut self) -> &mut Pack {
+        &mut self.pack
     }
 
     #[must_use]
@@ -240,7 +264,7 @@ impl GameState {
     }
 
     #[track_caller]
-    fn check_buffer(&self, place: Place) {
+    pub(crate) fn check_buffer(&self, place: Place) {
         if cfg!(debug_assertions)
             && let Some(owner) = owner_of(self.owners(), place)
         {

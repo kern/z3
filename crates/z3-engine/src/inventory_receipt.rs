@@ -120,10 +120,10 @@ impl BottleSlot {
         (0..4).map(Self)
     }
     fn contents(self, game: &Game<'_>) -> u8 {
-        game.get_u8(at::LINK_BOTTLE_INFO + usize::from(self.0))
+        game.pack().bottles[usize::from(self.0)]
     }
     fn set_contents(self, game: &mut Game<'_>, value: u8) {
-        game.set_u8(at::LINK_BOTTLE_INFO + usize::from(self.0), value);
+        game.pack_mut().bottles[usize::from(self.0)] = value;
     }
 }
 
@@ -158,9 +158,9 @@ mod tests {
         let mut bytes = GameState::filled(0xa5);
         let mut game = Game::new(&mut bytes);
         InventoryTarget::Compass.set_byte(&mut game, 0x12);
-        assert_eq!(game.get_u16(at::LINK_COMPASS), 0xa512);
+        assert_eq!(game.pack().compasses, 0xa512);
         InventoryTarget::Compass.insert_dungeon_bits(&mut game, 0x4000);
-        assert_eq!(game.get_u16(at::LINK_COMPASS), 0xe512);
+        assert_eq!(game.pack().compasses, 0xe512);
         assert_eq!(InventoryTarget::Compass.byte(&game), 0x12);
     }
     #[test]
@@ -170,7 +170,7 @@ mod tests {
         InventoryTarget::FirstBottle.set_byte(&mut game, 2);
         give_bottled_receipt(&mut game, 0xff);
         assert_eq!(InventoryTarget::FirstBottle.byte(&game), 6);
-        assert_eq!(game.get_u8(at::LINK_BOTTLE_INFO + 0x1), 0xa5);
+        assert_eq!(game.pack().bottles[0x1], 0xa5);
     }
     #[test]
     fn duplicate_targets_keep_ordered_rows_and_signed_initial_values() {

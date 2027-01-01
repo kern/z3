@@ -520,14 +520,9 @@ pub fn autopilot(state: &GameState, turn: u64) -> u16 {
     let (x, y) = state.hero_place();
     let far = |(other_x, other_y): (i64, i64)| (other_x - x).pow(2) + (other_y - y).pow(2);
     let low = state.amount(Amount::Health) * 2 < state.amount(Amount::MaxHealth);
-    let present = (0..16).filter(|&slot| state.get_u8(at::SPRITE_STATE + slot) == 9);
+    let present = (0..16).filter(|&slot| state.sprite(slot).state() == 9);
     let mut present: Vec<_> = present
-        .map(|slot| {
-            (
-                state.get_u8(at::SPRITE_TYPE + slot),
-                state.character_place(slot),
-            )
-        })
+        .map(|slot| (state.sprite(slot).kind(), state.character_place(slot)))
         .collect();
     present.retain(|&(_, (x, y))| pilot::can_reach(state, ((x + 8) / 16, (y + 8) / 16)));
     present.sort_by_key(|&(_, place)| far(place));

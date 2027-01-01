@@ -859,7 +859,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn set_default_window_position(&mut self) {
         let y = self
             .game
-            .get_u16(at::LINK_Y_COORD)
+            .hero()
+            .y
             .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
         self.game.set_u16(
             at::TEXT_MSGBOX_TOPLEFT,
@@ -1148,10 +1149,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     fn finish_potion(&mut self) {
-        self.game.set_u8(
-            at::BUTTON_MASK_B_Y,
-            self.game.get_u8(at::BUTTON_MASK_B_Y) & !0x40,
-        );
+        self.game.hero_mut().tool_buttons &= !0x40;
         self.game.set_u8(
             at::HUD_CHANGED,
             self.game.get_u8(at::HUD_CHANGED).wrapping_add(1),
@@ -1293,7 +1291,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let tiles = Self::dungeon_room_quadrants(
                 info as u8,
                 room_flags,
-                self.game.get_u16(at::LINK_DUNGEON_MAP) & mask != 0,
+                self.game.pack().maps & mask != 0,
             );
             let address = at::TILE_STAGING + offset * 2;
             self.game.set_u16(address, tiles[0]);
@@ -1829,7 +1827,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game.get_u8(at::SAVED_MODULE_FOR_MENU),
             );
             self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::COUNTDOWN_FOR_BLINK, 144);
+            self.game.hero_mut().blinks_for = 144;
         }
     }
     pub fn death_initialize_game_over_letters(&mut self) {
@@ -1925,7 +1923,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         const DELAY: [u8; 15] = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 3, 3, 0x62];
         let timer = self.game.get_u8(at::SOME_ANIMATION_TIMER).wrapping_sub(1);
         self.game.set_u8(at::SOME_ANIMATION_TIMER, timer);
-        let mut k = usize::from(self.game.get_u8(at::LINK_VAR30D));
+        let mut k = usize::from(self.game.hero().item_step);
         if timer & 0x80 != 0 {
             k += 1;
             if k == 15 {
@@ -1937,23 +1935,24 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     self.game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
                 );
             }
-            self.game.set_u8(at::LINK_VAR30D, k as u8);
+            self.game.hero_mut().item_step = k as u8;
             self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, FRAME[k]);
             self.game.set_u8(at::SOME_ANIMATION_TIMER, DELAY[k]);
         }
-        if k == 13 && self.game.get_u8(at::LINK_VISIBILITY_STATUS) != 12 {
+        if k == 13 && self.game.hero().hidden != 12 {
             let y = self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_add(16)
                 .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
             let x = self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_add(7)
                 .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
-            let flags =
-                [0x20, 0x10][usize::from(self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) & 1)] | 2;
+            let flags = [0x20, 0x10][usize::from(self.game.hero().layer & 1)] | 2;
             crate::cel::set_plain(self.game, 0x74, x as u8, y as u8, 0xaa, flags, 2);
         }
     }
@@ -2041,9 +2040,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x1fc);
         if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) < 0x80 {
             self.game
-                .set_u16(at::LINK_Y_COORD_SPEXIT, self.game.get_u16(at::LINK_Y_COORD));
+                .set_u16(at::LINK_Y_COORD_SPEXIT, self.game.hero().y);
             self.game
-                .set_u16(at::LINK_X_COORD_SPEXIT, self.game.get_u16(at::LINK_X_COORD));
+                .set_u16(at::LINK_X_COORD_SPEXIT, self.game.hero().x);
         }
         if self.game.quest().is_raining(self.game.memory()) {
             self.game.set_u8(at::BLEND_CONTROL, 0x80);
@@ -2490,7 +2489,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn prayer_build_iris_raster_table(&mut self) {
         let r14 = self
             .game
-            .get_u16(at::LINK_Y_COORD)
+            .hero()
+            .y
             .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
             .wrapping_add(12);
         let radius = self.game.get_u16(at::SPOTLIGHT_VAR1);
@@ -2501,7 +2501,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(
             at::SPOTLIGHT_VAR3,
             self.game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X))
                 .wrapping_add(8),
         );
@@ -2596,12 +2597,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
                 self.game.set_u8(at::FLAG_UNK1, 0);
                 self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
-                self.game.set_u8(at::BUTTON_MASK_B_Y, 0);
-                self.game.set_u8(at::LINK_STATE_BITS, 0);
-                self.game.set_u8(
-                    at::LINK_CANT_CHANGE_DIRECTION,
-                    self.game.get_u8(at::LINK_CANT_CHANGE_DIRECTION) & !1,
-                );
+                self.game.hero_mut().tool_buttons = 0;
+                self.game.hero_mut().carries = 0;
+                self.game.hero_mut().keeps_facing &= !1;
                 self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
                 self.game.set_u8(at::SUBMODULE_INDEX, 0);
                 self.game.set_u8(
@@ -2622,11 +2620,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             }
         }
         const DELAYS: [u8; 5] = [22, 22, 22, 64, 1];
-        let delay = self
-            .game
-            .get_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK)
-            .wrapping_sub(1);
-        self.game.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, delay);
+        let delay = self.game.hero().swing_delay.wrapping_sub(1);
+        self.game.hero_mut().swing_delay = delay;
         if delay & 0x80 != 0 {
             let frame = usize::from(
                 self.game
@@ -2637,8 +2632,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game
                     .set_u8(at::SOME_ANIMATION_TIMER_STEPS, frame as u8);
             }
-            self.game
-                .set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, DELAYS[frame]);
+            self.game.hero_mut().swing_delay = DELAYS[frame];
         }
     }
 
@@ -2668,9 +2662,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
         self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
         self.game.set_u8(at::OVERWORLD_MAP_STATE, 5);
-        self.game.set_u8(at::LINK_ON_CONVEYOR_BELT, 0);
+        self.game.hero_mut().on_conveyor_belt = 0;
         self.game.set_u8(at::MOVE_CHECK_FLAGS, 0);
-        self.game.set_u8(at::LINK_CAPE_MODE, 0);
+        self.game.hero_mut().wears_cape = 0;
         self.game.set_u16(
             at::MAPBAK_BG1_X_OFFSET,
             self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN),
@@ -2964,12 +2958,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let y = ((position / 5) * 16) as u8;
         let marker_x = x
             .wrapping_add(0x90)
-            .wrapping_add(((self.game.get_u16(at::LINK_X_COORD) & 0x1e0) >> 5) as u8);
+            .wrapping_add(((self.game.hero().x & 0x1e0) >> 5) as u8);
         self.game.set_u16(at::DUNGMAP_VAR3, u16::from(marker_x));
         self.game.set_u16(at::DUNGMAP_VAR6, u16::from(y));
         let marker_y = y
             .wrapping_add(DUNG_TAB24[usize::from(self.game.get_u16(at::DUNGMAP_IDX) >> 1)] as u8)
-            .wrapping_add(((self.game.get_u16(at::LINK_Y_COORD) & 0x1e0) >> 5) as u8);
+            .wrapping_add(((self.game.hero().y & 0x1e0) >> 5) as u8);
         self.game.set_u16(at::DUNGMAP_VAR5, u16::from(marker_y));
 
         let boss_floor =
@@ -3169,7 +3163,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .get_u16(at::SAVE_DUNG_INFO + usize::from(self.dungeon_facts().boss_room) * 2)
             & 0x800
             != 0
-            || self.game.get_u16(at::LINK_COMPASS) & UPPER_BITMASKS[palace] == 0
+            || self.game.pack().compasses & UPPER_BITMASKS[palace] == 0
             || self.dungeon_facts().boss_floor < 0
         {
             return sprite;
@@ -3343,36 +3337,37 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.dungeon_map_restore();
     }
     pub fn death_prep_faint(&mut self) {
-        self.game.set_u8(at::LINK_DIRECTION_FACING, 2);
+        self.game.hero_mut().facing = 2;
         self.game.set_u8(at::PLAYER_UNK1, 1);
-        self.game.set_u8(at::LINK_VAR30D, 0);
+        self.game.hero_mut().item_step = 0;
         self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
         self.game.set_u8(at::SOME_ANIMATION_TIMER, 5);
         self.game.set_amount(Amount::HealthRefill, 0);
         self.game.set_amount(Amount::Health, 0);
         self.runtime.link_reset_properties_c(self.game);
+        let hero = self.game.hero_mut();
+        hero.on_platform = 0;
+        hero.looks_like_bunny = 0;
+        hero.pushes = 0;
+        hero.recoil = 0;
+        hero.knocked_back_for = 0;
+        hero.damage = 0;
+        hero.is_transforming = 0;
+        hero.gait = 0;
+        hero.wants_poof = 0;
         for address in [
-            at::PLAYER_ON_SOMARIA_PLATFORM,
             at::DRAW_WATER_RIPPLES_OR_GRASS,
-            at::LINK_IS_BUNNY_MIRROR,
-            at::BITMASK_OF_DRAGSTATE,
             at::FLAG_IS_ANCILLA_TO_PICK_UP,
-            at::LINK_AUXILIARY_STATE,
-            at::LINK_INCAPACITATED_TIMER,
-            at::LINK_GIVE_DAMAGE,
-            at::LINK_IS_TRANSFORMING,
-            at::LINK_SPEED_SETTING,
-            at::LINK_NEED_FOR_POOF_FOR_TRANSFORM,
         ] {
             self.game.set_u8(address, 0);
         }
         if self.game.hero_keeps_shape() {
-            self.game.set_u8(at::LINK_IS_BUNNY, 0);
+            self.game.hero_mut().is_bunny = 0;
         }
-        self.game.set_u16(at::LINK_TIMER_TEMPBUNNY, 0);
+        self.game.hero_mut().bunny_for = 0;
         let pan = self.runtime.calculate_link_sfx_pan(self.game);
         self.game.set_u8(at::SOUND_EFFECT_1, 0x27 | pan);
-        if (0..4).any(|i| self.game.get_u8(at::LINK_BOTTLE_INFO + i) == 6) {
+        if (0..4).any(|i| self.game.pack().bottles[i] == 6) {
             return;
         }
         self.game.set_u16(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);

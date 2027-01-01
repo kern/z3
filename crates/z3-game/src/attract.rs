@@ -73,14 +73,8 @@ pub trait AttractRuntime {
         game.set_sprite_y_high(k, (y >> 8) as u8);
     }
     fn sprite_get_16_bit_coords(&mut self, game: &mut Game<'_>, k: usize) {
-        game.set_u16(
-            at::CUR_SPRITE_X,
-            u16::from(game.sprite(k).x_low()) | u16::from(game.sprite(k).x_high()) << 8,
-        );
-        game.set_u16(
-            at::CUR_SPRITE_Y,
-            u16::from(game.sprite(k).y_low()) | u16::from(game.sprite(k).y_high()) << 8,
-        );
+        game.set_u16(at::CUR_SPRITE_X, game.sprite(k).x());
+        game.set_u16(at::CUR_SPRITE_Y, game.sprite(k).y());
     }
     fn guard_handle_all_animation(&mut self, _game: &mut Game<'_>, _k: usize) {}
 }
@@ -170,7 +164,9 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.inc8(at::ATTRACT_STATE);
     }
     pub fn init_graphics(&mut self) {
-        self.game.bytes_at_mut(at::ATTRACT_VAR12, 0x51).fill(0);
+        self.game
+            .bytes_mut()
+            .fill_field(at::ATTRACT_VAR12.unbounded(), 0x51, 0);
         self.runtime.erase_tile_maps(self.game);
         self.runtime.load_bg3_gfx(self.game);
         self.game.set_u8(at::OVERWORLD_PALETTE_MODE, 4);
@@ -212,7 +208,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         if self.game.get_u8(at::BRIGHTNESS) != 15 {
             if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
                 self.inc8(at::BRIGHTNESS);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 1);
+                self.game.hero_mut().gait = 1;
             }
         } else {
             self.inc8(at::ATTRACT_VAR18);
@@ -222,7 +218,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         if self.game.get_u8(at::BRIGHTNESS) != 15 {
             if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
                 self.inc8(at::BRIGHTNESS);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 1);
+                self.game.hero_mut().gait = 1;
             }
         } else {
             self.inc8(at::ATTRACT_STATE);
@@ -232,7 +228,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         if self.game.get_u8(at::BRIGHTNESS) != 0 {
             if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
                 self.dec8(at::BRIGHTNESS);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 1);
+                self.game.hero_mut().gait = 1;
             }
         } else {
             self.runtime.force_blank(self.game);
@@ -1299,10 +1295,10 @@ mod tests {
     #[test]
     fn fade_cadence_preserves_wrapping_signed_test() {
         with_attract(|a| {
-            a.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            a.game.hero_mut().gait = 0;
             a.fade_in_step();
             assert_eq!(a.game.get_u8(at::BRIGHTNESS), 1);
-            assert_eq!(a.game.get_u8(at::LINK_SPEED_SETTING), 1);
+            assert_eq!(a.game.hero().gait, 1);
             a.game.set_u8(at::BRIGHTNESS, 15);
             a.fade_in_step();
             assert_eq!(a.game.get_u8(at::ATTRACT_VAR18), 1);

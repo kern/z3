@@ -39,7 +39,7 @@ pub fn walk_to(state: &GameState, goal: TilePlace, turn: u64) -> u16 {
     let here = hero_tile(state);
     let way = way_to(state, here, goal);
     let next = way.first().copied().unwrap_or(goal);
-    if state.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0 {
+    if state.hero().in_deep_water != 0 {
         return swim(state, &way);
     }
     step_to(state, next, turn)
@@ -120,8 +120,7 @@ pub fn fight(state: &GameState, (x, y): WidePlace, turn: u64) -> u16 {
     } else {
         (upright, sideways, (down.abs(), across.abs()))
     };
-    let faced =
-        [UP, DOWN, LEFT, RIGHT][usize::from(state.get_u8(at::LINK_DIRECTION_FACING) >> 1) & 3];
+    let faced = [UP, DOWN, LEFT, RIGHT][usize::from(state.hero().facing >> 1) & 3];
     if far > REACH {
         along
     } else if beside > BESIDE && far > 16 {

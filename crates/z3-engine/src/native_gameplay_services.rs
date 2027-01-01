@@ -442,22 +442,18 @@ impl<Q: QuestScenes> AncillaRuntime for NativeGameServices<'_, Q> {
             return;
         }
         let slot = slot as usize;
-        for (dst, src) in [
-            (at::SPRITE_X_LO, at::ANCILLA_X_LO),
-            (at::SPRITE_X_HI, at::ANCILLA_X_HI),
-            (at::SPRITE_Y_LO, at::ANCILLA_Y_LO),
-            (at::SPRITE_Y_HI, at::ANCILLA_Y_HI),
-            (at::SPRITE_X_VEL, at::ANCILLA_X_VEL),
-            (at::SPRITE_Y_VEL, at::ANCILLA_Y_VEL),
-        ] {
-            game.set_u8(dst + slot, game.get_u8(src + ancilla));
-        }
-        game.set_u8(at::SPRITE_STATE + slot, 6);
-        game.set_u8(at::SPRITE_DELAY_MAIN + slot, 31);
-        game.set_u8(
-            at::SPRITE_FLOOR + slot,
-            game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-        );
+        let effect = game.ancilla(ancilla);
+        let x = u16::from_le_bytes([effect.x_low(), effect.x_high()]);
+        let y = u16::from_le_bytes([effect.y_low(), effect.y_high()]);
+        let (velocity_x, velocity_y) = (effect.x_velocity(), effect.y_velocity());
+        let mut character = game.sprite_mut(slot);
+        character.set_x(x);
+        character.set_y(y);
+        character.set_velocity_x(velocity_x);
+        character.set_velocity_y(velocity_y);
+        game.set_sprite_state(slot, 6);
+        game.set_sprite_main_delay(slot, 31);
+        game.set_sprite_floor(slot, game.hero().layer);
         Sprite::new(game.bytes_mut(), self).sprite_place_weapon_tink(slot);
     }
 
@@ -842,12 +838,12 @@ impl<Q: QuestScenes> PlayerRuntime for NativeGameServices<'_, Q> {
         // The C helper returns its Point16U output separately from scratch RAM.
         // Map updates inside smash_rock_pile overwrite RAM[0..4], so capture
         // the output coordinates before they run.
-        let saved_y = game.get_u16(at::LINK_Y_COORD);
+        let saved_y = game.hero().y;
         if second {
-            game.set_u16(at::LINK_Y_COORD, saved_y.wrapping_add(8));
+            game.hero_mut().y = saved_y.wrapping_add(8);
         }
         let (_, point) = crate::overworld::get_link_map16_coords(game);
-        game.set_u16(at::LINK_Y_COORD, saved_y);
+        game.hero_mut().y = saved_y;
         let tile = crate::overworld::smash_rock_pile(game, self.assets, second, |game| {
             crate::overworld::update_map_32x32_b(game, |game| {
                 crate::overworld::update_map_32x32(game, self.assets)

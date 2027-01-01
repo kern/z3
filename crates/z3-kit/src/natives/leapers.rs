@@ -65,9 +65,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     && dy.wrapping_add(40) < 80
                     && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
                     && self.game.sprite(k).z() | self.game.sprite(k).pause() == 0
-                    && self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) == self.game.sprite(k).floor()
-                    && direction
-                        != DIR[usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1)]
+                    && self.game.hero().layer == self.game.sprite(k).floor()
+                    && direction != DIR[usize::from(self.game.hero().facing >> 1)]
                 {
                     let (x, y) = self.aim(k, 32);
                     self.game.set_sprite_velocity_x(k, x.wrapping_neg());
@@ -246,8 +245,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_main_delay(k, 127);
                     self.game
                         .set_sprite_flags2(k, self.game.sprite(k).flags2() & !0x80);
-                    self.set_sprite_x(k, self.game.get_u16(at::LINK_X_COORD));
-                    self.set_sprite_y(k, self.game.get_u16(at::LINK_Y_COORD).wrapping_add(8));
+                    self.set_sprite_x(k, self.game.hero().x);
+                    self.set_sprite_y(k, self.game.hero().y.wrapping_add(8));
                     self.game.set_sprite_aux4_delay(k, 48);
                     self.game.set_sprite_ignore_projectile(k, 0);
                 }
@@ -790,12 +789,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     // player's +8 origin adjustment and the sprite Z height.
                     // Calling the route also preserves tmp_counter.
                     let _ = self.direction_to_face_link(k);
-                    let sprite_x = u16::from(self.game.sprite(k).x_low())
-                        | (u16::from(self.game.sprite(k).x_high()) << 8);
-                    let dx = self.game.get_u16(at::LINK_X_COORD).wrapping_sub(sprite_x) as u8;
+                    let sprite_x = self.game.sprite(k).x();
+                    let dx = self.game.hero().x.wrapping_sub(sprite_x) as u8;
                     let dy = self
                         .game
-                        .get_u8(at::LINK_Y_COORD)
+                        .hero()
+                        .y_low()
                         .wrapping_add(8)
                         .wrapping_add(self.game.sprite(k).z())
                         .wrapping_sub(self.game.sprite(k).y_low());
@@ -836,14 +835,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .game
                         .get_u16(at::CUR_SPRITE_X)
                         .wrapping_add_signed(xo as i16)
-                        .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
+                        .wrapping_sub(self.game.hero().x)
                         .wrapping_add(12)
                         < 24
                     && self
                         .game
                         .get_u16(at::CUR_SPRITE_Y)
                         .wrapping_add_signed(yo as i16)
-                        .wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
+                        .wrapping_sub(self.game.hero().y)
                         .wrapping_add(12)
                         < 32
                     && self.game.sprite(k).main_delay() < 46
@@ -960,8 +959,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 fears(self, k);
                 self.game.set_sprite_graphics(k, f >> 3 & 1);
                 if f & 0x3f == 0 {
-                    let x = (self.game.get_u16(at::LINK_X_COORD) & 0xff00) | self.random() as u16;
-                    let y = (self.game.get_u16(at::LINK_Y_COORD) & 0xff00) | self.random() as u16;
+                    let x = (self.game.hero().x & 0xff00) | self.random() as u16;
+                    let y = (self.game.hero().y & 0xff00) | self.random() as u16;
                     let (xv, yv) = self.aim_at_signed(k, x, y, 8);
                     self.game
                         .set_sprite_signed_field(k, SpriteField::ScratchB, xv);

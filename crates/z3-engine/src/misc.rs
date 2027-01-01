@@ -369,14 +369,14 @@ pub fn boss_victory_heal<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         inc8(r, at::OVERWORLD_MAP_STATE);
     }
     if r.get_u8(at::OVERWORLD_MAP_STATE) == 0 {
-        r.set_u8(at::BUTTON_MASK_B_Y, r.get_u8(at::BUTTON_MASK_B_Y) & !0x40);
+        r.hero_mut().tool_buttons &= !0x40;
         hooks.call(r, MiscCall::DungeonResetTorchAndPlayer);
-        r.set_u8(at::LINK_DIRECTION_FACING, 2);
-        r.set_u8(at::LINK_DIRECTION_LAST, 4);
+        r.hero_mut().facing = 2;
+        r.hero_mut().last_direction = 4;
         inc8(r, at::HUD_CHANGED);
         inc8(r, at::SUBMODULE_INDEX);
         r.set_u8(at::SUBSUBMODULE_INDEX, 16);
-        inc8(r, at::FLAG_IS_LINK_IMMOBILIZED);
+        r.hero_mut().is_held = r.hero().is_held.wrapping_add(1);
     }
     r.set_u8(at::OVERWORLD_MAP_STATE, 0);
     hooks.call(r, MiscCall::HudRefillLogic);
@@ -388,8 +388,8 @@ pub fn dungeon_start_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H)
     if v != 0 {
         return;
     }
-    r.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-    r.set_u8(at::LINK_DIRECTION_FACING, 2);
+    r.hero_mut().is_held = 0;
+    r.hero_mut().facing = 2;
     hooks.call(r, MiscCall::LinkAnimateVictorySpin);
     hooks.call(r, MiscCall::TerminateInteractives(0));
     hooks.call(r, MiscCall::AddVictorySpin);
@@ -398,13 +398,13 @@ pub fn dungeon_start_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H)
 
 pub fn dungeon_run_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::LinkMain);
-    if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 0 {
+    if r.hero().action != 0 {
         return;
     }
-    if r.get_u8(at::LINK_SWORD_TYPE).wrapping_add(1) & 0xfe != 0 {
+    if r.pack().sword.wrapping_add(1) & 0xfe != 0 {
         r.set_u8(at::SOUND_EFFECT_1, 0x2c);
     }
-    r.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 1);
+    r.hero_mut().holds_sword_up = 1;
     r.set_u8(at::SUBSUBMODULE_INDEX, 32);
     inc8(r, at::SUBMODULE_INDEX);
 }
@@ -416,8 +416,8 @@ pub fn dungeon_close_victory_spin(r: &mut Game<'_>) {
         return;
     }
     inc8(r, at::SUBMODULE_INDEX);
-    r.set_u8(at::LINK_Y_VEL, 0);
-    r.set_u8(at::LINK_X_VEL, 0);
+    r.hero_mut().step_y = 0;
+    r.hero_mut().step_x = 0;
     r.set_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS, 0);
 }
 
@@ -456,13 +456,13 @@ pub fn module16_04_fade_and_end<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     }
     r.set_u16(at::BG1_X_OFFSET, 0);
     r.set_u16(at::BG1_Y_OFFSET, 0);
-    r.set_u8(at::LINK_Y_VEL, 0);
-    r.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+    r.hero_mut().step_y = 0;
+    r.hero_mut().is_held = 0;
     hooks.call(r, MiscCall::PaletteRevertSwap);
-    r.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
+    r.hero_mut().action = 0;
     r.set_u8(at::LINK_RECEIVEITEM_INDEX, 0);
-    r.set_u8(at::LINK_POSE_FOR_ITEM, 0);
-    r.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+    r.hero_mut().receive_pose = 0;
+    r.hero_mut().untouchable = 0;
     r.set_u8(at::MAIN_MODULE_INDEX, r.get_u8(at::SAVED_MODULE_FOR_MENU));
     r.set_u8(at::SUBMODULE_INDEX, 0);
     r.set_u8(at::SUBSUBMODULE_INDEX, 0);
@@ -485,14 +485,11 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
     let quest = r.quest();
     let prize = quest.celebration(j as u8);
     let is_prize = prize != Celebration::Ordinary;
-    r.set_u8(
-        at::FLAG_IS_LINK_IMMOBILIZED,
-        if prize == Celebration::GrandPrize {
-            2
-        } else {
-            1
-        },
-    );
+    r.hero_mut().is_held = if prize == Celebration::GrandPrize {
+        2
+    } else {
+        1
+    };
     if j == 0 {
         let target = ReceiptItem::from_raw(4).spec().target;
         r.set_inventory_byte(target, ReceiptItem::from_raw(0).spec().initial_value as u8);
@@ -509,10 +506,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
     }
 
     if matches!(j, 0x4b | 0x1e) {
-        r.set_u8(
-            at::LINK_ABILITY_FLAGS,
-            r.get_u8(at::LINK_ABILITY_FLAGS) | if j == 0x4b { 4 } else { 2 },
-        );
+        r.pack_mut().abilities = r.pack().abilities | if j == 0x4b { 4 } else { 2 };
     }
     if matches!(j, 0x1b | 0x1c) {
         hooks.call(r, MiscCall::PaletteUpdateGloves);
@@ -537,8 +531,8 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
         let bit = 0x8000_u32.wrapping_shr(u32::from(shift)) as u16;
         r.insert_inventory_dungeon_bits(p, bit);
     } else if j == 0x3e {
-        if r.get_u8(at::LINK_STATE_BITS) & 0x80 != 0 {
-            r.set_u8(at::LINK_PICKING_THROW_STATE, 2);
+        if r.hero().carries & 0x80 != 0 {
+            r.hero_mut().lift_state = 2;
         }
     } else {
         let increment = if j == 0x24 {
@@ -631,15 +625,13 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
         } else {
             6
         };
-        let x = i32::from(r.get_u16(at::LINK_X_COORD)) + i32::from(xoff);
+        let x = i32::from(r.hero().x) + i32::from(xoff);
         let yoff = if effective_method != 0 {
             i32::from(RECEIVE_ITEM_TAB2[j])
         } else {
             -14
         };
-        let y = i32::from(r.get_u16(at::LINK_Y_COORD))
-            + yoff
-            + if effective_method == 2 { -8 } else { 0 };
+        let y = i32::from(r.hero().y) + yoff + if effective_method == 2 { -8 } else { 0 };
         (x, y)
     };
     hooks.set_ancilla_xy(r, ancilla, x as u16, y as u16);
@@ -650,14 +642,14 @@ fn drop_everything<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     for i in (0..5).rev() {
         if matches!(r.get_u8(at::ANCILLA_TYPE + i), 7 | 0x2c) {
             r.set_u8(at::ANCILLA_TYPE + i, 0);
-            r.set_u8(at::LINK_STATE_BITS, 0);
-            r.set_u8(at::LINK_PICKING_THROW_STATE, 0);
+            r.hero_mut().carries = 0;
+            r.hero_mut().lift_state = 0;
         }
     }
-    if r.get_u8(at::LINK_CAPE_MODE) != 0 {
-        r.set_u8(at::LINK_BUNNY_TRANSFORM_TIMER, 32);
-        r.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
-        r.set_u8(at::LINK_CAPE_MODE, 0);
+    if r.hero().wears_cape != 0 {
+        r.hero_mut().transforms_for = 32;
+        r.hero_mut().untouchable = 0;
+        r.hero_mut().wears_cape = 0;
         hooks.call(r, MiscCall::CapePoof(0x23, 4));
         r.set_u8(at::SOUND_EFFECT_1, 0x15 | link_calculate_sfx_pan(r));
     }
@@ -699,8 +691,8 @@ fn receive_new_item<H: MiscHooks>(
     } else {
         r.set_u8(at::SOUND_EFFECT_2, link_calculate_sfx_pan(r) | 0xf);
         (
-            i32::from(r.get_u16(at::LINK_X_COORD)) + 6 + inset,
-            i32::from(r.get_u16(at::LINK_Y_COORD)) - 14,
+            i32::from(r.hero().x) + 6 + inset,
+            i32::from(r.hero().y) - 14,
         )
     };
     hooks.set_ancilla_xy(r, ancilla, x as u16, y as u16);
@@ -913,14 +905,14 @@ mod tests {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
         item_receipt_give_bottled_item(&mut r, 0x2b);
-        assert_eq!(r.get_u8(at::LINK_BOTTLE_INFO), 3);
+        assert_eq!(r.pack().bottles[0], 3);
         r.set_u8(at::LINK_RECEIVEITEM_INDEX, 0x24);
-        r.set_u8(at::LINK_NUM_KEYS, 98);
-        r.set_u16(at::LINK_X_COORD, 0x120);
-        r.set_u16(at::LINK_Y_COORD, 0x220);
+        r.pack_mut().keys = 98;
+        r.hero_mut().x = 0x120;
+        r.hero_mut().y = 0x220;
         let mut hooks = Hooks::default();
         ancilla_add_item_receipt(&mut r, &mut hooks, 0x22, 4, 0);
-        assert_eq!(r.get_u8(at::LINK_NUM_KEYS), 99);
+        assert_eq!(r.pack().keys, 99);
         assert_eq!(hooks.xy, Some((0, 0x12a, 0x212)));
         assert!(hooks.calls.contains(&MiscCall::RefreshIcon));
     }

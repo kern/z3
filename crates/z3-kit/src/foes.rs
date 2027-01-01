@@ -8,7 +8,6 @@ use std::sync::{Arc, OnceLock};
 use z3_engine::artwork::{Depth, Image};
 use z3_engine::bodies::{Facing, Gait};
 use z3_engine::characters::CharacterRules;
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::{Ground, TILE_SIZE, TilePlace, WidePlace};
@@ -729,7 +728,7 @@ impl Foes {
     /// Whether a mask still protects someone.
     #[must_use]
     pub fn is_masked(&self, state: &GameState, slot: usize) -> bool {
-        let kind = self.get(state.get_u8(at::SPRITE_TYPE + slot));
+        let kind = self.get(state.sprite(slot).kind());
         kind.is_some_and(|kind| match kind.guard {
             Guard::Mask(cracks) => Note::Cracks.read(state, slot) < i64::from(cracks),
             _ => false,
@@ -746,9 +745,9 @@ impl Foes {
     pub fn awake(&self, state: &GameState) -> Vec<(usize, &'static Kind, WidePlace)> {
         const AWAKE: u8 = 9;
         (0..16)
-            .filter(|&slot| state.get_u8(at::SPRITE_STATE + slot) == AWAKE)
+            .filter(|&slot| state.sprite(slot).state() == AWAKE)
             .filter_map(|slot| {
-                let kind = self.get(state.get_u8(at::SPRITE_TYPE + slot))?;
+                let kind = self.get(state.sprite(slot).kind())?;
                 kind.counts()
                     .then(|| (slot, kind, state.character_place(slot)))
             })

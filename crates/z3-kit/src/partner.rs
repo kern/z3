@@ -5,7 +5,6 @@
 
 use z3_engine::artwork::Image;
 use z3_engine::bodies::{Facing, Gait};
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::WidePlace;
@@ -113,7 +112,7 @@ impl Partner {
         }
         let step = companion::step(game);
         let away = from_hero(game, (step.x, step.y));
-        let walks = game.get_u8(at::LINK_X_VEL) | game.get_u8(at::LINK_Y_VEL) != 0;
+        let walks = game.hero().step_x | game.hero().step_y != 0;
         let state = game.bytes_mut();
         let hero = state.hero_place();
         let place = (hero.0 + away.0, hero.1 + away.1);
@@ -130,8 +129,8 @@ impl Partner {
 
 /// How far a step is from the hero.
 fn from_hero(game: &Game<'_>, (x, y): (u16, u16)) -> (i64, i64) {
-    let away = |step: u16, hero| i64::from(step.wrapping_sub(game.get_u16(hero)).cast_signed());
-    (away(x, at::LINK_X_COORD), away(y, at::LINK_Y_COORD))
+    let away = |step: u16, hero| i64::from(step.wrapping_sub(hero).cast_signed());
+    (away(x, game.hero().x), away(y, game.hero().y))
 }
 
 /// Picks up for the hero what they walk over. What lies apart stays there.

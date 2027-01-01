@@ -18,20 +18,17 @@ const fn piece(x: i8, y: i8, char_flags: u16, ext: u8) -> DrawMultipleData {
 }
 
 pub fn cancel_dash(game: &mut Game<'_>) {
-    if game.get_u8(at::LINK_IS_RUNNING) != 0 {
+    if game.hero().is_running != 0 {
         for slot in 0..5 {
             if game.get_u8(at::ANCILLA_TYPE + slot) == 0x1e {
                 game.set_u8(at::ANCILLA_TYPE + slot, 0);
             }
         }
-        for address in [
-            at::LINK_COUNTDOWN_FOR_DASH,
-            at::LINK_SPEED_SETTING,
-            at::LINK_IS_RUNNING,
-            at::LINK_CANT_CHANGE_DIRECTION,
-        ] {
-            game.set_u8(address, 0);
-        }
+        let hero = game.hero_mut();
+        hero.dash_delay = 0;
+        hero.gait = 0;
+        hero.is_running = 0;
+        hero.keeps_facing = 0;
         game.set_swim_acceleration_mode(SwimAxis::Vertical, 0);
     }
 }

@@ -1158,7 +1158,7 @@ fn dispatch_overworld_submodule<S: GameServices>(
                     at::HOLD_SCREEN_UPDATES,
                     game.get_u8(at::HOLD_SCREEN_UPDATES).wrapping_add(1),
                 );
-                game.set_u8(at::COUNTDOWN_FOR_BLINK, 144);
+                game.hero_mut().blinks_for = 144;
                 call!(game, C::ReloadPreviouslyLoadedSheets);
                 game.set_u8(at::RASTER_EFFECTS, 0x80);
                 game.set_u8(

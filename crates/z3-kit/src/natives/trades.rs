@@ -266,7 +266,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             2 => {
                 if self.show_solicited_message(slot, says.asks) & 0x100 != 0 {
                     self.game.set_sprite_main_delay(slot, 0xff);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                     self.game.set_sprite_ai_state(slot, 3);
                 }
             }
@@ -281,7 +281,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 } else {
                     self.show_message(says.no);
                     self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                    self.game.hero_mut().is_held = 0;
                 }
             }
             4 => reads(self, slot),
@@ -305,7 +305,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let state = self.game.sprite(slot).ai_state();
                 self.game.set_sprite_ai_state(slot, state.wrapping_add(1));
                 self.game.set_amount(Amount::HealthRefill, 160);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
             }
             _ => {}
         }
@@ -328,13 +328,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             0 => {
                 if self
                     .game
-                    .get_u16(at::LINK_X_COORD)
+                    .hero()
+                    .x
                     .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                     .wrapping_add(16)
                     < 32
                     && self
                         .game
-                        .get_u16(at::LINK_Y_COORD)
+                        .hero()
+                        .y
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                         .wrapping_add(48)
                         < 96
@@ -346,8 +348,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     for other in (0..16).rev() {
                         if other != slot && self.game.sprite(other).deflection_bits() & 0x80 == 0 {
                             if self.game.sprite(other).state() == 10 {
-                                self.game.set_u8(at::LINK_STATE_BITS, 0);
-                                self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
+                                self.game.hero_mut().carries = 0;
+                                self.game.hero_mut().lift_state = 0;
                             }
                             self.kill_self(other);
                         }
@@ -364,7 +366,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 } else {
                     self.game
                         .set_u16(at::BG1_X_OFFSET, if delay & 1 != 0 { 0xffff } else { 1 });
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 }
             }
             2 => {
@@ -427,7 +429,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let delay = self.game.sprite(slot).main_delay();
                 if delay == 0 {
                     self.kill_self(slot);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                    self.game.hero_mut().is_held = 0;
                 } else {
                     if delay == 29 {
                         self.game.set_sprite_aux2_delay(slot, 15);
@@ -505,15 +507,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     } else {
                         self.show_solicited_message(k, says.misses);
                     }
-                } else if self.game.get_u8(at::LINK_Y_COORD) < 0xc2 {
+                } else if self.game.hero().y_low() < 0xc2 {
                     self.show_message(says.greets);
                     self.game.set_sprite_ai_state(k, 10);
-                    self.game.set_u8(
-                        at::FLAG_IS_LINK_IMMOBILIZED,
-                        self.game
-                            .get_u8(at::FLAG_IS_LINK_IMMOBILIZED)
-                            .wrapping_add(1),
-                    );
+                    self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);
                 }
             }
             1 => {
@@ -570,8 +567,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             10 => {
                 let own = self.game.sprite(k).kind();
                 if let Some((j, _)) = self.spawn_from(k, own) {
-                    self.set_sprite_x(j, self.game.get_u16(at::LINK_X_COORD));
-                    self.set_sprite_y(j, self.game.get_u16(at::LINK_Y_COORD));
+                    self.set_sprite_x(j, self.game.hero().x);
+                    self.set_sprite_y(j, self.game.hero().y);
                     self.game.set_sprite_subtype2(j, 3);
                     self.game.set_sprite_ignore_projectile(j, 3);
                 }
@@ -590,8 +587,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn hears_hammer(&mut self, k: usize) -> bool {
         self.game.sprite(k).aux1_delay() == 0
             && self.game.get_u8(at::HUD_CUR_ITEM) == 3
-            && self.game.get_u8(at::LINK_ITEM_IN_HAND) & 2 != 0
-            && self.game.get_u8(at::PLAYER_HANDLER_TIMER) == 2
+            && self.game.hero().item_in_hand & 2 != 0
+            && self.game.hero().action_step == 2
             && self.check_damage_same_layer(k)
     }
 

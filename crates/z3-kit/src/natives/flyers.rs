@@ -90,11 +90,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             );
             let x = self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X));
             let y = self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y));
             if x.wrapping_add(0x50 + u16::from((x as i16) >= 0)) < 0xa0
                 && y.wrapping_add(0x58 + u16::from((y as i16) >= 0)) < 0xa0
@@ -838,7 +840,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_ai_state(k, 1);
                 self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x15a);
                 self.show_message_minimal();
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                self.game.hero_mut().is_held = 1;
                 if let Some(j) = spawns(self, k, 0xc8) {
                     puts_there(self, j);
                     self.game.set_sprite_head_direction(j, 1);
@@ -870,21 +872,21 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .sprite_y(k)
                 .wrapping_sub(self.game.sprite(k).z() as u16)
                 .wrapping_add(3);
-            self.game.set_u16(at::LINK_X_COORD, self.sprite_x(k));
-            self.game.set_u16(at::LINK_Y_COORD, y);
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-            self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 1);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_X, 0);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, 0);
-            self.game.set_u8(at::LINK_Y_VEL, 0);
-            self.game.set_u8(at::LINK_X_VEL, 0);
+            self.game.hero_mut().x = self.sprite_x(k);
+            self.game.hero_mut().y = y;
+            self.game.hero_mut().is_held = 1;
+            self.game.hero_mut().untouchable = 1;
+            self.game.hero_mut().knocked_back_for = 0;
+            self.game.hero_mut().speed_x = 0;
+            self.game.hero_mut().speed_y = 0;
+            self.game.hero_mut().step_y = 0;
+            self.game.hero_mut().step_x = 0;
             if y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
                 .wrapping_sub(16)
                 >= 0x100
             {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+                self.game.hero_mut().is_held = 0;
+                self.game.hero_mut().untouchable = 0;
                 carries_off(self);
                 wakes_hero(self);
                 return;
@@ -978,11 +980,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(k).main_delay() == 0 {
             let x = self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_add((self.random() & 3) as u16 * 5);
             let y = self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_add((self.random() & 3) as u16 * 5);
             let (xv, yv) = self.aim_at_signed(k, x, y, 20);
             self.game
@@ -1158,8 +1162,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if dx.wrapping_add(40) < 80
             && dy.wrapping_add(40) < 80
             && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
-            && (self.game.get_u8(at::LINK_IS_RUNNING) != 0
-                || (self.game.get_u8(at::BUTTON_B_FRAMES).wrapping_sub(9) as i8) < 0)
+            && (self.game.hero().is_running != 0
+                || (self.game.hero().sword_step.wrapping_sub(9) as i8) < 0)
         {
             let (x, y) = self.aim(k, 0x30);
             self.game.set_sprite_velocity_x(k, 0u8.wrapping_sub(x));

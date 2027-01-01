@@ -437,32 +437,34 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let near = self.game.sprite(k).state() == 9
             && self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.sprite_x(k))
                 .wrapping_add(40)
                 < 80
             && self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_sub(self.sprite_y(k))
                 .wrapping_add(48)
                 < 80
             && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
             && (self.game.sprite(k).z() | self.game.sprite(k).pause()) == 0
-            && self.game.sprite(k).floor() == self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL);
+            && self.game.sprite(k).floor() == self.game.hero().layer;
         if near {
             let dir = self.direction_to_face_link(k);
-            let b = self.game.get_u8(at::BUTTON_B_FRAMES);
-            let jump = if self.game.get_u8(at::LINK_IS_RUNNING) == 0 {
+            let b = self.game.hero().sword_step;
+            let jump = if self.game.hero().is_running == 0 {
                 if b >= 0x90 {
                     true
                 } else if (b.wrapping_sub(9) as i8) >= 0 {
                     false
                 } else {
-                    dir != CHECK_DIR[(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1) as usize]
+                    dir != CHECK_DIR[(self.game.hero().facing >> 1) as usize]
                 }
             } else {
-                dir != CHECK_DIR[(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1) as usize]
+                dir != CHECK_DIR[(self.game.hero().facing >> 1) as usize]
             };
             if jump {
                 self.game.set_sprite_scratch_d(k, dir);
@@ -563,7 +565,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     return;
                 } else if stands
                     && self.game.sprite(k).scratch_d() == self.direction_to_face_link(k)
-                    && self.game.sprite(k).floor() == self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL)
+                    && self.game.sprite(k).floor() == self.game.hero().layer
                 {
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.set_sprite_main_delay(k, 48);
@@ -703,7 +705,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.return_if_inactive(k) {
             return;
         }
-        if self.game.get_u8(at::LINK_SWORD_TYPE) >= 3 {
+        if self.game.pack().sword >= 3 {
             if self.return_if_recoiling(k) {
                 return;
             }
@@ -907,9 +909,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(k).aux1_delay() == 8 {
             spits(self, k);
         }
-        if self.game.get_u8(at::BITMASK_OF_DRAGSTATE) != 0
-            || self.game.get_u8(at::BUTTONS_HELD) & 0xf == 0
-        {
+        if self.game.hero().pushes != 0 || self.game.get_u8(at::BUTTONS_HELD) & 0xf == 0 {
             self.game.set_sprite_scratch_a(k, 0);
             self.check_damage_to_and_from_link(k);
             self.check_tile_collision(k);
@@ -941,11 +941,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             let dir = self.direction_to_face_link(k);
             let dx = self
                 .game
-                .get_u8(at::LINK_X_COORD)
+                .hero()
+                .x_low()
                 .wrapping_sub(self.game.sprite(k).x_low());
             let dy = self
                 .game
-                .get_u8(at::LINK_Y_COORD)
+                .hero()
+                .y_low()
                 .wrapping_add(8)
                 .wrapping_add(self.game.sprite(k).z())
                 .wrapping_sub(self.game.sprite(k).y_low());
@@ -1180,13 +1182,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3) == 0
                     && self
                         .game
-                        .get_u16(at::LINK_X_COORD)
+                        .hero()
+                        .x
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                         .wrapping_add(31)
                         < 62
                     && self
                         .game
-                        .get_u16(at::LINK_Y_COORD)
+                        .hero()
+                        .y
                         .wrapping_add(8)
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                         .wrapping_add(48)
@@ -1357,11 +1361,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     const YT: [i8; 4] = [8, 8, -96, 112];
                     let x = self
                         .game
-                        .get_u16(at::LINK_X_COORD)
+                        .hero()
+                        .x
                         .wrapping_add_signed(XT[d as usize] as i16);
                     let y = self
                         .game
-                        .get_u16(at::LINK_Y_COORD)
+                        .hero()
+                        .y
                         .wrapping_add_signed(YT[d as usize] as i16);
                     let [a, b] = x.to_le_bytes();
                     let [c, e] = y.to_le_bytes();
@@ -1426,7 +1432,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
                 if delay == 16
                     && let Some(j) = throws(self, k)
-                    && self.game.get_u8(at::LINK_SHIELD_TYPE) != 3
+                    && self.game.pack().shield != 3
                 {
                     self.game.set_sprite_flags5(j, 0);
                 }
@@ -1464,13 +1470,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.game.sprite(k).main_delay() == 0
                     && self
                         .game
-                        .get_u16(at::LINK_X_COORD)
+                        .hero()
+                        .x
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                         .wrapping_add(0x50)
                         < 0xa0
                     && self
                         .game
-                        .get_u16(at::LINK_Y_COORD)
+                        .hero()
+                        .y
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                         .wrapping_add(0x50)
                         < 0xa0
@@ -1501,13 +1509,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.game.sprite(k).main_delay() == 0
                     && (self
                         .game
-                        .get_u16(at::LINK_X_COORD)
+                        .hero()
+                        .x
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                         .wrapping_add(0x50)
                         >= 0xa0
                         || self
                             .game
-                            .get_u16(at::LINK_Y_COORD)
+                            .hero()
+                            .y
                             .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                             .wrapping_add(0x50)
                             >= 0xa0)

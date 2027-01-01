@@ -81,14 +81,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     ) {
         match self.game.sprite(slot).ai_state() {
             0 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 if self.game.sprite(slot).main_delay() != 0 || self.check_if_link_is_busy() {
                     return;
                 }
                 if self.show_message_on_contact(slot, says.asks) & 0x100 != 0 {
                     self.game.set_sprite_ai_state(slot, 1);
                     does(self, slot, Pond::Stills);
-                    self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
+                    self.game.hero_mut().facing = 0;
                     self.game.set_sprite_head_direction(slot, 0);
                 }
             }
@@ -96,7 +96,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.hears_yes() {
                     self.show_message(says.chooses);
                     self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 } else {
                     self.show_message(says.no);
                     self.game.set_sprite_ai_state(slot, 0);
@@ -212,22 +212,20 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     ) {
         match self.game.sprite(k).ai_state() {
             0 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 if self.game.sprite(k).main_delay() == 0
                     && !self.check_if_link_is_busy()
                     && self.show_message_on_contact(k, says.asks) & 0x100 != 0
                 {
                     self.game.set_sprite_ai_state(k, 1);
                     does(self, k, Pond::Stills);
-                    self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
+                    self.game.hero_mut().facing = 0;
                 }
             }
             1 => {
                 if self.hears_yes() {
                     let i = usize::from(
-                        (self.game.get_u8(at::LINK_BOMB_UPGRADES)
-                            | self.game.get_u8(at::LINK_ARROW_UPGRADES))
-                            != 0,
+                        (self.game.pack().bomb_upgrades | self.game.pack().arrow_upgrades) != 0,
                     ) * 2;
                     self.game.set_sprite_graphics(k, i as u8);
                     self.game
@@ -236,7 +234,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .set_u8(at::DIALOGUE_NUMBER + 0x1, in_tens(says.prices[i + 1]));
                     self.show_message(says.how_much);
                     self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 } else {
                     self.leaves_water(k, says.no);
                 }
@@ -260,15 +258,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let n = u16::from(self.game.sprite(k).scratch_d());
                 self.game.set_sprite_main_delay(k, 80);
                 self.game.add_amount(Amount::Money, -i64::from(n));
-                let t = self
-                    .game
-                    .get_u8(at::LINK_RUPEES_IN_POND)
-                    .wrapping_add(n as u8);
-                self.game.set_u8(at::LINK_RUPEES_IN_POND, t);
+                let t = self.game.pack().pond_money.wrapping_add(n as u8);
+                self.game.pack_mut().pond_money = t;
                 let choice = self.game.sprite(k).head_direction();
                 throws(self, choice);
                 if t >= 100 {
-                    self.game.set_u8(at::LINK_RUPEES_IN_POND, t - 100);
+                    self.game.pack_mut().pond_money = t - 100;
                     self.game.set_sprite_ai_state(k, 5);
                 } else {
                     self.game.set_u8(at::DIALOGUE_NUMBER, in_tens(t));
@@ -314,28 +309,26 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 const MAX_BOMBS: [u8; 8] = [0x10, 0x15, 0x20, 0x25, 0x30, 0x35, 0x40, 0x50];
                 const MAX_ARROWS: [u8; 8] = [0x30, 0x35, 0x40, 0x45, 0x50, 0x55, 0x60, 0x70];
                 let bomb = state == 8;
-                let upgrade_addr = if bomb {
-                    at::LINK_BOMB_UPGRADES
+                let pack = self.game.pack_mut();
+                let upgrades = if bomb {
+                    &mut pack.bomb_upgrades
                 } else {
-                    at::LINK_ARROW_UPGRADES
+                    &mut pack.arrow_upgrades
                 };
-                let i = self.game.get_u8(upgrade_addr).wrapping_add(1);
+                let i = upgrades.wrapping_add(1);
                 if i != 8 {
-                    self.game.set_u8(upgrade_addr, i);
+                    *upgrades = i;
                     let value = if bomb {
                         MAX_BOMBS[usize::from(i)]
                     } else {
                         MAX_ARROWS[usize::from(i)]
                     };
+                    if bomb {
+                        pack.bomb_refill = value;
+                    } else {
+                        pack.arrow_refill = value;
+                    }
                     self.game.set_u8(at::DIALOGUE_NUMBER, value);
-                    self.game.set_u8(
-                        if bomb {
-                            at::LINK_BOMB_FILLER
-                        } else {
-                            at::LINK_ARROW_FILLER
-                        },
-                        value,
-                    );
                     self.show_message(if bomb { says.bombs } else { says.arrows });
                 } else {
                     self.game.add_amount(Amount::Money, 100);

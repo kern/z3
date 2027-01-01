@@ -2,7 +2,6 @@
 
 use z3_engine::cues::Cue;
 use z3_engine::delays::{CharacterDelay, Delay};
-use z3_engine::fields as at;
 use z3_engine::land::{Arrival, Ground};
 use z3_engine::numbers::Amount;
 use z3_engine::screen::Margins;
@@ -193,7 +192,7 @@ fn sleepers_stay_where_they_fell_asleep() {
     let corner = standing_on((23, 42));
     let walk = |session: &mut Session, buttons: u16| {
         let state = &mut session.player.state;
-        state.set_u8(at::COUNTDOWN_FOR_BLINK, 60);
+        state.hero_mut().blinks_for = 60;
         let found = (0..16).find(|&slot| state.inhabitant(0, slot) == Some(number));
         if let Some(slot) = found {
             state.place_character(slot, corner);
@@ -424,7 +423,7 @@ fn long_countdowns_and_changed_tiles_last() {
     play(&mut session, 60);
     let state = &mut session.player.state;
     let slot = (0..16)
-        .find(|&slot| state.get_u8(at::SPRITE_STATE + slot) == 9)
+        .find(|&slot| state.sprite(slot).state() == 9)
         .expect("a slime is near");
     let delay = Delay::Character(CharacterDelay::Aux2, slot as u8);
     state.set_delay(delay, 100_000);

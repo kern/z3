@@ -514,11 +514,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.direction_to_face_link(k);
                     let dx = self
                         .game
-                        .get_u8(at::LINK_X_COORD)
+                        .hero()
+                        .x_low()
                         .wrapping_sub(self.game.sprite(k).x_low());
                     let dy = self
                         .game
-                        .get_u8(at::LINK_Y_COORD)
+                        .hero()
+                        .y_low()
                         .wrapping_add(8)
                         .wrapping_add(self.game.sprite(k).z())
                         .wrapping_sub(self.game.sprite(k).y_low());
@@ -689,8 +691,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         match self.game.sprite(k).ai_state() {
             0 => {
-                let [xl, xh] = self.game.get_u16(at::LINK_X_COORD).to_le_bytes();
-                let [yl, yh] = self.game.get_u16(at::LINK_Y_COORD).to_le_bytes();
+                let [xl, xh] = self.game.hero().x.to_le_bytes();
+                let [yl, yh] = self.game.hero().y.to_le_bytes();
                 self.game.set_sprite_scratch_g(k, xl);
                 self.game.set_sprite_head_direction(k, xh);
                 self.game.set_sprite_animation_clock(k, yl);
@@ -808,12 +810,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             return;
         }
-        if self.game.get_u8(at::LINK_INCAPACITATED_TIMER) == 0 && self.check_damage_to_link(k) {
+        if self.game.hero().knocked_back_for == 0 && self.check_damage_to_link(k) {
             self.link_cancel_dash();
             let (x_velocity, y_velocity) = self.aim(k, 0x28);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, y_velocity);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_X, x_velocity);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 24);
+            self.game.hero_mut().speed_y = y_velocity.cast_signed();
+            self.game.hero_mut().speed_x = x_velocity.cast_signed();
+            self.game.hero_mut().knocked_back_for = 24;
             self.game.set_sprite_aux1_delay(k, 48);
             let pan = self.sound_pan(k);
             self.game.set_u8(
@@ -1024,10 +1026,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_ai_state(k, 4);
                     self.game
                         .set_sprite_signed_field(k, SpriteField::VelocityZ, 0);
-                    self.game
-                        .set_sprite_x_low(k, self.game.get_u8(at::LINK_X_COORD));
-                    self.game
-                        .set_sprite_y_low(k, self.game.get_u8(at::LINK_Y_COORD));
+                    self.game.set_sprite_x_low(k, self.game.hero().x_low());
+                    self.game.set_sprite_y_low(k, self.game.hero().y_low());
                 }
             }
             4 => {
@@ -1329,8 +1329,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.apply_speed_towards_link(slot, 32);
                     self.game.set_sprite_velocity_z(slot, 32);
                     self.game.set_sprite_scratch_g(slot, 1);
-                    let link_x = self.game.get_u16(at::LINK_X_COORD);
-                    let link_y = self.game.get_u16(at::LINK_Y_COORD);
+                    let link_x = self.game.hero().x;
+                    let link_y = self.game.hero().y;
                     self.game.set_sprite_scratch_b(slot, link_x as u8);
                     self.game.set_sprite_scratch_c(slot, (link_x >> 8) as u8);
                     self.game.set_sprite_scratch_e(slot, link_y as u8);

@@ -86,7 +86,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_ai_state(k, 1);
                     let bubble = usize::from(self.game.sprite(k).scratch_e());
                     self.game.set_sprite_main_delay(bubble, 4);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 }
                 if self.game.sprite(k).aux2_delay() == 0 {
                     self.game.set_sprite_aux2_delay(k, 160);
@@ -108,7 +108,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 gives(self, k);
             }
             3 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 self.game.set_sprite_graphics(k, 0);
                 if self.game.sprite(k).main_delay() == 0 {
                     self.game.set_sprite_main_delay(k, 160);
@@ -152,12 +152,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if !may_have {
                     self.show_solicited_message(k, waits);
                 } else {
-                    self.game.set_u8(
-                        at::FLAG_IS_LINK_IMMOBILIZED,
-                        self.game
-                            .get_u8(at::FLAG_IS_LINK_IMMOBILIZED)
-                            .wrapping_add(1),
-                    );
+                    self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);
                     self.game.set_sprite_ai_state(k, 1);
                 }
             }
@@ -171,7 +166,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             2 => {
                 self.gives(gift);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 self.game.set_sprite_ai_state(k, 3);
             }
             3 => {
@@ -227,12 +222,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if is_played {
                     self.game.set_sprite_ai_state(k, 4);
                     does(self, k, Player::Listens);
-                    self.game.set_u8(
-                        at::FLAG_IS_LINK_IMMOBILIZED,
-                        self.game
-                            .get_u8(at::FLAG_IS_LINK_IMMOBILIZED)
-                            .wrapping_add(1),
-                    );
+                    self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);
                 }
             }
             4 if self.game.sprite(k).main_delay() == 0 => {
@@ -249,7 +239,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 } else {
                     self.game.set_u8(at::MUSIC_CONTROL, 0xf3);
                     self.game.set_sprite_ai_state(k, 5);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                    self.game.hero_mut().is_held = 0;
                 }
             }
             5 => {
@@ -379,7 +369,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     }
                     self.game
                         .set_u16(at::BG1_X_OFFSET, if j & 1 != 0 { u16::MAX } else { 1 });
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 }
             }
             2 => {
@@ -410,7 +400,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     } else if j == 10 {
                         does(self, k, GreatFish::Plops);
                     } else if j == 96 {
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                        self.game.hero_mut().is_held = 0;
                         self.says(says[usize::from(has_given)]);
                         return;
                     } else if j == 80 {

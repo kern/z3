@@ -16,7 +16,7 @@ impl<R: PlayerRuntime> DiggingGame for Player<'_, '_, R> {
             at::SCENE_TABLE + 0xff,
             self.game.get_u8(at::SCENE_TABLE + 0xff).wrapping_add(1),
         );
-        if self.game.player().y() >= 0xb18 {
+        if self.game.hero().y >= 0xb18 {
             return;
         }
         let roll = self.runtime.random_number(self.game) & 7;
@@ -37,22 +37,17 @@ impl<R: PlayerRuntime> DiggingGame for Player<'_, '_, R> {
         let Some(slot) = self.runtime.sprite_spawn_dynamically(self.game, 4, item) else {
             return;
         };
-        let side = usize::from(self.game.player().facing() != 4);
-        self.game.set_u8(at::SPRITE_X_VEL + slot, X_VEL[side] as u8);
-        self.game.set_u8(at::SPRITE_Y_VEL + slot, 0);
-        self.game.set_u8(at::SPRITE_Z_VEL + slot, 24);
-        self.game.set_u8(at::SPRITE_STUNNED + slot, 255);
-        self.game.set_u8(at::SPRITE_DELAY_AUX4 + slot, 48);
-        let x = self
-            .game
-            .player()
-            .x()
-            .wrapping_add_signed(X_OFF[side].into())
-            & !0xf;
-        let y = self.game.player().y().wrapping_add(22) & !0xf;
+        let side = usize::from(self.game.hero().facing != 4);
+        self.game.set_sprite_velocity_x(slot, X_VEL[side] as u8);
+        self.game.set_sprite_velocity_y(slot, 0);
+        self.game.set_sprite_velocity_z(slot, 24);
+        self.game.set_sprite_stunned(slot, 255);
+        self.game.set_sprite_aux4_delay(slot, 48);
+        let x = self.game.hero().x.wrapping_add_signed(X_OFF[side].into()) & !0xf;
+        let y = self.game.hero().y.wrapping_add(22) & !0xf;
         self.runtime.sprite_set_x(self.game, slot, x);
         self.runtime.sprite_set_y(self.game, slot, y);
-        self.game.set_u8(at::SPRITE_FLOOR + slot, 0);
+        self.game.set_sprite_floor(slot, 0);
         self.runtime.sprite_sfx3_with_pan(self.game, slot, 0x30);
     }
 }

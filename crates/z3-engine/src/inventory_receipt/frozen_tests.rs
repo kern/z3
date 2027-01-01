@@ -146,7 +146,7 @@ fn image(item: u8, method: u8, seed: u8) -> GameState {
     bytes
 }
 fn compare(initial: GameState, hooks: Hooks) {
-    let mut old = initial.clone().into_flat_reference();
+    let mut old = initial.clone();
     let mut new = initial;
     let mut old_hooks = hooks.clone();
     let mut new_hooks = hooks;

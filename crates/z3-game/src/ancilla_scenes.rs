@@ -52,15 +52,15 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             frame_support::ancilla_sfx2_near(self.game, 0x1c);
         }
         self.game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 1);
-        let animation = self.game.get_u8(at::LINK_ANIMATION_STEPS);
+        let animation = self.game.hero().pose_step;
         if (animation.wrapping_sub(6) as i8) >= 0 {
-            self.game.set_u8(at::LINK_ANIMATION_STEPS, animation - 6);
+            self.game.hero_mut().pose_step = animation - 6;
         }
         if self.timer(k) == 0 {
             self.set_timer(k, 2);
             self.set_item_to_link(k, self.item_to_link(k).wrapping_add(1) & 3);
         }
-        let link_y = self.game.get_u16(at::LINK_Y_COORD);
+        let link_y = self.game.hero().y;
         self.set_y(
             k,
             if indoors && (link_y as u8) < 0x38 {
@@ -69,9 +69,9 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 link_y
             },
         );
-        self.set_x(k, self.game.get_u16(at::LINK_X_COORD));
+        self.set_x(k, self.game.hero().x);
         let (x, mut y) = self.prep_adjusted_cel_coord(k);
-        let link_z = self.game.get_u8(at::LINK_Z_COORD);
+        let link_z = self.game.hero().z_low();
         if (link_z as i8) >= 0 {
             y = y.wrapping_sub(u16::from(link_z));
         }
@@ -100,8 +100,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             (0xe68, 0x210, 32)
         };
         let distance = |from: u16, to: u16| from.wrapping_sub(to).cast_signed().unsigned_abs();
-        distance(self.game.get_u16(at::LINK_Y_COORD).wrapping_add(12), top) < reach
-            && distance(self.game.get_u16(at::LINK_X_COORD).wrapping_add(8), left) < 16
+        distance(self.game.hero().y.wrapping_add(12), top) < reach
+            && distance(self.game.hero().x.wrapping_add(8), left) < 16
     }
 
     fn weathervane_explosion(&mut self, k: usize) {
@@ -390,10 +390,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             self.set_y(k, scroll.wrapping_add(0x49));
             if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
                 let palace = usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) >> 1);
-                self.game.set_u8(
-                    at::LINK_HAS_CRYSTALS,
-                    self.game.get_u8(at::LINK_HAS_CRYSTALS) | CRYSTAL_BITS[palace],
-                );
+                self.game.pack_mut().crystals |= CRYSTAL_BITS[palace];
                 self.game.set_u8(at::SUBMODULE_INDEX, 0x18);
                 self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
                 for offset in 0x40..0x100 {
@@ -417,10 +414,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
 
     /// Exact port of `AncillaAdd_GTCutscene`.
     fn add_ganons_tower_cutscene(&mut self) -> Option<usize> {
-        if ((self.game.get_u8(at::LINK_STATE_BITS) & 0x80)
-            | self.game.get_u8(at::LINK_AUXILIARY_STATE))
-            != 0
-            || self.game.get_u8(at::LINK_HAS_CRYSTALS) & 0x7f != 0x7f
+        if ((self.game.hero().carries & 0x80) | self.game.hero().recoil) != 0
+            || self.game.pack().crystals & 0x7f != 0x7f
             || self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x43) & 0x20 != 0
         {
             return None;
@@ -433,8 +428,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let k = self.add_ancilla(0x43, 4)?;
 
         for i in (0..16).rev() {
-            if self.game.get_u8(at::SPRITE_TYPE + i) == 0x37 {
-                self.game.set_u8(at::SPRITE_STATE + i, 0);
+            if self.game.sprite(i).kind() == 0x37 {
+                self.game.set_sprite_state(i, 0);
             }
         }
         for i in (0..=0x17).rev() {
@@ -449,7 +444,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             at::COLORS_CHANGED,
             self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
         );
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+        self.game.hero_mut().is_held = 1;
         self.set_y_fraction(k, 0);
         self.set_x_fraction(k, 0);
         self.set_step(k, 0);
@@ -458,11 +453,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         for (i, angle) in [0, 10, 22, 32, 42, 54].into_iter().enumerate() {
             self.game.set_u8(at::BREAKTOWERSEAL_VAR3 + i, angle);
         }
-        self.set_xy(
-            k,
-            self.game.get_u16(at::LINK_X_COORD),
-            self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(16),
-        );
+        self.set_xy(k, self.game.hero().x, self.game.hero().y.wrapping_sub(16));
         Some(k)
     }
 
@@ -473,8 +464,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.set_timer(k, 64);
         self.set_xy(
             k,
-            self.game.get_u16(at::LINK_X_COORD).wrapping_add(8),
-            self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(8),
+            self.game.hero().x.wrapping_add(8),
+            self.game.hero().y.wrapping_sub(8),
         );
         Some(k)
     }
@@ -518,7 +509,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let k = self.add_ancilla(kind, limit)?;
         self.game.set_u8(
             at::SOUND_EFFECT_1,
-            frame_support::calculate_sfx_pan(self.game, self.game.get_u16(at::LINK_X_COORD))
+            frame_support::calculate_sfx_pan(self.game, self.game.hero().x)
                 | if self.game.get_u8(at::FOLLOWER_INDICATOR) == 8 {
                     0x14
                 } else {
@@ -632,7 +623,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         if (x as i16) >= 0 && x >= 248 {
             self.clear(k);
             self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::LINK_ITEM_FLUTE, 3);
+            self.game.pack_mut().flute = 3;
         }
     }
 
@@ -954,7 +945,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         const ROW_INDEX: [u8; 9] = [0, 1, 4, 6, 8, 12, 13, 14, 15];
 
         let k = self.add_ancilla(kind, limit)?;
-        let link_y = self.game.get_u16(at::LINK_Y_COORD);
+        let link_y = self.game.hero().y;
         let row_y = (if link_y & 0x0f < 7 {
             link_y
         } else {
@@ -968,13 +959,11 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let end = usize::from(ROW_INDEX[row + 1]);
         loop {
             let x = X[j];
-            if x < self.game.get_u16(at::LINK_X_COORD)
-                && x.wrapping_add(15) >= self.game.get_u16(at::LINK_X_COORD)
-            {
+            if x < self.game.hero().x && x.wrapping_add(15) >= self.game.hero().x {
                 let rejected = if j == 13 {
-                    self.game.get_u8(at::LINK_IS_RUNNING) == 0
+                    self.game.hero().is_running == 0
                 } else {
-                    self.game.get_u8(at::LINK_IS_RUNNING) != 0
+                    self.game.hero().is_running != 0
                 };
                 if rejected {
                     break;
@@ -1010,7 +999,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     );
                 }
                 let y = Y1[j];
-                self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 4);
+                self.game.hero_mut().pushes = 4;
                 self.game.set_u8(at::LINK_SOMETHING_WITH_HOOKSHOT, 1);
                 let lifted_y = y.wrapping_sub(18);
                 self.set_state_a(k, lifted_y as u8);
@@ -1060,7 +1049,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 }
             } else if self.check_link_collision(k, 2).is_some()
                 && self.game.get_u8(at::RELATED_TO_HOOKSHOT) == 0
-                && self.game.get_u8(at::LINK_AUXILIARY_STATE) == 0
+                && self.game.hero().recoil == 0
             {
                 self.clear(k);
                 self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
@@ -1108,8 +1097,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 2);
         self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
         self.game.set_u8(at::SEQUENCE_COUNTER, 0);
-        self.set_floor(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-        self.set_floor2(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+        self.set_floor(0, self.game.hero().layer);
+        self.set_floor2(0, self.game.hero().collision_layer);
         self.set_item_to_link(0, 0);
         self.set_step(0, 0);
     }
@@ -1130,7 +1119,7 @@ impl<R: PlayerRuntime> BuriedItems for Player<'_, '_, R> {
         self.game.set_u8(at::ANCILLA_Z_VEL + k, 24);
         self.game.set_u8(
             at::ANCILLA_X_VEL + k,
-            if self.game.player().facing() == 4 {
+            if self.game.hero().facing == 4 {
                 (-8i8) as u8
             } else {
                 8
@@ -1179,15 +1168,9 @@ mod tests {
             velocity: u8,
         ) -> ProjectSpeed {
             self.projected_from = Some((
-                u16::from_le_bytes([
-                    game.get_u8(at::SPRITE_X_LO + k),
-                    game.get_u8(at::SPRITE_X_HI + k),
-                ]),
-                u16::from_le_bytes([
-                    game.get_u8(at::SPRITE_Y_LO + k),
-                    game.get_u8(at::SPRITE_Y_HI + k),
-                ]),
-                game.get_u8(at::SPRITE_Z + k),
+                u16::from_le_bytes([game.sprite(k).x_low(), game.sprite(k).x_high()]),
+                u16::from_le_bytes([game.sprite(k).y_low(), game.sprite(k).y_high()]),
+                game.sprite(k).z(),
                 velocity,
             ));
             ProjectSpeed {
@@ -1261,8 +1244,8 @@ mod tests {
     #[test]
     fn happiness_pond_ten_rupees_populates_all_parallel_slots() {
         fixture(|ctx| {
-            ctx.game.set_u16(at::LINK_X_COORD, 0x180);
-            ctx.game.set_u16(at::LINK_Y_COORD, 0x190);
+            ctx.game.hero_mut().x = 0x180;
+            ctx.game.hero_mut().y = 0x190;
             crate::pond_scenes::PondScenes::add_happiness_pond_rupees(ctx, 3).unwrap();
             assert_eq!(ctx.game.bytes_at(at::BOMBOS_Y_HI + 0x8, 10), &[1; 10]);
             assert_eq!(ctx.game.get_u8(at::QUAKE_VAR1 + 0x1), 0);
@@ -1274,13 +1257,13 @@ mod tests {
     #[test]
     fn ganons_tower_constructor_clears_agahnim_and_sets_seal_state() {
         fixture(|ctx| {
-            ctx.game.set_u8(at::LINK_HAS_CRYSTALS, 0x7f);
-            ctx.game.set_u8(at::SPRITE_TYPE + 6, 0x37);
-            ctx.game.set_u8(at::SPRITE_STATE + 6, 9);
-            ctx.game.set_u16(at::LINK_X_COORD, 0x1234);
-            ctx.game.set_u16(at::LINK_Y_COORD, 0x5678);
+            ctx.game.pack_mut().crystals = 0x7f;
+            ctx.game.set_sprite_kind(6, 0x37);
+            ctx.game.set_sprite_state(6, 9);
+            ctx.game.hero_mut().x = 0x1234;
+            ctx.game.hero_mut().y = 0x5678;
             let k = ctx.add_ganons_tower_cutscene().unwrap();
-            assert_eq!(ctx.game.get_u8(at::SPRITE_STATE + 6), 0);
+            assert_eq!(ctx.game.sprite(6).state(), 0);
             assert_eq!(ctx.game.get_u8(at::BREAKTOWERSEAL_VAR5), 240);
             assert_eq!(
                 ctx.game.bytes_at(at::BREAKTOWERSEAL_VAR3, 6),
@@ -1298,14 +1281,14 @@ mod tests {
     #[test]
     fn gravestone_constructor_updates_map_and_latches_drag_state() {
         fixture(|ctx| {
-            ctx.game.set_u16(at::LINK_X_COORD, 0x8f1);
-            ctx.game.set_u16(at::LINK_Y_COORD, 0x540);
+            ctx.game.hero_mut().x = 0x8f1;
+            ctx.game.hero_mut().y = 0x540;
             let k = ctx.add_gravestone(0x24, 4).unwrap();
             assert_eq!(ctx.game.get_u16(at::BIG_ROCK_STARTING_ADDRESS), 0x99e);
             assert_eq!(ctx.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER), 0x30);
             assert_eq!(ctx.get_x(k), 0x8f0);
             assert_eq!(ctx.get_y(k), 0x52e);
-            assert_eq!(ctx.game.get_u8(at::BITMASK_OF_DRAGSTATE), 4);
+            assert_eq!(ctx.game.hero().pushes, 4);
             assert_eq!(ctx.runtime.map_updates, 1);
         });
     }

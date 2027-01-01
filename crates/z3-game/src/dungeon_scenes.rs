@@ -51,19 +51,19 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
 
     fn room_tag_ganon_door(&mut self, _slot: usize) {
         for sprite in (0..16).rev() {
-            let state = self.game.get_u8(at::SPRITE_STATE + sprite);
-            if state == 4 || state != 0 && self.game.get_u8(at::SPRITE_FLAGS4 + sprite) & 64 == 0 {
+            let state = self.game.sprite(sprite).state();
+            if state == 4 || state != 0 && self.game.sprite(sprite).flags4() & 64 == 0 {
                 return;
             }
         }
-        if self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 1 {
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 26);
+        if self.game.hero().action != 1 {
+            self.game.hero_mut().is_held = 26;
             self.game.set_u8(at::SUBMODULE_INDEX, 26);
             self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
             self.game.set_u8(at::DUNG_HDR_TAG, 0);
-            self.game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 1);
-            self.game.set_u8(at::BUTTON_MASK_B_Y, 0);
-            self.game.set_u8(at::BUTTON_B_FRAMES, 0);
+            self.game.hero_mut().holds_sword_up = 1;
+            self.game.hero_mut().tool_buttons = 0;
+            self.game.hero_mut().sword_step = 0;
             self.game.set_u16(at::SEQUENCE_COUNTER, 0x364);
         }
     }
@@ -172,7 +172,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             1 => {
                 self.hooks.palette_filter_crystal(&mut self.game);
                 self.game.set_u8(at::BLEND_LAYERS, 1);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 2);
+                self.game.hero_mut().is_held = 2;
                 let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
                 let boss = BOSS_ROOMS
                     .iter()
@@ -208,7 +208,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     }
 
     fn module07_1a_room_draw_open_triforce_door_bounce(&mut self) {
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+        self.game.hero_mut().is_held = 1;
         if self.game.get_u16(at::SEQUENCE_COUNTER) != 0 {
             let low = self.game.get_u8(at::SEQUENCE_COUNTER).wrapping_sub(1);
             self.game.set_u8(at::SEQUENCE_COUNTER, low);
@@ -221,10 +221,10 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                 return;
             }
             self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 21);
-            self.game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 0);
-            self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+            self.game.hero_mut().holds_sword_up = 0;
+            self.game.hero_mut().keeps_facing = 0;
         }
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+        self.game.hero_mut().is_held = 0;
         let state = self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1);
         self.game.set_u8(at::SUBSUBMODULE_INDEX, state);
         if state & 3 != 0 {
@@ -276,32 +276,30 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     }
 
     fn crystal_cutscene_spawn_maiden(&mut self) {
-        self.game.bytes_at_mut(at::SPRITE_STATE, 16).fill(0);
+        for slot in 0..16 {
+            self.game.set_sprite_state(slot, 0);
+        }
         let sprite = self.hooks.sprite_spawn_dynamically(&mut self.game, 0, 0xab);
         assert!(sprite >= 0);
         let sprite = sprite as usize;
-        self.game.set_u8(
-            at::SPRITE_X_HI + sprite,
-            (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8,
-        );
-        self.game.set_u8(
-            at::SPRITE_Y_HI + sprite,
-            (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8,
-        );
-        self.game.set_u8(at::SPRITE_X_LO + sprite, 0x78);
-        self.game.set_u8(at::SPRITE_Y_LO + sprite, 0x7c);
-        self.game.set_u8(at::SPRITE_D + sprite, 1);
-        self.game.set_u8(at::SPRITE_CEL_FLAGS + sprite, 0xb);
-        self.game.set_u8(at::SPRITE_SUBTYPE2 + sprite, 0);
-        self.game.set_u8(at::SPRITE_FLOOR + sprite, 0);
+        self.game
+            .set_sprite_x_high(sprite, (self.game.hero().x >> 8) as u8);
+        self.game
+            .set_sprite_y_high(sprite, (self.game.hero().y >> 8) as u8);
+        self.game.set_sprite_x_low(sprite, 0x78);
+        self.game.set_sprite_y_low(sprite, 0x7c);
+        self.game.set_sprite_scratch_d(sprite, 1);
+        self.game.set_sprite_cel_flags(sprite, 0xb);
+        self.game.set_sprite_subtype2(sprite, 0);
+        self.game.set_sprite_floor(sprite, 0);
         let interactive = self
             .hooks
             .ancilla_terminate_select_interactives(&mut self.game, sprite as u8);
-        self.game.set_u8(at::SPRITE_A + sprite, interactive);
+        self.game.set_sprite_scratch_a(sprite, interactive);
         self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
         let companion = prize_companion(self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8);
         if let Some(palette) = companion.palette {
-            self.game.set_u8(at::SPRITE_CEL_FLAGS + sprite, palette);
+            self.game.set_sprite_cel_flags(sprite, palette);
         }
         self.game.set_u8(at::FOLLOWER_INDICATOR, companion.follower);
         self.hooks.load_follower_graphics(&mut self.game);
@@ -310,7 +308,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             at::DUNG_FLOOR_X_OFFS,
             self.game
                 .get_u16(at::BACK_SCROLL_X)
-                .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
+                .wrapping_sub(self.game.hero().x)
                 .wrapping_add(0x79),
         );
         self.game.set_u16(

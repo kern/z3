@@ -121,7 +121,7 @@ pub fn calculate_sfx_pan(r: &Game<'_>, x: u16) -> u8 {
 
 #[must_use]
 pub fn link_calculate_sfx_pan(r: &Game<'_>) -> u8 {
-    calculate_sfx_pan(r, r.get_u16(at::LINK_X_COORD))
+    calculate_sfx_pan(r, r.hero().x)
 }
 
 #[must_use]

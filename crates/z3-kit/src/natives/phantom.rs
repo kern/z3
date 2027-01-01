@@ -68,8 +68,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.sfx3(k, 0x1e);
                 }
             }
-            let x = self.game.get_u16(at::LINK_X_COORD) & 0xff00 | 0x78;
-            let y = self.game.get_u16(at::LINK_Y_COORD) & 0xff00 | 0x50;
+            let x = self.game.hero().x & 0xff00 | 0x78;
+            let y = self.game.hero().y & 0xff00 | 0x50;
             let (ptx, pty) = self.aim_at(k, (x, y), 5);
             let xv = self.game.sprite(k).velocity_x();
             let yv = self.game.sprite(k).velocity_y();

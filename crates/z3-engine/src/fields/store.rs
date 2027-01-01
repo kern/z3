@@ -27,6 +27,71 @@ pub trait Stored {
     fn set_byte(&mut self, place: usize, offset: usize, value: u8);
 }
 
+/// A number or a list of them, as the bytes that saved states have.
+pub trait Bytes {
+    fn byte(&self, offset: usize) -> u8;
+    fn set_byte(&mut self, offset: usize, value: u8);
+}
+
+macro_rules! numbers {
+    ($($kind:ty)*) => {$(
+        impl Bytes for $kind {
+            fn byte(&self, offset: usize) -> u8 {
+                self.to_le_bytes()[offset]
+            }
+
+            fn set_byte(&mut self, offset: usize, value: u8) {
+                let mut bytes = self.to_le_bytes();
+                bytes[offset] = value;
+                *self = Self::from_le_bytes(bytes);
+            }
+        }
+    )*};
+}
+
+numbers! { u8 i8 u16 }
+
+impl<const N: usize> Bytes for [u8; N] {
+    fn byte(&self, offset: usize) -> u8 {
+        self[offset]
+    }
+
+    fn set_byte(&mut self, offset: usize, value: u8) {
+        self[offset] = value;
+    }
+}
+
+/// Pairs each field of a struct with its place in saved states.
+macro_rules! stored {
+    ($owner:ident, $name:literal; $($place:ident: $field:ident, $kind:ty;)*) => {
+        impl $crate::fields::store::Stored for $owner {
+            fn name(&self) -> &'static str {
+                $name
+            }
+
+            fn places(&self) -> &'static [$crate::fields::Place] {
+                const PLACES: &[$crate::fields::Place] = &[
+                    $($crate::fields::Place::new($crate::fields::$place, size_of::<$kind>()),)*
+                ];
+                PLACES
+            }
+
+            fn byte(&self, place: usize, offset: usize) -> u8 {
+                const FIELDS: &[fn(&$owner) -> &dyn $crate::fields::store::Bytes] =
+                    &[$(|owner| &owner.$field,)*];
+                FIELDS[place](self).byte(offset)
+            }
+
+            fn set_byte(&mut self, place: usize, offset: usize, value: u8) {
+                const FIELDS: &[fn(&mut $owner) -> &mut dyn $crate::fields::store::Bytes] =
+                    &[$(|owner| &mut owner.$field,)*];
+                FIELDS[place](self).set_byte(offset, value);
+            }
+        }
+    };
+}
+pub(crate) use stored;
+
 fn locate(owner: &dyn Stored, position: Field) -> Option<(usize, usize)> {
     let mut places = owner.places().iter().enumerate();
     places.find_map(|(index, place)| Some((index, place.offset_of(position)?)))

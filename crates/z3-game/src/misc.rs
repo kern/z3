@@ -39,11 +39,11 @@ fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::PaletteWhiteFilter);
     hooks.call(r, MiscCall::OverworldLoadGfx);
     inc8(r, at::SUBMODULE_INDEX);
-    r.set_u8(at::LINK_PLAYER_HANDLER_STATE, 20);
+    r.hero_mut().action = 20;
     r.set_u16(at::BG1_X_OFFSET, 0);
     r.set_u16(at::BG1_Y_OFFSET, 0);
     r.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
-    r.set_u16(at::LINK_Y_VEL, 0);
+    (r.hero_mut().step_y, r.hero_mut().step_x) = (0, 0);
     r.set_u16(at::MAIN_PALETTE_BUFFER, 0x7fff);
     r.set_u16(at::MAIN_PALETTE_BUFFER + 64, 0x7fff);
     hooks.call(r, MiscCall::TerminateInteractives(0));
@@ -98,7 +98,7 @@ fn kill_agahnim_func7<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if r.get_u8(at::SUBMODULE_INDEX) == 0 {
         r.set_u8(at::OVERWORLD_MAP_STATE, 0);
         r.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
-        if r.get_u8(at::LINK_ITEM_MOON_PEARL) == 0 {
+        if r.pack().moon_pearl == 0 {
             r.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x36);
             main_show_text_message(r);
             r.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
@@ -136,11 +136,7 @@ fn kill_agahnim_func12<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.set_u8(at::FRONT_SCROLL_Y, 0);
     r.set_u8(
         at::MUSIC_CONTROL,
-        if r.get_u8(at::LINK_ITEM_MOON_PEARL) != 0 {
-            9
-        } else {
-            4
-        },
+        if r.pack().moon_pearl != 0 { 9 } else { 4 },
     );
     r.story_mut().map_marker = 6;
 }
@@ -170,25 +166,25 @@ pub fn module15_mirror_warp_from_aga<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut
 }
 
 pub fn triforce_room_link_approach_triforce(r: &mut Game<'_>) {
-    let y = r.get_u16(at::LINK_Y_COORD) as u8;
+    let y = r.hero().y as u8;
     if y < 152 {
-        r.set_u8(at::LINK_ANIMATION_STEPS, 0);
-        r.set_u8(at::LINK_DIRECTION, 0);
-        r.set_u8(at::LINK_DIRECTION_LAST, 0);
-        let t = r.get_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK).wrapping_sub(1);
-        r.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, t);
+        r.hero_mut().pose_step = 0;
+        r.hero_mut().direction = 0;
+        r.hero_mut().last_direction = 0;
+        let t = r.hero().swing_delay.wrapping_sub(1);
+        r.hero_mut().swing_delay = t;
         if t == 0 {
-            r.set_u8(at::LINK_POSE_FOR_ITEM, 2);
+            r.hero_mut().receive_pose = 2;
             inc8(r, at::SUBSUBMODULE_INDEX);
         }
     } else {
         if y < 169 {
-            r.set_u8(at::LINK_SPEED_SETTING, 0x14);
+            r.hero_mut().gait = 0x14;
         }
-        r.set_u8(at::LINK_DIRECTION, 8);
-        r.set_u8(at::LINK_DIRECTION_LAST, 8);
-        r.set_u8(at::LINK_DIRECTION_FACING, 0);
-        r.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 64);
+        r.hero_mut().direction = 8;
+        r.hero_mut().last_direction = 8;
+        r.hero_mut().facing = 0;
+        r.hero_mut().swing_delay = 64;
     }
 }
 

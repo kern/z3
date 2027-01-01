@@ -1,4 +1,4 @@
-//! Raw access to the common store, only for tests with frozen translations.
+//! Access by position, only for tests with frozen translations.
 
 use crate::fields::Field;
 use crate::game::Game;
@@ -10,13 +10,13 @@ macro_rules! raw_access {
                 #[must_use]
                 #[track_caller]
                 pub fn $read(&self, field: Field) -> $kind {
-                    <$kind>::from_le_bytes(core::array::from_fn(|i| self.memory().raw_byte(field + i)))
+                    <$kind>::from_le_bytes(core::array::from_fn(|i| self.memory().stored_byte(field + i)))
                 }
 
                 #[track_caller]
                 pub fn $write(&mut self, field: Field, value: $kind) {
                     for (i, byte) in value.to_le_bytes().into_iter().enumerate() {
-                        self.bytes_mut().set_raw_byte(field + i, byte);
+                        self.bytes_mut().set_stored_byte(field + i, byte);
                     }
                 }
             )*

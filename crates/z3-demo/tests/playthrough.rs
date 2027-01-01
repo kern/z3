@@ -61,8 +61,8 @@ fn the_lamp_stays_cold_until_the_player_uses_it() {
         "back in the room after the message"
     );
     // Everyone is here, and everyone is drawn: two pictures each.
-    let first = player.state.bytes_at(at::SPRITE_STATE, 16).iter();
-    let mut present = first.filter(|&&state| state == 9).count();
+    let first = (0..16).map(|slot| player.state.sprite(slot).state());
+    let mut present = first.filter(|&state| state == 9).count();
     let mut pictures = 0;
     for group in player.state.other_groups() {
         present += (0..16).filter(|&slot| group.state(slot) == 9).count();

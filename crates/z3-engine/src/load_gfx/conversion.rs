@@ -128,7 +128,10 @@ mod tests {
     #[test]
     fn disjoint_regions_borrow_the_original_allocations_in_either_order() {
         let mut memory = GameState::default();
-        for (source, destination) in [(0..16, 64..96), (64..80, 0..32)] {
+        for (source, destination) in [
+            (0x1000..0x1010, 0x1040..0x1060),
+            (0x1040..0x1050, 0x1000..0x1020),
+        ] {
             let (from, to) = (
                 Field::original(source.start),
                 Field::original(destination.start),
@@ -149,8 +152,12 @@ mod tests {
     #[test]
     fn planar_conversion_preserves_snapshot_behavior_when_regions_overlap() {
         for high in [false, true] {
-            for (destination, source) in [(0x20, 0x200), (0x200, 0x20), (0x80, 0x80), (0x80, 0x90)]
-            {
+            for (destination, source) in [
+                (0x1020, 0x1200),
+                (0x1200, 0x1020),
+                (0x1080, 0x1080),
+                (0x1080, 0x1090),
+            ] {
                 let mut actual =
                     GameState::from_image(&std::array::from_fn(|index| (index % 0x800 * 37) as u8));
                 let mut expected = actual.to_image();
@@ -176,7 +183,7 @@ mod tests {
 
     #[test]
     fn paired_expansion_preserves_stride_and_a_single_snapshot_across_both_halves() {
-        for destination in [0, 0x1010] {
+        for destination in [0x1800, 0x1010] {
             let mut actual =
                 GameState::from_image(&std::array::from_fn(|index| (index % 0x2400 * 29) as u8));
             let mut expected = actual.to_image();

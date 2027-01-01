@@ -216,7 +216,7 @@ fn outcome(result: std::thread::Result<()>) -> Option<String> {
 
 fn compare(name: &str, label: &str, base: &GameState, new: NewFn<'_>, old: OldFn<'_>) {
     let mut a = base.clone();
-    let mut b = base.clone().into_flat_reference();
+    let mut b = base.clone();
     let mut spy_a = NewSpy::default();
     let mut spy_b = OldSpy::default();
     let result_a = {

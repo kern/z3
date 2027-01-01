@@ -73,16 +73,6 @@ impl GameState {
     pub fn owner_of(&self, field: Field, length: usize) -> Option<&'static str> {
         owner_of(self.owners(), Place::new(field, length))
     }
-
-    /// Puts everything back into the common store and stops handing it over, so
-    /// an unmodified frozen reference can run. Typed domains are unavailable: a
-    /// reference that reached one would disagree with [`Self::stored_bytes`].
-    #[must_use]
-    pub fn into_flat_reference(mut self) -> Self {
-        *self.unowned_mut() = Memory::from_all(&self.stored_bytes());
-        self.set_flat();
-        self
-    }
 }
 
 #[cfg(test)]
@@ -150,7 +140,8 @@ mod tests {
     fn raw_write_to_an_owned_byte_is_reported() {
         let mut memory = GameState::default();
         assert_eq!(memory.owner_of(at::GARNISH_KIND, 1), Some("garnish"));
-        assert_eq!(memory.owner_of(at::LINK_X_COORD, 2), None);
+        assert_eq!(memory.owner_of(at::LINK_X_COORD, 2), Some("hero"));
+        assert_eq!(memory.owner_of(at::STORY_PROGRESS, 1), None);
         memory.unowned_mut().set_raw_byte(at::GARNISH_KIND + 5, 1);
         assert_eq!(
             memory.check_vacated(),

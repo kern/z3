@@ -585,7 +585,7 @@ pub fn apply_patch_command(
         'W' => {
             patch.patch(game, at::LINK_BOMB_FILLER, 10);
             patch.patch(game, at::LINK_ARROW_FILLER, 10);
-            let rupees = game.get_u16(at::LINK_RUPEES_GOAL).wrapping_add(100);
+            let rupees = game.pack().money.wrapping_add(100);
             patch.patch(game, at::LINK_RUPEES_GOAL, rupees as u8);
             patch.patch(game, at::LINK_RUPEES_GOAL + 0x1, (rupees >> 8) as u8);
         }
@@ -734,11 +734,14 @@ mod tests {
     fn patch_commands_preserve_c_addresses_widths_and_wrapping() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::LINK_RUPEES_GOAL, 0xfff0);
+        game.pack_mut().money = 0xfff0;
         let mut recorder = StateRecorder::default();
         apply_patch_command(&mut game, &mut recorder, 'W', &[]);
-        assert_eq!(game.bytes_at(at::LINK_BOMB_FILLER, 2), &[10, 10]);
-        assert_eq!(game.get_u16(at::LINK_RUPEES_GOAL), 0x0054);
+        assert_eq!(
+            (game.pack().bomb_refill, game.pack().arrow_refill),
+            (10, 10)
+        );
+        assert_eq!(game.pack().money, 0x0054);
         apply_patch_command(&mut game, &mut recorder, 'E', &[]);
         assert_eq!(game.get_u8(at::CHEATWALKTHROUGHWALLS), 1);
         apply_patch_command(&mut game, &mut recorder, 'E', &[]);
