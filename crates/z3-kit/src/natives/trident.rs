@@ -463,7 +463,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         0, 16, 24, 28, 32, 28, 24, 16, 0, -16, -24, -28, -32, -28, -24, -16,
                     ];
                     self.game.set_sprite_scratch_g(k, 0);
-                    if let Some(j) = self.spawn(k, cast.weapon) {
+                    if let Some(j) = self.spawn_on_ground(k, cast.weapon) {
                         let side = self.game.sprite(k).scratch_d() as usize;
                         self.set_sprite_x(j, self.sprite_x(j).wrapping_add_signed(X[side] as i16));
                         self.set_sprite_y(j, self.sprite_y(j).wrapping_add_signed(Y[side] as i16));

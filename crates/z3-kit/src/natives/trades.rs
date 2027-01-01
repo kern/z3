@@ -598,7 +598,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// A spark flies. It is of the smith's own kind, in form 1.
     pub fn smith_strikes(&mut self, k: usize) {
         let own = self.game.sprite(k).kind();
-        let Some(j) = self.spawn(k, own) else {
+        let Some(j) = self.spawn_on_ground(k, own) else {
             return;
         };
         let dx = if self.game.sprite(k).scratch_d() != 0 {

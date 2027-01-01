@@ -399,7 +399,16 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
         Some((usize::try_from(new).ok()?, info))
     }
 
-    /// Lets someone of a kind appear where who makes them stands.
+    /// Lets someone of a kind appear at the place of who makes them, but on the
+    /// ground, however high that one is.
+    pub fn spawn_on_ground(&mut self, slot: usize, kind: u8) -> Option<usize> {
+        let (new, info) = self.spawn_from(slot, kind)?;
+        self.set_sprite_x(new, info.r0_x);
+        self.set_sprite_y(new, info.r2_y);
+        Some(new)
+    }
+
+    /// Lets someone of a kind appear where who makes them stands, as high.
     pub fn spawn(&mut self, slot: usize, kind: u8) -> Option<usize> {
         self.spawn_below(slot, kind, 15)
     }
