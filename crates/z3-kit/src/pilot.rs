@@ -133,6 +133,17 @@ pub fn fight(state: &GameState, (x, y): WidePlace, turn: u64) -> u16 {
     }
 }
 
+/// Whether the hero can go over a tile, or cut what grows there.
+#[must_use]
+pub fn is_open(state: &GameState, place: TilePlace) -> bool {
+    state.land_look(place).is_some_and(|look| {
+        !matches!(
+            look.ground,
+            Ground::Wall | Ground::Pit | Ground::Stone | Ground::HeavyStone | Ground::Peg
+        )
+    })
+}
+
 /// The next steps of the shortest way, or none if there is no way.
 fn way_to(state: &GameState, from: TilePlace, goal: TilePlace) -> Vec<TilePlace> {
     const STEPS: usize = 4;
@@ -155,15 +166,7 @@ fn way_to(state: &GameState, from: TilePlace, goal: TilePlace) -> Vec<TilePlace>
             {
                 continue;
             }
-            let Some(look) = state.land_look(next) else {
-                continue;
-            };
-            let ground = look.ground;
-            let closed = matches!(
-                ground,
-                Ground::Wall | Ground::Pit | Ground::Stone | Ground::HeavyStone | Ground::Peg
-            );
-            if !closed || next == from {
+            if is_open(state, next) || next == from {
                 before.insert(next, place);
                 waiting.push_back(next);
             }

@@ -24,7 +24,6 @@ use world::ISLAND;
 use z3_kit::adventure::{Adventure, Below};
 use z3_kit::cast::Kind;
 use z3_kit::gear;
-use z3_kit::guide::Guide;
 use z3_kit::sounds;
 use z3_kit::stage::{self, Beginning, middle_of, standing_on, turns};
 use z3_kit::tale::{Tale, Told};
@@ -57,7 +56,8 @@ static ADVENTURE: Adventure = Adventure {
         ruler_song: sounds::BOSS_SONG,
     }),
     pit_damage: stage::HEART / 2,
-    is_won: |state| state.flag(fact::KING_FELL),
+    is_won: Some(|state| state.flag(fact::KING_FELL)),
+    errands: world::errands,
     won: words::WON,
     credits: words::CREDITS,
     ..Adventure::on(
@@ -75,17 +75,6 @@ static ADVENTURE: Adventure = Adventure {
         &CAST,
     )
 };
-
-static GUIDE: Guide = Guide {
-    adventure: &ADVENTURE,
-    errands: world::errands,
-};
-
-/// The buttons to press now to win.
-#[must_use]
-pub fn autopilot(state: &GameState, turn: u64) -> u16 {
-    GUIDE.buttons(state, turn)
-}
 
 /// How far a game has come, for whoever watches it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

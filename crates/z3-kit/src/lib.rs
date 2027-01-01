@@ -25,8 +25,10 @@
 //! - [`meadow`] and [`island`]: ground outdoors, and isles from a map of letters.
 //! - [`adventure`] and [`tale`]: what a quest consists of, from the first turn
 //!   to the last, and its answers to the engine.
-//! - [`pilot`] and [`guide`]: find ways and press the buttons, up to playing a
-//!   whole adventure.
+//! - [`goals`] and [`sketch`]: what the hero has to do, gates and bridges that
+//!   open for it, and maps of letters.
+//! - [`pilot`], [`seeker`] and [`guide`]: find ways and press the buttons, up to
+//!   playing a whole adventure.
 //! - [`sounds`] and [`blank`]: songs and sounds, letters and an empty room.
 
 pub mod adventure;
@@ -41,6 +43,7 @@ pub mod files;
 pub mod folk;
 pub mod games;
 pub mod gear;
+pub mod goals;
 pub mod grid;
 pub mod guide;
 pub mod habits;
@@ -57,8 +60,10 @@ pub mod pilot;
 mod poses;
 pub mod proof;
 pub mod rulers;
+pub mod seeker;
 pub mod sheet;
 pub mod shop;
+pub mod sketch;
 pub mod sounds;
 pub mod stage;
 pub mod tale;

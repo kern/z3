@@ -13,8 +13,12 @@ use z3_engine::turn::integration::IntegratedGame;
 use crate::cast::Cast;
 use crate::dungeon::{self, Dungeons, Works};
 use crate::gear::Field;
+use crate::goals::{self, Devices, Goal};
+use crate::guide::Guide;
 use crate::looks;
 use crate::panel;
+use crate::seeker;
+use crate::shop::Errand;
 use crate::sounds;
 use crate::stage::{self, Beginning, Host, facts, hero_tile, standing_on};
 use crate::tale::Tale;
@@ -67,9 +71,15 @@ pub struct Adventure {
     /// Whether the hero can swim from the start.
     pub swims: bool,
     pub pit_damage: i64,
-    /// Whether the quest is won, and what to say then.
-    pub is_won: fn(&GameState) -> bool,
+    /// What the hero has to do, in order.
+    pub goals: &'static [Goal],
+    /// What opens and closes on the land outdoors.
+    pub devices: Option<fn() -> &'static Devices>,
+    /// Whether the quest is won, if its goals do not say so, and what to say then.
+    pub is_won: Option<fn(&GameState) -> bool>,
     pub won: u16,
+    /// What is worth its coins now.
+    pub errands: fn(&GameState) -> Vec<Errand>,
     /// What rises over the land after that, line by line.
     pub credits: &'static [&'static str],
 }
@@ -94,8 +104,11 @@ impl Adventure {
             below: None,
             swims: false,
             pit_damage: stage::HEART,
-            is_won: |_| false,
+            goals: &[],
+            devices: None,
+            is_won: None,
             won: 0,
+            errands: |_| Vec::new(),
             credits: &[],
         }
     }
@@ -211,6 +224,9 @@ impl Adventure {
         }
         let dungeon = self.dungeon(state);
         if dungeon.is_none() {
+            if let Some(devices) = self.devices {
+                devices().run(game.bytes_mut(), (self.land)());
+            }
             T::run(game);
         }
         let Some(below) = self.below else {
@@ -255,6 +271,12 @@ impl Adventure {
             panel::show_gear(state, gear);
         }
         panel::show_champion(state, self.cast);
+        if dungeon.is_none() {
+            goals::show_counts(state, self.goals);
+            if let Some(devices) = self.devices {
+                devices().show_clock(state);
+            }
+        }
         let came = state.number(facts::CAME);
         if came != 0 && stage::turns(state) - came <= NAMED {
             let name = dungeon.map_or(self.place, |(_, works)| works.plan.name);
@@ -264,10 +286,27 @@ impl Adventure {
         }
     }
 
+    fn is_won(&self, state: &GameState) -> bool {
+        match self.is_won {
+            Some(is_won) => is_won(state),
+            None => !self.goals.is_empty() && self.goals.iter().all(|goal| goal.is_done(state)),
+        }
+    }
+
+    /// The buttons to press now to win.
+    #[must_use]
+    pub fn autopilot(&'static self, state: &GameState, turn: u64) -> u16 {
+        if self.below.is_some() && self.cast.gear.is_some() {
+            Guide { adventure: self }.buttons(state, turn)
+        } else {
+            seeker::buttons(self, state, turn)
+        }
+    }
+
     /// Says what waits to be said, or that the quest is won.
     fn speak(&self, game: &mut Game<'_>) {
         let state = game.bytes_mut();
-        if (self.is_won)(state) && !state.flag(facts::WON) {
+        if !state.flag(facts::WON) && self.is_won(state) {
             let all = things::all(state);
             if all.iter().all(|(_, thing)| thing.what != What::Puff) {
                 stage::win(game, self.won);

@@ -165,9 +165,14 @@ everything else from the engine and `z3-kit`. Start from
 
 1. a `Cast`, a list of everyone there and what lies there to find. The kit has
    creatures, throwers and rulers of dungeons to name,
-2. a `Land`, the tiles, usually drawn as a map of letters,
-3. an `Adventure` that names both, the words and when the quest is won,
+2. a `Land`, the tiles, usually drawn as a map of letters (a `Sketch`),
+3. an `Adventure` that names both, the words, and the `Goal`s: whom to find or
+   beat, and where to go. `Devices` are gates that open once their guards are gone
+   and bridges that stay for a while,
 4. a `Tale`, the few rules that are only its own.
+
+It is won when all goals are reached, and the kit can play it from that list, so
+a test can show that it can be won.
 
 Add it to `SHELF` in [`shelf.rs`](crates/z3-quests/src/shelf.rs), and it is in the window.
 For a whole adventure, see how [`crown/`](crates/z3-quests/src/crown) fills in the larger

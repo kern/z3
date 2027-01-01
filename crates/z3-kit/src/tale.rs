@@ -61,6 +61,12 @@ impl<T: Tale> Told<T> {
         let texts: Vec<_> = texts.iter().map(String::as_str).collect();
         stage::content(&texts)
     }
+
+    /// The buttons to press now to win.
+    #[must_use]
+    pub fn autopilot(state: &GameState, turn: u64) -> u16 {
+        T::adventure().autopilot(state, turn)
+    }
 }
 
 impl<T> Default for Told<T> {
