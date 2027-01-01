@@ -6,7 +6,7 @@
 
 use crate::fields::store::Stored;
 use crate::fields::{
-    self as at, CEL_CURSORS, CEL_REGIONS, CHARACTER_COPIES, DEFEATED_LISTS, FAR_ORIGINS, Place,
+    self as at, CEL_REGIONS, CHARACTER_COPIES, DEFEATED_LISTS, FAR_ORIGINS, Place,
 };
 
 use crate::cel::CEL_ENTRY_COUNT;
@@ -56,6 +56,13 @@ fn all_places(characters: &Characters) -> impl Iterator<Item = (usize, usize)> +
 
 fn all_bytes() -> usize {
     character_bytes() + table_bytes() + CELS.length
+}
+
+/// Where pictures were drawn next before another group took its turn.
+pub(crate) struct PictureCursor {
+    regions: Vec<u8>,
+    cursor: u16,
+    size_cursor: u16,
 }
 
 /// The sixteen characters that are not in the working slots.
@@ -307,17 +314,21 @@ impl Game<'_> {
         core::mem::swap(&mut memory.cel_places, &mut stored.places);
     }
 
-    pub(crate) fn picture_cursor(&self) -> Vec<u8> {
-        [CEL_REGIONS, CEL_CURSORS]
-            .map(|place| self.memory().buffer(place).to_vec())
-            .concat()
+    pub(crate) fn picture_cursor(&self) -> PictureCursor {
+        PictureCursor {
+            regions: self.memory().buffer(CEL_REGIONS).to_vec(),
+            cursor: self.drawing().cursor,
+            size_cursor: self.drawing().size_cursor,
+        }
     }
 
-    pub(crate) fn restore_picture_cursor(&mut self, saved: &[u8]) {
-        let (regions, pointers) = saved.split_at(CEL_REGIONS.length);
-        let memory = self.bytes_mut();
-        memory.buffer_mut(CEL_REGIONS).copy_from_slice(regions);
-        memory.buffer_mut(CEL_CURSORS).copy_from_slice(pointers);
+    pub(crate) fn restore_picture_cursor(&mut self, saved: &PictureCursor) {
+        self.bytes_mut()
+            .buffer_mut(CEL_REGIONS)
+            .copy_from_slice(&saved.regions);
+        let drawing = self.drawing_mut();
+        drawing.cursor = saved.cursor;
+        drawing.size_cursor = saved.size_cursor;
     }
 }
 
@@ -547,8 +558,8 @@ mod tests {
             game.write_u8((SPRITE_X_LO + SLOT).address(), kind);
             game.leave_group(group);
         }
-        game.write_u16(CEL_CURSORS.field.address(), CEL_START as u16);
-        game.write_u16(CEL_CURSORS.field.address() + 2, EXTENDED_START as u16);
+        game.drawing_mut().cursor = CEL_START as u16;
+        game.drawing_mut().size_cursor = EXTENDED_START as u16;
         let mut runtime = Target(0x31);
         let mut effects = crate::ancilla::Ancilla {
             game: &mut game,

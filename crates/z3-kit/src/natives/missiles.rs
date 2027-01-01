@@ -1,5 +1,4 @@
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
 
@@ -187,14 +186,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .game
                 .hero()
                 .x
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                .wrapping_sub(self.game.cast().x)
                 .wrapping_add(8)
                 < 16
             && self
                 .game
                 .hero()
                 .y
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                .wrapping_sub(self.game.cast().y)
                 .wrapping_add(16)
                 < 16
         {
@@ -327,13 +326,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if self
             .game
-            .get_u16(at::CUR_SPRITE_X)
+            .cast()
+            .x
             .wrapping_sub(self.game.hero().x)
             .wrapping_add(4)
             < 16
             && self
                 .game
-                .get_u16(at::CUR_SPRITE_Y)
+                .cast()
+                .y
                 .wrapping_sub(self.game.hero().y)
                 .wrapping_sub(4)
                 < 12

@@ -1,5 +1,6 @@
 use super::Mind;
 use z3_engine::fields as at;
+use z3_engine::hero::Hero;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
@@ -63,7 +64,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let (_, dx, dy) = self.direction_and_deltas(k);
                 if dx.wrapping_add(40) < 80
                     && dy.wrapping_add(40) < 80
-                    && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
+                    && self.game.hero().sword_y != Hero::NO_REACH
                     && self.game.sprite(k).z() | self.game.sprite(k).pause() == 0
                     && self.game.hero().layer == self.game.sprite(k).floor()
                     && direction != DIR[usize::from(self.game.hero().facing >> 1)]
@@ -575,7 +576,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let zv = self.game.sprite(k).velocity_z().wrapping_sub(2);
                 self.game.set_sprite_velocity_z(k, zv);
                 if zv == 0 && self.game.sprite(k).scratch_a() != 0 {
-                    self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x176);
+                    self.game.dialogue_mut().number = 0x176;
                     self.show_message_minimal();
                 }
                 if (self.game.sprite(k).z() as i8) < 0 {
@@ -833,14 +834,16 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.game.sprite(k).scratch_g() == 0
                     && self
                         .game
-                        .get_u16(at::CUR_SPRITE_X)
+                        .cast()
+                        .x
                         .wrapping_add_signed(xo as i16)
                         .wrapping_sub(self.game.hero().x)
                         .wrapping_add(12)
                         < 24
                     && self
                         .game
-                        .get_u16(at::CUR_SPRITE_Y)
+                        .cast()
+                        .y
                         .wrapping_add_signed(yo as i16)
                         .wrapping_sub(self.game.hero().y)
                         .wrapping_add(12)

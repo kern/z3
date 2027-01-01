@@ -6,7 +6,6 @@
 
 use super::orbit::{ring, swing};
 use super::{Mind, SERPENT_AIMS};
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 
 /// What a quest shows and tells while the king fights.
@@ -49,17 +48,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Whether the one who has a turn is at a place, or almost.
     pub fn is_there(&self, x: u16, y: u16) -> bool {
-        self.game
-            .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(x)
-            .wrapping_add(4)
-            < 8
-            && self
-                .game
-                .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(y)
-                .wrapping_add(4)
-                < 8
+        self.game.cast().x.wrapping_sub(x).wrapping_add(4) < 8
+            && self.game.cast().y.wrapping_sub(y).wrapping_add(4) < 8
     }
 
     /// Lets eight bats circle around the king.
@@ -88,7 +78,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .wrapping_add_signed(swing(t.wrapping_add(0x80), ring::radius(self.game)) as i16);
             ring::set_place(self.game, i + 1, (x, y));
         }
-        self.game.set_u8(at::TMP_COUNTER, 8);
+        self.game.cast_mut().counter = 8;
     }
 
     /// One more bat.
@@ -118,7 +108,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Throws fire at the hero. The number says which kind.
     pub fn throws_fire(&mut self, k: usize, t: u8, cast: KingsCast) {
-        self.game.set_u8(at::TMP_COUNTER, t);
+        self.game.cast_mut().counter = t;
         let Some(j) = self.spawn_below(k, cast.weapon, 8) else {
             return;
         };

@@ -1014,7 +1014,7 @@ mod tests {
         gfx.palette_assert_translucency_swap();
         assert_eq!(gfx.palette(at::MAIN_PALETTE_BUFFER, 0x80), 0x2222);
         assert_eq!(gfx.palette(at::MAIN_PALETTE_BUFFER, 0xf0), 0x1111);
-        assert_eq!(gfx.memory.get_u8(at::PALETTE_SWAP_FLAG), 1);
+        assert_eq!(gfx.memory.look().is_swapped, 1);
     }
 
     #[test]

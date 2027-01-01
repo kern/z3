@@ -131,7 +131,7 @@ fn sprite_set_y(game: &mut Game<'_>, k: usize, value: u16) {
 pub fn boulders(game: &mut Game<'_>, hooks: &mut impl RoomHooks, kind: u8) {
     if game.scene().indoors != 0
         || game.get_u8(at::BOULDERS_FALLING) == 0
-        || game.scene().step | game.get_u8(at::FLAG_UNK1) != 0
+        || game.scene().step | game.cast().are_paused != 0
     {
         return;
     }
@@ -141,7 +141,7 @@ pub fn boulders(game: &mut Game<'_>, hooks: &mut impl RoomHooks, kind: u8) {
         return;
     }
     let vertical_delta = ((game.camera().back_y >> 8) as u8)
-        .wrapping_sub((game.get_u16(at::SPRCOLL_Y_BASE) >> 8) as u8)
+        .wrapping_sub((game.cast().region_y >> 8) as u8)
         .wrapping_sub(2);
     if (vertical_delta as i8) < 0 {
         return;
@@ -172,9 +172,9 @@ pub fn ambush(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u
         return;
     }
     game.set_controller_kind(k, 0);
-    game.set_u8(at::TMP_COUNTER, 3);
+    game.cast_mut().counter = 3;
     loop {
-        let i = usize::from(game.get_u8(at::TMP_COUNTER));
+        let i = usize::from(game.cast().counter);
         let Some((j, _)) = hooks.spawn_sprite(game, k, kind, 12) else {
             return;
         };
@@ -186,7 +186,7 @@ pub fn ambush(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u
         write_index(game, at::SPRITE_FLAGS2, j, 3);
         write_index(game, at::SPRITE_D, j, 2);
         let next = (i as u8).wrapping_sub(1);
-        game.set_u8(at::TMP_COUNTER, next);
+        game.cast_mut().counter = next;
         if (next as i8) < 0 {
             break;
         }
@@ -267,7 +267,7 @@ pub fn casters(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: 
             write_index(game, at::SPRITE_B, j, 1);
         }
     }
-    game.set_u8(at::TMP_COUNTER, 0xff);
+    game.cast_mut().counter = 0xff;
 }
 
 /// The next tile of a floor gets up.
@@ -339,7 +339,7 @@ pub fn out_of_the_wall(
     [kind, few, way]: [u8; 3],
 ) {
     let subtype = way;
-    game.set_u8(at::TMP_COUNTER, subtype);
+    game.cast_mut().counter = subtype;
     let timer = game.controller_timer(k);
     if timer != 128 {
         game.set_controller_timer(k, timer.wrapping_sub(1));
@@ -566,11 +566,11 @@ pub fn cannon_ball(
     };
     sprite_set_x(game, j, info.overlord_x.wrapping_add(x_offset as u16));
     sprite_set_y(game, j, info.overlord_y.wrapping_sub(1));
-    let direction = usize::from(game.get_u8(at::TMP_COUNTER));
+    let direction = usize::from(game.cast().counter);
     write_index(game, at::SPRITE_X_VEL, j, BALL_X_VEL[direction] as u8);
     write_index(game, at::SPRITE_Y_VEL, j, BALL_Y_VEL[direction] as u8);
     write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
-    let special = game.get_u8(at::CHARACTER_TEMP);
+    let special = game.cast().temporary;
     if special != 0 {
         write_index(game, at::SPRITE_AI_STATE, j, special);
         let y = read_index(game, at::SPRITE_Y_LO, j).wrapping_add(8);
@@ -597,13 +597,13 @@ pub fn cannons_all_around(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: us
     if (x | y) & 0xff00 != 0 || game.scene().frame & 0xf != 0 {
         return;
     }
-    game.set_u8(at::CHARACTER_TEMP, 0);
+    game.cast_mut().temporary = 0;
     let choice = usize::from(hooks.random_number(game) & 15);
-    game.set_u8(at::TMP_COUNTER, AROUND_IDX[choice]);
+    game.cast_mut().counter = AROUND_IDX[choice];
     game.set_controller_x_low(k, AROUND_X[choice]);
-    game.set_controller_x_high(k, game.get_u8(at::ROOM_ORIGIN_X_HIGH));
+    game.set_controller_x_high(k, game.cast().room_x_high);
     game.set_controller_y_low(k, AROUND_Y[choice]);
-    game.set_controller_y_high(k, game.get_u8(at::ROOM_ORIGIN_Y_HIGH).wrapping_add(1));
+    game.set_controller_y_high(k, game.cast().room_y_high.wrapping_add(1));
     cannon_ball(game, hooks, k, 0, kind);
 }
 
@@ -618,8 +618,8 @@ pub fn cannons_above(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, 
     if game.scene().frame & 1 == 0 && timer != 0 {
         game.set_controller_timer(k, timer - 1);
     }
-    game.set_u8(at::TMP_COUNTER, 2);
-    game.set_u8(at::CHARACTER_TEMP, 0);
+    game.cast_mut().counter = 2;
+    game.cast_mut().temporary = 0;
     let counter = game.controller_scratch_a(k).wrapping_sub(1);
     game.set_controller_scratch_a(k, counter);
     if counter as i8 >= 0 {
@@ -628,7 +628,7 @@ pub fn cannons_above(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, 
     game.set_controller_scratch_a(k, 56);
     let x_offset = if game.controller_timer(k) == 0 {
         game.set_controller_timer(k, 160);
-        game.set_u8(at::CHARACTER_TEMP, 160);
+        game.cast_mut().temporary = 160;
         8
     } else {
         i16::from((hooks.random_number(game) & 2) * 8)

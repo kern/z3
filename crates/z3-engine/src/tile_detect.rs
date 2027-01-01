@@ -273,10 +273,7 @@ pub fn reset_state(game: &mut Game<'_>) {
 pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16, bits: u16) {
     let indoors = game.scene().indoors != 0;
     let (mut tile, offset) = if indoors {
-        game.set_u16(
-            at::FORCE_MOVE_ANY_DIRECTION,
-            game.get_u16(at::FORCE_MOVE_ANY_DIRECTION) & 0xff,
-        );
+        game.hero_mut().forced_direction &= 0xff;
         let offset = (y & !7)
             .wrapping_mul(8)
             .wrapping_add(x & 63)
@@ -347,7 +344,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
         0x0a => game.ground_mut().plain |= bits,
         0x0c => game.ground_mut().moving_floor |= bits,
         0x0d => {
-            if game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 0 && game.room().progress & 0x8000 == 0 {
+            if game.menu().is_blocked == 0 && game.room().progress & 0x8000 == 0 {
                 game.ground_mut().spike_floor |= (bits << 4) as u8;
             }
         }
@@ -405,7 +402,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
         }
         0x40 => game.ground_mut().grass |= bits,
         0x44 => {
-            if game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 0 && game.room().progress & 0x8000 == 0 {
+            if game.menu().is_blocked == 0 && game.room().progress & 0x8000 == 0 {
                 game.ground_mut().spikes |= bits as u8;
             } else {
                 or16(game, at::WORK + 14, bits);

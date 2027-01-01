@@ -4,18 +4,19 @@ use super::Mind;
 use super::orbit::swing;
 use super::places::Places;
 use z3_engine::fields as at;
+use z3_engine::hero::Hero;
 use z3_engine::sprite::{Sprite, SpriteHitBox, SpriteHooks};
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Lets a cloud burst at the place that is looked at now.
     pub fn bursts_quietly(&mut self, k: usize) {
         if let Some((j, _)) = self.spawn_from(k, 0) {
-            self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 11);
+            self.game.look_mut().half_slot = 11;
             self.game.set_sprite_state(j, 4);
             self.game.set_sprite_flags2(j, 3);
             self.game.set_sprite_cel_flags(j, 12);
-            self.set_sprite_x(j, self.game.get_u16(at::CUR_SPRITE_X));
-            self.set_sprite_y(j, self.game.get_u16(at::CUR_SPRITE_Y));
+            self.set_sprite_x(j, self.game.cast().x);
+            self.set_sprite_y(j, self.game.cast().y);
             self.game.set_sprite_main_delay(j, 31);
             self.game.set_sprite_scratch_a(j, 31);
             self.game.set_sprite_floor(j, 2);
@@ -147,14 +148,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .game
                 .hero()
                 .x
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                .wrapping_sub(self.game.cast().x)
                 .wrapping_add(36)
                 < 72
             && self
                 .game
                 .hero()
                 .y
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                .wrapping_sub(self.game.cast().y)
                 .wrapping_add(40)
                 < 64
         {
@@ -181,10 +182,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// A piece of the mask breaks off.
     pub fn mask_chips(&mut self, k: usize) {
-        self.game.set_u8(
-            at::TMP_COUNTER,
-            self.game.sprite(k).scratch_c().wrapping_add(7),
-        );
+        self.game.cast_mut().counter = self.game.sprite(k).scratch_c().wrapping_add(7);
         self.mask_piece(k);
         self.sfx2(k, 0x1f);
     }
@@ -194,11 +192,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         for j in 1..16 {
             self.game.set_sprite_state(j, 0);
         }
-        self.game.set_u8(at::TMP_COUNTER, 7);
+        self.game.cast_mut().counter = 7;
         loop {
             self.mask_piece(k);
-            let t = self.game.get_u8(at::TMP_COUNTER).wrapping_sub(1);
-            self.game.set_u8(at::TMP_COUNTER, t);
+            let t = self.game.cast().counter.wrapping_sub(1);
+            self.game.cast_mut().counter = t;
             if (t as i8) < 0 {
                 break;
             }
@@ -219,7 +217,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn mask_meets_hammer(&mut self, k: usize) {
         if self.game.sprite(k).scratch_c() >= 3
             || self.game.hero().item_in_hand & 10 == 0
-            || self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) == 0x80
+            || self.game.hero().sword_y == Hero::NO_REACH
         {
             return;
         }
@@ -253,7 +251,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         const G: [u8; 10] = [0, 1, 0, 2, 3, 2, 4, 4, 5, 5];
         let own = self.game.sprite(k).kind();
         if let Some(j) = self.spawn(k, own) {
-            let i = self.game.get_u8(at::TMP_COUNTER) as usize;
+            let i = self.game.cast().counter as usize;
             self.set_sprite_x(j, self.sprite_x(j).wrapping_add_signed(X[i] as i16));
             self.set_sprite_y(j, self.sprite_y(j).wrapping_add_signed(Y[i] as i16));
             self.game.set_sprite_z(j, Z[i] as u8);
@@ -356,16 +354,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             let j = self.game.tail_next();
             if t < 128 && t & 7 == 0 && j != 16 {
                 self.game.set_tail_next(j + 1);
-                self.game.set_u16(
-                    at::CUR_SPRITE_X,
-                    self.sprite_x(k)
-                        .wrapping_add_signed(self.game.tail_x(j as usize) as i8 as i16),
-                );
-                self.game.set_u16(
-                    at::CUR_SPRITE_Y,
-                    self.sprite_y(k)
-                        .wrapping_add_signed(self.game.tail_y(j as usize) as i8 as i16),
-                );
+                self.game.cast_mut().x = self
+                    .sprite_x(k)
+                    .wrapping_add_signed(self.game.tail_x(j as usize) as i8 as i16);
+                self.game.cast_mut().y = self
+                    .sprite_y(k)
+                    .wrapping_add_signed(self.game.tail_y(j as usize) as i8 as i16);
                 self.bursts(k);
             }
             return;
@@ -478,7 +472,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.sfx3(k, 0x36);
         self.game.set_sprite_state(k, 0);
         let r = self.random();
-        self.game.set_u8(at::CHARACTER_TEMP, r);
+        self.game.cast_mut().temporary = r;
         let own = self.game.sprite(k).kind();
         for i in (0..3).rev() {
             if let Some(j) = self.spawn(k, own) {
@@ -492,7 +486,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_graphics(j, 1);
             }
         }
-        self.game.set_u8(at::TMP_COUNTER, 255);
+        self.game.cast_mut().counter = 255;
     }
 
     /// Fire that bursts into four.
@@ -510,6 +504,6 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_ignore_projectile(j, 4);
             }
         }
-        self.game.set_u8(at::TMP_COUNTER, 255);
+        self.game.cast_mut().counter = 255;
     }
 }

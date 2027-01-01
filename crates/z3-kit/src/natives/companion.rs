@@ -88,11 +88,11 @@ pub fn walks_along(r: &Game<'_>) -> bool {
 pub fn can_listen(r: &Game<'_>) -> bool {
     matches!(r.hero().action, 0 | 4 | 17)
         && (r.hero().tool_buttons & 0x80
-            | r.get_u8(at::SWORD_RAISED_POSE)
+            | r.hero().raised_sword_pose
             | r.hero().item_in_hand
             | r.hero().item_pose
-            | r.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)
-            | r.get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP)
+            | r.hero().near_effect
+            | r.hero().near_character
             | r.hero().carries
             | r.hero().grabs_wall)
             == 0
@@ -231,10 +231,10 @@ pub fn notes_step(r: &mut Game<'_>) {
         if r.hero().action == 4 {
             l |= 0x20
         } else {
-            if r.hero().action == 19 && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0 {
+            if r.hero().action == 19 && r.hero().is_on_hookshot != 0 {
                 l |= 0x10
             }
-            let q = r.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS);
+            let q = r.hero().wades_in;
             if q != 0 {
                 l |= if q == 1 { 0x80 } else { 0x40 }
             }
@@ -250,7 +250,7 @@ pub fn follows(r: &mut Game<'_>) {
     let mut check_lag = false;
     let mut advance = false;
     if r.get_u8(at::FOLLOWER_VAR3) == 0 {
-        if r.hero().action == 19 && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0 {
+        if r.hero().action == 19 && r.hero().is_on_hookshot != 0 {
             r.set_u8(at::FOLLOWER_VAR3, 1);
             check_lag = true;
         }

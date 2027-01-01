@@ -72,7 +72,7 @@ pub fn main(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
 }
 
 pub fn execute_all(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
-    if game.scene().step | game.get_u8(at::FLAG_UNK1) != 0 {
+    if game.scene().step | game.cast().are_paused != 0 {
         return;
     }
     for k in (0..8).rev() {
@@ -354,7 +354,7 @@ pub fn armos_coordinator_rotate(game: &mut Game<'_>, k: usize) {
         game.set_boss_orbit_y_low(i, y as u8);
         game.set_boss_orbit_y_high(i, (y >> 8) as u8);
     }
-    game.set_u8(at::TMP_COUNTER, 6);
+    game.cast_mut().counter = 6;
 }
 
 #[must_use]
@@ -591,7 +591,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.clear_controller_kinds_reverse();
         game.scene_mut().step = 0;
-        game.set_u8(at::FLAG_UNK1, 0);
+        game.cast_mut().are_paused = 0;
         game.scene_mut().indoors = 1;
         game.set_controller_kind(6, 10);
         game.set_controller_timer(6, 0);

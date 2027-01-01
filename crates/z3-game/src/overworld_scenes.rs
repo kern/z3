@@ -19,7 +19,7 @@ pub enum EntranceAnimation {
 pub fn animate_entrance(game: &mut Game<'_>) -> EntranceAnimation {
     let sequence = game.area().special_entrance;
     game.hero_mut().is_held = sequence;
-    game.set_u8(at::FLAG_UNK1, sequence);
+    game.cast_mut().are_paused = sequence;
     game.display_mut().hold_updates = sequence;
     match sequence {
         1 => EntranceAnimation::PalaceOfDarkness,
@@ -430,8 +430,8 @@ pub fn ganon_tower_entrance_flash(
         palette_anim_get_master_sword2(game);
     } else {
         palette_filter_blinding_white(game);
-        if game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN) == 0xff {
-            game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0xff);
+        if game.look().direction == 0xff {
+            game.look_mut().countdown = 0xff;
             game.scene_mut().substep = game.scene().substep.wrapping_add(1);
         } else {
             palette_anim_get_master_sword3(game);
@@ -454,15 +454,13 @@ pub fn palette_anim_get_master_sword2(game: &mut Game<'_>) {
         at::MAIN_PALETTE_BUFFER + 32 * 2,
         game.get_u16(at::MAIN_PALETTE_BUFFER),
     );
-    game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
-    game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
+    game.look_mut().countdown = 0;
+    game.look_mut().direction = 2;
     game.scene_mut().substep = game.scene().substep.wrapping_add(1);
 }
 
 pub fn palette_anim_get_master_sword3(game: &mut Game<'_>) {
-    if game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN) == 0
-        && game.get_u16(at::PALETTE_FILTER_COUNTDOWN) == 31
-    {
+    if game.look().direction == 0 && game.look().countdown == 31 {
         let palette = game.bytes_at(at::MAPBAK_PALETTE, 512).to_vec();
         game.bytes_at_mut(at::AUX_PALETTE_BUFFER, 512)
             .copy_from_slice(&palette);
@@ -479,13 +477,13 @@ pub fn palette_anim_get_master_sword(
         return;
     }
     palette_filter_blinding_white(game);
-    if game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN) == 0xff {
+    if game.look().direction == 0xff {
         for index in 0x58..0x60 {
             game.set_u16(at::MAIN_PALETTE_BUFFER + index * 2, 0);
             game.set_u16(at::AUX_PALETTE_BUFFER + index * 2, 0);
         }
-        game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
-        game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
+        game.look_mut().countdown = 0;
+        game.look_mut().direction = 0;
         game.scene_mut().step = 0;
     } else {
         palette_anim_get_master_sword3(game);
@@ -583,7 +581,7 @@ pub fn entrance_play_jingle(game: &mut Game<'_>) {
     game.scene_mut().substep = 0;
     game.display_mut().hold_updates = 0;
     game.hero_mut().is_held = 0;
-    game.set_u8(at::FLAG_UNK1, 0);
+    game.cast_mut().are_paused = 0;
     game.camera_mut().shake_x = 0;
     game.camera_mut().shake_y = 0;
 }
@@ -883,7 +881,7 @@ mod tests {
         game.area_mut().special_entrance = 5;
         game.display_mut().hold_updates = 5;
         game.hero_mut().is_held = 5;
-        game.set_u8(at::FLAG_UNK1, 5);
+        game.cast_mut().are_paused = 5;
         game.camera_mut().shake_x = 0x1234;
         animate_entrance_ganons_tower(&mut game, &data, |_| panic!());
         assert_eq!(game.scene().substep, 0);
@@ -909,24 +907,24 @@ mod tests {
         assert_eq!(game.get_u16(at::MAPBAK_PALETTE + 17 * 2), 17 ^ 0x4210);
         assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + 17 * 2), 0x7fff);
         assert_eq!(game.get_u16(at::MAIN_PALETTE_BUFFER + 64), 0x1234);
-        assert_eq!(game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN), 2);
+        assert_eq!(game.look().direction, 2);
         assert_eq!(game.scene().substep, 1);
 
-        game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
-        game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
+        game.look_mut().direction = 0;
+        game.look_mut().countdown = 31;
         game.display_mut().blend_layers = 0xa5;
         palette_anim_get_master_sword3(&mut game);
         assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + 17 * 2), 17 ^ 0x4210);
         assert_eq!(game.display().blend_layers, 0);
 
-        game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 1);
-        game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0x1234);
+        game.look_mut().direction = 1;
+        game.look_mut().countdown = 0x1234;
         game.scene_mut().step = 9;
         palette_anim_get_master_sword(&mut game, |state| {
-            state.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0xff);
+            state.look_mut().direction = 0xff;
         });
-        assert_eq!(game.get_u16(at::PALETTE_FILTER_COUNTDOWN), 0);
-        assert_eq!(game.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN), 0);
+        assert_eq!(game.look().countdown, 0);
+        assert_eq!(game.look().direction, 0);
         assert_eq!(game.scene().step, 0);
         for index in 0x58..0x60 {
             assert_eq!(game.get_u16(at::MAIN_PALETTE_BUFFER + index * 2), 0);
@@ -951,7 +949,7 @@ mod tests {
             game.area_mut().special_entrance = sequence as u8 + 1;
             assert_eq!(animate_entrance(&mut game), expected);
             assert_eq!(game.hero().is_held, sequence as u8 + 1);
-            assert_eq!(game.get_u8(at::FLAG_UNK1), sequence as u8 + 1);
+            assert_eq!(game.cast().are_paused, sequence as u8 + 1);
             assert_eq!(game.display().hold_updates, sequence as u8 + 1);
         }
     }

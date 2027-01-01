@@ -39,7 +39,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         ];
         const FLAGS: [u8; 4] = [0, 0x40, 0xc0, 0x80];
         let countdown = self.game.garnish_countdown(slot);
-        if countdown == 0x50 && self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
+        if countdown == 0x50 && self.game.scene().step | self.game.cast().are_paused == 0 {
             let x = self.garnish_get_x(slot);
             let y = self.garnish_get_y(slot).wrapping_sub(16);
             self.hooks
@@ -118,7 +118,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
     }
 
     fn garnish11_withering_ganon_bat_flame(&mut self, slot: usize) {
-        if self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
+        if self.game.scene().step | self.game.cast().are_paused == 0 {
             let y = self.garnish_get_y(slot).wrapping_sub(1);
             self.garnish_set_y(slot, y);
         }

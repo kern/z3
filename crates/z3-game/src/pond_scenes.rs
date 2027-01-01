@@ -37,7 +37,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
             -12, -12, -12, -12, -12, -12, -12, -12, -12, -12, -12, -12, -12, -12, -12, -12, -12,
             -12, -12, -12, -12, -12, -13, -12, -12,
         ];
-        self.game.set_u8(at::LINK_RECEIVEITEM_INDEX, item);
+        self.game.hero_mut().received_item = item;
         let k = self.add_ancilla(kind, limit)?;
         self.game.sounds_mut().effect_b = frame_support::link_calculate_sfx_pan(self.game) | 0x13;
         let graphics = RECEIVE_ITEM_GFX[usize::from(item)];
@@ -94,7 +94,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
             if kind == 2 { 1 } else { 2 },
             x.wrapping_sub(if kind == 2 { 0 } else { 4 }),
             y.wrapping_add(40),
-            (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+            (self.game.drawing().priority >> 8) as u8,
         );
     }
 
@@ -339,7 +339,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
                 x,
                 y,
                 CHAR[frame],
-                FLAGS[frame] | 0x0d | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                FLAGS[frame] | 0x0d | (self.game.drawing().priority >> 8) as u8,
                 2,
             );
             x = x.wrapping_add(16);

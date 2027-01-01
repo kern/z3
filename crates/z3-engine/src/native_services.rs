@@ -304,7 +304,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     }
 
     fn world_map_load_sprite_gfx(&mut self, game: &mut Game<'_>) {
-        game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0x10);
+        game.look_mut().half_slot = 0x10;
         LoadGfx {
             memory: game.bytes_mut(),
             canvas: self.scratch_canvas.as_mut(),
@@ -312,7 +312,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             hooks: &mut NoGfxHooks,
         }
         .graphics_load_chr_half_slot();
-        game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
+        game.look_mut().half_slot = 0;
         game.area_mut().load_step = game.area().load_step.wrapping_add(1);
     }
 
@@ -347,7 +347,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     }
 
     fn world_map_exit(&mut self, game: &mut Game<'_>) {
-        game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        game.look_mut().palette_target = 0;
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
         self.with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
         game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
@@ -465,7 +465,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             .borrow_mut()
             .with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
         overworld::overworld_set_fixed_col_and_scroll(game);
-        game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        game.look_mut().palette_target = 0;
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
         game.area_mut().load_step = game.area().load_step.wrapping_add(1);
         at::put_low(0, &mut game.room_mut().object_width);
@@ -518,47 +518,32 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
     fn dungeon_map_prepare_graphics(&mut self, game: &mut Game<'_>) {
         let raster = game.display().raster_effects;
         game.display_mut().raster_effects = 0;
-        game.set_u8(
-            at::MAPBAK_MAIN_TILE_THEME_INDEX,
-            game.get_u8(at::MAIN_TILE_THEME_INDEX),
-        );
-        game.set_u8(
-            at::MAPBAK_SPRITE_GRAPHICS_INDEX,
-            game.get_u8(at::SPRITE_GRAPHICS_INDEX),
-        );
-        game.set_u8(
-            at::MAPBAK_AUX_TILE_THEME_INDEX,
-            game.get_u8(at::AUX_TILE_THEME_INDEX),
-        );
+        game.set_u8(at::MAPBAK_MAIN_TILE_THEME_INDEX, game.look().main_tiles);
+        game.set_u8(at::MAPBAK_SPRITE_GRAPHICS_INDEX, game.look().characters);
+        game.set_u8(at::MAPBAK_AUX_TILE_THEME_INDEX, game.look().more_tiles);
         game.set_u8(at::MAPBAK_TM, game.display().visible_layers);
         game.set_u8(at::MAPBAK_TS, game.display().blend_layers);
-        game.set_u8(at::MAIN_TILE_THEME_INDEX, 32);
-        game.set_u8(
-            at::SPRITE_GRAPHICS_INDEX,
-            0x80 | (game.room().dungeon >> 1) as u8,
-        );
-        game.set_u8(at::AUX_TILE_THEME_INDEX, 64);
+        game.look_mut().main_tiles = 32;
+        game.look_mut().characters = 0x80 | (game.room().dungeon >> 1) as u8;
+        game.look_mut().more_tiles = 64;
         game.display_mut().visible_layers = 0x16;
         game.display_mut().blend_layers = 1;
         self.with_graphics_upload(game, |gfx| {
             gfx.erase_tile_maps_dungeonmap();
             gfx.initialize_tilesets();
         });
-        game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+        game.look_mut().palette_target = 0x200;
         self.with_load_gfx(game, |gfx| {
             gfx.palette_load_dungeon_map_bg();
             gfx.palette_load_dungeon_map_sprite();
         });
-        game.set_u8(at::HUD_PALETTE, 1);
+        game.look_mut().hud_colors = 1;
         self.with_load_gfx(game, |gfx| {
             gfx.palette_load_hud();
             gfx.load_actual_gear_palettes();
         });
         game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
-        game.set_u8(
-            at::DUNGMAP_INIT_STATE,
-            game.get_u8(at::DUNGMAP_INIT_STATE).wrapping_add(1),
-        );
+        game.menu_mut().map_step = game.menu().map_step.wrapping_add(1);
         game.display_mut().raster_effects = raster;
         game.display_mut().pending_map_stripes = 9;
         game.display_mut().hold_updates = 9;
@@ -1057,7 +1042,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         const T3: [i16; 4] = [64, 64, 82, -176];
         const T4: [i16; 4] = [128, 384, 160, 160];
         let a = usize::from(game.hero().facing >> 1);
-        let doorway = game.get_u8(at::IS_STANDING_IN_DOORWAY);
+        let doorway = game.hero().in_doorway;
         let mut idx = a;
         if doorway != 0 {
             idx = usize::from(doorway & 0xfe);
@@ -1230,10 +1215,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
     }
     fn cel_allocate_from_region_b(&mut self, game: &mut Game<'_>, bytes: u8) -> (u16, u16) {
         crate::sprite::Sprite::new(game.bytes_mut(), self).cel_allocate_from_region_b(bytes);
-        (
-            game.get_u16(at::CEL_CUR_PTR),
-            game.get_u16(at::CEL_EXT_CUR_PTR),
-        )
+        (game.drawing().cursor, game.drawing().size_cursor)
     }
     fn handle_indoor_camera_and_doors(&mut self, game: &mut Game<'_>) {
         crate::player::Player {

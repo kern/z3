@@ -329,7 +329,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     pub fn execute_all(&mut self) {
         for k in (0..ANCILLA_COUNT).rev() {
-            self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
+            self.game.cast_mut().slot = k as u8;
             let kind = self.kind(k);
             if kind != 0 {
                 let place = [
@@ -549,9 +549,9 @@ mod tests {
     #[test]
     fn execute_all_updates_cur_object_index_even_for_empty_slots() {
         fixture(|a| {
-            a.game.set_u8(at::CUR_OBJECT_INDEX, 0xff);
+            a.game.cast_mut().slot = 0xff;
             a.execute_all();
-            assert_eq!(a.game.get_u8(at::CUR_OBJECT_INDEX), 0);
+            assert_eq!(a.game.cast().slot, 0);
         });
     }
 
@@ -577,12 +577,12 @@ mod tests {
         fixture(|a| {
             a.game.scene_mut().module = 9;
             a.game.scene_mut().step = 0xaa;
-            a.game.set_u8(at::MESSAGING_MODULE, 0xbb);
+            a.game.dialogue_mut().step = 0xbb;
             a.runtime.main_show_text_message(a.game);
             assert_eq!(a.game.scene().module, 14);
             assert_eq!(a.game.scene().step, 2);
             assert_eq!(a.game.scene().interrupted, 9);
-            assert_eq!(a.game.get_u8(at::MESSAGING_MODULE), 0);
+            assert_eq!(a.game.dialogue().step, 0);
         });
     }
 }

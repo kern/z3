@@ -88,7 +88,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         temp: Field,
     ) {
         self.decomp_bg_to_memory(temp, pack);
-        let high = if self.memory.get_u8(at::MAIN_TILE_THEME_INDEX) >= 0x20 {
+        let high = if self.memory.look().main_tiles >= 0x20 {
             matches!(slot, 7 | 2 | 3 | 4)
         } else {
             slot >= 4
@@ -97,7 +97,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
     }
 
     pub fn load_common_sprites(&mut self) {
-        let misc = usize::from(self.memory.get_u8(at::MISC_SPRITES_GRAPHICS_INDEX));
+        let misc = usize::from(self.memory.look().more_characters);
         let assets = self.assets;
         self.convert_to_canvas(0x4400, assets.sprite(misc), true);
         if self.memory.scene().module != 1 {
@@ -112,7 +112,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
 
     pub fn initialize_tilesets(&mut self) {
         self.load_common_sprites();
-        let sprites = SPRITE_TILESETS[usize::from(self.memory.get_u8(at::SPRITE_GRAPHICS_INDEX))];
+        let sprites = SPRITE_TILESETS[usize::from(self.memory.look().characters)];
         for (i, selected) in sprites.into_iter().enumerate() {
             if selected != 0 {
                 self.memory.set_u8(at::SPRITE_GFX_SUBSET_0 + i, selected);
@@ -124,8 +124,8 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
                 at::BACKGROUND_PICTURES + 0x1800 + i * 0x600,
             );
         }
-        let main = MAIN_TILESETS[usize::from(self.memory.get_u8(at::MAIN_TILE_THEME_INDEX))];
-        let aux = AUX_TILESETS[usize::from(self.memory.get_u8(at::AUX_TILE_THEME_INDEX))];
+        let main = MAIN_TILESETS[usize::from(self.memory.look().main_tiles)];
+        let aux = AUX_TILESETS[usize::from(self.memory.look().more_tiles)];
         for i in 0..4 {
             self.memory.set_u8(
                 at::AUX_BG_SUBSET_0 + i,

@@ -96,12 +96,12 @@ impl QuestScenes for OriginalScenes {
         item: u8,
     ) -> bool {
         const MASTER_SWORD: u8 = 1;
-        if item != MASTER_SWORD || game.get_u8(at::ITEM_RECEIPT_METHOD) == 2 {
+        if item != MASTER_SWORD || game.hero().receipt_method == 2 {
             return false;
         }
         game.set_ancilla_timer(slot, 160);
         game.scene_mut().step = 43;
-        game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 0);
+        at::put_low(0, &mut game.look_mut().countdown);
         let _ = crate::ancilla::Ancilla {
             game,
             runtime: host,

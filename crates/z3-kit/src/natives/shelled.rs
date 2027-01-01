@@ -118,17 +118,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             self.game
                 .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_sub(1));
-            self.game.set_u8(
-                at::CUR_SPRITE_X,
-                self.game
-                    .get_u8(at::CUR_SPRITE_X)
+            at::put_low(
+                self.game.cast().x.to_le_bytes()[0]
                     .wrapping_add(self.game.camera().back_x.to_le_bytes()[0]),
+                &mut self.game.cast_mut().x,
             );
-            self.game.set_u8(
-                at::CUR_SPRITE_Y,
-                self.game
-                    .get_u8(at::CUR_SPRITE_Y)
+            at::put_low(
+                self.game.cast().y.to_le_bytes()[0]
                     .wrapping_add(self.game.camera().back_y.to_le_bytes()[0]),
+                &mut self.game.cast_mut().y,
             );
             self.bursts(k);
         }
@@ -170,7 +168,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if (self.game.sprite(k).ai_state() as i8) < 0 {
             let a = self.game.sprite(k).ai_state();
-            self.game.set_u8(at::FLAG_BLOCK_LINK_MENU, a);
+            self.game.menu_mut().is_blocked = a;
             let d = self.game.sprite(k).main_delay();
             if d == 0 {
                 self.game.set_shell_ready(1);
@@ -195,16 +193,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     const O: [i8; 8] = [0, 8, 16, 24, -24, -16, -8, 0];
                     let rx = (self.random() & 7) as usize;
                     let ry = (self.random() & 7) as usize;
-                    self.game.set_u16(
-                        at::CUR_SPRITE_X,
-                        self.sprite_x(k).wrapping_add_signed(O[rx] as i16),
-                    );
-                    self.game.set_u16(
-                        at::CUR_SPRITE_Y,
-                        self.sprite_y(k)
-                            .wrapping_add_signed(O[ry] as i16)
-                            .wrapping_sub(8),
-                    );
+                    self.game.cast_mut().x = self.sprite_x(k).wrapping_add_signed(O[rx] as i16);
+                    self.game.cast_mut().y = self
+                        .sprite_y(k)
+                        .wrapping_add_signed(O[ry] as i16)
+                        .wrapping_sub(8);
                     self.bursts_quietly(k);
                 }
                 self.game.set_sprite_head_direction(k, 255);

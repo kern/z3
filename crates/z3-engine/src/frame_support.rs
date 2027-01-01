@@ -146,7 +146,7 @@ pub fn ancilla_sfx3_near(r: &mut Game<'_>, a: u8) {
 pub fn main_show_text_message(r: &mut Game<'_>) {
     if r.scene().module != 14 {
         r.set_u8(at::MENU_BLINK, 0);
-        r.set_u8(at::MESSAGING_MODULE, 0);
+        r.dialogue_mut().step = 0;
         r.scene_mut().step = 2;
         r.scene_mut().interrupted = r.scene().module;
         r.scene_mut().module = 14;

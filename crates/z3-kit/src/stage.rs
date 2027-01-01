@@ -256,7 +256,7 @@ pub fn write(state: &mut GameState, text: &str, x: i64, y: i64, color: Color) {
 
 /// Shows one of the quest's messages, once the hero can stop for it.
 pub fn say(game: &mut Game<'_>, message: u16) {
-    game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+    game.dialogue_mut().number = message;
     main_show_text_message(game);
 }
 
@@ -408,7 +408,7 @@ pub fn show_chosen_hero(state: &mut GameState) {
 const HERO_PIECES: usize = 12;
 
 fn first_hero_piece(state: &GameState) -> usize {
-    usize::from(state.get_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER)) / 4
+    usize::from(state.drawing().hero_start) / 4
 }
 
 /// Shows what the engine's own rules made this turn: flying leaves, splashes,

@@ -1108,7 +1108,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .wrapping_sub(16);
             ring::set_place(self.game, i, (x, y));
         }
-        self.game.set_u8(at::TMP_COUNTER, 13);
+        self.game.cast_mut().counter = 13;
     }
 
     /// One of the small ones: keeps its place, and comes back to it once pulled away.
@@ -1283,16 +1283,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let velocity = self.project_speed_towards_location(slot, target_x, target_y, 16);
                 self.game.set_sprite_velocity_x(slot, velocity.x);
                 self.game.set_sprite_velocity_y(slot, velocity.y);
-                self.game.set_u16(at::CUR_SPRITE_X, self.sprite_x(slot));
-                self.game.set_u16(at::CUR_SPRITE_Y, self.sprite_y(slot));
-                if target_x
-                    .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                    .wrapping_add(2)
-                    < 4
-                    && target_y
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                        .wrapping_add(2)
-                        < 4
+                self.game.cast_mut().x = self.sprite_x(slot);
+                self.game.cast_mut().y = self.sprite_y(slot);
+                if target_x.wrapping_sub(self.game.cast().x).wrapping_add(2) < 4
+                    && target_y.wrapping_sub(self.game.cast().y).wrapping_add(2) < 4
                 {
                     self.game.set_sprite_ai_state(slot, 1);
                 }
@@ -1344,14 +1338,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let target_y = u16::from(self.game.sprite(slot).scratch_e())
                     | (u16::from(self.game.sprite(slot).head_direction()) << 8);
                 if collision
-                    || target_x
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                        .wrapping_add(16)
-                        < 32
-                        && target_y
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                            .wrapping_add(16)
-                            < 32
+                    || target_x.wrapping_sub(self.game.cast().x).wrapping_add(16) < 32
+                        && target_y.wrapping_sub(self.game.cast().y).wrapping_add(16) < 32
                 {
                     self.game.set_sprite_scratch_g(slot, 2);
                     self.game.set_sprite_main_delay(slot, 16);
@@ -1559,18 +1547,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .set_sprite_scratch_g(k, self.game.sprite(k).scratch_g().wrapping_add(1));
                 }
                 let (x, y) = self.serpent_aim(k);
-                if self
-                    .game
-                    .get_u16(at::CUR_SPRITE_X)
-                    .wrapping_sub(x)
-                    .wrapping_add(8)
-                    < 16
-                    && self
-                        .game
-                        .get_u16(at::CUR_SPRITE_Y)
-                        .wrapping_sub(y)
-                        .wrapping_add(8)
-                        < 16
+                if self.game.cast().x.wrapping_sub(x).wrapping_add(8) < 16
+                    && self.game.cast().y.wrapping_sub(y).wrapping_add(8) < 16
                 {
                     self.game.set_sprite_ai_state(k, 3);
                 }

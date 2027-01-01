@@ -5,7 +5,6 @@
 //! `NativeGameServices` ensures that verification exercises the same callback
 //! composition as the shipped runtime.
 
-use crate::fields as at;
 use crate::scenes::QuestScenes;
 use crate::{
     ancilla::{AncillaHitBox, AncillaRuntime},
@@ -145,7 +144,7 @@ impl<Q: QuestScenes> SpriteHooks for NativeGameServices<'_, Q> {
     }
 
     fn link_receive_item(&mut self, game: &mut Game<'_>, item: u8, method: u8) {
-        game.set_u8(at::ITEM_RECEIPT_METHOD, method);
+        game.hero_mut().receipt_method = method;
         crate::player::Player {
             game,
             runtime: self,
@@ -253,7 +252,7 @@ impl<Q: QuestScenes> AncillaRuntime for NativeGameServices<'_, Q> {
         Q::animate_receipt(self, game, slot, item)
     }
     fn allocate_cel(&mut self, game: &mut Game<'_>, k: usize, size: u8) -> u8 {
-        let sorted = game.get_u8(at::SORT_SPRITES_SETTING) != 0;
+        let sorted = game.drawing().sorts != 0;
         let floor = game.ancilla(k).floor();
         let mut sprite = Sprite::new(game.bytes_mut(), self);
         if sorted {

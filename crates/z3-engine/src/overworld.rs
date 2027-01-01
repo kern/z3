@@ -298,7 +298,7 @@ pub fn dir_to_enum(mut direction: u8) -> u8 {
 
 pub fn reset_mosaic_down(game: &mut Game<'_>) {
     let mut level = game.display().mosaic_level;
-    if game.get_u16(at::PALETTE_FILTER_COUNTDOWN) & 1 != 0 {
+    if game.look().countdown & 1 != 0 {
         level = level.wrapping_sub(0x10);
         game.display_mut().mosaic_level = level;
     }
@@ -316,7 +316,7 @@ pub fn overworld_func1e() -> ! {
 
 pub fn conditional_mosaic_control(game: &mut Game<'_>) {
     let mut level = game.display().mosaic_level;
-    if game.get_u16(at::PALETTE_FILTER_COUNTDOWN) & 1 != 0 {
+    if game.look().countdown & 1 != 0 {
         level = level.wrapping_add(0x10);
         game.display_mut().mosaic_level = level;
     }
@@ -338,12 +338,12 @@ pub fn mosaic_transition_load_sprite_graphics(
     load_new_sprite_gfx_set(game);
     game.display_mut().brightness = 0x0f;
     game.display_mut().raster_effects = 0x80;
-    game.set_u8(
-        at::PALETTE_FILTER_COUNTDOWN,
-        game.get_u8(at::MOSAIC_TARGET_LEVEL).wrapping_sub(1),
+    at::put_low(
+        game.look().target.wrapping_sub(1),
+        &mut game.look_mut().countdown,
     );
-    game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
-    game.set_u8(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
+    game.look_mut().target = 0;
+    at::put_low(2, &mut game.look_mut().direction);
     game.scene_mut().substep = game.scene().substep.wrapping_add(1);
 }
 
@@ -464,7 +464,7 @@ pub fn module09_overworld(
 pub fn module09_player_control(game: &mut Game<'_>, hooks: &mut impl PlayerControlHooks) {
     let controls_blocked = game.get_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE)
         | game.hero().is_held
-        | game.get_u8(at::FLAG_BLOCK_LINK_MENU)
+        | game.menu().is_blocked
         | game.area().special_entrance;
     if controls_blocked == 0 {
         if game.buttons().pressed & 0x10 != 0 {
@@ -556,7 +556,7 @@ pub fn handle_transitions(
     }
     let transition_index = usize::from(y >> 1);
     hooks.reset_torch_background_and_player(game);
-    let source = game.get_u16(at::MAP16_LOAD_SRC_OFF) & SWITCH_AREA_MASK[transition_index];
+    let source = game.strip().source & SWITCH_AREA_MASK[transition_index];
     let pushed = usize::from(
         (game
             .get_u16(at::CURRENT_AREA_OF_PLAYER)
@@ -564,11 +564,8 @@ pub fn handle_transitions(
             >> 1)
             & 0x3f,
     );
-    game.set_u16(
-        at::MAP16_LOAD_SRC_OFF,
-        source
-            .wrapping_add(game.quest().world_layout().edge_offsets[transition_index * 64 + pushed]),
-    );
+    game.strip_mut().source = source
+        .wrapping_add(game.quest().world_layout().edge_offsets[transition_index * 64 + pushed]);
     let old_screen = game.area().number.to_le_bytes()[0];
     if game.quest().leaving_silences_ambience(old_screen) {
         game.sounds_mut().ambient = 0x80;
@@ -747,15 +744,9 @@ pub fn load_cached_entrance_properties(game: &mut Game<'_>) {
     }
     game.area_mut().number = game.get_u16(at::OVERWORLD_AREA_INDEX_EXIT + 12);
     let source = game.get_u16(at::OVERWORLD_AREA_INDEX_EXIT + 14);
-    game.set_u16(at::MAP16_LOAD_SRC_OFF, source);
-    game.set_u16(
-        at::MAP16_LOAD_VAR2,
-        (source.wrapping_sub(0x400) & 0xf80) >> 7,
-    );
-    game.set_u16(
-        at::MAP16_LOAD_DST_OFF,
-        (source.wrapping_sub(0x10) & 0x3e) >> 1,
-    );
+    game.strip_mut().source = source;
+    game.strip_mut().position = (source.wrapping_sub(0x400) & 0xf80) >> 7;
+    game.strip_mut().target = (source.wrapping_sub(0x10) & 0x3e) >> 1;
     let camera_y = game.get_u16(at::OVERWORLD_AREA_INDEX_EXIT + 16);
     let camera_x = game.get_u16(at::OVERWORLD_AREA_INDEX_EXIT + 18);
     game.camera_mut().follow_y_low = camera_y;
@@ -776,18 +767,9 @@ pub fn load_cached_entrance_properties(game: &mut Game<'_>) {
         at::AUX_TILE_THEME,
         game.get_u8(at::OVERWORLD_AREA_INDEX_EXIT + 36),
     );
-    game.set_u8(
-        at::MAIN_TILE_THEME_INDEX,
-        game.get_u8(at::OVERWORLD_AREA_INDEX_EXIT + 37),
-    );
-    game.set_u8(
-        at::AUX_TILE_THEME_INDEX,
-        game.get_u8(at::OVERWORLD_AREA_INDEX_EXIT + 38),
-    );
-    game.set_u8(
-        at::SPRITE_GRAPHICS_INDEX,
-        game.get_u8(at::OVERWORLD_AREA_INDEX_EXIT + 39),
-    );
+    game.look_mut().main_tiles = game.get_u8(at::OVERWORLD_AREA_INDEX_EXIT + 37);
+    game.look_mut().more_tiles = game.get_u8(at::OVERWORLD_AREA_INDEX_EXIT + 38);
+    game.look_mut().characters = game.get_u8(at::OVERWORLD_AREA_INDEX_EXIT + 39);
 }
 
 pub fn load_overworld_from_dungeon(
@@ -823,15 +805,9 @@ pub fn load_overworld_from_dungeon(
         game.hero_mut().y = assets.exit_link_y()[index];
         game.hero_mut().x = assets.exit_link_x()[index];
         let source = assets.exit_map16_source_offsets()[index];
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, source);
-        game.set_u16(
-            at::MAP16_LOAD_VAR2,
-            (source.wrapping_sub(0x400) & 0xf80) >> 7,
-        );
-        game.set_u16(
-            at::MAP16_LOAD_DST_OFF,
-            (source.wrapping_sub(0x10) & 0x3e) >> 1,
-        );
+        game.strip_mut().source = source;
+        game.strip_mut().position = (source.wrapping_sub(0x400) & 0xf80) >> 7;
+        game.strip_mut().target = (source.wrapping_sub(0x10) & 0x3e) >> 1;
         let camera_y = assets.exit_camera_y()[index];
         game.camera_mut().follow_y_low = camera_y;
         game.camera_mut().follow_y_high = camera_y.wrapping_sub(2);
@@ -875,10 +851,7 @@ pub fn enter_special_area(
     game.set_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 8, game.hero().y);
     game.set_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 10, game.hero().x);
     game.set_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 12, game.area().number);
-    game.set_u16(
-        at::OVERWORLD_AREA_INDEX_SPEXIT + 14,
-        game.get_u16(at::MAP16_LOAD_SRC_OFF),
-    );
+    game.set_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 14, game.strip().source);
     game.set_u16(
         at::OVERWORLD_AREA_INDEX_SPEXIT + 16,
         game.camera().follow_y_low,
@@ -905,18 +878,9 @@ pub fn enter_special_area(
         at::OVERWORLD_AREA_INDEX_SPEXIT + 36,
         game.get_u8(at::AUX_TILE_THEME),
     );
-    game.set_u8(
-        at::OVERWORLD_AREA_INDEX_SPEXIT + 37,
-        game.get_u8(at::MAIN_TILE_THEME_INDEX),
-    );
-    game.set_u8(
-        at::OVERWORLD_AREA_INDEX_SPEXIT + 38,
-        game.get_u8(at::AUX_TILE_THEME_INDEX),
-    );
-    game.set_u8(
-        at::OVERWORLD_AREA_INDEX_SPEXIT + 39,
-        game.get_u8(at::SPRITE_GRAPHICS_INDEX),
-    );
+    game.set_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 37, game.look().main_tiles);
+    game.set_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 38, game.look().more_tiles);
+    game.set_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 39, game.look().characters);
     load_from_dungeon(game);
     let special_room = game.quest().special_area_room(game.room().number);
     game.room_mut().number = special_room;
@@ -926,11 +890,8 @@ pub fn enter_special_area(
     let i = usize::from(index);
     game.hero_mut().facing = assets.special_exit_direction()[i];
     game.set_u8(at::GRADUAL_PICTURE_STEP, 0);
-    game.set_u8(
-        at::SPRITE_GRAPHICS_INDEX,
-        assets.special_exit_sprite_gfx()[i],
-    );
-    game.set_u8(at::AUX_TILE_THEME_INDEX, assets.special_exit_aux_gfx()[i]);
+    game.look_mut().characters = assets.special_exit_sprite_gfx()[i];
+    game.look_mut().more_tiles = assets.special_exit_aux_gfx()[i];
     load_palettes(
         game,
         assets.special_exit_bg_palette()[i],
@@ -984,15 +945,9 @@ pub fn load_overworld_from_special_overworld(
     game.hero_mut().x = game.get_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 10);
     game.area_mut().number = game.get_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 12);
     let source = game.get_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 14);
-    game.set_u16(at::MAP16_LOAD_SRC_OFF, source);
-    game.set_u16(
-        at::MAP16_LOAD_VAR2,
-        (source.wrapping_sub(0x400) & 0xf80) >> 7,
-    );
-    game.set_u16(
-        at::MAP16_LOAD_DST_OFF,
-        (source.wrapping_sub(0x10) & 0x3e) >> 1,
-    );
+    game.strip_mut().source = source;
+    game.strip_mut().position = (source.wrapping_sub(0x400) & 0xf80) >> 7;
+    game.strip_mut().target = (source.wrapping_sub(0x10) & 0x3e) >> 1;
     let camera_y = game.get_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 16);
     let camera_x = game.get_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 18);
     game.camera_mut().follow_y_low = camera_y;
@@ -1013,18 +968,9 @@ pub fn load_overworld_from_special_overworld(
         at::AUX_TILE_THEME,
         game.get_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 36),
     );
-    game.set_u8(
-        at::MAIN_TILE_THEME_INDEX,
-        game.get_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 37),
-    );
-    game.set_u8(
-        at::AUX_TILE_THEME_INDEX,
-        game.get_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 38),
-    );
-    game.set_u8(
-        at::SPRITE_GRAPHICS_INDEX,
-        game.get_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 39),
-    );
+    game.look_mut().main_tiles = game.get_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 37);
+    game.look_mut().more_tiles = game.get_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 38);
+    game.look_mut().characters = game.get_u8(at::OVERWORLD_AREA_INDEX_SPEXIT + 39);
     let screen = usize::from(game.area().number.to_le_bytes()[0]);
     let background = assets.background_palettes()[screen];
     let sprites = game.get_u8(at::OVERWORLD_SPRITE_PALETTES + screen);
@@ -1034,8 +980,7 @@ pub fn load_overworld_from_special_overworld(
     game.room_mut().quadrant_y = 2;
     game.room_mut().is_wide = 2;
     game.room_mut().is_tall = 2;
-    game.set_u8(at::PLAYER_CEL_X_OFFSET, 0x80);
-    game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
+    game.hero_mut().put_sword_away();
     game.hero_mut().open_ways_a = 0x0f;
     game.hero_mut().open_ways_b = 0x0f;
     game.hero_mut().set_z_low(0xff);
@@ -1061,8 +1006,7 @@ pub fn load_new_screen_properties(
     game.room_mut().quadrant_y = 2;
     game.room_mut().is_wide = 2;
     game.room_mut().is_tall = 2;
-    game.set_u8(at::PLAYER_CEL_X_OFFSET, 0x80);
-    game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
+    game.hero_mut().put_sword_away();
     game.hero_mut().open_ways_a = 0x0f;
     game.hero_mut().open_ways_b = 0x0f;
     game.hero_mut().set_z_low(0xff);
@@ -1072,18 +1016,12 @@ pub fn load_new_screen_properties(
 pub fn load_gfx_and_screen_size(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     let screen = usize::from(game.area().number.to_le_bytes()[0]);
     game.set_u8(at::GRADUAL_PICTURE_STEP, 0);
-    game.set_u8(
-        at::SPRITE_GRAPHICS_INDEX,
-        game.get_u8(at::OVERWORLD_SPRITE_GFX + screen),
-    );
-    game.set_u8(
-        at::AUX_TILE_THEME_INDEX,
-        assets
-            .overworld_aux_tile_themes()
-            .get(screen)
-            .copied()
-            .unwrap_or(0),
-    );
+    game.look_mut().characters = game.get_u8(at::OVERWORLD_SPRITE_GFX + screen);
+    game.look_mut().more_tiles = assets
+        .overworld_aux_tile_themes()
+        .get(screen)
+        .copied()
+        .unwrap_or(0);
     game.set_u8(
         at::OVERWORLD_AREA_IS_BIG_BACKUP,
         game.area().is_big.to_le_bytes()[0],
@@ -1094,16 +1032,13 @@ pub fn load_gfx_and_screen_size(game: &mut Game<'_>, assets: &impl OverworldAsse
         at::OVERWORLD_RIGHT_BOTTOM_BOUND_FOR_SCROLL + 1,
         if is_small { 1 } else { 3 },
     );
-    game.set_u8(
-        at::MAIN_TILE_THEME_INDEX,
-        if game.area().number & 0x40 != 0 {
-            0x21
-        } else {
-            0x20
-        },
-    );
+    game.look_mut().main_tiles = if game.area().number & 0x40 != 0 {
+        0x21
+    } else {
+        0x20
+    };
     let pack = 6 + if game.area().number & 0x40 != 0 { 8 } else { 0 };
-    game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, VARIOUS_PACKS[pack]);
+    game.look_mut().more_characters = VARIOUS_PACKS[pack];
     let area = screen & 0xbf;
     game.area_mut().base_y = game
         .quest()
@@ -1152,18 +1087,9 @@ pub fn load_overlays_inner(
     mut load_overworld_overlay: impl FnMut(&mut Game<'_>),
 ) {
     game.set_u16(at::OVERWORLD_SCREEN_INDEX_PREV, game.area().number);
-    game.set_u16(
-        at::OVERWORLD_SCREEN_INDEX_PREV + 2,
-        game.get_u16(at::MAP16_LOAD_SRC_OFF),
-    );
-    game.set_u16(
-        at::OVERWORLD_SCREEN_INDEX_PREV + 4,
-        game.get_u16(at::MAP16_LOAD_VAR2),
-    );
-    game.set_u16(
-        at::OVERWORLD_SCREEN_INDEX_PREV + 6,
-        game.get_u16(at::MAP16_LOAD_DST_OFF),
-    );
+    game.set_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 2, game.strip().source);
+    game.set_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 4, game.strip().position);
+    game.set_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 6, game.strip().target);
     game.set_u8(
         at::OVERWORLD_SCREEN_INDEX_PREV + 8,
         game.area().transition.to_le_bytes()[0],
@@ -1194,11 +1120,11 @@ pub fn load_overlays_inner(
         }
     };
 
-    game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x390);
+    game.strip_mut().source = 0x390;
     game.area_mut().overlay = overlay;
     game.area_mut().number = overlay;
-    game.set_u16(at::MAP16_LOAD_VAR2, 0x1f);
-    game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
+    game.strip_mut().position = 0x1f;
+    game.strip_mut().target = 0;
     game.area_mut().transition = 0;
     game.area_mut().leaves_towards = 0;
     game.area_mut().scrolls_towards = 0;
@@ -1222,18 +1148,9 @@ pub fn load_overlays_inner(
         game.camera_mut().front_y |= 0x100;
     }
     game.area_mut().number = game.get_u16(at::OVERWORLD_SCREEN_INDEX_PREV);
-    game.set_u16(
-        at::MAP16_LOAD_SRC_OFF,
-        game.get_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 2),
-    );
-    game.set_u16(
-        at::MAP16_LOAD_VAR2,
-        game.get_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 4),
-    );
-    game.set_u16(
-        at::MAP16_LOAD_DST_OFF,
-        game.get_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 6),
-    );
+    game.strip_mut().source = game.get_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 2);
+    game.strip_mut().position = game.get_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 4);
+    game.strip_mut().target = game.get_u16(at::OVERWORLD_SCREEN_INDEX_PREV + 6);
     at::put_low(
         game.get_u8(at::OVERWORLD_SCREEN_INDEX_PREV + 8),
         &mut game.area_mut().transition,
@@ -1376,7 +1293,7 @@ pub fn module0f_spotlight_close(
             .quest()
             .has_waterfall_entrance(game.area().number.to_le_bytes()[0])
         {
-            game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 1);
+            game.hero_mut().wades_in = 1;
         }
         game.hero_mut().gait = 6;
         handle_velocity(game);
@@ -1504,12 +1421,9 @@ pub fn ease_off_scroll_transition(
     game.scene_mut().substep = 0;
     at::put_low(0, &mut game.area_mut().leaves_towards);
     if small {
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, game.room().barriers);
-        game.set_u16(
-            at::MAP16_LOAD_DST_OFF,
-            game.get_u16(at::MAP16_LOAD_DST_SAVED),
-        );
-        game.set_u16(at::MAP16_LOAD_VAR2, game.get_u16(at::MAP16_LOAD_VAR2_SAVED));
+        game.strip_mut().source = game.room().barriers;
+        game.strip_mut().target = game.get_u16(at::MAP16_LOAD_DST_SAVED);
+        game.strip_mut().position = game.get_u16(at::MAP16_LOAD_VAR2_SAVED);
     }
     game.scene_mut().step = game.scene().step.wrapping_add(1);
     disable_follower(game);
@@ -1706,7 +1620,7 @@ pub fn pre_overworld_load_properties(
         hooks.copy_special_palettes_to_cache(game);
     }
     set_fixed_color_and_scroll(game);
-    game.set_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS, 0);
+    game.look_mut().tint_change = 0;
     hooks.initialize_follower(game);
     let screen = game.area().number.to_le_bytes()[0];
     if let Some(picture) = game.quest().screen_picture(screen) {
@@ -1725,12 +1639,12 @@ pub fn pre_overworld_load_properties(
     if game.quest().follower_leaves_outdoors(game.companion().kind) {
         game.companion_mut().kind = 0;
     }
-    game.set_u8(at::IS_STANDING_IN_DOORWAY, 0);
+    game.hero_mut().in_doorway = 0;
     game.hero_mut().tool_buttons = 0;
     game.hero_mut().sword_step = 0;
     game.hero_mut().keeps_facing = 0;
     game.hero_mut().gait = 0;
-    game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 0);
+    game.hero_mut().wades_in = 0;
     hooks.reset_torch_background_and_player(game);
     if !game.hero_keeps_shape() && game.world_state().world != 0 {
         game.hero_mut().is_bunny = 1;
@@ -1788,10 +1702,7 @@ pub fn recover_position_after_drowning(
     game.hero_mut().facing = game.get_u8(at::LINK_DIRECTION_FACING_CACHED);
     game.hero_mut().layer = game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 1);
     game.hero_mut().collision_layer = game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 2);
-    game.set_u8(
-        at::IS_STANDING_IN_DOORWAY,
-        game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 3),
-    );
+    game.hero_mut().in_doorway = game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 3);
     game.room_mut().floor = game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 4);
     game.hero_mut().hidden = 0;
     game.hero_mut().blinks_for = 0x90;
@@ -2226,7 +2137,7 @@ pub fn use_entrance(
             let message = game
                 .quest()
                 .system_message(crate::quest::SystemMessage::FollowerCannotEnter);
-            game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+            game.dialogue_mut().number = message;
             show_text_message(game);
         }
     } else {
@@ -2465,7 +2376,7 @@ pub fn module09_whirlpool(
             game.sounds_mut().effect_a = 0x34;
             game.sounds_mut().ambient = 5;
             game.area_mut().load_step = 0;
-            game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
+            game.look_mut().countdown = 0;
             game.scene_mut().substep = 1;
         }
         1 => palette_filter_whirlpool_blue(game),
@@ -2519,7 +2430,7 @@ pub fn scroll_to_land(
     if y == target_y && x == target_x {
         game.scene_mut().substep = game.scene().substep.wrapping_add(1);
         game.hero_mut().knocked_back_for = 0;
-        game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 0);
+        game.hero_mut().recoils_from_hit = 0;
     }
     operate_camera_scroll(game);
     if game.area().scrolls_towards.to_le_bytes()[0] != 0 {
@@ -2586,15 +2497,9 @@ pub fn load_bird_travel_position(
     game.area_mut().region = screen;
     game.area_mut().number = screen;
     let source = assets.bird_map16_source_offsets()[index];
-    game.set_u16(at::MAP16_LOAD_SRC_OFF, source);
-    game.set_u16(
-        at::MAP16_LOAD_VAR2,
-        (source.wrapping_sub(0x400) & 0xf80) >> 7,
-    );
-    game.set_u16(
-        at::MAP16_LOAD_DST_OFF,
-        (source.wrapping_sub(0x10) & 0x3e) >> 1,
-    );
+    game.strip_mut().source = source;
+    game.strip_mut().position = (source.wrapping_sub(0x400) & 0xf80) >> 7;
+    game.strip_mut().target = (source.wrapping_sub(0x10) & 0x3e) >> 1;
     let camera_y = assets.bird_camera_y()[index];
     game.camera_mut().follow_y_low = camera_y;
     game.camera_mut().follow_y_high = camera_y.wrapping_sub(2);
@@ -2606,7 +2511,7 @@ pub fn load_bird_travel_position(
     load_new_screen_properties(game, &mut load_gfx_and_screen_size);
     reset_sprites(game);
     reload_overworld_sprites(game);
-    game.set_u8(at::IS_STANDING_IN_DOORWAY, 0);
+    game.hero_mut().in_doorway = 0;
     reset_torch_background_and_player(game);
 }
 
@@ -2653,9 +2558,8 @@ pub fn copy_map16_to_buffer(
     mut r14: usize,
     mut header_address: Field,
 ) {
-    let mut source_offset =
-        usize::from(game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x410) & 0x1fff);
-    let mut destination_offset = usize::from(game.get_u16(at::MAP16_LOAD_DST_OFF));
+    let mut source_offset = usize::from(game.strip().source.wrapping_sub(0x410) & 0x1fff);
+    let mut destination_offset = usize::from(game.strip().target);
     for _ in 0..32 {
         let value = u16::from_le_bytes([source[source_offset], source[source_offset + 1]]);
         game.set_u16(
@@ -2666,7 +2570,7 @@ pub fn copy_map16_to_buffer(
         source_offset = (source_offset + 2) & 0x1fff;
     }
 
-    let mut offset = game.get_u16(at::MAP16_LOAD_VAR2);
+    let mut offset = game.strip().position;
     let mut tilemap_address = 0u16;
     if offset >= 0x10 {
         offset &= 0x0f;
@@ -2693,24 +2597,15 @@ pub fn copy_map16_to_buffer(
 }
 
 pub fn map16_to_map8(game: &mut Game<'_>, assets: &impl OverworldAssets, source: &[u8], r20: u16) {
-    game.set_u16(
-        at::MAP16_LOAD_SRC_OFF,
-        game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_add(0x1000),
-    );
+    game.strip_mut().source = game.strip().source.wrapping_add(0x1000);
     let mut r14 = 0usize;
     let mut header_address = at::MAP16_STRIPE_HEADERS;
     for _ in 0..32 {
         copy_map16_to_buffer(game, assets, source, r20, r14, header_address);
         r14 += 0x100;
         header_address += 4;
-        game.set_u16(
-            at::MAP16_LOAD_SRC_OFF,
-            game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x80),
-        );
-        game.set_u16(
-            at::MAP16_LOAD_VAR2,
-            game.get_u16(at::MAP16_LOAD_VAR2).wrapping_sub(1) & 0x1f,
-        );
+        game.strip_mut().source = game.strip().source.wrapping_sub(0x80);
+        game.strip_mut().position = game.strip().position.wrapping_sub(1) & 0x1f;
     }
 }
 
@@ -2847,110 +2742,69 @@ pub fn create_initial_new_screen_map_to_scroll(
     let direction = game.area().scrolls_towards.to_le_bytes()[0];
     match (small, direction) {
         (false, 8) => {
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_add(0x380),
-            );
-            game.set_u16(at::MAP16_LOAD_VAR2, 31);
+            game.strip_mut().source = game.strip().source.wrapping_add(0x380);
+            game.strip_mut().position = 31;
             trigger_map_load_stripe(game, MapStripeAxis::Y, 7);
         }
         (false, 4) => {
-            let position = game.get_u16(at::MAP16_LOAD_SRC_OFF) & 0x7f;
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, position.wrapping_add(0x780));
-            game.set_u16(at::MAP16_LOAD_VAR2, 7);
+            let position = game.strip().source & 0x7f;
+            game.strip_mut().source = position.wrapping_add(0x780);
+            game.strip_mut().position = 7;
             trigger_map_load_stripe(game, MapStripeAxis::Y, 8);
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0xb80),
-            );
+            game.strip_mut().position = game.strip().position.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0xb80);
         }
         (false, 2) => {
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_add(14),
-            );
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 31);
+            game.strip_mut().source = game.strip().source.wrapping_add(14);
+            game.strip_mut().target = 31;
             trigger_map_load_stripe(game, MapStripeAxis::X, 7);
         }
         (false, 1) => {
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF)
-                    .wrapping_sub(0x60)
-                    .wrapping_add(0x1e),
-            );
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 7);
+            game.strip_mut().source = game.strip().source.wrapping_sub(0x60).wrapping_add(0x1e);
+            game.strip_mut().target = 7;
             trigger_map_load_stripe(game, MapStripeAxis::X, 8);
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x2e),
-            );
+            game.strip_mut().target = game.strip().target.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0x2e);
         }
         (true, 8) => {
-            game.room_mut().barriers = game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x700);
-            game.set_u16(
-                at::MAP16_LOAD_DST_SAVED,
-                game.get_u16(at::MAP16_LOAD_DST_OFF),
-            );
+            game.room_mut().barriers = game.strip().source.wrapping_sub(0x700);
+            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
             game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 10);
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x1390);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
-            game.set_u16(at::MAP16_LOAD_VAR2, 31);
+            game.strip_mut().source = 0x1390;
+            game.strip_mut().target = 0;
+            game.strip_mut().position = 31;
             trigger_map_load_stripe(game, MapStripeAxis::Y, 7);
         }
         (true, 4) => {
-            game.room_mut().barriers = u16::from(game.get_u8(at::MAP16_LOAD_SRC_OFF));
-            game.set_u16(
-                at::MAP16_LOAD_DST_SAVED,
-                game.get_u16(at::MAP16_LOAD_DST_OFF),
-            );
+            game.room_mut().barriers = u16::from(game.strip().source.to_le_bytes()[0]);
+            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
             game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 24);
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x790);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
-            game.set_u16(at::MAP16_LOAD_VAR2, 7);
+            game.strip_mut().source = 0x790;
+            game.strip_mut().target = 0;
+            game.strip_mut().position = 7;
             trigger_map_load_stripe(game, MapStripeAxis::Y, 8);
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0xb80),
-            );
+            game.strip_mut().position = game.strip().position.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0xb80);
         }
         (true, 2) => {
-            game.room_mut().barriers = game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x20);
+            game.room_mut().barriers = game.strip().source.wrapping_sub(0x20);
             game.set_u16(at::MAP16_LOAD_DST_SAVED, 8);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.get_u16(at::MAP16_LOAD_VAR2));
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x44e);
-            game.set_u16(at::MAP16_LOAD_VAR2, 0);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 31);
+            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().source = 0x44e;
+            game.strip_mut().position = 0;
+            game.strip_mut().target = 31;
             trigger_map_load_stripe(game, MapStripeAxis::X, 7);
         }
         (true, 1) => {
-            game.room_mut().barriers = game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x60);
+            game.room_mut().barriers = game.strip().source.wrapping_sub(0x60);
             game.set_u16(at::MAP16_LOAD_DST_SAVED, 0x18);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.get_u16(at::MAP16_LOAD_VAR2));
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x41e);
-            game.set_u16(at::MAP16_LOAD_VAR2, 0);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 7);
+            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().source = 0x41e;
+            game.strip_mut().position = 0;
+            game.strip_mut().target = 7;
             trigger_map_load_stripe(game, MapStripeAxis::X, 8);
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x2e),
-            );
+            game.strip_mut().target = game.strip().target.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0x2e);
         }
         _ => {
             game.scene_mut().step = 0;
@@ -2967,9 +2821,10 @@ pub fn buffer_and_build_map16_stripes_x(
 ) -> Field {
     let table_index = usize::from((game.area().scrolls_towards.to_le_bytes()[0] >> 1) & 1);
     let mut position = game
-        .get_u16(at::MAP16_LOAD_SRC_OFF)
+        .strip()
+        .source
         .wrapping_sub(OVERWORLD_DRAW_STRIP[table_index]);
-    let mut buffer_index = usize::from(game.get_u16(at::MAP16_LOAD_VAR2));
+    let mut buffer_index = usize::from(game.strip().position);
     for _ in 0..32 {
         let tile = if position >= 0x2000 {
             0
@@ -2980,7 +2835,7 @@ pub fn buffer_and_build_map16_stripes_x(
         buffer_index = (buffer_index + 1) & 0x1f;
         position = position.wrapping_add(128);
     }
-    let mut offset = game.get_u16(at::MAP16_LOAD_DST_OFF);
+    let mut offset = game.strip().target;
     let mut tilemap_address = 0u16;
     if offset >= 0x10 {
         offset &= 0x0f;
@@ -3015,9 +2870,10 @@ pub fn buffer_and_build_map16_stripes_y(
 ) -> Field {
     let table_index = 1 + usize::from((game.area().scrolls_towards.to_le_bytes()[0] >> 2) & 1);
     let mut position = game
-        .get_u16(at::MAP16_LOAD_SRC_OFF)
+        .strip()
+        .source
         .wrapping_sub(OVERWORLD_DRAW_STRIP[table_index]);
-    let mut buffer_index = usize::from(game.get_u16(at::MAP16_LOAD_DST_OFF));
+    let mut buffer_index = usize::from(game.strip().target);
     for _ in 0..32 {
         let tile = if position >= 0x2000 {
             0
@@ -3028,7 +2884,7 @@ pub fn buffer_and_build_map16_stripes_y(
         position = position.wrapping_add(2);
         buffer_index = (buffer_index + 1) & 0x1f;
     }
-    let mut offset = game.get_u16(at::MAP16_LOAD_VAR2);
+    let mut offset = game.strip().position;
     let mut tilemap_address = 0u16;
     if offset >= 0x10 {
         offset &= 0x0f;
@@ -3065,50 +2921,26 @@ fn build_full_stripe_during_transition(
         8 => {
             game.set_u16(destination, 0x80);
             destination = buffer_and_build_map16_stripes_y(game, assets, destination + 2);
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x80),
-            );
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_sub(1) & 0x1f,
-            );
+            game.strip_mut().source = game.strip().source.wrapping_sub(0x80);
+            game.strip_mut().position = game.strip().position.wrapping_sub(1) & 0x1f;
         }
         4 => {
             game.set_u16(destination, 0x80);
             destination = buffer_and_build_map16_stripes_y(game, assets, destination + 2);
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_add(0x80),
-            );
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_add(1) & 0x1f,
-            );
+            game.strip_mut().source = game.strip().source.wrapping_add(0x80);
+            game.strip_mut().position = game.strip().position.wrapping_add(1) & 0x1f;
         }
         2 => {
             game.set_u16(destination, 0x8040);
             destination = buffer_and_build_map16_stripes_x(game, assets, destination + 2);
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(2),
-            );
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_sub(1) & 0x1f,
-            );
+            game.strip_mut().source = game.strip().source.wrapping_sub(2);
+            game.strip_mut().target = game.strip().target.wrapping_sub(1) & 0x1f;
         }
         1 => {
             game.set_u16(destination, 0x8040);
             destination = buffer_and_build_map16_stripes_x(game, assets, destination + 2);
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_add(2),
-            );
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_add(1) & 0x1f,
-            );
+            game.strip_mut().source = game.strip().source.wrapping_add(2);
+            game.strip_mut().target = game.strip().target.wrapping_add(1) & 0x1f;
         }
         _ => {}
     }
@@ -3148,25 +2980,13 @@ pub fn trigger_and_finish_map_load_stripe(
         match axis {
             MapStripeAxis::X => {
                 destination = buffer_and_build_map16_stripes_x(game, assets, destination);
-                game.set_u16(
-                    at::MAP16_LOAD_SRC_OFF,
-                    game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(2),
-                );
-                game.set_u16(
-                    at::MAP16_LOAD_DST_OFF,
-                    game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_sub(1) & 0x1f,
-                );
+                game.strip_mut().source = game.strip().source.wrapping_sub(2);
+                game.strip_mut().target = game.strip().target.wrapping_sub(1) & 0x1f;
             }
             MapStripeAxis::Y => {
                 destination = buffer_and_build_map16_stripes_y(game, assets, destination);
-                game.set_u16(
-                    at::MAP16_LOAD_SRC_OFF,
-                    game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x80),
-                );
-                game.set_u16(
-                    at::MAP16_LOAD_VAR2,
-                    game.get_u16(at::MAP16_LOAD_VAR2).wrapping_sub(1) & 0x1f,
-                );
+                game.strip_mut().source = game.strip().source.wrapping_sub(0x80);
+                game.strip_mut().position = game.strip().position.wrapping_sub(1) & 0x1f;
             }
         }
     }
@@ -3179,7 +2999,7 @@ fn check_for_newly_loaded_map_area(
     mut destination: Field,
     direction: u8,
 ) -> Field {
-    let source = game.get_u16(at::MAP16_LOAD_SRC_OFF);
+    let source = game.strip().source;
     let blocked = match direction {
         8 => source.wrapping_sub(0x80) & 0x8000 != 0,
         4 => source >= 0x1800,
@@ -3206,32 +3026,20 @@ fn check_for_newly_loaded_map_area(
     }
     match direction {
         8 => {
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, source.wrapping_sub(0x80));
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_sub(1) & 0x1f,
-            );
+            game.strip_mut().source = source.wrapping_sub(0x80);
+            game.strip_mut().position = game.strip().position.wrapping_sub(1) & 0x1f;
         }
         4 => {
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, source.wrapping_add(0x80));
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_add(1) & 0x1f,
-            );
+            game.strip_mut().source = source.wrapping_add(0x80);
+            game.strip_mut().position = game.strip().position.wrapping_add(1) & 0x1f;
         }
         2 => {
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, source.wrapping_sub(2));
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_sub(1) & 0x1f,
-            );
+            game.strip_mut().source = source.wrapping_sub(2);
+            game.strip_mut().target = game.strip().target.wrapping_sub(1) & 0x1f;
         }
         1 => {
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, source.wrapping_add(2));
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_add(1) & 0x1f,
-            );
+            game.strip_mut().source = source.wrapping_add(2);
+            game.strip_mut().target = game.strip().target.wrapping_add(1) & 0x1f;
         }
         _ => {}
     }
@@ -3613,23 +3421,23 @@ pub fn load_ambient_overlay(
     load_map_data: bool,
     mut draw_quadrants_and_overlays: impl FnMut(&mut Game<'_>),
 ) {
-    let saved_source = game.get_u16(at::MAP16_LOAD_SRC_OFF);
-    let saved_destination = game.get_u16(at::MAP16_LOAD_DST_OFF);
-    let saved_var2 = game.get_u16(at::MAP16_LOAD_VAR2);
+    let saved_source = game.strip().source;
+    let saved_destination = game.strip().target;
+    let saved_var2 = game.strip().position;
     let screen = usize::from(game.area().number.to_le_bytes()[0]);
     if assets.overworld_map_is_small()[screen] != 0 {
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x390);
-        game.set_u16(at::MAP16_LOAD_VAR2, 0x1f);
-        game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
+        game.strip_mut().source = 0x390;
+        game.strip_mut().position = 0x1f;
+        game.strip_mut().target = 0;
     }
     if load_map_data {
         draw_quadrants_and_overlays(game);
     }
     let source = game.bytes_at(at::DUNG_BG2, 0x2001).to_vec();
     map16_to_map8(game, assets, &source, 0);
-    game.set_u16(at::MAP16_LOAD_VAR2, saved_var2);
-    game.set_u16(at::MAP16_LOAD_DST_OFF, saved_destination);
-    game.set_u16(at::MAP16_LOAD_SRC_OFF, saved_source);
+    game.strip_mut().position = saved_var2;
+    game.strip_mut().target = saved_destination;
+    game.strip_mut().source = saved_source;
     game.display_mut().pending_picture_job = 4;
     game.display_mut().hold_updates = 4;
     game.scene_mut().step = game.scene().step.wrapping_add(1);
@@ -3730,7 +3538,7 @@ pub fn mirror_warp_build_waving_raster_table(
     t = i32::from(game.get_u16(at::STAR_SHAPED_SWITCHES_TILE + 10))
         + i32::from((t as u16).swap_bytes());
     game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 10, t as u16);
-    if game.get_u16(at::PALETTE_FILTER_COUNTDOWN) >= 0x30 && t & !7 == 0 {
+    if game.look().countdown >= 0x30 && t & !7 == 0 {
         game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 2, (-0x100i16) as u16);
         game.set_u16(at::STAR_SHAPED_SWITCHES_TILE + 4, 0x100);
         game.scene_mut().substep = game.scene().substep.wrapping_add(1);
@@ -3829,8 +3637,8 @@ pub fn mirror_warp_finalize_and_load_destination(
     mut reload_previously_loaded_sheets: impl FnMut(&mut Game<'_>),
 ) {
     reset_raster_and_iris(game);
-    game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 0);
-    game.set_u8(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
+    at::put_low(0, &mut game.look_mut().countdown);
+    at::put_low(0, &mut game.look_mut().direction);
     reload_previously_loaded_sheets(game);
     set_song_list(game, assets);
     game.display_mut().raster_effects = 0x80;
@@ -3853,28 +3661,22 @@ pub fn draw_screen_at_current_mirror_position(
     assets: &impl OverworldAssets,
     mut draw_quadrants_and_overlays: impl FnMut(&mut Game<'_>),
 ) {
-    let source = game.get_u16(at::MAP16_LOAD_SRC_OFF);
-    let destination = game.get_u16(at::MAP16_LOAD_DST_OFF);
-    let variable = game.get_u16(at::MAP16_LOAD_VAR2);
+    let source = game.strip().source;
+    let destination = game.strip().target;
+    let variable = game.strip().position;
     let screen = usize::from(game.area().number.to_le_bytes()[0]);
     if assets.overworld_map_is_small()[screen] != 0 {
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x390);
-        game.set_u16(
-            at::MAP16_LOAD_VAR2,
-            (0x390u16.wrapping_sub(0x400) & 0xf80) >> 7,
-        );
-        game.set_u16(
-            at::MAP16_LOAD_DST_OFF,
-            (0x390u16.wrapping_sub(0x10) & 0x3e) >> 1,
-        );
+        game.strip_mut().source = 0x390;
+        game.strip_mut().position = (0x390u16.wrapping_sub(0x400) & 0xf80) >> 7;
+        game.strip_mut().target = (0x390u16.wrapping_sub(0x10) & 0x3e) >> 1;
     }
     draw_quadrants_and_overlays(game);
     if game.scene().step == 44 {
         recover_mirror_bonk_changed_tiles(game);
     }
-    game.set_u16(at::MAP16_LOAD_VAR2, variable);
-    game.set_u16(at::MAP16_LOAD_DST_OFF, destination);
-    game.set_u16(at::MAP16_LOAD_SRC_OFF, source);
+    game.strip_mut().position = variable;
+    game.strip_mut().target = destination;
+    game.strip_mut().source = source;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3891,20 +3693,20 @@ pub fn mirror_warp_load_sprites_and_colors(
     mut initialize_mirror_portal: impl FnMut(&mut Game<'_>),
 ) {
     game.hero_mut().blinks_for = 0x90;
-    let source_offset = game.get_u16(at::MAP16_LOAD_SRC_OFF);
-    let destination_offset = game.get_u16(at::MAP16_LOAD_DST_OFF);
-    let variable = game.get_u16(at::MAP16_LOAD_VAR2);
+    let source_offset = game.strip().source;
+    let destination_offset = game.strip().target;
+    let variable = game.strip().position;
     let screen = usize::from(game.area().number.to_le_bytes()[0]);
     if assets.overworld_map_is_small()[screen] != 0 {
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x390);
-        game.set_u16(at::MAP16_LOAD_VAR2, 0x1f);
-        game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
+        game.strip_mut().source = 0x390;
+        game.strip_mut().position = 0x1f;
+        game.strip_mut().target = 0;
     }
     let source = game.bytes_at(at::DUNG_BG2, 0x2001).to_vec();
     map16_to_map8(game, assets, &source, 0);
-    game.set_u16(at::MAP16_LOAD_VAR2, variable);
-    game.set_u16(at::MAP16_LOAD_DST_OFF, destination_offset);
-    game.set_u16(at::MAP16_LOAD_SRC_OFF, source_offset);
+    game.strip_mut().position = variable;
+    game.strip_mut().target = destination_offset;
+    game.strip_mut().source = source_offset;
     load_screen_palette_set(game);
     let background = assets.background_palettes()[screen];
     let sprites = game.get_u8(at::OVERWORLD_SPRITE_PALETTES + screen);
@@ -4393,112 +4195,68 @@ fn create_initial_screen_view(
     at::put_low(direction, &mut game.area_mut().scrolls_towards);
     match (small, direction) {
         (false, 8) => {
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_add(0x380),
-            );
-            game.set_u16(at::MAP16_LOAD_VAR2, 31);
+            game.strip_mut().source = game.strip().source.wrapping_add(0x380);
+            game.strip_mut().position = 31;
             trigger_and_finish_map_load_stripe_y(game, assets, 7);
         }
         (false, 4) => {
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                (game.get_u16(at::MAP16_LOAD_SRC_OFF) & 0x7f).wrapping_add(0x780),
-            );
-            game.set_u16(at::MAP16_LOAD_VAR2, 7);
+            game.strip_mut().source = (game.strip().source & 0x7f).wrapping_add(0x780);
+            game.strip_mut().position = 7;
             trigger_and_finish_map_load_stripe_y(game, assets, 8);
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0xb80),
-            );
+            game.strip_mut().position = game.strip().position.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0xb80);
         }
         (false, 2) => {
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_add(14),
-            );
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 31);
+            game.strip_mut().source = game.strip().source.wrapping_add(14);
+            game.strip_mut().target = 31;
             trigger_and_finish_map_load_stripe_x(game, assets, 7);
         }
         (false, 1) => {
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF)
-                    .wrapping_sub(0x60)
-                    .wrapping_add(0x1e),
-            );
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 7);
+            game.strip_mut().source = game.strip().source.wrapping_sub(0x60).wrapping_add(0x1e);
+            game.strip_mut().target = 7;
             trigger_and_finish_map_load_stripe_x(game, assets, 8);
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x2e),
-            );
+            game.strip_mut().target = game.strip().target.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0x2e);
         }
         (true, 8) => {
-            game.room_mut().barriers = game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x700);
-            game.set_u16(
-                at::MAP16_LOAD_DST_SAVED,
-                game.get_u16(at::MAP16_LOAD_DST_OFF),
-            );
+            game.room_mut().barriers = game.strip().source.wrapping_sub(0x700);
+            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
             game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 10);
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x1390);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
-            game.set_u16(at::MAP16_LOAD_VAR2, 31);
+            game.strip_mut().source = 0x1390;
+            game.strip_mut().target = 0;
+            game.strip_mut().position = 31;
             trigger_and_finish_map_load_stripe_y(game, assets, 7);
         }
         (true, 4) => {
-            game.room_mut().barriers = u16::from(game.get_u8(at::MAP16_LOAD_SRC_OFF));
-            game.set_u16(
-                at::MAP16_LOAD_DST_SAVED,
-                game.get_u16(at::MAP16_LOAD_DST_OFF),
-            );
+            game.room_mut().barriers = u16::from(game.strip().source.to_le_bytes()[0]);
+            game.set_u16(at::MAP16_LOAD_DST_SAVED, game.strip().target);
             game.set_u16(at::MAP16_LOAD_VAR2_SAVED, 24);
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x790);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
-            game.set_u16(at::MAP16_LOAD_VAR2, 7);
+            game.strip_mut().source = 0x790;
+            game.strip_mut().target = 0;
+            game.strip_mut().position = 7;
             trigger_and_finish_map_load_stripe_y(game, assets, 8);
-            game.set_u16(
-                at::MAP16_LOAD_VAR2,
-                game.get_u16(at::MAP16_LOAD_VAR2).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0xb80),
-            );
+            game.strip_mut().position = game.strip().position.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0xb80);
         }
         (true, 2) => {
-            game.room_mut().barriers = game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x20);
+            game.room_mut().barriers = game.strip().source.wrapping_sub(0x20);
             game.set_u16(at::MAP16_LOAD_DST_SAVED, 8);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.get_u16(at::MAP16_LOAD_VAR2));
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x44e);
-            game.set_u16(at::MAP16_LOAD_VAR2, 0);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 31);
+            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().source = 0x44e;
+            game.strip_mut().position = 0;
+            game.strip_mut().target = 31;
             trigger_and_finish_map_load_stripe_x(game, assets, 7);
         }
         (true, 1) => {
-            game.room_mut().barriers = game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x60);
+            game.room_mut().barriers = game.strip().source.wrapping_sub(0x60);
             game.set_u16(at::MAP16_LOAD_DST_SAVED, 0x18);
-            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.get_u16(at::MAP16_LOAD_VAR2));
-            game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x41e);
-            game.set_u16(at::MAP16_LOAD_VAR2, 0);
-            game.set_u16(at::MAP16_LOAD_DST_OFF, 7);
+            game.set_u16(at::MAP16_LOAD_VAR2_SAVED, game.strip().position);
+            game.strip_mut().source = 0x41e;
+            game.strip_mut().position = 0;
+            game.strip_mut().target = 7;
             trigger_and_finish_map_load_stripe_x(game, assets, 8);
-            game.set_u16(
-                at::MAP16_LOAD_DST_OFF,
-                game.get_u16(at::MAP16_LOAD_DST_OFF).wrapping_add(9) & 0x1f,
-            );
-            game.set_u16(
-                at::MAP16_LOAD_SRC_OFF,
-                game.get_u16(at::MAP16_LOAD_SRC_OFF).wrapping_sub(0x2e),
-            );
+            game.strip_mut().target = game.strip().target.wrapping_add(9) & 0x1f;
+            game.strip_mut().source = game.strip().source.wrapping_sub(0x2e);
         }
         _ => unreachable!("the C callers pass one of the four direction bits"),
     }
@@ -4998,9 +4756,9 @@ mod tests {
             game.set_u16(at::OVERWORLD_UNK1 + offset, 0xc000 + offset as u16);
         }
         game.set_u8(at::AUX_TILE_THEME, 0xd0);
-        game.set_u8(at::MAIN_TILE_THEME_INDEX, 0xd1);
-        game.set_u8(at::AUX_TILE_THEME_INDEX, 0xd2);
-        game.set_u8(at::SPRITE_GRAPHICS_INDEX, 0xd3);
+        game.look_mut().main_tiles = 0xd1;
+        game.look_mut().more_tiles = 0xd2;
+        game.look_mut().characters = 0xd3;
 
         let mut loaded = false;
         let mut palette = None;
@@ -5024,8 +4782,8 @@ mod tests {
         assert_eq!(game.get_u16(at::OVERWORLD_AREA_INDEX_SPEXIT + 42), 0xc000);
         assert_eq!(game.room().number.to_le_bytes()[0], 0x83);
         assert_eq!(game.hero().facing, 6);
-        assert_eq!(game.get_u8(at::SPRITE_GRAPHICS_INDEX), 0x45);
-        assert_eq!(game.get_u8(at::AUX_TILE_THEME_INDEX), 0x67);
+        assert_eq!(game.look().characters, 0x45);
+        assert_eq!(game.look().more_tiles, 0x67);
         assert_eq!(game.area().base_y, 0x1111);
         assert_eq!(game.area().base_x, 0x55);
         assert_eq!(game.camera().targets[0], 0xffff);
@@ -5429,7 +5187,7 @@ mod tests {
         assert_eq!(game.hero().x, 9);
         assert_eq!(game.scene().substep, 1);
         assert_eq!(game.hero().knocked_back_for, 0);
-        assert_eq!(game.get_u8(at::SET_WHEN_DAMAGING_ENEMIES), 0);
+        assert_eq!(game.hero().recoils_from_hit, 0);
     }
 
     #[test]
@@ -5480,9 +5238,9 @@ mod tests {
         }
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x410);
-        game.set_u16(at::MAP16_LOAD_DST_OFF, 31);
-        game.set_u16(at::MAP16_LOAD_VAR2, 0x12);
+        game.strip_mut().source = 0x410;
+        game.strip_mut().target = 31;
+        game.strip_mut().position = 0x12;
         copy_map16_to_buffer(
             &mut game,
             &data,
@@ -5551,23 +5309,23 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.area_mut().number = 2;
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x777);
-        game.set_u16(at::MAP16_LOAD_DST_OFF, 9);
-        game.set_u16(at::MAP16_LOAD_VAR2, 3);
+        game.strip_mut().source = 0x777;
+        game.strip_mut().target = 9;
+        game.strip_mut().position = 3;
         game.scene_mut().step = 5;
         game.display_mut().brightness = 15;
         let mut observed = None;
         load_ambient_overlay(&mut game, &data, true, |state| {
             observed = Some((
-                state.get_u16(at::MAP16_LOAD_SRC_OFF),
-                state.get_u16(at::MAP16_LOAD_DST_OFF),
-                state.get_u16(at::MAP16_LOAD_VAR2),
+                state.strip().source,
+                state.strip().target,
+                state.strip().position,
             ));
         });
         assert_eq!(observed, Some((0x390, 0, 0x1f)));
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0x777);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_DST_OFF), 9);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2), 3);
+        assert_eq!(game.strip().source, 0x777);
+        assert_eq!(game.strip().target, 9);
+        assert_eq!(game.strip().position, 3);
         assert_eq!(game.display().pending_picture_job, 4);
         assert_eq!(game.display().hold_updates, 4);
         assert_eq!(game.scene().step, 6);
@@ -5587,9 +5345,9 @@ mod tests {
                 data.map_is_small[0] = u8::from(small);
                 let mut bytes = GameState::default();
                 let mut game = Game::new(&mut bytes);
-                game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x1234);
-                game.set_u16(at::MAP16_LOAD_DST_OFF, 5);
-                game.set_u16(at::MAP16_LOAD_VAR2, 6);
+                game.strip_mut().source = 0x1234;
+                game.strip_mut().target = 5;
+                game.strip_mut().position = 6;
                 at::put_low(direction, &mut game.area_mut().scrolls_towards);
                 let mut call = None;
                 assert!(create_initial_new_screen_map_to_scroll(
@@ -5605,9 +5363,9 @@ mod tests {
         data.map_is_small[0] = 1;
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x1234);
-        game.set_u16(at::MAP16_LOAD_DST_OFF, 5);
-        game.set_u16(at::MAP16_LOAD_VAR2, 6);
+        game.strip_mut().source = 0x1234;
+        game.strip_mut().target = 5;
+        game.strip_mut().position = 6;
         at::put_low(8, &mut game.area_mut().scrolls_towards);
         assert!(create_initial_new_screen_map_to_scroll(
             &mut game,
@@ -5617,9 +5375,9 @@ mod tests {
         assert_eq!(game.room().barriers, 0xb34);
         assert_eq!(game.get_u16(at::MAP16_LOAD_DST_SAVED), 5);
         assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2_SAVED), 10);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0x1390);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_DST_OFF), 0);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2), 31);
+        assert_eq!(game.strip().source, 0x1390);
+        assert_eq!(game.strip().target, 0);
+        assert_eq!(game.strip().position, 31);
     }
 
     #[test]
@@ -5634,7 +5392,7 @@ mod tests {
             game.set_u16(at::DUNG_BG2 + index * 128, index as u16);
         }
         at::put_low(1, &mut game.area_mut().scrolls_towards);
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x3d0);
+        game.strip_mut().source = 0x3d0;
         assert_eq!(
             buffer_and_build_map16_stripes_x(&mut game, &data, at::TILE_EDITS_MAP),
             at::TILE_EDITS_MAP + 264
@@ -5650,7 +5408,7 @@ mod tests {
             game.set_u16(at::DUNG_BG2 + index * 2, index as u16);
         }
         at::put_low(4, &mut game.area_mut().scrolls_towards);
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0xf410);
+        game.strip_mut().source = 0xf410;
         assert_eq!(
             buffer_and_build_map16_stripes_y(&mut game, &data, at::TILE_EDITS_MAP),
             at::TILE_EDITS_MAP + 260
@@ -5674,22 +5432,22 @@ mod tests {
             game.set_u16(at::DUNG_BG2 + index * 128, index as u16);
         }
         at::put_low(1, &mut game.area_mut().scrolls_towards);
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x3d0);
+        game.strip_mut().source = 0x3d0;
         transition_scroll_and_load_map(&mut game, &data);
         assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0x8040);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0x3d2);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_DST_OFF), 1);
+        assert_eq!(game.strip().source, 0x3d2);
+        assert_eq!(game.strip().target, 1);
         assert_eq!(game.display().pending_picture_job, 3);
         assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 2 + 264), 0xffff);
         assert_eq!(game.get_u16(at::TILE_EDITS_MAP + 2 + 266), 0xffff);
 
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x410);
-        game.set_u16(at::MAP16_LOAD_DST_OFF, 0);
-        game.set_u16(at::MAP16_LOAD_VAR2, 0);
+        game.strip_mut().source = 0x410;
+        game.strip_mut().target = 0;
+        game.strip_mut().position = 0;
         trigger_and_finish_map_load_stripe(&mut game, &data, MapStripeAxis::Y, 2);
         assert_eq!(game.area().scrolls_towards.to_le_bytes()[0], 8);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0x310);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2), 30);
+        assert_eq!(game.strip().source, 0x310);
+        assert_eq!(game.strip().position, 30);
         assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0x80);
     }
 
@@ -5699,28 +5457,28 @@ mod tests {
         data.map_is_small[0] = 1;
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x80);
-        game.set_u16(at::MAP16_LOAD_VAR2, 0);
+        game.strip_mut().source = 0x80;
+        game.strip_mut().position = 0;
         at::put_low(8, &mut game.area_mut().scrolls_towards);
         handle_map_scroll(&mut game, &data);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2), 31);
+        assert_eq!(game.strip().source, 0);
+        assert_eq!(game.strip().position, 31);
         assert_eq!(game.area().scrolls_towards.to_le_bytes()[0], 0);
         assert_eq!(game.get_u16(at::TILE_EDITS_MAP), 0xffff);
 
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x1700);
-        game.set_u16(at::MAP16_LOAD_VAR2, 7);
+        game.strip_mut().source = 0x1700;
+        game.strip_mut().position = 7;
         at::put_low(5, &mut game.area_mut().scrolls_towards);
         handle_map_scroll(&mut game, &data);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0x1780);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2), 8);
+        assert_eq!(game.strip().source, 0x1780);
+        assert_eq!(game.strip().position, 8);
         assert_eq!(game.area().scrolls_towards.to_le_bytes()[0], 1);
         assert_eq!(game.area().transition, 1);
 
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0);
+        game.strip_mut().source = 0;
         at::put_low(8, &mut game.area_mut().scrolls_towards);
         handle_map_scroll(&mut game, &data);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0);
+        assert_eq!(game.strip().source, 0);
     }
 
     #[test]
@@ -6039,20 +5797,20 @@ mod tests {
         data.map_is_small[0] = 1;
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::MAP16_LOAD_SRC_OFF, 0x80);
-        game.set_u16(at::MAP16_LOAD_VAR2, 5);
+        game.strip_mut().source = 0x80;
+        game.strip_mut().position = 5;
         let destination =
             check_for_newly_loaded_map_areas_north(&mut game, &data, at::TILE_EDITS_MAP);
         assert_eq!(destination, at::TILE_EDITS_MAP);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2), 4);
+        assert_eq!(game.strip().source, 0);
+        assert_eq!(game.strip().position, 4);
 
         // Once already at the northern boundary the C helper returns without
         // touching either the destination or scroll state.
         let destination =
             check_for_newly_loaded_map_areas_north(&mut game, &data, at::TILE_EDITS_MAP + 6);
         assert_eq!(destination, at::TILE_EDITS_MAP + 6);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_SRC_OFF), 0);
-        assert_eq!(game.get_u16(at::MAP16_LOAD_VAR2), 4);
+        assert_eq!(game.strip().source, 0);
+        assert_eq!(game.strip().position, 4);
     }
 }

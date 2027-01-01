@@ -210,7 +210,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_main_delay(k, 32);
                 } else if d == 64 {
                     self.game.sounds_mut().effect_b = 0x28;
-                    self.game.set_u8(at::TMP_COUNTER, 1);
+                    self.game.cast_mut().counter = 1;
                     for n in (0..2).rev() {
                         let own = self.game.sprite(k).kind();
                         if let Some(j) = self.spawn_below(k, own, 2) {
@@ -221,15 +221,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                                 .set_sprite_ai_state(j, self.game.sprite(k).ai_state());
                             self.game.set_sprite_main_delay(j, 32);
                         }
-                        self.game.set_u8(
-                            at::TMP_COUNTER,
-                            self.game.get_u8(at::TMP_COUNTER).wrapping_sub(1),
-                        );
+                        self.game.cast_mut().counter = self.game.cast().counter.wrapping_sub(1);
                     }
                 }
             }
             8 => {
-                self.game.set_u8(at::FLAG_BLOCK_LINK_MENU, 2);
+                self.game.menu_mut().is_blocked = 2;
                 self.game.set_sprite_head_direction(k, 0);
                 let d = self.game.sprite(k).main_delay();
                 if d >= 64 {
@@ -336,9 +333,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         const XV: [i8; 6] = [0, 24, 24, 0, -24, -24];
         const YV: [i8; 6] = [-32, -16, 16, 32, 16, -16];
         self.sfx3(k, 0x36);
-        self.game.set_u8(at::TMP_COUNTER, 5);
+        self.game.cast_mut().counter = 5;
         loop {
-            let i = self.game.get_u8(at::TMP_COUNTER) as usize;
+            let i = self.game.cast().counter as usize;
             if let Some((j, from)) = self.spawn_from(k, spark) {
                 self.set_sprite_x(j, from.r0_x.wrapping_add(4));
                 self.set_sprite_y(j, from.r2_y.wrapping_add(4));
@@ -354,13 +351,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game
                     .set_sprite_signed_field(j, SpriteField::VelocityY, YV[i]);
             }
-            let n = self.game.get_u8(at::TMP_COUNTER).wrapping_sub(1);
-            self.game.set_u8(at::TMP_COUNTER, n);
+            let n = self.game.cast().counter.wrapping_sub(1);
+            self.game.cast_mut().counter = n;
             if (n as i8) < 0 {
                 break;
             }
         }
-        self.game.set_u8(at::TMP_COUNTER, 0);
+        self.game.cast_mut().counter = 0;
     }
 
     /// What the warlock throws. Struck, one kind flies back and hurts him, who has
