@@ -4,12 +4,12 @@
 //! thin platform adapter.  The state transitions and byte transformations in
 //! this module are the portable part of the original host.
 
-use crate::quest::Quest;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use z3_engine::quest::Quest;
 
-use z3_core::config::Config;
+use super::config::Config;
 
 /// Loads the compiled asset bundle, falling back to the distributed BPS patch
 /// plus the original ROM exactly like the C host's `LoadAssets` path.
@@ -377,73 +377,6 @@ pub fn approximate_atan2(y: f32, x: f32) -> f32 {
     quadrant + f32::from_bits((x_sign ^ y_sign) | first_quadrant.to_bits())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ZsprError {
-    InvalidHeader,
-    Truncated,
-    InvalidPixelLength,
-    InvalidTargetLengths,
-}
-
-/// Applies a ZSPR file to the mutable Link graphics/palette assets, preserving
-/// the C parser's optional palette suffix behavior.
-pub fn parse_link_graphics(
-    file: &[u8],
-    graphics: &mut [u8],
-    armor_and_gloves: &mut [u8],
-    gloves_color: &mut [u8],
-) -> Result<(), ZsprError> {
-    if file.len() < 27 || file.get(..4) != Some(b"ZSPR") {
-        return Err(ZsprError::InvalidHeader);
-    }
-    if graphics.len() != 0x7000 || armor_and_gloves.len() != 150 || gloves_color.len() != 4 {
-        return Err(ZsprError::InvalidTargetLengths);
-    }
-    let pixel_offset = read_u32(file, 9).ok_or(ZsprError::Truncated)? as usize;
-    let pixel_length = usize::from(read_u16(file, 13).ok_or(ZsprError::Truncated)?);
-    let palette_offset = read_u32(file, 15).ok_or(ZsprError::Truncated)? as usize;
-    let palette_length = usize::from(read_u16(file, 19).ok_or(ZsprError::Truncated)?);
-    if pixel_length != 0x7000 {
-        return Err(ZsprError::InvalidPixelLength);
-    }
-    let pixels = file
-        .get(
-            pixel_offset
-                ..pixel_offset
-                    .checked_add(pixel_length)
-                    .ok_or(ZsprError::Truncated)?,
-        )
-        .ok_or(ZsprError::Truncated)?;
-    let palette = file
-        .get(
-            palette_offset
-                ..palette_offset
-                    .checked_add(palette_length)
-                    .ok_or(ZsprError::Truncated)?,
-        )
-        .ok_or(ZsprError::Truncated)?;
-    graphics.copy_from_slice(pixels);
-    if palette_length >= 120 {
-        armor_and_gloves[..120].copy_from_slice(&palette[..120]);
-    }
-    if palette_length >= 124 {
-        gloves_color.copy_from_slice(&palette[120..124]);
-    }
-    Ok(())
-}
-
-fn read_u16(bytes: &[u8], offset: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(
-        bytes.get(offset..offset + 2)?.try_into().ok()?,
-    ))
-}
-
-fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(
-        bytes.get(offset..offset + 4)?.try_into().ok()?,
-    ))
-}
-
 const PERF_FONT: [u8; 100] = [
     0x1c, 0x36, 0x63, 0x63, 0x63, 0x63, 0x63, 0x63, 0x36, 0x1c, 0x18, 0x1c, 0x1e, 0x18, 0x18, 0x18,
     0x18, 0x18, 0x18, 0x7e, 0x3e, 0x63, 0x60, 0x30, 0x18, 0x0c, 0x06, 0x03, 0x63, 0x7f, 0x3e, 0x63,
@@ -692,25 +625,6 @@ mod tests {
         assert!((approximate_atan2(1.0, 0.0) - 1.0).abs() < 0.0001);
         assert!((approximate_atan2(0.0, -1.0) - 2.0).abs() < 0.0001);
         assert!((approximate_atan2(-1.0, 0.0) - 3.0).abs() < 0.0001);
-    }
-
-    #[test]
-    fn zspr_parser_applies_optional_palette_ranges() {
-        let mut file = vec![0; 27 + 0x7000 + 124];
-        file[..4].copy_from_slice(b"ZSPR");
-        file[9..13].copy_from_slice(&27_u32.to_le_bytes());
-        file[13..15].copy_from_slice(&0x7000_u16.to_le_bytes());
-        file[15..19].copy_from_slice(&(27_u32 + 0x7000).to_le_bytes());
-        file[19..21].copy_from_slice(&124_u16.to_le_bytes());
-        file[27..27 + 0x7000].fill(0x5a);
-        file[27 + 0x7000..].fill(0xa5);
-        let mut graphics = [0; 0x7000];
-        let mut palettes = [0; 150];
-        let mut gloves = [0; 4];
-        parse_link_graphics(&file, &mut graphics, &mut palettes, &mut gloves).unwrap();
-        assert!(graphics.iter().all(|&byte| byte == 0x5a));
-        assert!(palettes[..120].iter().all(|&byte| byte == 0xa5));
-        assert_eq!(gloves, [0xa5; 4]);
     }
 
     #[test]

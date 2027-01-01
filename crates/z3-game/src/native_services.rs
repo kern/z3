@@ -621,14 +621,6 @@ impl FileSelectRuntime for NativeGameServices<'_> {
         game.display_mut().colors_changed = 0;
         game.look_mut().hud_colors = 0;
     }
-    fn persist_save_file(&mut self, save_file: &[u8]) {
-        if let Ok(save_file) = <&[u8; 0x2000]>::try_from(save_file) {
-            let _ = crate::host::write_save_file(
-                std::path::Path::new("saves/save_file.dat"),
-                save_file,
-            );
-        }
-    }
     fn initialize_file_select_graphics(&mut self, game: &mut Game<'_>) {
         let mut gfx = LoadGfx {
             memory: game.bytes_mut(),

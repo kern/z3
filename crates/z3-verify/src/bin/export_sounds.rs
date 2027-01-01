@@ -13,10 +13,10 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use z3_console::spc_player::SpcPlayer;
 use z3_game::assets::RuntimeAssets;
 use z3_play::sound::{Channel, Recording, Samples, SoundBook, bank_id};
 use z3_snes::dsp::SAMPLE_FRAMES;
+use z3_verify::console::spc_player::SpcPlayer;
 
 const RATE: u32 = SAMPLE_FRAMES as u32 * 60;
 const FRAME: usize = SAMPLE_FRAMES * 2;

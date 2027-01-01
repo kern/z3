@@ -17,18 +17,18 @@ console, had leaked into the engine, and what stands there now.
 | `z3-window` | The program `z3-play`: a window for every quest, the original adventure too | Addresses; the console |
 | `z3-synth` | How to play songs and effects from notes and instruments, as `z3-play` and the console both do | Any one adventure; the engine. Its snapshots keep the order of C's, and a little more |
 | `z3-mapping` | Where the original keeps each of the engine's fields, and how a state becomes its memory image and back | What any of them means |
-| `z3-console` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
-| `z3-verify` | How to compare all of this with the C version | |
+| `z3-verify` | The console (`console/`): picture and sound chips, transfers, the per-frame update, memory images, recordings, C's save states. And how to compare all of this, `z3-play` too, with the C version | |
 
 Dependencies point one way: quest → kit → player → engine. A quest is a
 small composition of those: what a second quest could use belongs in the engine,
-as a rule with a neutral default, or in `z3-kit`. `z3-mapping` and then
-`z3-console` sit beside the player on top of the engine. Only the comparison with C uses it, with `z3-snes` and `z3-opus`.
+as a rule with a neutral default, or in `z3-kit`. `z3-mapping` and
+then `z3-verify` stand beside all of that, with `z3-snes` and `z3-opus`, and nothing
+that is played uses them.
 `cargo tree -p z3-quests` shows none of the four.
 
 ## What the engine says instead of hardware
 
-| The engine asks for | The console's version, in `z3-console` | Without a console, in `z3-play` |
+| The engine asks for | The console's version, in `z3-verify` | Without a console, in `z3-play` |
 | --- | --- | --- |
 | `Screen` (`screen.rs`): a picture store, where each layer's map is, and one of nine named `LineEffect`s | `console_screen.rs`: VRAM, PPU registers, HDMA channels and their tables | `picture.rs`, `lines.rs` |
 | `SoundOutput` (`sound.rs`): load a song bank, which soundtrack is audible | `audio.rs`: the sound chip in `z3-synth`, MSU and Opus playback | `sound.rs`, `sound_files.rs` |

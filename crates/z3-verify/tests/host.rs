@@ -1,11 +1,11 @@
 use std::path::PathBuf;
-use z3_engine::host::*;
+use z3_verify::console::host::*;
 
 #[test]
 fn reference_save_paths_and_save_prohibition_match_c() {
     assert_eq!(
         save_slot_path(
-            &crate::original_quest::OriginalQuest,
+            &z3_game::original_quest::OriginalQuest,
             SaveLoadKind::Load,
             256
         ),
@@ -13,7 +13,7 @@ fn reference_save_paths_and_save_prohibition_match_c() {
     );
     assert_eq!(
         save_slot_path(
-            &crate::original_quest::OriginalQuest,
+            &z3_game::original_quest::OriginalQuest,
             SaveLoadKind::Save,
             256
         ),
@@ -21,7 +21,7 @@ fn reference_save_paths_and_save_prohibition_match_c() {
     );
     assert_eq!(
         save_slot_path(
-            &crate::original_quest::OriginalQuest,
+            &z3_game::original_quest::OriginalQuest,
             SaveLoadKind::Replay,
             7
         ),

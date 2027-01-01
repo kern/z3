@@ -42,7 +42,7 @@ def scan(crates, pattern)
   crates.flat_map do |crate|
     Dir[File.join(ROOT, 'crates', crate, 'src/**/*.rs')].sort.reject { |f| f.match?(TEST_FILE) }.flat_map do |file|
       production(file).map do |number, line|
-        text = line.gsub(%r{(?:c/)?src/\w+\.[ch]|z3_console::[\w:]+|saves/sram\.dat|"\h{20,}}, '')
+        text = line.gsub(%r{(?:c/)?src/\w+\.[ch]|z3_verify::[\w:]+|saves/sram\.dat|"\h{20,}}, '')
         "#{file.delete_prefix("#{ROOT}/")}:#{number}: #{line.strip}" if text.match?(pattern)
       end.compact
     end
@@ -70,7 +70,6 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
 {
   'z3-engine' => %w[z3-core],
   'z3-mapping' => %w[z3-core z3-engine],
-  'z3-console' => %w[z3-core z3-engine z3-mapping z3-opus z3-snes z3-synth],
   'z3-synth' => %w[],
   'z3-play' => %w[z3-core z3-engine z3-synth],
   'z3-game' => %w[z3-core z3-engine z3-kit],
@@ -83,7 +82,7 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
   section = manifest[/^\[dependencies\]\n(.*?)(?=^\[|\z)/m, 1].to_s
   extra = section.scan(/^([\w-]+) *=/).flatten - allowed
   abort_with("#{crate} may not depend on", extra) unless extra.empty?
-  abort_with("#{crate} turns on the parity features", [section]) if !%w[z3-mapping z3-console].include?(crate) && section.match?(/layout|test-support/)
+  abort_with("#{crate} turns on the parity features", [section]) if !%w[z3-mapping].include?(crate) && section.match?(/layout|test-support/)
 end
 puts 'Dependencies: quest -> player -> engine; only the console and the comparison know the mapping'
 

@@ -6,7 +6,7 @@
 pub mod artwork;
 pub mod assets;
 pub mod c_types;
-pub mod config;
+pub mod features;
 pub mod legacy_memory;
 pub mod util;
 

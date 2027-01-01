@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use z3_core::assets::AssetFile;
-use z3_core::config::{FEATURE_EXTEND_SCREEN_64, FEATURE_WIDESCREEN_VISUAL_FIXES};
-use z3_engine::host::parse_link_graphics;
+use z3_core::features::{FEATURE_EXTEND_SCREEN_64, FEATURE_WIDESCREEN_VISUAL_FIXES};
+use z3_engine::hero_file::parse_link_graphics;
 use z3_engine::load_gfx::GLOVES_COLOR;
 use z3_engine::screen::Margins;
 use z3_game::scenes::OriginalScenes;

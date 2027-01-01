@@ -121,15 +121,15 @@ write your own, in [`crates/z3-sdl/shaders`](crates/z3-sdl/shaders/README.md).
 
 ```mermaid
 flowchart LR
+    window["z3-window<br/>the program z3-play"] --> quests
+    window --> game
     quests["z3-quests, z3-demo<br/>new adventures"] --> kit["z3-kit<br/>parts for adventures"]
     kit --> play["z3-play<br/>picture and sound"]
     play --> engine["z3-engine<br/>the rules of play"]
     game["z3-game<br/>the original adventure"] --> kit
-    console["z3-console<br/>the console"] --> mapping["z3-mapping<br/>where C keeps each field"]
+    verify["z3-verify<br/>the console and the comparison"] --> game
+    verify --> mapping["z3-mapping<br/>where C keeps each field"]
     mapping --> engine
-    verify["z3-verify<br/>the comparison"] --> game
-    verify --> console
-    verify --> mapping
     verify -. compares with .-> c["c/<br/>the C version"]
 ```
 
@@ -141,11 +141,11 @@ flowchart LR
 | `z3-quests`, `z3-demo` | The example quests |
 | `z3-window` | The program `z3-play`: every quest in a window, the original too |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
-| `z3-mapping` | Where the original kept each of the engine's fields. Only the console and the comparison use it |
+| `z3-mapping` | Where the original kept each of the engine's fields. Only the comparison uses it |
 | `z3-synth` | Plays songs and effects from notes and instruments |
-| `z3-console`, `z3-snes` | The console: its memory, picture chip and processor |
-| `z3-verify` | The programs that compare all of this with C |
-| `z3-core`, `z3-sdl`, `z3-opus` | File formats and settings, window and sound output, music decoding |
+| `z3-verify` | The original console as the C version has it, and the programs that compare all of this with C |
+| `z3-snes` | The chips of that console |
+| `z3-core`, `z3-sdl`, `z3-opus` | File formats, window and sound output, music decoding |
 
 Memory addresses and video hardware exist only on the parity side. The engine and the
 quests never mention them, and a check fails if they start to.

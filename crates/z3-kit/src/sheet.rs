@@ -545,7 +545,7 @@ impl Artwork {
     /// # Errors
     /// Says what is wrong with the file.
     pub fn use_zspr(&mut self, file: &[u8]) -> Result<(), String> {
-        use z3_engine::host::parse_link_graphics;
+        use z3_engine::hero_file::parse_link_graphics;
         let mut tiles = vec![0; POSES.0 * POSES.1 / 2];
         let (mut colors, mut gloves) = ([0; 150], [0; 4]);
         parse_link_graphics(file, &mut tiles, &mut colors, &mut gloves)

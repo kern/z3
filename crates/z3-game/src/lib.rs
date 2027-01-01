@@ -3,9 +3,9 @@
 
 pub use z3_engine::{
     ancilla, ancilla_state, assets, cel, characters, dungeon, frame_support, game, game_state,
-    garnish_state, history, host, hud, inventory_receipt, load_gfx, messaging, overlord_state,
-    overworld, player, player_cel, poly, position, quest, screen, sound, sprite, sprite_state,
-    swim_state, tile_detect, tile_map, velocity, world_state,
+    garnish_state, history, hud, inventory_receipt, load_gfx, messaging, overlord_state, overworld,
+    player, player_cel, poly, position, quest, screen, sound, sprite, sprite_state, swim_state,
+    tile_detect, tile_map, velocity, world_state,
 };
 
 pub mod ancilla_scenes;
@@ -71,6 +71,6 @@ fn memory_from_image(image: &[u8; z3_core::WRAM_SIZE]) -> GameState {
 
 /// A runtime set up for the original adventure.
 #[cfg(test)]
-fn new_runtime() -> z3_console::runtime::NativeRuntime {
-    z3_console::runtime::NativeRuntime::for_quest(ORIGINAL)
+fn new_runtime() -> z3_verify::console::runtime::NativeRuntime {
+    z3_verify::console::runtime::NativeRuntime::for_quest(ORIGINAL)
 }

@@ -1,7 +1,7 @@
 //! Drives a whole frame the way the original schedules it: the game's turn,
 //! the turning solids, and the console's end-of-frame work.
 
-use crate::console_screen::ConsoleScreen;
+use crate::console::console_screen::ConsoleScreen;
 use z3_engine::assets::RuntimeAssets;
 use z3_engine::game::Game;
 use z3_engine::integration::GameServices;
@@ -15,13 +15,13 @@ use z3_engine::turn::{Machine, Schedule, Turn};
 /// The console as the engine's [`Machine`].
 struct Console<'a, LoadTrack> {
     screen: ConsoleScreen<'a>,
-    audio: &'a mut crate::audio::AudioRuntime,
+    audio: &'a mut crate::console::audio::AudioRuntime,
     load_pcm_track: LoadTrack,
 }
 
 impl<LoadTrack> Machine for Console<'_, LoadTrack>
 where
-    LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>,
+    LoadTrack: FnMut(u8) -> Option<crate::console::audio::PcmTrack>,
 {
     fn parts(&mut self) -> (&mut dyn Screen, &mut dyn SoundOutput) {
         (&mut self.screen, self.audio)
@@ -33,7 +33,7 @@ where
         assets: &ScreenAssets<'_>,
         buttons: u16,
     ) -> Result<(), PublishError> {
-        let mut sound = crate::audio::SoundAdapter {
+        let mut sound = crate::console::audio::SoundAdapter {
             runtime: self.audio,
             area: game.area().region as u8,
             entrance: u16::from(game.area().entrance.to_le_bytes()[0]),
@@ -48,7 +48,7 @@ where
 /// `NativeRuntime::run_core_frame`.
 #[allow(clippy::too_many_arguments)]
 pub fn run_integrated_core_frame<'assets, 'messages, S, LoadTrack>(
-    native: &mut crate::runtime::NativeRuntime,
+    native: &mut crate::console::runtime::NativeRuntime,
     input: u16,
     screen_assets: ScreenAssets<'assets>,
     intro_song_bank: &'assets [u8],
@@ -56,10 +56,10 @@ pub fn run_integrated_core_frame<'assets, 'messages, S, LoadTrack>(
     messaging_assets: &'messages MessagingAssets<'messages>,
     services: &mut S,
     load_pcm_track: LoadTrack,
-) -> Result<bool, crate::runtime::ReplayError>
+) -> Result<bool, crate::console::runtime::ReplayError>
 where
     S: GameServices,
-    LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>,
+    LoadTrack: FnMut(u8) -> Option<crate::console::audio::PcmTrack>,
 {
     let (input, replaying) = native.begin_frame(input)?;
     let schedule = Schedule::next(&mut Game::new(&mut native.memory));
@@ -80,7 +80,7 @@ where
 
 #[allow(clippy::too_many_arguments)]
 fn run_turn<'assets, 'messages, S, LoadTrack>(
-    native: &mut crate::runtime::NativeRuntime,
+    native: &mut crate::console::runtime::NativeRuntime,
     input: u16,
     schedule: Schedule,
     screen_assets: ScreenAssets<'assets>,
@@ -91,7 +91,7 @@ fn run_turn<'assets, 'messages, S, LoadTrack>(
     load_pcm_track: LoadTrack,
 ) where
     S: GameServices,
-    LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>,
+    LoadTrack: FnMut(u8) -> Option<crate::console::audio::PcmTrack>,
 {
     let screen = ConsoleScreen {
         ppu: &mut native.ppu,
@@ -120,7 +120,7 @@ fn run_turn<'assets, 'messages, S, LoadTrack>(
 /// This is the correct entrypoint for byte-level differential streams.
 #[allow(clippy::too_many_arguments)]
 pub fn step_integrated_raw<'assets, 'messages, S, LoadTrack>(
-    native: &mut crate::runtime::NativeRuntime,
+    native: &mut crate::console::runtime::NativeRuntime,
     input: u16,
     run_what: u8,
     screen_assets: ScreenAssets<'assets>,
@@ -131,7 +131,7 @@ pub fn step_integrated_raw<'assets, 'messages, S, LoadTrack>(
     load_pcm_track: LoadTrack,
 ) where
     S: GameServices,
-    LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>,
+    LoadTrack: FnMut(u8) -> Option<crate::console::audio::PcmTrack>,
 {
     // C numbers the loops as bits.
     let schedule = Schedule {
@@ -152,7 +152,7 @@ pub fn step_integrated_raw<'assets, 'messages, S, LoadTrack>(
 }
 
 /// Runner-facing extension that installs the complete Rust module router on a
-/// [`NativeRuntime`](crate::runtime::NativeRuntime).
+/// [`NativeRuntime`](crate::console::runtime::NativeRuntime).
 pub trait NativeRuntimeIntegratedExt {
     #[allow(clippy::too_many_arguments)]
     fn run_integrated_frame<'assets, 'messages, S, LoadTrack>(
@@ -164,13 +164,13 @@ pub trait NativeRuntimeIntegratedExt {
         messaging_assets: &'messages MessagingAssets<'messages>,
         services: &mut S,
         load_pcm_track: LoadTrack,
-    ) -> Result<bool, crate::runtime::ReplayError>
+    ) -> Result<bool, crate::console::runtime::ReplayError>
     where
         S: GameServices,
-        LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>;
+        LoadTrack: FnMut(u8) -> Option<crate::console::audio::PcmTrack>;
 }
 
-impl NativeRuntimeIntegratedExt for crate::runtime::NativeRuntime {
+impl NativeRuntimeIntegratedExt for crate::console::runtime::NativeRuntime {
     fn run_integrated_frame<'assets, 'messages, S, LoadTrack>(
         &mut self,
         input: u16,
@@ -180,10 +180,10 @@ impl NativeRuntimeIntegratedExt for crate::runtime::NativeRuntime {
         messaging_assets: &'messages MessagingAssets<'messages>,
         services: &mut S,
         load_pcm_track: LoadTrack,
-    ) -> Result<bool, crate::runtime::ReplayError>
+    ) -> Result<bool, crate::console::runtime::ReplayError>
     where
         S: GameServices,
-        LoadTrack: FnMut(u8) -> Option<crate::audio::PcmTrack>,
+        LoadTrack: FnMut(u8) -> Option<crate::console::audio::PcmTrack>,
     {
         run_integrated_core_frame(
             self,

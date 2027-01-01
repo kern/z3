@@ -1,6 +1,6 @@
 //! The order of work in one turn, a sixtieth of a second.
 //!
-//! A [`Machine`] supplies the screen and the sound. `z3-console` has the
+//! A [`Machine`] supplies the screen and the sound. `z3-verify` has the
 //! original console; a quest that is not compared with anything can use any.
 
 use z3_core::SAVE_FILE_SIZE;

@@ -13,7 +13,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::util::{
+pub use z3_core::features::*;
+use z3_core::util::{
     next_delim, next_line_strip_comments, next_possibly_quoted_string,
     replace_filename_with_new_path, split_key_value,
 };
@@ -23,24 +24,6 @@ pub const KEY_MOD_ALT: u16 = 0x400;
 pub const KEY_MOD_SHIFT: u16 = 0x800;
 pub const KEY_MOD_CTRL: u16 = 0x1000;
 pub const SDL_SCANCODE_MASK: i32 = 1 << 30;
-
-pub const FEATURE_EXTEND_SCREEN_64: u32 = 1;
-pub const FEATURE_SWITCH_LR: u32 = 2;
-pub const FEATURE_TURN_WHILE_DASHING: u32 = 4;
-pub const FEATURE_MIRROR_TO_DARKWORLD: u32 = 8;
-pub const FEATURE_COLLECT_ITEMS_WITH_SWORD: u32 = 16;
-pub const FEATURE_BREAK_POTS_WITH_SWORD: u32 = 32;
-pub const FEATURE_DISABLE_LOW_HEALTH_BEEP: u32 = 64;
-pub const FEATURE_SKIP_INTRO_ON_KEYPRESS: u32 = 128;
-pub const FEATURE_SHOW_MAX_ITEMS_IN_YELLOW: u32 = 256;
-pub const FEATURE_MORE_ACTIVE_BOMBS: u32 = 512;
-pub const FEATURE_WIDESCREEN_VISUAL_FIXES: u32 = 1024;
-pub const FEATURE_CARRY_MORE_RUPEES: u32 = 2048;
-pub const FEATURE_MISC_BUG_FIXES: u32 = 4096;
-pub const FEATURE_CANCEL_BIRD_TRAVEL: u32 = 8192;
-pub const FEATURE_GAME_CHANGING_BUG_FIXES: u32 = 16384;
-pub const FEATURE_SWITCH_LR_LIMIT: u32 = 32768;
-pub const FEATURE_DIM_FLASHES: u32 = 65536;
 
 pub const MSU_ENABLED_MSU: u8 = 1;
 pub const MSU_ENABLED_DELUXE: u8 = 2;
@@ -1164,7 +1147,7 @@ mod tests {
     #[test]
     fn the_c_version_s_own_file_is_understood() {
         let mut state = ConfigState::default();
-        let text = include_str!("../../../c/zelda3.ini");
+        let text = include_str!("../../../../c/zelda3.ini");
         let mut loader = |_: &Path| -> io::Result<String> { unreachable!() };
         let warnings = state.parse_text(Path::new("zelda3.ini"), text, &mut keys, &mut loader);
         assert_eq!(warnings, []);

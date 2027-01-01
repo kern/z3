@@ -184,10 +184,6 @@ impl<S: StoryServices> FileSelectRuntime for FileSelectAdapter<'_, '_, S> {
             .copy_selected_save_to_memory(game, save_file, slot);
     }
 
-    fn persist_save_file(&mut self, save_file: &[u8]) {
-        self.services.persist_save_file(save_file);
-    }
-
     fn initialize_file_select_graphics(&mut self, game: &mut Game<'_>) {
         let mut gfx = crate::load_gfx::LoadGfx {
             memory: game.bytes_mut(),
@@ -588,11 +584,11 @@ mod tests {
     use crate::fields as at;
     use crate::messaging::MessagingRuntime;
     use crate::misc::MiscHooks;
-    use z3_console::console_screen::ConsoleScreen;
-    use z3_console::driver::NativeRuntimeIntegratedExt;
     use z3_core::SAVE_FILE_SIZE;
     use z3_mapping::{OriginalImage, OriginalPlace};
     use z3_snes::ppu::Ppu;
+    use z3_verify::console::console_screen::ConsoleScreen;
+    use z3_verify::console::driver::NativeRuntimeIntegratedExt;
 
     #[test]
     fn engine_and_story_modules_together_cover_the_c_table() {
@@ -621,7 +617,6 @@ mod tests {
             _slot: usize,
         ) {
         }
-        fn persist_save_file(&mut self, _save_file: &[u8]) {}
         fn initialize_file_select_graphics(&mut self, _game: &mut Game<'_>) {
             self.initialized += 1;
         }
@@ -766,7 +761,7 @@ mod tests {
         };
         let mut save_file = [0; SAVE_FILE_SIZE];
         let mut transfer = z3_snes::dma::Dma::new();
-        let mut audio = z3_console::audio::AudioRuntime::default();
+        let mut audio = z3_verify::console::audio::AudioRuntime::default();
         {
             let mut hooks = GameLoop {
                 save_file: &mut save_file,
@@ -872,7 +867,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         let mut save_file = [0; SAVE_FILE_SIZE];
         let mut transfer = z3_snes::dma::Dma::new();
-        let mut audio = z3_console::audio::AudioRuntime::default();
+        let mut audio = z3_verify::console::audio::AudioRuntime::default();
         GameLoop {
             save_file: &mut save_file,
             screen: &mut ConsoleScreen {
@@ -963,7 +958,6 @@ mod tests {
             _slot: usize,
         ) {
         }
-        fn persist_save_file(&mut self, _save_file: &[u8]) {}
         fn initialize_file_select_graphics(&mut self, _game: &mut Game<'_>) {
             self.initialized += 1;
         }
@@ -1165,7 +1159,7 @@ mod tests {
                 dma: &mut transfer,
                 ppu: &mut display,
             },
-            audio: &mut z3_console::audio::AudioRuntime::default(),
+            audio: &mut z3_verify::console::audio::AudioRuntime::default(),
             messaging_assets: &assets,
             overworld_assets: &overworld_assets,
             enhanced_features0: 0,
@@ -1210,7 +1204,7 @@ mod tests {
                 dma: &mut transfer,
                 ppu: &mut display,
             },
-            audio: &mut z3_console::audio::AudioRuntime::default(),
+            audio: &mut z3_verify::console::audio::AudioRuntime::default(),
             messaging_assets: &messaging_assets,
             overworld_assets: &runtime_assets,
             enhanced_features0: 0,
