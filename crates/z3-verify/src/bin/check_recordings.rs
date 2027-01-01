@@ -222,6 +222,19 @@ impl Answers {
     }
 }
 
+/// Puts a fresh player in its place, with nothing but what a snapshot has and
+/// the saved games.
+fn go_on_from_snapshot(player: &mut Player) -> Result<(), String> {
+    let snapshot = player.snapshot().ok_or("z3-play made no snapshot")?;
+    let mut fresh = start_cold(player.painter.margins);
+    if !fresh.restore(&snapshot) {
+        return Err("z3-play took back no snapshot".to_owned());
+    }
+    fresh.save_file.clone_from(&player.save_file);
+    *player = fresh;
+    Ok(())
+}
+
 /// A player as `z3-play` starts it.
 fn start_cold(margins: Margins) -> Player {
     let mut player = Player::new(z3_game::ORIGINAL, SoundBook::default(), margins);
@@ -593,6 +606,7 @@ struct Stage<'a> {
     services: NativeGameServices<'a>,
     replaying: bool,
     player: Option<Player>,
+    player_turns: u32,
     player_input: StateRecorder,
     image: Box<[u8; WRAM_SIZE]>,
     video: Vec<u8>,
@@ -621,6 +635,7 @@ impl<'a> Stage<'a> {
             run: run.clone(),
             margins,
             flags: way.flags(recording.number),
+            player_turns: 0,
             player: (way == Way::Wide).then(|| {
                 if snapshot.is_empty() {
                     start_cold(margins)
@@ -660,6 +675,10 @@ impl<'a> Stage<'a> {
             let schedule = Schedule::next(&mut game);
             // `z3-play` makes them anew for every turn.
             let mut services = NativeGameServices::new(assets);
+            if self.player_turns % SAVE_EVERY == SAVE_EVERY - 1 {
+                go_on_from_snapshot(player)?;
+            }
+            self.player_turns += 1;
             player.run(assets, messages, &mut services, input, schedule);
         }
         Ok(())

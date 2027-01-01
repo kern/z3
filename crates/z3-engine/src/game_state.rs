@@ -845,6 +845,7 @@ impl GameState {
         &self.memory
     }
 
+    #[cfg(any(test, feature = "layout"))]
     pub(crate) fn unowned_mut(&mut self) -> &mut Memory {
         &mut self.memory
     }

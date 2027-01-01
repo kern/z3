@@ -77,7 +77,7 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
   'z3-kit' => %w[png z3-core z3-engine z3-play],
   'z3-demo' => %w[z3-core z3-engine z3-kit z3-play],
   'z3-quests' => %w[z3-core z3-demo z3-engine z3-kit z3-play],
-  'z3-window' => %w[z3-core z3-engine z3-game z3-kit z3-play z3-quests z3-sdl z3-synth]
+  'z3-window' => %w[z3-core z3-engine z3-game z3-kit z3-play z3-quests z3-sdl z3-synth serde toml]
 }.each do |crate, allowed|
   manifest = File.read(File.join(ROOT, "crates/#{crate}/Cargo.toml"))
   section = manifest[/^\[dependencies\]\n(.*?)(?=^\[|\z)/m, 1].to_s

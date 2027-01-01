@@ -35,6 +35,7 @@ mod receipt_oracle_tests;
 pub mod scene_data;
 pub mod scenes;
 pub mod select_file;
+pub mod soundtrack;
 pub mod sprite_main_bank0;
 pub mod sprite_main_bank1;
 pub mod sprite_main_bank2a;

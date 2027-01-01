@@ -57,7 +57,8 @@ scripts/test-full-replay.sh 10 13
 Z3_VERIFY_AUDIO_STATE=1 scripts/test-full-audio-replay.sh
 ```
 
-The final host stage was run separately:
+The final host stage was run separately, with the window program of that time,
+which `z3-play` has replaced since:
 
 ```sh
 cargo build -q -p z3-native --bin z3

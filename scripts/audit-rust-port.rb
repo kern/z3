@@ -21,7 +21,9 @@ PAIRS = {
     crates/z3-console/src/audio.rs
     crates/z3-core/src/config.rs
     crates/z3-snes/src/system.rs
-    crates/z3-native/src/lib.rs
+    crates/z3-window/src/main.rs
+    crates/z3-window/src/input.rs
+    crates/z3-window/src/output.rs
     crates/z3-sdl/src/lib.rs
   ],
   "c/src/messaging.c" => %w[crates/z3-game/src/original_quest.rs crates/z3-engine/src/messaging.rs],
@@ -66,6 +68,16 @@ PAIRS = {
 # same implementation. Keep this list explicit: the audit must not silently
 # accept arbitrary fuzzy renames.
 EQUIVALENT_NAMES = {
+  # The window of z3-play does what C's does, in parts of its own.
+  "ChangeWindowScale" => "resize",
+  "Die" => "main",
+  "HandleInput" => "change",
+  "HandleVolumeAdjustment" => "follow",
+  "OpenOneGamepad" => "open_game_controller",
+  "SdlRenderer_Destroy" => "drop",
+  "SdlRenderer_Init" => "new",
+  "ZeldaApuLock" => "play_sound",
+  "ZeldaApuUnlock" => "play_sound",
   # C repeats the same circle maths for each ruler, and the same trade for each
   # ware. Compared by check_scenes and check_overlord_state.
   "ArmosMult" => "part",

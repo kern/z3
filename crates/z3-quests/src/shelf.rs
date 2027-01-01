@@ -15,7 +15,16 @@ use z3_kit::{sounds, stage};
 use crate::{clockwork, crown, garden, shores};
 
 /// Runs one turn of a quest with its own scenes, such as [`run`].
-pub type RunTurn = fn(&mut Player, &RuntimeAssets<'_>, u16);
+pub type RunTurn = fn(&mut Player, &RuntimeAssets<'_>, &Taste, u16);
+
+/// What a player may choose in any quest that has it.
+#[derive(Clone, Debug, Default)]
+pub struct Taste {
+    /// One of the languages in the quest's content.
+    pub language: Option<String>,
+    /// Colors of the two kinds of gloves, which a hero of the player's own has.
+    pub gloves: Option<[u16; 2]>,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Entry {
@@ -42,12 +51,17 @@ pub enum Keeps {
     WholeFile,
 }
 
-pub fn run<S: QuestScenes>(player: &mut Player, assets: &RuntimeAssets<'_>, buttons: u16)
-where
+pub fn run<S: QuestScenes>(
+    player: &mut Player,
+    assets: &RuntimeAssets<'_>,
+    taste: &Taste,
+    buttons: u16,
+) where
     for<'a> NativeGameServices<'a, S>: GameServices,
 {
     let mut services = NativeGameServices::<S>::new(assets);
-    let messages = assets.messaging(None);
+    services.enhanced_features0 = player.features;
+    let messages = assets.messaging(taste.language.as_deref());
     player.turn(assets, &messages.as_assets(), &mut services, buttons);
 }
 
@@ -143,6 +157,7 @@ fn lamp_pictures(artwork: &Artwork) -> z3_demo::art::Pictures {
 pub struct Session {
     pub entry: Entry,
     pub player: Player,
+    pub taste: Taste,
     content: Vec<u8>,
 }
 
@@ -153,6 +168,7 @@ impl Session {
         Self {
             entry,
             player,
+            taste: Taste::default(),
             content: (entry.content)(),
         }
     }
@@ -191,9 +207,14 @@ impl Session {
         let has_menu = self.entry.keeps != Keeps::Choice;
         let before = (self.entry.keeps == Keeps::WholeFile).then(|| self.player.save_file.clone());
         let buttons = if has_menu { buttons } else { buttons & !MENUS };
-        let assets = RuntimeAssets::parse(&self.content).expect("the quest's own content");
+        let content = &self.content;
+        let assets = match self.taste.gloves {
+            Some(gloves) => RuntimeAssets::parse_with_gloves(content, gloves),
+            None => RuntimeAssets::parse(content),
+        };
+        let assets = assets.expect("the quest's own content");
         self.player.world();
-        (self.entry.run)(&mut self.player, &assets, buttons);
+        (self.entry.run)(&mut self.player, &assets, &self.taste, buttons);
         if let Some(before) = before {
             let is_saved = before != self.player.save_file;
             return is_saved.then(|| self.player.saved_games());

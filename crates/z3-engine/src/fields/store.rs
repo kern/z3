@@ -345,7 +345,6 @@ impl core::fmt::Display for VacatedWrite {
 impl std::error::Error for VacatedWrite {}
 
 /// All bytes at once, in the order of the layout.
-#[cfg(any(test, feature = "layout"))]
 impl Memory {
     #[must_use]
     pub fn from_all(bytes: &[u8]) -> Self {
@@ -373,6 +372,7 @@ impl Memory {
 
     /// Reports code that bypassed a domain by writing its old bytes. Those are
     /// taken from the domain, so a comparison could miss it.
+    #[cfg(any(test, feature = "layout"))]
     pub fn check_vacated<'a>(
         &self,
         owners: impl IntoIterator<Item = &'a dyn Stored>,

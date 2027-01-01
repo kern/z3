@@ -36,7 +36,7 @@ pub fn screen_assets<'a>(assets: &'a RuntimeAssets<'_>) -> ScreenAssets<'a> {
 /// What plays the songs and sound effects the game asks for.
 pub trait SoundPlayer {
     /// Whether a requested song is the current one, which then goes on.
-    fn keeps_song(&self, song: u8, current: u8) -> bool {
+    fn keeps_song(&self, _game: &Game<'_>, song: u8, current: u8) -> bool {
         song == current
     }
     fn play_song(&mut self, game: &mut Game<'_>, song: u8);
@@ -121,7 +121,7 @@ pub fn publish_sound(game: &mut Game<'_>, sound: &mut dyn SoundPlayer) {
     } else {
         game.sounds().last_sent
     };
-    if song != 0 && !sound.keeps_song(song, current) {
+    if song != 0 && !sound.keeps_song(game, song, current) {
         game.sounds_mut().last_sent = song;
         sound.play_song(game, song);
         if song < 0xf2 {
