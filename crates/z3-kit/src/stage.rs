@@ -51,6 +51,17 @@ pub mod facts {
     pub const CREDITS: u64 = SAVE + 11;
     /// Whether the large map is shown.
     pub const MAP: u64 = SAVE + 12;
+    /// How many fell.
+    pub const FELLED: u64 = SAVE + 13;
+    /// A message to show next, and one more.
+    pub const SAY: u64 = SAVE + 14;
+    /// The song that plays.
+    pub const PLAYED: u64 = SAVE + 15;
+    /// The land of the turn before, and one more, and when the hero came to it.
+    pub const LAND: u64 = SAVE + 16;
+    pub const CAME: u64 = SAVE + 17;
+    /// Where the hero came to this land, across and down.
+    pub const ENTRY: [u64; 2] = [SAVE + 18, SAVE + 19];
 }
 
 pub const HEART: i64 = 8;
@@ -737,9 +748,13 @@ pub fn turns(state: &GameState) -> i64 {
     state.number(facts::TURNS)
 }
 
-/// Breaks a text into lines. After three of them the panel waits for a button.
+/// Breaks a text into lines, unless it has some already. After three of them
+/// the panel waits for a button.
 #[must_use]
 pub fn lines(text: &str) -> String {
+    if text.contains('\n') {
+        return text.to_owned();
+    }
     let (asked, answers) = text.split_at(text.find(POINTER).unwrap_or(text.len()));
     let answers = answers.split(POINTER).skip(1).map(str::trim);
     let answers = answers.map(|answer| format!("\n{POINTER} {answer}"));

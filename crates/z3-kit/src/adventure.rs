@@ -1,8 +1,7 @@
-//! An adventure on a land with dungeons below it: going in and out, the music
-//! of each place, what is said and shown, and the end.
+//! An adventure on a land, perhaps with dungeons below it: going in and out,
+//! the music of each place, what is said and shown, and the end.
 //!
-//! A quest fills in an [`Adventure`] and calls [`begin`](Adventure::begin),
-//! [`end_turn`](Adventure::end_turn) and [`land`](Adventure::land) for it.
+//! A quest fills in an [`Adventure`], and [`tale`](crate::tale) runs it.
 
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
@@ -11,13 +10,14 @@ use z3_engine::scenes::QuestScenes;
 use z3_engine::state::numbers::{Amount, Limits};
 use z3_engine::turn::integration::IntegratedGame;
 
-use crate::dungeon::{self, Dungeons};
-use crate::foes::Foes;
-use crate::gear::{Field, Gear};
+use crate::cast::Cast;
+use crate::dungeon::{self, Dungeons, Works};
+use crate::gear::Field;
 use crate::looks;
 use crate::panel;
 use crate::sounds;
 use crate::stage::{self, Beginning, Host, facts, hero_tile, standing_on};
+use crate::tale::Tale;
 use crate::things::{self, What};
 
 /// The way into a dungeon.
@@ -29,75 +29,114 @@ pub struct Door {
     pub outside: TilePlace,
 }
 
-/// Which of the quest's numbers keep what an adventure needs to know.
+/// The dungeons below a land.
 #[derive(Clone, Copy, Debug)]
-pub struct Numbers {
-    /// A message to show next, and one more.
-    pub say: u64,
-    pub song: u64,
-    /// The land of the turn before, and one more.
-    pub land: u64,
-    /// The turn in which the hero came to it.
-    pub came: u64,
-    /// Where the hero came to this land, across and down.
-    pub entry: [u64; 2],
-}
-
-#[derive(Debug)]
-pub struct Adventure {
-    /// The name of the land outdoors, which has the number 0.
-    pub name: &'static str,
-    pub outdoors: fn() -> Field<'static>,
-    /// Its song is that of the land outdoors.
-    pub beginning: Beginning,
-    pub dungeon_song: u64,
-    pub ruler_song: u64,
+pub struct Below {
     pub dungeons: &'static Dungeons,
     /// One for each dungeon.
     pub doors: &'static [Door],
-    pub gear: &'static Gear,
-    pub foes: &'static Foes,
+    pub song: u64,
+    /// While a ruler fights the hero.
+    pub ruler_song: u64,
+}
+
+/// What a quest consists of. [`Adventure::on`] has the least that it needs, and
+/// a quest adds the parts that it wants:
+///
+/// ```ignore
+/// static ADVENTURE: Adventure = Adventure {
+///     swims: true,
+///     ..Adventure::on("Far Shores", || &*SEA, BEGINNING, &CAST)
+/// };
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct Adventure {
+    pub name: &'static str,
+    /// Everything that is said.
+    pub words: &'static [&'static str],
+    /// The land outdoors, which has the number 0.
+    pub land: fn() -> &'static dyn Land,
+    /// What that land is called when the hero comes to it, if anything.
+    pub place: &'static str,
+    /// Its song is that of the land outdoors.
+    pub beginning: Beginning,
+    pub cast: &'static Cast,
+    /// The land outdoors as weapons see it, for a hero who has some.
+    pub field: Option<fn() -> Field<'static>>,
+    pub below: Option<Below>,
+    /// Whether the hero can swim from the start.
+    pub swims: bool,
+    pub pit_damage: i64,
     /// Whether the quest is won, and what to say then.
     pub is_won: fn(&GameState) -> bool,
     pub won: u16,
     /// What rises over the land after that, line by line.
     pub credits: &'static [&'static str],
-    pub numbers: Numbers,
 }
 
 impl Adventure {
+    /// A land without an end, and who is on it.
+    #[must_use]
+    pub const fn on(
+        name: &'static str,
+        land: fn() -> &'static dyn Land,
+        beginning: Beginning,
+        cast: &'static Cast,
+    ) -> Self {
+        Self {
+            name,
+            words: &[],
+            land,
+            place: "",
+            beginning,
+            cast,
+            field: None,
+            below: None,
+            swims: false,
+            pit_damage: stage::HEART,
+            is_won: |_| false,
+            won: 0,
+            credits: &[],
+        }
+    }
+
     #[must_use]
     pub fn land(&self, land: u64) -> Option<&'static dyn Land> {
         if land == 0 {
-            return Some((self.outdoors)().grid);
+            return Some((self.land)());
         }
-        Some(&self.dungeons.land(land)?.grid)
+        Some(&self.below?.dungeons.land(land)?.grid)
+    }
+
+    /// The dungeon that the hero is in, and its number.
+    fn dungeon(&self, state: &GameState) -> Option<(usize, &'static Works)> {
+        self.below?.dungeons.current(state)
     }
 
     /// The land that the hero is on, as weapons see it.
     #[must_use]
-    pub fn field(&self, state: &GameState) -> Field<'static> {
-        self.dungeons.current(state).map_or_else(
-            || (self.outdoors)(),
-            |(number, works)| Field::of_dungeon(number, works),
-        )
+    pub fn field(&self, state: &GameState) -> Option<Field<'static>> {
+        match self.dungeon(state) {
+            Some((number, works)) => Some(Field::of_dungeon(number, works)),
+            None => self.field.map(|field| field()),
+        }
     }
 
     /// The most that the hero can have.
     #[must_use]
-    pub const fn limits(&self) -> Limits {
+    pub fn limits(&self) -> Limits {
         Limits {
             money: 9999,
             health: 24 * stage::HEART,
-            magic: self.gear.magic,
+            magic: self.cast.gear.map_or(0, |gear| gear.magic),
             bombs: 0,
             arrows: 0,
         }
     }
 
     /// Says something as soon as the hero can stop for it.
-    pub fn say_next(&self, state: &mut GameState, message: u16) {
-        state.set_number(self.numbers.say, i64::from(message) + 1);
+    pub fn say_next(state: &mut GameState, message: u16) {
+        state.set_number(facts::SAY, i64::from(message) + 1);
     }
 
     /// The first module: starts a new game, or the one that was loaded.
@@ -107,35 +146,40 @@ impl Adventure {
         game: &mut Game<'_>,
     ) {
         if stage::begin(runner, game, &self.beginning) {
-            game.set_amount(Amount::Magic, self.gear.magic);
+            game.set_amount(Amount::Magic, self.limits().magic);
         }
         if game.memory().scene().module == stage::LOAD_FILE {
             self.settle(game.bytes_mut());
+            if self.swims {
+                game.pack_mut().flippers = 1;
+            }
         }
     }
 
     /// Makes a game that was saved with other dungeons fit those of today.
     fn settle(&self, state: &mut GameState) {
-        let inside = self.dungeons.current(state).map(|(number, _)| number);
-        for (number, works) in self.dungeons.0.iter().enumerate() {
+        let Some(below) = self.below else {
+            return;
+        };
+        let inside = self.dungeon(state).map(|(number, _)| number);
+        for (number, works) in below.dungeons.0.iter().enumerate() {
             let changed = dungeon::settle(state, number, works);
             if changed && inside == Some(number) {
-                self.place(state, 0, self.doors[number].outside);
+                place_hero(state, 0, below.doors[number].outside);
             }
         }
     }
 
-    /// Runs everything that is not alive. `outdoors` does what there is on
-    /// the land above, such as signs.
-    pub fn end_turn(&self, game: &mut Game<'_>, outdoors: impl FnOnce(&mut Game<'_>)) {
-        self.arrive(game.bytes_mut());
+    /// Runs everything that is not alive, and the quest's own rules.
+    pub fn end_turn<T: Tale>(&self, game: &mut Game<'_>) {
+        arrive(game.bytes_mut());
         if stage::is_playing(game.memory()) {
-            self.play(game, outdoors);
+            self.play::<T>(game);
         }
         let song = self.song(game.memory());
         let state = game.bytes_mut();
-        if state.number(self.numbers.song) != song as i64 {
-            state.set_number(self.numbers.song, song as i64);
+        if state.number(facts::PLAYED) != song as i64 {
+            state.set_number(facts::PLAYED, song as i64);
             state.set_flag(facts::SONG, false);
         }
         let beginning = Beginning {
@@ -147,6 +191,7 @@ impl Adventure {
         if state.current_land().is_some() {
             looks::show_things(state);
             self.show(state);
+            T::show(state);
             stage::show_credits(state, self.credits);
         }
         if stage::is_playing(game.memory()) {
@@ -154,79 +199,68 @@ impl Adventure {
         }
     }
 
-    /// Nothing flies from one land to the other.
-    fn arrive(&self, state: &mut GameState) {
-        let land = state.current_land().map_or(0, |land| land as i64 + 1);
-        if state.number(self.numbers.land) != land {
-            state.set_number(self.numbers.land, land);
-            things::clear(state);
-            let turn = stage::turns(state);
-            state.set_number(self.numbers.came, turn);
-        }
-    }
-
-    fn play(&self, game: &mut Game<'_>, outdoors: impl FnOnce(&mut Game<'_>)) {
+    fn play<T: Tale>(&self, game: &mut Game<'_>) {
         let state = game.bytes_mut();
         // The hero wakes up there after fainting.
-        let [x, y] = self.numbers.entry.map(|part| state.number(part));
+        let [x, y] = facts::ENTRY.map(|part| state.number(part));
         if (x, y) != (0, 0) {
             state.set_return_place((x, y));
         }
-        self.gear.run(state, &self.field(state));
-        let Some((number, works)) = self.dungeons.current(state) else {
-            outdoors(game);
+        if let Some((gear, field)) = self.cast.gear.zip(self.field(state)) {
+            gear.run(state, &field);
+        }
+        let dungeon = self.dungeon(state);
+        if dungeon.is_none() {
+            T::run(game);
+        }
+        let Some(below) = self.below else {
+            return;
+        };
+        let Some((number, works)) = dungeon else {
             let place = hero_tile(game.memory());
-            let mut doors = self.doors.iter();
+            let mut doors = below.doors.iter();
             if let Some(number) = doors.position(|door| door.tiles.contains(&place)) {
-                let (column, row) = self.dungeons.0[number].plan.doorway();
-                self.enter(game.bytes_mut(), number as u64 + 1, (column, row - 1));
+                let (column, row) = below.dungeons.0[number].plan.doorway();
+                enter(game.bytes_mut(), number as u64 + 1, (column, row - 1));
             }
             return;
         };
         dungeon::run(game, number, works);
         if stage::is_playing(game.memory()) && dungeon::leaves(game.memory(), works) {
-            self.enter(game.bytes_mut(), 0, self.doors[number].outside);
+            enter(game.bytes_mut(), 0, below.doors[number].outside);
         }
     }
 
-    fn enter(&self, state: &mut GameState, land: u64, place: TilePlace) {
-        self.place(state, land, place);
-        state.set_flag(facts::SAVE, true);
-        stage::play(state, sounds::OPENED);
-    }
-
-    fn place(&self, state: &mut GameState, land: u64, place: TilePlace) {
-        let (x, y) = standing_on(place);
-        // Ways are two tiles wide, and the hero comes in the middle.
-        let place = (x + 8, y);
-        state.set_number(self.numbers.entry[0], place.0);
-        state.set_number(self.numbers.entry[1], place.1);
-        state.enter_land(Arrival { land, place });
-    }
-
     fn song(&self, state: &GameState) -> u64 {
-        if self.dungeons.current(state).is_none() {
-            self.beginning.song
-        } else if self.foes.champion(state).is_some() {
-            self.ruler_song
-        } else {
-            self.dungeon_song
+        match self.below {
+            Some(below) if below.dungeons.current(state).is_some() => {
+                if self.cast.champion(state).is_some() {
+                    below.ruler_song
+                } else {
+                    below.song
+                }
+            }
+            _ => self.beginning.song,
         }
     }
 
     /// The panel, and the name of a place that the hero just came to.
     fn show(&self, state: &mut GameState) {
         const NAMED: i64 = 150;
-        let dungeon = self.dungeons.current(state);
+        let dungeon = self.dungeon(state);
         if let Some((number, works)) = dungeon {
             panel::show_dungeon(state, number, works);
         }
-        panel::show_gear(state, self.gear);
-        panel::show_champion(state, self.foes);
-        let came = state.number(self.numbers.came);
+        if let Some(gear) = self.cast.gear {
+            panel::show_gear(state, gear);
+        }
+        panel::show_champion(state, self.cast);
+        let came = state.number(facts::CAME);
         if came != 0 && stage::turns(state) - came <= NAMED {
-            let name = dungeon.map_or(self.name, |(_, works)| works.plan.name);
-            panel::show_title(state, name);
+            let name = dungeon.map_or(self.place, |(_, works)| works.plan.name);
+            if !name.is_empty() {
+                panel::show_title(state, name);
+            }
         }
     }
 
@@ -240,10 +274,36 @@ impl Adventure {
             }
             return;
         }
-        let said = state.number(self.numbers.say);
+        let said = state.number(facts::SAY);
         if said > 0 {
-            state.set_number(self.numbers.say, 0);
+            state.set_number(facts::SAY, 0);
             stage::say(game, said as u16 - 1);
         }
     }
+}
+
+/// Nothing flies from one land to the other.
+fn arrive(state: &mut GameState) {
+    let land = state.current_land().map_or(0, |land| land as i64 + 1);
+    if state.number(facts::LAND) != land {
+        state.set_number(facts::LAND, land);
+        things::clear(state);
+        let turn = stage::turns(state);
+        state.set_number(facts::CAME, turn);
+    }
+}
+
+fn enter(state: &mut GameState, land: u64, place: TilePlace) {
+    place_hero(state, land, place);
+    state.set_flag(facts::SAVE, true);
+    stage::play(state, sounds::OPENED);
+}
+
+fn place_hero(state: &mut GameState, land: u64, place: TilePlace) {
+    let (x, y) = standing_on(place);
+    // Ways are two tiles wide, and the hero comes in the middle.
+    let place = (x + 8, y);
+    state.set_number(facts::ENTRY[0], place.0);
+    state.set_number(facts::ENTRY[1], place.1);
+    state.enter_land(Arrival { land, place });
 }

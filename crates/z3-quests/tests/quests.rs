@@ -340,7 +340,7 @@ fn nobody_notices_the_window_moving() {
 fn a_saved_game_goes_on_where_it_was() {
     let mut first = session("shores");
     let mut saved = Vec::new();
-    for turn in 0..1_500 {
+    for turn in 0..2_000 {
         let buttons = (first.entry.autopilot)(&first.player.state, turn);
         saved = first.turn(buttons).unwrap_or(saved);
     }
@@ -492,7 +492,7 @@ fn long_countdowns_and_changed_tiles_last() {
     state.set_land_tile(0, far, 1);
     assert_ne!(state.land_tile(far), before);
     let copy = state.export_beyond();
-    let mut restored = z3_engine::game_state::GameState::filled_for(garden::QUEST, 0);
+    let mut restored = z3_engine::game_state::GameState::filled_for(garden::Scenes::QUEST, 0);
     restored.import_beyond(&copy);
     assert_eq!(restored.land_tile(far), Some(1));
 }

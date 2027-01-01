@@ -7,17 +7,15 @@
 
 use z3_engine::game::Game;
 use z3_engine::overworld::land::{Ground, Land as _, TILE_SIZE, Tile, TilePlace};
-use z3_engine::scenes::QuestScenes;
 
 use crate::art::{self, scatter};
-use crate::foes::Foes;
+use crate::cast::Cast;
 use crate::folk;
 use crate::gear::{Field, Fuel};
 use crate::grid::Grid;
 use crate::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near, places_in, thorns};
 use crate::sheet::picture;
 use crate::shop::Shop;
-use crate::stage::Host;
 use crate::terrain::{ALL, Piece, corners, over};
 
 /// The tiles that a letter covers, across and down: those of a large tree.
@@ -31,18 +29,10 @@ pub struct Building {
     pub solid: &'static [&'static str],
 }
 
-/// Someone of the village.
-#[derive(Clone, Copy, Debug)]
-pub struct Villager {
-    pub kind: u8,
-    pub picture: &'static str,
-    pub place: TilePlace,
-}
-
 /// Who lives in the wild.
 #[derive(Clone, Copy, Debug)]
 pub struct Wild {
-    pub foes: &'static Foes,
+    pub cast: &'static Cast,
     /// The letters of those who may live at a place.
     pub at: fn(TilePlace) -> &'static [u8],
     /// Nobody lives so close to a place.
@@ -64,7 +54,8 @@ pub struct Chart {
     pub signs: &'static [(TilePlace, u16)],
     /// Fences: where they begin, and how long they are.
     pub fences: &'static [(TilePlace, i64)],
-    pub folk: &'static [Villager],
+    /// Who lives in the village: their letters in the cast, and where.
+    pub folk: &'static [(u8, TilePlace)],
     pub shop: &'static Shop,
     pub wild: Wild,
 }
@@ -154,7 +145,7 @@ impl Chart {
         self.buildings.iter().any(|building| {
             let solid = building.solid;
             within(building.corner, (solid[0].len() as i64, solid.len() as i64))
-        }) || self.folk.iter().any(|one| within(one.place, (1, 2)))
+        }) || self.folk.iter().any(|one| within(one.1, (1, 2)))
             || self.shop.offers.iter().any(|one| within(one.place, (1, 1)))
             || self.signs.iter().any(|(sign, _)| within(*sign, (1, 1)))
             || self
@@ -356,9 +347,9 @@ impl Island {
         };
         grid.tiles = places_in((0, 0), size).map(tile).collect();
         let counter = furnish(&mut grid, chart);
-        for one in chart.folk {
-            let (column, row) = one.place;
-            grid.live_at(one.kind, (column * TILE_SIZE, row * TILE_SIZE), true);
+        for &(letter, (column, row)) in chart.folk {
+            let kind = chart.wild.cast.named(letter).expect("someone in the cast");
+            grid.live_at(kind, (column * TILE_SIZE, row * TILE_SIZE), true);
         }
         settle(&mut grid, chart);
         let burns = [(thorn, true), (meadow.bush, false)].map(|(tile, spreads)| Fuel {
@@ -396,17 +387,6 @@ impl Island {
             let bare = self.meadow.grass[0];
             self.chart.shop.run(game, [self.counter, bare]);
         }
-    }
-
-    /// Runs one of the village. Returns whether the hero talks to them.
-    pub fn run_villager<S: QuestScenes>(
-        &self,
-        host: &mut Host<'_, S>,
-        game: &mut Game<'_>,
-        (slot, kind): (usize, u8),
-    ) -> bool {
-        let one = self.chart.folk.iter().find(|one| one.kind == kind);
-        one.is_some_and(|one| folk::stand(host, game, slot, one.picture))
     }
 }
 
@@ -454,7 +434,7 @@ fn settle(grid: &mut Grid, chart: &Chart) {
     /// Of a hundred letters that have room for someone.
     const LIVED_IN: u64 = 34;
     let Wild {
-        foes,
+        cast,
         at,
         not_near: (home, far),
     } = chart.wild;
@@ -475,7 +455,7 @@ fn settle(grid: &mut Grid, chart: &Chart) {
         }
         let letters = at(place);
         let letter = letters[(chance / 128 % letters.len() as u64) as usize];
-        if let Some(kind) = foes.named(letter) {
+        if let Some(kind) = cast.named(letter) {
             grid.live_at(kind, (place.0 * TILE_SIZE, place.1 * TILE_SIZE), true);
         }
     }

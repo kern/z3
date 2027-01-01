@@ -163,9 +163,10 @@ A quest is a small composition: maps, words, prices and story of its own, and
 everything else from the engine and `z3-kit`. Start from
 [`clockwork.rs`](crates/z3-quests/src/clockwork.rs), the shortest. It has:
 
-1. a `Quest`, the rules that differ from the engine's,
+1. a `Cast`, a list of everyone there and what lies there to find,
 2. a `Land`, the tiles, usually drawn as a map of letters,
-3. `QuestScenes`, what characters do.
+3. an `Adventure` that names both, the words and when the quest is won,
+4. a `Tale`, the few rules that are only its own.
 
 Add it to `SHELF` in [`shelf.rs`](crates/z3-quests/src/shelf.rs), and it is in the window.
 For a whole adventure, see how [`crown/`](crates/z3-quests/src/crown) fills in the larger

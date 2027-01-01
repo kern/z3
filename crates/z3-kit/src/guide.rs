@@ -6,8 +6,9 @@ use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Ground, TilePlace, WidePlace};
 use z3_engine::state::numbers::Amount;
 
-use crate::adventure::Adventure;
+use crate::adventure::{Adventure, Below};
 use crate::dungeon::{self, ROOM, Role, Room, Works, corner, fact};
+use crate::gear::{Field, Gear};
 use crate::pilot::{self, A, B, DOWN, L, LEFT, RIGHT, UP, WAYS, Ways, X, Y};
 use crate::shop::Errand;
 use crate::stage::{self, facts, middle_of_character, tile_of};
@@ -69,11 +70,21 @@ const fn lures(turn: u64) -> Option<usize> {
 }
 
 impl Guide {
+    fn gear(&self) -> &'static Gear {
+        self.adventure.cast.gear.expect("the hero has weapons")
+    }
+    fn below(&self) -> Below {
+        self.adventure.below.expect("there are dungeons")
+    }
+    fn field(&self, state: &GameState) -> Field<'static> {
+        self.adventure.field(state).expect("the hero has weapons")
+    }
+
     /// How the hero comes over a tile, if at all.
     fn step_over(&self, state: &GameState, place: TilePlace) -> Option<Step> {
         let (tile, look) = (state.land_tile(place)?, state.land_look(place)?);
-        let with = |what: What| self.adventure.gear.sending(state, what).map(Step::Use);
-        let field = self.adventure.field(state);
+        let with = |what: What| self.gear().sending(state, what).map(Step::Use);
+        let field = self.field(state);
         if field.water.contains(&tile) {
             return with(What::Frost);
         }
@@ -105,7 +116,7 @@ impl Guide {
     /// The ways from here. Those over what has to be opened first are longer.
     #[must_use]
     pub fn ways(&self, state: &GameState) -> Ways {
-        Ways::new(state, self.adventure.field(state).grid.size, |place| {
+        Ways::new(state, self.field(state).grid.size, |place| {
             let step = self.step_over(state, place)?;
             Some(if step == Step::Walk { 1 } else { 5 })
         })
@@ -113,7 +124,7 @@ impl Guide {
 
     /// Turns the hero one way, takes a weapon and uses it.
     fn use_weapon(&self, state: &GameState, weapon: u8, way: (i64, i64), turn: u64) -> u16 {
-        let gear = self.adventure.gear;
+        let gear = self.gear();
         if gear.chosen(state) != Some(weapon) {
             return tap(X, turn);
         }
@@ -150,7 +161,7 @@ impl Guide {
         if let Some(buttons) = pilot::read_on(state, turn) {
             return buttons;
         }
-        let potions = state.number(self.adventure.gear.numbers.potions);
+        let potions = state.number(self.gear().numbers.potions);
         let hearts = state.amount(Amount::MaxHealth);
         let low = state.amount(Amount::Health) * 5 < hearts * 2;
         if low && potions > 0 {
@@ -166,7 +177,7 @@ impl Guide {
         if let Some(place) = find(state, &ways) {
             return self.go(state, &ways, place, turn);
         }
-        match self.adventure.dungeons.current(state) {
+        match self.below().dungeons.current(state) {
             Some(dungeon) => self.explore(state, &ways, dungeon, turn),
             None => self.travel(state, &ways, turn),
         }
@@ -192,9 +203,9 @@ impl Guide {
             };
         }
         // The first dungeon whose ruler is left, or else the last.
-        let last = self.adventure.doors.len() - 1;
+        let last = self.below().doors.len() - 1;
         let next = (0..last).find(|&number| !state.flag(fact::fell(number)));
-        let door = self.adventure.doors[next.unwrap_or(last)].tiles[0];
+        let door = self.below().doors[next.unwrap_or(last)].tiles[0];
         if ways.far(door).is_none() {
             return 0;
         }
@@ -202,17 +213,12 @@ impl Guide {
     }
 
     fn fight(&self, state: &GameState, ways: &Ways, turn: u64) -> Option<u16> {
-        let Adventure {
-            gear,
-            foes,
-            dungeons,
-            ..
-        } = self.adventure;
+        let (gear, cast, dungeons) = (self.gear(), self.adventure.cast, self.below().dungeons);
         let (x, y) = stage::middle(state);
         let outdoors = dungeons.current(state).is_none();
         let far =
             |(other_x, other_y): WidePlace| (other_x + 8 - x).abs().max((other_y + 8 - y).abs());
-        let mut near = foes.awake(state);
+        let mut near = cast.awake(state);
         near.retain(|&(_, _, place)| {
             dungeons.share_room(state, tile_of(middle_of_character(place)))
                 && (!outdoors || far(place) < 48)
@@ -225,7 +231,7 @@ impl Guide {
         } else {
             (0, down.signum())
         };
-        if foes.is_masked(state, slot)
+        if cast.is_masked(state, slot)
             && let Some(hammer) = gear.sending(state, What::Quake)
         {
             let cost = gear.weapons[usize::from(hammer)].cost;
@@ -238,7 +244,7 @@ impl Guide {
             }
         }
         let in_line = across.abs().min(down.abs()) < kind.size.reach() + 2;
-        let shoots = if foes.is_frozen(state, slot) || !in_line || magic < 3 {
+        let shoots = if cast.is_frozen(state, slot) || !in_line || magic < 3 {
             None
         } else if kind.is_strong() && far(place) < 90 && gear.sending(state, What::Frost).is_some()
         {
@@ -298,7 +304,7 @@ impl Guide {
         (column, row): TilePlace,
         turn: u64,
     ) -> Option<u16> {
-        let (_, works) = self.adventure.dungeons.current(state)?;
+        let (_, works) = self.below().dungeons.current(state)?;
         let room = works.plan.room_at(ways.from)?;
         let near = works.plan.rooms[room].places();
         let near = near.filter_map(|(place, _)| Some((place, ways.far(place)?)));
@@ -319,7 +325,7 @@ impl Guide {
         (number, works): (usize, &Works),
         turn: u64,
     ) -> u16 {
-        let bow = self.adventure.gear.sending(state, What::Bolt);
+        let bow = self.gear().sending(state, What::Bolt);
         let mut goals: Vec<(i64, TilePlace, Goal)> = Vec::new();
         let mut add = |place: TilePlace, goal: Goal, more: i64| {
             if let Some(far) = ways.far(place) {

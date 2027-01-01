@@ -4,22 +4,15 @@
 
 use std::sync::LazyLock;
 
-use z3_engine::characters::bodies::Gait;
-use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::TilePlace;
-use z3_engine::scenes::QuestScenes;
-use z3_engine::state::numbers::Amount;
 
-use super::foes::{FOES, FOLK};
+use super::cast::{self, CAST};
 use super::hero::GEAR;
-use super::{fact, hero, words};
+use super::{fact, hero, talk, words};
 use z3_kit::adventure::Door;
-use z3_kit::folk;
-use z3_kit::island::{Building, Chart, Island, Villager, Wild};
-use z3_kit::partner::Partner;
-use z3_kit::shop::{self, Errand, Goods, Offer, Shop, Words};
-use z3_kit::stage::{self, Host, facts};
+use z3_kit::island::{Building, Chart, Island, Wild};
+use z3_kit::shop::{Errand, Goods, Offer, Shop, Words};
 
 /// `~` sea, `T` a tree, `f` woods, `.` meadow, `s` sand, `V` village.
 const MAP: &[&str] = &[
@@ -118,22 +111,7 @@ pub const DOORS: &[Door] = &[
     },
 ];
 
-const ELDER: u8 = FOLK;
-const SMITH: u8 = FOLK + 1;
-const MERCHANT: u8 = FOLK + 2;
-const VILLAGER: u8 = FOLK + 3;
-const HOODED: u8 = FOLK + 4;
-const WANDERER: u8 = FOLK + 5;
-const STRAY: u8 = FOLK + 6;
 const SMITHY: TilePlace = (39, 83);
-
-const fn villager(kind: u8, picture: &'static str, place: TilePlace) -> Villager {
-    Villager {
-        kind,
-        picture,
-        place,
-    }
-}
 
 static CHART: Chart = Chart {
     map: MAP,
@@ -151,17 +129,17 @@ static CHART: Chart = Chart {
     ],
     fences: &[((33, 76), 5), ((48, 75), 5), ((33, 87), 6), ((55, 82), 1)],
     folk: &[
-        villager(ELDER, "elder", (42, 77)),
-        villager(SMITH, "smith", SMITHY),
-        villager(MERCHANT, "merchant", (51, 78)),
-        villager(VILLAGER, "villager", (39, 75)),
-        villager(HOODED, "hooded", (106, 96)),
-        villager(WANDERER, "villager", (92, 56)),
-        villager(STRAY, "penguin", (22, 82)),
+        (cast::ELDER, (42, 77)),
+        (cast::SMITH, SMITHY),
+        (cast::MERCHANT, (51, 78)),
+        (cast::VILLAGER, (39, 75)),
+        (cast::HOODED, (106, 96)),
+        (cast::WANDERER, (92, 56)),
+        (cast::STRAY, (22, 82)),
     ],
     shop: &SHOP,
     wild: Wild {
-        foes: &FOES,
+        cast: &CAST,
         at: |place| match place {
             (_, ..45) if place.0 < 60 => b"kkmb",
             (_, ..55) => b"gogw",
@@ -196,74 +174,9 @@ static SHOP: Shop = Shop {
         full: words::FULL,
     },
 };
-const EDGE_PRICE: i64 = 40;
-const MOST_EDGE: i64 = 1;
-
-/// A penguin far from home, in colors of its own.
-pub static PIP: Partner = Partner::new(("penguin", 2), &Gait::LOOKS_LEFT, fact::PIP);
-
-/// Runs one of the village.
-pub fn run_folk<S: QuestScenes>(
-    host: &mut Host<'_, S>,
-    game: &mut Game<'_>,
-    (slot, kind): (usize, u8),
-) {
-    if kind == STRAY {
-        if PIP.waits(host, game, slot) {
-            stage::say(game, words::PIP);
-        }
-    } else if let Some(agreed) = folk::answer(host, game, slot) {
-        // Only the smith asks.
-        let said = sharpen(game.bytes_mut(), agreed);
-        stage::say(game, said);
-    } else if ISLAND.run_villager(host, game, (slot, kind)) {
-        if kind == SMITH && wants_edge(game.memory()) {
-            folk::ask(game, slot, words::SMITH_ASKS);
-            return;
-        }
-        let said = say(game.memory(), kind);
-        stage::say(game, said);
-    }
-}
-
-/// Whether the smith can do something for the hero now.
-fn wants_edge(state: &GameState) -> bool {
-    state.number(fact::EDGE) < MOST_EDGE && state.amount(Amount::Money) >= EDGE_PRICE
-}
-
-fn sharpen(state: &mut GameState, agreed: bool) -> u16 {
-    if agreed && shop::pay(state, EDGE_PRICE) {
-        state.add_number(fact::EDGE, 1);
-        words::SMITH_DONE
-    } else {
-        words::SMITH_WAITS
-    }
-}
-
-fn say(state: &GameState, kind: u8) -> u16 {
-    match kind {
-        ELDER => match state.number(fact::SHARDS) {
-            0 => words::ELDER_FIRST,
-            1 => words::ELDER_SECOND,
-            _ if state.flag(facts::WON) => words::ELDER_DONE,
-            _ => words::ELDER_THIRD,
-        },
-        SMITH => {
-            if state.number(fact::EDGE) >= MOST_EDGE {
-                words::SMITH_BEST
-            } else {
-                words::SMITH_OFFER
-            }
-        }
-        MERCHANT => words::SHOP,
-        VILLAGER => words::VILLAGER,
-        HOODED => words::HOODED,
-        _ => words::WANDERER,
-    }
-}
 
 /// What the village offers the hero now.
 pub fn errands(state: &GameState) -> Vec<Errand> {
-    let edge = (state.number(fact::EDGE) < MOST_EDGE).then(|| Errand::below(SMITHY, EDGE_PRICE));
+    let edge = talk::wants_edge(state).then(|| Errand::below(SMITHY, talk::EDGE_PRICE));
     edge.into_iter().chain(SHOP.errands(state)).collect()
 }
