@@ -140,9 +140,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn decompress_sword_graphics(&mut self) {
         self.decomp_spr_to_memory(at::MAP16_DECODE_TMP + 0x1be, 0x5f);
         self.decomp_spr_to_memory(at::UNPACKED_PICTURES, 0x5e);
-        let offset = usize::from(
-            SWORD_TYPE_TO_GFX_OFFS[usize::from(self.memory.get_u8(at::LINK_SWORD_TYPE))],
-        );
+        let offset = usize::from(SWORD_TYPE_TO_GFX_OFFS[usize::from(self.memory.pack().sword)]);
         expand_pair_in_memory(
             self.memory,
             at::ANIMATED_PICTURES + 0x1000,
@@ -155,9 +153,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn decompress_shield_graphics(&mut self) {
         self.decomp_spr_to_memory(at::MAP16_DECODE_TMP + 0x1be, 0x5f);
         self.decomp_spr_to_memory(at::UNPACKED_PICTURES, 0x5e);
-        let offset = usize::from(
-            SHIELD_TYPE_TO_GFX_OFFS[usize::from(self.memory.get_u8(at::LINK_SHIELD_TYPE))],
-        );
+        let offset = usize::from(SHIELD_TYPE_TO_GFX_OFFS[usize::from(self.memory.pack().shield)]);
         expand_pair_in_memory(
             self.memory,
             at::ANIMATED_PICTURES + 0x1300,
@@ -1178,7 +1174,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_load_sword(&mut self) {
-        let sword = self.memory.get_u8(at::LINK_SWORD_TYPE);
+        let sword = self.memory.pack().sword;
         let offset = if sword as i8 > 0 {
             usize::from(sword - 1) * 3
         } else {
@@ -1189,7 +1185,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_load_shield(&mut self) {
-        let shield = self.memory.get_u8(at::LINK_SHIELD_TYPE);
+        let shield = self.memory.pack().shield;
         self.load_asset_arbitrary(
             ASSET_PAL_SHIELD,
             usize::from(shield.saturating_sub(1)) * 4,
@@ -1238,7 +1234,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_load_link_armor_and_gloves(&mut self) {
         self.load_asset_arbitrary(
             ASSET_PAL_ARMOR_GLOVES,
-            usize::from(self.memory.get_u8(at::LINK_ARMOR)) * 15,
+            usize::from(self.memory.pack().armor) * 15,
             0x1e2,
             14,
         );
@@ -1246,7 +1242,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_update_gloves_color(&mut self) {
-        let gloves = self.memory.get_u8(at::LINK_ITEM_GLOVES);
+        let gloves = self.memory.pack().gloves;
         if gloves != 0 {
             for base in [at::AUX_PALETTE_BUFFER, at::MAIN_PALETTE_BUFFER] {
                 self.set_palette(
@@ -1342,9 +1338,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn load_actual_gear_palettes(&mut self) {
         self.load_gear_palettes(
-            self.memory.get_u8(at::LINK_SWORD_TYPE),
-            self.memory.get_u8(at::LINK_SHIELD_TYPE),
-            self.memory.get_u8(at::LINK_ARMOR),
+            self.memory.pack().sword,
+            self.memory.pack().shield,
+            self.memory.pack().armor,
         );
         let features = self.memory.get_u32(at::ENHANCED_FEATURES);
         if features & 4096 != 0 {
@@ -1357,11 +1353,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn load_gear_palettes_bunny(&mut self) {
-        self.load_gear_palettes(
-            self.memory.get_u8(at::LINK_SWORD_TYPE),
-            self.memory.get_u8(at::LINK_SHIELD_TYPE),
-            3,
-        );
+        self.load_gear_palettes(self.memory.pack().sword, self.memory.pack().shield, 3);
     }
 
     pub fn palette_load_for_file_select(&mut self) {

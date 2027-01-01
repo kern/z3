@@ -1988,8 +1988,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 self.sprite_manually_set_death_flag_uw(slot);
             }
             14 => {
-                self.game
-                    .set_u8(at::LINK_SHIELD_TYPE, self.game.sprite(slot).subtype());
+                self.game.pack_mut().shield = self.game.sprite(slot).subtype();
                 if self.hooks.enhanced_features0() & 4096 != 0 {
                     self.hooks.palette_load_shield(&mut self.game);
                 }
@@ -4399,7 +4398,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.sprite_apply_recoil_to_link(slot, 24);
         self.game.hero_mut().recoil = 1;
         let damage_class = self.game.sprite(slot).bump_damage() & 0x0f;
-        let armor = self.game.get_u8(at::LINK_ARMOR);
+        let armor = self.game.pack().armor;
         let damage = PLAYER_DAMAGES[usize::from(damage_class) * 3 + usize::from(armor)];
         self.game.hero_mut().damage = damage as u8;
         if self.game.character_rules(slot).pushes_when_charged
@@ -4475,7 +4474,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let shield_failure = self.game.hero().looks_like_bunny != 0
             || (self.game.hero().carries as i8) < 0
             || self.game.sprite(slot).flags5() & 0x20 == 0
-            || self.game.get_u8(at::LINK_SHIELD_TYPE) == 0;
+            || self.game.pack().shield == 0;
         if !shield_failure {
             self.game.set_sprite_state(slot, 0);
             let direction = if self.game.hero().sword_step != 0 {
@@ -4681,7 +4680,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let zaps = match self.game.character_rules(slot).shock {
             Shock::Never => false,
             Shock::Always => true,
-            Shock::WeakSwords => self.game.get_u8(at::LINK_SWORD_TYPE) < 4,
+            Shock::WeakSwords => self.game.pack().sword < 4,
             Shock::WhileCharged => self.game.sprite(slot).main_delay() != 0,
         };
         if zaps && self.game.sprite(slot).state() == 9 {
@@ -4711,7 +4710,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.game
             .set_sprite_unknown1(slot, self.game.hero().is_running);
-        let mut index = self.game.get_u8(at::LINK_SWORD_TYPE).wrapping_sub(1);
+        let mut index = self.game.pack().sword.wrapping_sub(1);
         if self.game.hero().is_running == 0 {
             index |= if (self.game.hero().sword_step as i8) < 0 {
                 4
@@ -6115,10 +6114,10 @@ mod tests {
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
         sprites.game.set_sprite_kind(0, 0xda);
         sprites.game.set_sprite_state(0, 9);
-        sprites.game.set_u16(at::LINK_RUPEES_GOAL, 0xffff);
+        sprites.game.pack_mut().money = 0xffff;
         sprites.sprite_handle_absorption_by_player(0);
         assert_eq!(sprites.game.sprite(0).state(), 0);
-        assert_eq!(sprites.game.get_u16(at::LINK_RUPEES_GOAL), 4);
+        assert_eq!(sprites.game.pack().money, 4);
     }
 
     #[test]

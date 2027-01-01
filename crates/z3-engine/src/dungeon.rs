@@ -292,7 +292,7 @@ fn take_keys(game: &mut Game<'_>, palace: u8) {
     let slot = game.quest().key_slot(palace);
     let left = at::LINK_KEYS_EARNED_PER_DUNGEON + slot;
     if palace == 0xff || game.get_u8(left) == NO_KEYS {
-        game.set_u8(at::LINK_NUM_KEYS, NO_KEYS);
+        game.pack_mut().keys = NO_KEYS;
     } else {
         let keys = game.amount(Amount::DungeonKeys(slot as u8));
         game.set_amount(Amount::Keys, keys);
@@ -3355,9 +3355,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .get_u16(at::DUNG_CHEST_LOCATIONS + original_index * 2);
         let (position, source, attribute, data) = if location & 0x8000 != 0 {
             let palace = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1);
-            if self.game.get_u16(at::LINK_BIGKEY) & UPPER_BITMASKS.get(palace).copied().unwrap_or(0)
-                == 0
-            {
+            if self.game.pack().big_keys & UPPER_BITMASKS.get(palace).copied().unwrap_or(0) == 0 {
                 let message = self
                     .game
                     .quest()
@@ -3394,9 +3392,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             };
             if room & 0x8000 != 0 {
                 let palace = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1);
-                if self.game.get_u16(at::LINK_BIGKEY)
-                    & UPPER_BITMASKS.get(palace).copied().unwrap_or(0)
-                    == 0
+                if self.game.pack().big_keys & UPPER_BITMASKS.get(palace).copied().unwrap_or(0) == 0
                 {
                     let message = self
                         .game
@@ -7377,7 +7373,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         self.game.set_u16(at::DOOR_ANIMATION_STEP_INDICATOR, 0);
                         self.game.set_u16(at::DUNG_CUR_DOOR_POS, position);
                         let palace = usize::from(self.game.get_u16(at::CUR_PALACE_INDEX_X2) >> 1);
-                        if self.game.get_u16(at::LINK_BIGKEY) & UPPER_BITMASKS[palace] != 0 {
+                        if self.game.pack().big_keys & UPPER_BITMASKS[palace] != 0 {
                             self.open_key_door(door, position);
                             return;
                         }
@@ -10696,7 +10692,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if !hammer
             && (!self.hooks.break_pots_with_sword_enabled()
                 || self.game.hero().sword_step == 0
-                || self.game.get_u8(at::LINK_SWORD_TYPE) == 1)
+                || self.game.pack().sword == 1)
         {
             return 0;
         }

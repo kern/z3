@@ -140,7 +140,7 @@ fn death_prep_faint<Q: QuestScenes>(services: &mut NativeGameServices<'_, Q>, ga
     game.hero_mut().bunny_for = 0;
     let pan = MessagingRuntime::calculate_link_sfx_pan(services, game);
     game.set_u8(at::SOUND_EFFECT_1, 0x27 | pan);
-    if !(0..4).any(|i| game.get_u8(at::LINK_BOTTLE_INFO + i) == 6) {
+    if !(0..4).any(|i| game.pack().bottles[i] == 6) {
         game.set_u16(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);
     }
 }
@@ -227,8 +227,8 @@ pub fn death_step<Q: QuestScenes>(
             game.set_u8(at::MOSAIC_INC_OR_DEC, 0);
             game.set_u8(at::MOSAIC, 3);
             for i in 0..4 {
-                if game.get_u8(at::LINK_BOTTLE_INFO + i) == 6 {
-                    game.set_u8(at::LINK_BOTTLE_INFO + i, 2);
+                if game.pack().bottles[i] == 6 {
+                    game.pack_mut().bottles[i] = 2;
                     game.set_u8(at::SEQUENCE_COUNTER, 12);
                     game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 15);
                     services.with_load_gfx(game, |gfx| gfx.graphics_load_chr_half_slot());

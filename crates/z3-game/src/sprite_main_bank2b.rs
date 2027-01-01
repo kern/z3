@@ -707,7 +707,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 let j = if self.game.story().progress >= 3 {
                     2
                 } else {
-                    self.game.get_u8(at::LINK_ITEM_MOON_PEARL) as usize
+                    self.game.pack().moon_pearl as usize
                 };
                 if self.body().sprite_show_solicited_message(k, MSG[j]) & 0x100 != 0 {
                     self.game
@@ -1677,8 +1677,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 self.runtime.queue_sfx3(self.game, k, 0x12);
             }
         }
-        let flag = self.game.get_u8(at::LINK_HAS_CRYSTALS) & 5 == 5
-            && self.game.story().side_events & 32 != 0;
+        let flag = self.game.pack().crystals & 5 == 5 && self.game.story().side_events & 32 != 0;
         self.body()
             .sprite_show_solicited_message(k, if flag { 0x118 } else { 0x117 });
         self.body().sprite_behave_as_barrier(k);
@@ -2000,12 +1999,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 if j == 2 && self.game.story().map_marker < 7 {
                     self.game.story_mut().map_marker = 7;
                 }
-                if j == 14 && self.game.get_u8(at::LINK_HAS_CRYSTALS) & 0x7f != 0x7f {
+                if j == 14 && self.game.pack().crystals & 0x7f != 0x7f {
                     j = 16;
                 }
                 self.runtime.show_message(self.game, MSG[(j >> 1) as usize]);
                 self.game.set_sprite_ai_state(k, 6);
-                if self.game.get_u8(at::LINK_HAS_CRYSTALS) & 0x7f == 0x7f {
+                if self.game.pack().crystals & 0x7f == 0x7f {
                     self.game.story_mut().map_marker = 8;
                 }
             }
@@ -2123,7 +2122,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_sprite_flags4(j, 0x14);
         self.game.set_sprite_ignore_projectile(j, 20);
         self.game.set_sprite_bump_damage(j, 37);
-        if self.game.get_u8(at::LINK_SHIELD_TYPE) >= 3 {
+        if self.game.pack().shield >= 3 {
             self.game.set_sprite_flags5(j, 0x20);
         }
         j as i32
@@ -2237,7 +2236,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             self.game.set_sprite_cel_flags(j, 2);
             self.game.set_sprite_flags5(
                 j,
-                if self.game.get_u8(at::LINK_SHIELD_TYPE) == 3 {
+                if self.game.pack().shield == 3 {
                     0x20
                 } else {
                     0
@@ -2289,7 +2288,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             self.game.set_sprite_deflection_bits(j, 0x48);
             self.game.set_sprite_ignore_projectile(j, 0x48);
             self.game.set_sprite_main_delay(j, 5);
-            if self.game.get_u8(at::LINK_SHIELD_TYPE) == 3 {
+            if self.game.pack().shield == 3 {
                 self.game.set_sprite_flags5(j, 32);
             }
             self.runtime.queue_sfx3(self.game, k, 0x19);
@@ -2656,8 +2655,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_sprite_floor(j, self.game.hero().layer);
         self.set_sprite_x(j, self.game.hero().x.wrapping_add(8));
         self.set_sprite_y(j, self.game.hero().y.wrapping_add(16));
-        let bottle = self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX).wrapping_sub(1) as usize;
-        if self.game.get_u8(at::LINK_BOTTLE_INFO + bottle) == 8 {
+        let bottle = self.game.pack().bottle.wrapping_sub(1) as usize;
+        if self.game.pack().bottles[bottle] == 8 {
             self.game.set_sprite_head_direction(j, 1);
         }
         self.initialize_spawned_bee(j);
@@ -2720,7 +2719,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     self.game.set_sprite_state(k, 0);
                     let mut b = 0;
                     for i in 0..4 {
-                        b |= self.game.get_u8(at::LINK_BOTTLE_INFO + i);
+                        b |= self.game.pack().bottles[i];
                     }
                     if b & 8 == 0 {
                         self.gold_bee_spawn_self(k);
@@ -2894,7 +2893,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.game.sprite(k).aux4_delay() != 0 {
             return;
         }
-        let msg = if self.game.get_u8(at::LINK_ITEM_MOON_PEARL) & 1 != 0 {
+        let msg = if self.game.pack().moon_pearl & 1 != 0 {
             pearl
         } else {
             normal
@@ -3206,7 +3205,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
 
     pub fn sprite_find_empty_bottle(&self) -> i32 {
         (0..4)
-            .find(|&i| self.game.get_u8(at::LINK_BOTTLE_INFO + i) == 2)
+            .find(|&i| self.game.pack().bottles[i] == 2)
             .map_or(-1, |i| i as i32)
     }
 
@@ -3915,7 +3914,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.shop_item_check_for_a_press(k) {
             let game = &*self.game;
             let amount = |amount| game.amount(amount);
-            let shield = game.get_u8(at::LINK_SHIELD_TYPE);
+            let shield = game.pack().shield;
             let has_bottle = self.sprite_find_empty_bottle() >= 0;
             let (price, receipt, has_room, full) = match ware {
                 Ware::Potion => (150, 0x2e, has_bottle, Says(0x16d)),
@@ -4513,12 +4512,12 @@ mod tests {
     #[test]
     fn shop_cost_is_atomic_and_16_bit() {
         with_bank(|b| {
-            b.game.set_u16(at::LINK_RUPEES_GOAL, 149);
+            b.game.pack_mut().money = 149;
             assert!(!b.shop_item_handle_cost(150));
-            assert_eq!(b.game.get_u16(at::LINK_RUPEES_GOAL), 149);
-            b.game.set_u16(at::LINK_RUPEES_GOAL, 150);
+            assert_eq!(b.game.pack().money, 149);
+            b.game.pack_mut().money = 150;
             assert!(b.shop_item_handle_cost(150));
-            assert_eq!(b.game.get_u16(at::LINK_RUPEES_GOAL), 0);
+            assert_eq!(b.game.pack().money, 0);
         });
     }
     #[test]

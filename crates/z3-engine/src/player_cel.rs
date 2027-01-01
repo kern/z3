@@ -798,11 +798,11 @@ pub fn want_invoke_sword(game: &Game<'_>) -> bool {
             return false;
         }
     }
-    game.get_u8(at::LINK_SWORD_TYPE).wrapping_add(1) & 0xfe != 0
+    game.pack().sword.wrapping_add(1) & 0xfe != 0
 }
 
 pub fn calculate_sword_hit_box(game: &mut Game<'_>) {
-    let sword = game.get_u8(at::LINK_SWORD_TYPE);
+    let sword = game.pack().sword;
     if sword == 0 || sword == 0xff {
         return;
     }
@@ -895,7 +895,7 @@ pub fn calculate_sword_sparkle_position(
     mut cel_x: u8,
     mut cel_y: u8,
 ) -> usize {
-    let sword = game.get_u8(at::LINK_SWORD_TYPE);
+    let sword = game.pack().sword;
     let frames = game.hero().sword_step;
     if game.hero().action != 0
         || game.hero().gait != 0
@@ -1016,8 +1016,7 @@ pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8)
     }
     game.set_u8(at::PRIMARY_WATER_GRASS_TIMER, primary);
     let i = usize::from(
-        (game.hero().drawn_facing >> 1)
-            + kShieldTypeToOffs[usize::from(game.get_u8(at::LINK_SHIELD_TYPE))],
+        (game.hero().drawn_facing >> 1) + kShieldTypeToOffs[usize::from(game.pack().shield)],
     );
     x = add_i8(x, kOffsToShadowGivenDir_X[i]);
     y = add_i8(y, kOffsToShadowGivenDir_Y[i]);
@@ -1122,7 +1121,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     } else if want_invoke_sword(game) && !set_weapon_canvas_offsets(game, r2, &mut sr) {
         draw_sword(game, foot, xcoord, ycoord, r4loc, sr);
     }
-    if game.get_u8(at::LINK_SHIELD_TYPE) != 0
+    if game.pack().shield != 0
         && game.quest().hero_is_armed(game.memory())
         && !set_equipment_canvas_offsets(game, r2, &mut sr)
     {
@@ -1666,7 +1665,7 @@ mod tests {
     fn sword_hitbox_uses_tip_then_normal_tables() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::LINK_SWORD_TYPE, 2);
+        game.pack_mut().sword = 2;
         game.hero_mut().facing = 0;
         game.hero_mut().sword_step = 2;
         calculate_sword_hit_box(&mut game);
@@ -1677,7 +1676,7 @@ mod tests {
             ),
             (15, -5)
         );
-        game.set_u8(at::LINK_SWORD_TYPE, 1);
+        game.pack_mut().sword = 1;
         game.hero_mut().sword_step = 10;
         calculate_sword_hit_box(&mut game);
         assert_eq!(
@@ -1706,7 +1705,7 @@ mod tests {
     fn sparkle_writes_representative_cel_and_x_msb() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::LINK_SWORD_TYPE, 2);
+        game.pack_mut().sword = 2;
         game.hero_mut().tool_buttons = 0x80;
         game.hero_mut().sword_step = 2;
         game.hero_mut().x = 0x1f8;
@@ -1736,7 +1735,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.hero_mut().action = 0;
         game.hero_mut().gait = 0;
-        game.set_u8(at::LINK_SWORD_TYPE, 2);
+        game.pack_mut().sword = 2;
         game.hero_mut().tool_buttons = 0x80;
         game.hero_mut().sword_step = 2;
         game.hero_mut().facing = 0;
@@ -1796,7 +1795,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.hero_mut().x = 0x80;
         game.hero_mut().y = 0x70;
-        game.set_u8(at::LINK_SWORD_TYPE, 0xff);
+        game.pack_mut().sword = 0xff;
         main(&mut game, &Hooks);
         let body_pos = (0x190 + kLinkBody_cel_index_0[2] as usize) >> 2;
         assert_eq!(

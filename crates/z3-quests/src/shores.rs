@@ -504,7 +504,7 @@ impl QuestScenes for Scenes {
     ) {
         stage::begin(runner, game, &BEGINNING);
         // The hero can swim.
-        game.set_u8(at::LINK_ITEM_FLIPPERS, 1);
+        game.pack_mut().flippers = 1;
     }
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {

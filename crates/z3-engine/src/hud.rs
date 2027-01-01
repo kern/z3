@@ -212,8 +212,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             value = if value == 0 {
                 0
             } else {
-                self.game
-                    .get_u8(at::LINK_BOTTLE_INFO + usize::from(value - 1))
+                self.game.pack().bottles[usize::from(value - 1)]
             };
         }
         Self::item_box_icon(item - 1, value)
@@ -361,7 +360,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             0x2cf5, 0x2cf5, 0x2cf5, 0x2cf5, 0x2d5b, 0x2d58, 0x2d55, 0x2d63, 0x2d29,
         ];
         self.draw_box(1, 21, 19, 29, 1);
-        let mut flags = self.game.get_u8(at::LINK_ABILITY_FLAGS);
+        let mut flags = self.game.pack().abilities;
         for row in 0..2 {
             for col in 0..3 {
                 if flags & 0x80 != 0 {
@@ -388,15 +387,15 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         ];
         const BOOTS: [[u16; 4]; 2] = [EMPTY_ICON, [0x3429, 0x342a, 0x342b, 0x342c]];
         const FLIPPERS: [[u16; 4]; 2] = [EMPTY_ICON, [0x2c9a, 0x2c9b, 0x2c9d, 0x2c9e]];
-        let gloves = usize::from(self.game.get_u8(at::LINK_ITEM_GLOVES).min(2));
+        let gloves = usize::from(self.game.pack().gloves.min(2));
         self.draw_item_at(hud_xy(8, 27), GLOVES[gloves]);
         self.draw_item_at(
             hud_xy(4, 27),
-            BOOTS[usize::from(self.game.get_u8(at::LINK_ITEM_BOOTS).min(1))],
+            BOOTS[usize::from(self.game.pack().boots.min(1))],
         );
         self.draw_item_at(
             hud_xy(12, 27),
-            FLIPPERS[usize::from(self.game.get_u8(at::LINK_ITEM_FLIPPERS).min(1))],
+            FLIPPERS[usize::from(self.game.pack().flippers.min(1))],
         );
         self.draw_item_at(
             hud_xy(16, 27),
@@ -460,10 +459,10 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             }
             self.draw_item_at(
                 hud_xy(25, 27),
-                HEART_PIECE[usize::from(self.game.get_u8(at::LINK_HEART_PIECES).min(3))],
+                HEART_PIECE[usize::from(self.game.pack().heart_pieces.min(3))],
             );
         }
-        let sword = self.game.get_u8(at::LINK_SWORD_TYPE);
+        let sword = self.game.pack().sword;
         self.draw_item_at(
             hud_xy(22, 23),
             SWORD[if sword == 0xff {
@@ -474,21 +473,15 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         );
         self.draw_item_at(
             hud_xy(25, 23),
-            SHIELD[usize::from(self.game.get_u8(at::LINK_SHIELD_TYPE).min(3))],
+            SHIELD[usize::from(self.game.pack().shield.min(3))],
         );
         self.draw_item_at(
             hud_xy(28, 23),
-            ARMOR[usize::from(self.game.get_u8(at::LINK_ARMOR).min(2))],
+            ARMOR[usize::from(self.game.pack().armor.min(2))],
         );
         if palace != 0xff {
             let shift = palace >> 1;
-            if self
-                .game
-                .get_u16(at::LINK_BIGKEY)
-                .wrapping_shl(u32::from(shift))
-                & 0x8000
-                != 0
-            {
+            if self.game.pack().big_keys.wrapping_shl(u32::from(shift)) & 0x8000 != 0 {
                 let icon = if self.check_palace_item_possession() {
                     [0x354b, 0x354c, 0x354d, 0x354e]
                 } else {
@@ -496,22 +489,10 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
                 };
                 self.draw_item_at(hud_xy(28, 27), icon);
             }
-            if self
-                .game
-                .get_u16(at::LINK_DUNGEON_MAP)
-                .wrapping_shl(u32::from(shift))
-                & 0x8000
-                != 0
-            {
+            if self.game.pack().maps.wrapping_shl(u32::from(shift)) & 0x8000 != 0 {
                 self.draw_item_at(hud_xy(22, 27), [0x28de, 0x28df, 0x28ee, 0x28ef]);
             }
-            if self
-                .game
-                .get_u16(at::LINK_COMPASS)
-                .wrapping_shl(u32::from(shift))
-                & 0x8000
-                != 0
-            {
+            if self.game.pack().compasses.wrapping_shl(u32::from(shift)) & 0x8000 != 0 {
                 self.draw_item_at(hud_xy(25, 27), [0x24bf, 0x64bf, 0x2ccf, 0x6ccf]);
             }
         }
@@ -534,9 +515,9 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         }
         let level = if item == 0 || later_menu_cell(item).is_some() {
             0
-        } else if item == 16 && self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX) != 0 {
-            let slot = usize::from((self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX) - 1).min(3));
-            self.game.get_u8(at::LINK_BOTTLE_INFO + slot)
+        } else if item == 16 && self.game.pack().bottle != 0 {
+            let slot = usize::from((self.game.pack().bottle - 1).min(3));
+            self.game.pack().bottles[slot]
         } else {
             self.item(item)
         };
@@ -552,13 +533,13 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     pub fn draw_bottle_menu(&mut self) {
         self.draw_box(21, 11, 30, 29, 2);
         for i in 0..4 {
-            let kind = usize::from(self.game.get_u8(at::LINK_BOTTLE_INFO + i).min(8));
+            let kind = usize::from(self.game.pack().bottles[i].min(8));
             self.draw_item_at(hud_xy(25, 13 + i * 4), BOTTLE_ICONS[kind]);
         }
-        let selected = self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX);
+        let selected = self.game.pack().bottle;
         if selected != 0 {
             let slot = usize::from((selected - 1).min(3));
-            let kind = usize::from(self.game.get_u8(at::LINK_BOTTLE_INFO + slot).min(8));
+            let kind = usize::from(self.game.pack().bottles[slot].min(8));
             self.draw_item_at(ITEM_POSITIONS[15], BOTTLE_ICONS[kind]);
             if self.game.get_u8(at::TIMER_FOR_FLASHING_CIRCLE) & 0x10 != 0 {
                 self.draw_flashing_circle(hud_xy(25, 13 + slot * 4), 7);
@@ -952,9 +933,9 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.refill(Amount::BombRefill, Amount::Bombs, bombs);
         let arrows = self.game.arrow_limit();
         if self.refill(Amount::ArrowRefill, Amount::Arrows, arrows) {
-            let bow = self.game.get_u8(at::LINK_ITEM_BOW);
+            let bow = self.game.pack().bow;
             if bow != 0 && bow & 1 != 0 {
-                self.game.set_u8(at::LINK_ITEM_BOW, bow + 1);
+                self.game.pack_mut().bow = bow + 1;
                 self.refresh_icon();
             }
         }
@@ -1030,11 +1011,11 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.draw_equipment_box();
         self.draw_selected_y_button_item();
         if self.have_any_items() {
-            let first = (0..4).find(|&i| self.game.get_u8(at::LINK_BOTTLE_INFO + i) != 0);
+            let first = (0..4).find(|&i| self.game.pack().bottles[i] != 0);
             match first {
-                None => self.game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, 0),
-                Some(slot) if self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX) == 0 => {
-                    self.game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, slot as u8 + 1);
+                None => self.game.pack_mut().bottle = 0,
+                Some(slot) if self.game.pack().bottle == 0 => {
+                    self.game.pack_mut().bottle = slot as u8 + 1;
                 }
                 Some(_) => {}
             }
@@ -1182,7 +1163,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             return;
         }
         if item >= 21 {
-            self.game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, item - 21 + 1);
+            self.game.pack_mut().bottle = item - 21 + 1;
         }
         self.game
             .set_u8(at::CURRENT_ITEM_Y, Self::lookup_inventory_item(item));
@@ -1279,7 +1260,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         }
         self.draw_bottle_menu_update();
         if input & (JOY_DOWN | JOY_UP) != 0 {
-            let old = self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX) - 1;
+            let old = self.game.pack().bottle - 1;
             let mut value = old;
             loop {
                 value = if input & JOY_UP != 0 {
@@ -1287,12 +1268,12 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
                 } else {
                     value.wrapping_add(1) & 3
                 };
-                if self.game.get_u8(at::LINK_BOTTLE_INFO + usize::from(value)) != 0 {
+                if self.game.pack().bottles[usize::from(value)] != 0 {
                     break;
                 }
             }
             if old != value {
-                self.game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, value + 1);
+                self.game.pack_mut().bottle = value + 1;
                 self.game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 16);
                 self.game.set_u8(at::SOUND_EFFECT_2, 32);
             }
@@ -1373,7 +1354,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn restore_torch_background(&mut self) {
-        if self.game.get_u8(at::LINK_ITEM_TORCH) == 0
+        if self.game.pack().lamp == 0
             || self.game.get_u8(at::DUNG_WANT_LIGHTS_OUT) == 0
             || self.game.get_u8(at::HDR_DUNGEON_DARK_WITH_LANTERN) != 0
             || self.game.get_u8(at::DUNG_NUM_LIT_TORCHES) != 0
@@ -1388,7 +1369,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
 
     pub fn rebuild_indoor(&mut self) {
         self.game.set_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS, 0);
-        self.game.set_u8(at::LINK_NUM_KEYS, 0xff);
+        self.game.pack_mut().keys = 0xff;
         self.rebuild();
     }
 
@@ -1445,7 +1426,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             [0x3c4d, 0x3c5e, 0x3c5e, 0x3c5e],
             [0x3c4e, 0x3c5e, 0x3c5e, 0x3c5e],
         ];
-        if self.game.get_u8(at::LINK_MAGIC_CONSUMPTION) >= 1 {
+        if self.game.pack().magic_savings >= 1 {
             self.set_tile(hud_xy(2, 0), 0x28f7);
             self.set_tile(hud_xy(3, 0), 0x2851);
             self.set_tile(hud_xy(4, 0), 0x28fa);
@@ -1497,17 +1478,15 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             self.set_tile(hud_xy(8 + x, 0), BACKGROUND[background_offset + x]);
             self.set_tile(hud_xy(8 + x, 1), BACKGROUND[13 + background_offset + x]);
         }
-        let bow = self.game.get_u8(at::LINK_ITEM_BOW);
+        let bow = self.game.pack().bow;
         if bow != 0 {
             let arrows = self.game.amount(Amount::Arrows);
             if bow >= 3 {
                 self.set_tile(hud_xy(15, 0), 0x2486);
                 self.set_tile(hud_xy(16, 0), 0x2487);
-                self.game
-                    .set_u8(at::LINK_ITEM_BOW, if arrows != 0 { 4 } else { 3 });
+                self.game.pack_mut().bow = if arrows != 0 { 4 } else { 3 };
             } else {
-                self.game
-                    .set_u8(at::LINK_ITEM_BOW, if arrows != 0 { 2 } else { 1 });
+                self.game.pack_mut().bow = if arrows != 0 { 2 } else { 1 };
             }
         }
         let yellow = self.feature(FEATURE_SHOW_MAX_YELLOW);
@@ -1728,7 +1707,7 @@ mod tests {
         for ordered in [false, true] {
             let mut memory = GameState::filled_for(quest, 0);
             let mut game = Game::new(&mut memory);
-            game.set_u8(at::LINK_ITEM_BOW, 1);
+            game.pack_mut().bow = 1;
             if ordered {
                 for i in 0..20 {
                     game.set_u8(at::MENU_BLINK + 0x2 + i, i as u8 + 1);
@@ -1769,17 +1748,17 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         let mut runtime = TestRuntime::default();
-        game.set_u16(at::LINK_RUPEES_GOAL, 2);
-        game.set_u8(at::LINK_BOMB_FILLER, 1);
-        game.set_u8(at::LINK_ARROW_FILLER, 1);
+        game.pack_mut().money = 2;
+        game.pack_mut().bomb_refill = 1;
+        game.pack_mut().arrow_refill = 1;
         let mut hud = Hud {
             game: &mut game,
             runtime: &mut runtime,
         };
         hud.refill_logic();
-        assert_eq!(hud.game.get_u16(at::LINK_RUPEES_ACTUAL), 1);
-        assert_eq!(hud.game.get_u8(at::LINK_ITEM_BOMBS), 1);
-        assert_eq!(hud.game.get_u8(at::LINK_NUM_ARROWS), 1);
+        assert_eq!(hud.game.pack().shown_money, 1);
+        assert_eq!(hud.game.pack().bombs, 1);
+        assert_eq!(hud.game.pack().arrows, 1);
         assert_eq!(hud.game.get_u8(at::SOUND_EFFECT_1), 41);
     }
 
@@ -1788,11 +1767,11 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         let mut runtime = TestRuntime::default();
-        game.set_u8(at::LINK_MAGIC_POWER, 8);
-        game.set_u8(at::LINK_HEALTH_CAPACITY, 24);
-        game.set_u8(at::LINK_HEALTH_CURRENT, 12);
-        game.set_u16(at::LINK_RUPEES_ACTUAL, 123);
-        game.set_u8(at::LINK_NUM_KEYS, 0xff);
+        game.pack_mut().magic = 8;
+        game.pack_mut().max_health = 24;
+        game.pack_mut().health = 12;
+        game.pack_mut().shown_money = 123;
+        game.pack_mut().keys = 0xff;
         let mut hud = Hud {
             game: &mut game,
             runtime: &mut runtime,
@@ -1809,9 +1788,9 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         let mut runtime = TestRuntime::default();
-        game.set_u8(at::LINK_BOTTLE_INFO, 3);
-        game.set_u8(at::LINK_BOTTLE_INFO + 1, 6);
-        game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, 2);
+        game.pack_mut().bottles[0] = 3;
+        game.pack_mut().bottles[1] = 6;
+        game.pack_mut().bottle = 2;
         game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 0x10);
         game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 17);
         let mut hud = Hud {
@@ -1838,7 +1817,7 @@ mod tests {
         game.bytes_at_mut(at::ENHANCED_FEATURES, 4)
             .copy_from_slice(&FEATURE_SWITCH_LR.to_le_bytes());
         game.set_u8(at::HUD_CUR_ITEM, 1);
-        game.set_u8(at::LINK_ITEM_BOW, 1);
+        game.pack_mut().bow = 1;
         game.set_u8(at::LINK_ITEM_BOW + 2, 1);
         game.set_u8(at::BUTTONS_PRESSED_2, JOY_R);
         let mut hud = Hud {

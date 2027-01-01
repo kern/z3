@@ -931,7 +931,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .set_sprite_graphics(k, GRAPHICS[usize::from((subtype >> 1) & 3)]);
         }
         let kind = self.game.sprite(k).kind();
-        if kind != 0x3e || self.game.get_u8(at::LINK_ITEM_GLOVES) >= 1 {
+        if kind != 0x3e || self.game.pack().gloves >= 1 {
             self.return_if_lifted_permissive(k);
         }
         if self.game.sprite(k).state() != 9 {

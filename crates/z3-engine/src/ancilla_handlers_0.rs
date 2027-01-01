@@ -666,7 +666,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             1,
         ];
         let mut damage = DAMAGE[usize::from(kind)];
-        if damage == 6 && self.game.get_u8(at::LINK_ITEM_BOW) >= 3 {
+        if damage == 6 && self.game.pack().bow >= 3 {
             if self.game.character_rules(sprite).held_by_best_arrows {
                 self.game.set_u8(at::SPRITE_DELAY_AUX4 + sprite, 32);
             }
@@ -1391,7 +1391,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_height(k, 0);
         self.set_state_l(k, self.sprite_count(k));
         self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 1);
-        let boomerang = self.game.get_u8(at::LINK_ITEM_BOOMERANG).wrapping_sub(1);
+        let boomerang = self.game.pack().boomerang.wrapping_sub(1);
         self.set_state_g(k, boomerang);
         self.set_step(k, STEP[usize::from(boomerang)]);
         self.set_arr3(k, ARR3[usize::from(boomerang)]);
@@ -1878,7 +1878,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn add_victory_spin(&mut self) -> Option<usize> {
-        if self.game.get_u8(at::LINK_SWORD_TYPE).wrapping_add(1) & 0xfe == 0 {
+        if self.game.pack().sword.wrapping_add(1) & 0xfe == 0 {
             return None;
         }
         let k = self.add_ancilla(0x3b, 0)?;
@@ -2146,7 +2146,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_x_velocity(k, X_VEL[direction] as u8);
                 self.set_y_velocity(k, Y_VEL[direction] as u8);
             } else {
-                direction += usize::from(self.game.get_u8(at::LINK_SWORD_TYPE).wrapping_sub(2)) * 4;
+                direction += usize::from(self.game.pack().sword.wrapping_sub(2)) * 4;
                 self.set_x_velocity(k, X_VEL2[direction] as u8);
                 self.set_y_velocity(k, Y_VEL2[direction] as u8);
             }
@@ -2713,7 +2713,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.runtime.sprite_create_deflected_arrow(self.game, k);
                 return false;
             }
-            if self.game.get_u8(at::LINK_ITEM_BOW) < 3 {
+            if self.game.pack().bow < 3 {
                 self.runtime.sprite_create_deflected_arrow(self.game, k);
             } else {
                 return_value = false;
@@ -3482,11 +3482,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         frame *= 2;
         let original = self.current_cel_index();
         let mut index = original;
-        let palette = if self.game.get_u8(at::LINK_ITEM_BOW) & 4 != 0 {
-            2
-        } else {
-            4
-        };
+        let palette = if self.game.pack().bow & 4 != 0 { 2 } else { 4 };
         for i in 0..2 {
             let t = frame + i;
             if CHAR[t] != 0xff {
@@ -3527,9 +3523,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         self.move_y(k);
         self.move_x(k);
-        if self.game.get_u8(at::LINK_ITEM_BOW) & 4 != 0
-            && self.game.get_u8(at::FRAME_COUNTER) & 1 == 0
-        {
+        if self.game.pack().bow & 4 != 0 && self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
             self.add_silver_arrow_sparkle(k);
         }
         self.set_state_s(k, 0xff);
@@ -4621,7 +4615,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_aux_timer(k, timer);
             if timer == 0 {
                 self.set_aux_timer(k, 1);
-                let cost = MAGIC[usize::from(self.game.get_u8(at::LINK_MAGIC_CONSUMPTION))];
+                let cost = MAGIC[usize::from(self.game.pack().magic_savings)];
                 let remaining = self.game.magic_after(cost);
                 let Some(remaining) = remaining.filter(|_| self.game.amount(Amount::Magic) != 0)
                 else {
@@ -4923,7 +4917,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.item_receipt_add_rupees(k);
         }
         self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
-        if item == 0x17 && self.game.get_u8(at::LINK_HEART_PIECES) == 0 {
+        if item == 0x17 && self.game.pack().heart_pieces == 0 {
             self.runtime.receive_item(self.game, 0x26);
             self.clear(k);
             self.game.set_u8(at::FLAG_UNK1, 0);
@@ -5693,7 +5687,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.hero_mut().recoil = 1;
         self.game.hero_mut().blinks_for = 58;
         if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0 {
-            self.game.hero_mut().damage = DAMAGE[usize::from(self.game.get_u8(at::LINK_ARMOR))];
+            self.game.hero_mut().damage = DAMAGE[usize::from(self.game.pack().armor)];
         }
     }
 
@@ -8636,7 +8630,7 @@ mod tests {
             ctx.game
                 .bytes_mut()
                 .set_quest(crate::quest::ActiveQuest::new(&Held));
-            ctx.game.set_u8(at::LINK_ITEM_BOW, 3);
+            ctx.game.pack_mut().bow = 3;
             ctx.game.set_u8(at::SPRITE_TYPE + 6, 0xd7);
             ctx.check_damage_to_sprite_aggressive(6, 0);
             assert_eq!(ctx.game.get_u8(at::SPRITE_DELAY_AUX4 + 6), 32);
@@ -8700,7 +8694,7 @@ mod tests {
         fixture(|ctx| {
             ctx.game.hero_mut().x = 0x180;
             ctx.game.hero_mut().y = 0x190;
-            ctx.game.set_u8(at::LINK_ITEM_BOOMERANG, 1);
+            ctx.game.pack_mut().boomerang = 1;
             ctx.game.hero_mut().facing = 0;
             assert_eq!(ctx.add_boomerang(5, 4), 0xff);
             assert_eq!(ctx.get_x(4), 0x176);

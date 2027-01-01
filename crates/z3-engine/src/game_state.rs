@@ -16,6 +16,7 @@ use crate::groups::CharacterGroup;
 use crate::hero::Hero;
 use crate::land::Lands;
 use crate::numbers::LargeAmounts;
+use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
 use crate::saves::Saves;
@@ -27,6 +28,7 @@ use crate::worlds::Worlds;
 pub struct GameState {
     memory: Memory,
     pub(crate) hero: Hero,
+    pub(crate) pack: Pack,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -53,6 +55,7 @@ impl PartialEq for GameState {
     fn eq(&self, other: &Self) -> bool {
         self.memory == other.memory
             && self.hero == other.hero
+            && self.pack == other.pack
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -96,6 +99,7 @@ impl GameState {
         let mut state = Self {
             memory,
             hero: Hero::default(),
+            pack: Pack::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -175,17 +179,24 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 4] = [&self.hero, &self.garnish, &*self.quest_state, &self.world];
+        let owners: [&dyn Stored; 5] = [
+            &self.hero,
+            &self.pack,
+            &self.garnish,
+            &*self.quest_state,
+            &self.world,
+        ];
         owners
             .into_iter()
             .enumerate()
-            .filter_map(|(index, owner)| (index == 0 || !self.is_flat()).then_some(owner))
+            .filter_map(|(index, owner)| (index < 2 || !self.is_flat()).then_some(owner))
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
         let flat = self.is_flat();
-        let owners: [&mut dyn Stored; 4] = [
+        let owners: [&mut dyn Stored; 5] = [
             &mut self.hero,
+            &mut self.pack,
             &mut self.garnish,
             &mut *self.quest_state,
             &mut self.world,
@@ -193,7 +204,7 @@ impl GameState {
         let owners = owners.into_iter().enumerate();
         (
             &mut self.memory,
-            owners.filter_map(move |(index, owner)| (index == 0 || !flat).then_some(owner)),
+            owners.filter_map(move |(index, owner)| (index < 2 || !flat).then_some(owner)),
         )
     }
 
@@ -204,6 +215,16 @@ impl GameState {
 
     pub fn hero_mut(&mut self) -> &mut Hero {
         &mut self.hero
+    }
+
+    /// What the hero owns.
+    #[must_use]
+    pub fn pack(&self) -> &Pack {
+        &self.pack
+    }
+
+    pub fn pack_mut(&mut self) -> &mut Pack {
+        &mut self.pack
     }
 
     #[must_use]

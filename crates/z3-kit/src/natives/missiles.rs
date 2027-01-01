@@ -150,7 +150,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if self.game.hero().looks_like_bunny | self.game.hero().untouchable != 0
             || self.game.hero().carries & 0x80 != 0
-            || self.game.get_u8(at::LINK_SHIELD_TYPE) < 2
+            || self.game.pack().shield < 2
             || self.game.hero().layer != self.game.sprite(slot).floor()
         {
             return;

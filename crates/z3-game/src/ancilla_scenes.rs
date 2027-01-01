@@ -390,10 +390,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             self.set_y(k, scroll.wrapping_add(0x49));
             if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
                 let palace = usize::from(self.game.get_u8(at::CUR_PALACE_INDEX_X2) >> 1);
-                self.game.set_u8(
-                    at::LINK_HAS_CRYSTALS,
-                    self.game.get_u8(at::LINK_HAS_CRYSTALS) | CRYSTAL_BITS[palace],
-                );
+                self.game.pack_mut().crystals |= CRYSTAL_BITS[palace];
                 self.game.set_u8(at::SUBMODULE_INDEX, 0x18);
                 self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
                 for offset in 0x40..0x100 {
@@ -418,7 +415,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
     /// Exact port of `AncillaAdd_GTCutscene`.
     fn add_ganons_tower_cutscene(&mut self) -> Option<usize> {
         if ((self.game.hero().carries & 0x80) | self.game.hero().recoil) != 0
-            || self.game.get_u8(at::LINK_HAS_CRYSTALS) & 0x7f != 0x7f
+            || self.game.pack().crystals & 0x7f != 0x7f
             || self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x43) & 0x20 != 0
         {
             return None;
@@ -626,7 +623,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         if (x as i16) >= 0 && x >= 248 {
             self.clear(k);
             self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::LINK_ITEM_FLUTE, 3);
+            self.game.pack_mut().flute = 3;
         }
     }
 
@@ -1266,7 +1263,7 @@ mod tests {
     #[test]
     fn ganons_tower_constructor_clears_agahnim_and_sets_seal_state() {
         fixture(|ctx| {
-            ctx.game.set_u8(at::LINK_HAS_CRYSTALS, 0x7f);
+            ctx.game.pack_mut().crystals = 0x7f;
             ctx.game.set_u8(at::SPRITE_TYPE + 6, 0x37);
             ctx.game.set_u8(at::SPRITE_STATE + 6, 9);
             ctx.game.hero_mut().x = 0x1234;

@@ -401,7 +401,7 @@ pub fn dungeon_run_victory_spin<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if r.hero().action != 0 {
         return;
     }
-    if r.get_u8(at::LINK_SWORD_TYPE).wrapping_add(1) & 0xfe != 0 {
+    if r.pack().sword.wrapping_add(1) & 0xfe != 0 {
         r.set_u8(at::SOUND_EFFECT_1, 0x2c);
     }
     r.hero_mut().holds_sword_up = 1;
@@ -506,10 +506,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
     }
 
     if matches!(j, 0x4b | 0x1e) {
-        r.set_u8(
-            at::LINK_ABILITY_FLAGS,
-            r.get_u8(at::LINK_ABILITY_FLAGS) | if j == 0x4b { 4 } else { 2 },
-        );
+        r.pack_mut().abilities = r.pack().abilities | if j == 0x4b { 4 } else { 2 };
     }
     if matches!(j, 0x1b | 0x1c) {
         hooks.call(r, MiscCall::PaletteUpdateGloves);
@@ -908,14 +905,14 @@ mod tests {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
         item_receipt_give_bottled_item(&mut r, 0x2b);
-        assert_eq!(r.get_u8(at::LINK_BOTTLE_INFO), 3);
+        assert_eq!(r.pack().bottles[0], 3);
         r.set_u8(at::LINK_RECEIVEITEM_INDEX, 0x24);
-        r.set_u8(at::LINK_NUM_KEYS, 98);
+        r.pack_mut().keys = 98;
         r.hero_mut().x = 0x120;
         r.hero_mut().y = 0x220;
         let mut hooks = Hooks::default();
         ancilla_add_item_receipt(&mut r, &mut hooks, 0x22, 4, 0);
-        assert_eq!(r.get_u8(at::LINK_NUM_KEYS), 99);
+        assert_eq!(r.pack().keys, 99);
         assert_eq!(hooks.xy, Some((0, 0x12a, 0x212)));
         assert!(hooks.calls.contains(&MiscCall::RefreshIcon));
     }

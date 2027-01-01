@@ -1207,7 +1207,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.body().sprite_nullify_hookshot_drag();
         self.runtime.sprite_repel_dash(self.game);
         if self.game.get_u8(at::FOLLOWER_INDICATOR) != 1
-            || self.game.get_u8(at::LINK_ITEM_TORCH) == 0
+            || self.game.pack().lamp == 0
             || self.game.hero().is_running != 0
             || self.game.sprite(slot).scratch_g() == 0x90
             || (self.game.hero().speed_x.cast_unsigned().wrapping_sub(24) as i8) < 0
@@ -1303,10 +1303,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if self.mind().hears_yes() {
             let bottle = self.runtime.sprite_find_empty_bottle(self.game);
             if bottle >= 0 {
-                self.game.set_u8(
-                    at::LINK_BOTTLE_INFO + bottle as usize,
-                    7_u8.wrapping_add(self.game.sprite(slot).head_direction()),
-                );
+                self.game.pack_mut().bottles[bottle as usize] =
+                    7_u8.wrapping_add(self.game.sprite(slot).head_direction());
                 self.runtime.hud_refresh_icon(self.game);
                 self.game.set_sprite_state(slot, 0);
                 return;
@@ -1432,11 +1430,11 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) != 3 {
             self.game
                 .set_sprite_x_low(slot, self.game.sprite(slot).x_low().wrapping_add(8));
-            if self.game.get_u8(at::LINK_ITEM_BOMBOS_MEDALLION) != 0 {
+            if self.game.pack().bombos != 0 {
                 self.game.set_sprite_graphics(slot, 4);
                 self.game.set_sprite_ai_state(slot, 3);
             }
-        } else if self.game.get_u8(at::LINK_ITEM_ETHER_MEDALLION) != 0 {
+        } else if self.game.pack().ether != 0 {
             self.game.set_sprite_graphics(slot, 4);
             self.game.set_sprite_ai_state(slot, 3);
         }
@@ -1559,8 +1557,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 
     pub fn sprite_65_archery_game(&mut self, slot: usize) {
         if self.game.limits().is_none() {
-            self.game
-                .set_u8(at::LINK_NUM_ARROWS, self.game.sprite(slot).subtype());
+            self.game.pack_mut().arrows = self.game.sprite(slot).subtype();
         }
         if self.game.sprite(slot).scratch_a() == 0 {
             self.archery_game_host(slot);
@@ -1787,7 +1784,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                     || !self.body().sprite_check_damage_to_link_same_layer(slot)
                     || self.game.hero().facing != 2
                     || self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 == 0
-                    || self.game.get_u8(at::LINK_WHICH_PENDANTS) & 7 != 7
+                    || self.game.pack().pendants & 7 != 7
                 {
                     return;
                 }
@@ -4863,7 +4860,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         self.game.set_sprite_z(spawned, 0);
         let is_arrow = u8::from(self.game.sprite(slot).kind() >= 0x48);
         self.game.set_sprite_scratch_a(spawned, is_arrow);
-        if is_arrow != 0 && self.game.get_u8(at::LINK_SHIELD_TYPE) == 0 {
+        if is_arrow != 0 && self.game.pack().shield == 0 {
             self.game
                 .set_sprite_flags5(spawned, self.game.sprite(spawned).flags5() & !0x20);
         }
@@ -5570,7 +5567,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn priest_chillin(&mut self, slot: usize) {
         let direction = self.body().sprite_direction_to_face_link(slot).0 ^ 3;
         self.game.set_sprite_head_direction(slot, direction);
-        let message_id = if self.game.get_u8(at::LINK_WHICH_PENDANTS) & 7 == 7 {
+        let message_id = if self.game.pack().pendants & 7 == 7 {
             0x1a
         } else if self.game.story().map_marker >= 3 {
             0x19
@@ -6555,7 +6552,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     pub fn zelda_at_sanctuary(&mut self, slot: usize) {
         let direction = self.body().sprite_direction_to_face_link(slot).0 ^ 3;
         self.game.set_sprite_head_direction(slot, direction);
-        let message_id = if self.game.get_u8(at::LINK_WHICH_PENDANTS) & 7 == 7 {
+        let message_id = if self.game.pack().pendants & 7 == 7 {
             0x27
         } else if self.game.story().map_marker >= 3 {
             0x26
@@ -6571,7 +6568,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn sprite_prep_mushroom(&mut self, slot: usize) {
-        if self.game.get_u8(at::LINK_ITEM_MUSHROOM) >= 2 {
+        if self.game.pack().mushroom >= 2 {
             self.game.set_sprite_state(slot, 0);
         } else {
             self.game.set_sprite_graphics(slot, 0);
@@ -6744,8 +6741,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         {
             return;
         }
-        let pieces = self.game.get_u8(at::LINK_HEART_PIECES).wrapping_add(1) & 3;
-        self.game.set_u8(at::LINK_HEART_PIECES, pieces);
+        let pieces = self.game.pack().heart_pieces.wrapping_add(1) & 3;
+        self.game.pack_mut().heart_pieces = pieces;
         if pieces == 0 {
             self.runtime.link_cancel_dash(self.game);
             self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
@@ -6781,13 +6778,13 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let message = if self.game.story().events & 0x20 == 0 {
             self.game.story_mut().events = self.game.story().events | 0x20;
             0x125
-        } else if self.game.get_u8(at::LINK_SWORD_TYPE) >= 2 {
+        } else if self.game.pack().sword >= 2 {
             0x128
-        } else if self.game.get_u8(at::LINK_WHICH_PENDANTS) & 7 == 7 {
+        } else if self.game.pack().pendants & 7 == 7 {
             0x126
-        } else if self.game.get_u8(at::LINK_WHICH_PENDANTS) & 2 != 0 {
+        } else if self.game.pack().pendants & 2 != 0 {
             0x129
-        } else if self.game.get_u8(at::LINK_ITEM_BOOK_OF_MUDORA) != 0 {
+        } else if self.game.pack().book != 0 {
             0x127
         } else {
             self.game.story_mut().events = self.game.story().events | 0x20;
@@ -6821,10 +6818,10 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn sasha_idle(&mut self, slot: usize) {
-        let pendants = self.game.get_u8(at::LINK_WHICH_PENDANTS);
+        let pendants = self.game.pack().pendants;
         if pendants & 4 == 0 {
             self.mind().asks(slot, 0x32);
-        } else if self.game.get_u8(at::LINK_ITEM_BOOTS) == 0 {
+        } else if self.game.pack().boots == 0 {
             let message = if self.game.story().map_marker >= 3 {
                 0x38
             } else {
@@ -6834,11 +6831,11 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
                 self.game.set_sprite_ai_state(slot, 2);
             }
         } else {
-            let message = if self.game.get_u8(at::LINK_ITEM_ICE_ROD) == 0 {
+            let message = if self.game.pack().ice_rod == 0 {
                 0x37
             } else if pendants & 7 != 7 {
                 0x34
-            } else if self.game.get_u8(at::LINK_SWORD_TYPE) < 2 {
+            } else if self.game.pack().sword < 2 {
                 0x30
             } else {
                 0x31
@@ -6994,8 +6991,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             self.game.get_u16(at::CUR_SPRITE_Y).wrapping_add(16) < self.game.hero().y
         };
         if too_high
-            || (self.game.get_u8(at::BUTTONS_PRESSED) & 0x80 != 0
-                && self.game.get_u8(at::LINK_SWORD_TYPE) == 2)
+            || (self.game.get_u8(at::BUTTONS_PRESSED) & 0x80 != 0 && self.game.pack().sword == 2)
         {
             return;
         }
@@ -7009,7 +7005,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             self.game.hero_mut().action_step = 0;
             self.game.hero_mut().item_pose = 32;
             self.game.set_u8(at::SOUND_EFFECT_1, 0);
-            let sword = self.game.get_u8(at::LINK_SWORD_TYPE);
+            let sword = self.game.pack().sword;
             if sword as i8 >= 0 && sword >= 2 {
                 self.game
                     .set_sprite_ai_state(slot, self.game.sprite(slot).ai_state().wrapping_add(1));
@@ -7073,7 +7069,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
 
     pub fn magic_shop_assistant_spawn_powder(&mut self, slot: usize) {
         if self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) == 0
-            || self.game.get_u8(at::LINK_ITEM_MUSHROOM) == 2
+            || self.game.pack().mushroom == 2
             || self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) & 0x80 == 0
         {
             return;
@@ -7315,10 +7311,10 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn potion_cauldron_check_bottles(&self) -> bool {
-        (self.game.get_u8(at::LINK_BOTTLE_INFO)
-            | self.game.get_u8(at::LINK_BOTTLE_INFO + 1)
-            | self.game.get_u8(at::LINK_BOTTLE_INFO + 2)
-            | self.game.get_u8(at::LINK_BOTTLE_INFO + 3))
+        (self.game.pack().bottles[0]
+            | self.game.pack().bottles[1]
+            | self.game.pack().bottles[2]
+            | self.game.pack().bottles[3])
             >= 2
     }
 
@@ -7337,7 +7333,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         }
         self.game
             .set_sprite_graphics(slot, self.game.get_u8(at::FRAME_COUNTER) >> 5 & 1);
-        let has_filled_bottle = (0..4).any(|i| self.game.get_u8(at::LINK_BOTTLE_INFO + i) >= 2);
+        let has_filled_bottle = (0..4).any(|i| self.game.pack().bottles[i] >= 2);
         let message =
             if has_filled_bottle || self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) == 0 {
                 0x4e
@@ -7473,7 +7469,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             return;
         }
         self.body().sprite_behave_as_barrier(slot);
-        let message = if self.game.get_u8(at::LINK_ITEM_FLIPPERS) != 0 {
+        let message = if self.game.pack().flippers != 0 {
             0x183
         } else {
             0x182
@@ -7507,7 +7503,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if self.body().sprite_return_if_inactive(slot) {
             return;
         }
-        let says = match self.game.get_u8(at::LINK_ITEM_MUSHROOM) {
+        let says = match self.game.pack().mushroom {
             0 if self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) & 0x80 != 0 => Some(0x4b),
             1 => (self.game.get_u8(at::BUTTONS_HELD) & 0x40 == 0).then_some(0x4c),
             _ => Some(0x4a),
@@ -7520,7 +7516,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
     }
 
     pub fn witch_accept_shroom(&mut self, slot: usize) {
-        self.game.set_u8(at::LINK_ITEM_MUSHROOM, 0);
+        self.game.pack_mut().mushroom = 0;
         self.game.set_u16(
             at::SAVE_DUNG_INFO + 0x109 * 2,
             self.game.get_u16(at::SAVE_DUNG_INFO + 0x109 * 2) | 0x80,
@@ -7740,7 +7736,7 @@ mod tests {
         game.set_sprite_ai_state(3, 5);
         game.set_sprite_scratch_a(3, 6);
         game.set_sprite_graphics(3, 9);
-        game.set_u16(at::LINK_RUPEES_GOAL, 25);
+        game.pack_mut().money = 25;
         let mut bank = SpriteMainBank0 {
             game: &mut game,
             runtime: &mut hooks,
@@ -7751,9 +7747,9 @@ mod tests {
         assert_eq!(bank.game.sprite(3).graphics(), 0);
         assert_eq!(bank.game.sprite(3).ai_state(), 6);
         bank.fortune_teller_light_or_dark_world(3, false);
-        assert_eq!(bank.game.get_u16(at::LINK_RUPEES_GOAL), 0xfffb);
+        assert_eq!(bank.game.pack().money, 0xfffb);
         assert_eq!(bank.game.sprite(3).ai_state(), 7);
-        assert_eq!(bank.game.get_u8(at::LINK_HEARTS_FILLER), 160);
+        assert_eq!(bank.game.pack().health_refill, 160);
         assert_eq!(bank.game.get_u16(at::DIALOGUE_MESSAGE_INDEX), 0xf4);
     }
 
@@ -7873,7 +7869,7 @@ mod tests {
         game.set_u8(at::OVERWORLD_SCREEN_INDEX, 2);
         game.set_sprite_x_low(4, 0xfc);
         game.set_sprite_x_high(4, 0x55);
-        game.set_u8(at::LINK_ITEM_BOMBOS_MEDALLION, 1);
+        game.pack_mut().bombos = 1;
         let mut bank = SpriteMainBank0 {
             game: &mut game,
             runtime: &mut hooks,
@@ -8001,10 +7997,10 @@ mod tests {
         let mut hooks = Hooks::default();
         let mut game = Game::new(&mut bytes);
         game.set_sprite_state(1, 9);
-        game.set_u8(at::LINK_BOTTLE_INFO + 3, 2);
+        game.pack_mut().bottles[3] = 2;
         game.set_sprite_ai_state(1, 3);
         game.set_sprite_death_action(1, 1);
-        game.set_u8(at::LINK_NUM_KEYS, 0xff);
+        game.pack_mut().keys = 0xff;
         game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0x0010);
         let mut bank = SpriteMainBank0 {
             game: &mut game,
@@ -8012,7 +8008,7 @@ mod tests {
         };
         assert!(bank.potion_cauldron_check_bottles());
         bank.sprite_bonk_key(1);
-        assert_eq!(bank.game.get_u8(at::LINK_NUM_KEYS), 0);
+        assert_eq!(bank.game.pack().keys, 0);
         assert_eq!(bank.game.sprite(1).state(), 0);
         assert_eq!(bank.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS), 0x2010);
     }

@@ -98,7 +98,7 @@ fn kill_agahnim_func7<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if r.get_u8(at::SUBMODULE_INDEX) == 0 {
         r.set_u8(at::OVERWORLD_MAP_STATE, 0);
         r.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
-        if r.get_u8(at::LINK_ITEM_MOON_PEARL) == 0 {
+        if r.pack().moon_pearl == 0 {
             r.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x36);
             main_show_text_message(r);
             r.set_u8(at::SOUND_EFFECT_AMBIENT, 0);
@@ -136,11 +136,7 @@ fn kill_agahnim_func12<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.set_u8(at::FRONT_SCROLL_Y, 0);
     r.set_u8(
         at::MUSIC_CONTROL,
-        if r.get_u8(at::LINK_ITEM_MOON_PEARL) != 0 {
-            9
-        } else {
-            4
-        },
+        if r.pack().moon_pearl != 0 { 9 } else { 4 },
     );
     r.story_mut().map_marker = 6;
 }

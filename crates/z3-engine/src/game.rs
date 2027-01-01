@@ -4,7 +4,7 @@ use crate::ancilla_state::{AncillaMut, AncillaRef};
 use crate::fields as at;
 use crate::game_state::GameState;
 use crate::hero::Hero;
-use crate::player_state::{PlayerMut, PlayerRef};
+use crate::pack::Pack;
 
 pub struct Game<'a> {
     bytes: &'a mut GameState,
@@ -37,18 +37,6 @@ impl<'a> Game<'a> {
         self.bytes.quest()
     }
 
-    /// Borrows the named player fields directly from the live state.
-    #[must_use]
-    pub fn player(&self) -> PlayerRef<'_> {
-        PlayerRef::new(self.bytes)
-    }
-
-    /// Exclusively borrows the named player fields without copying state.
-    #[must_use]
-    pub fn player_mut(&mut self) -> PlayerMut<'_> {
-        PlayerMut::new(self.bytes)
-    }
-
     #[must_use]
     pub fn hero(&self) -> &Hero {
         self.bytes.hero()
@@ -56,6 +44,16 @@ impl<'a> Game<'a> {
 
     pub fn hero_mut(&mut self) -> &mut Hero {
         self.bytes.hero_mut()
+    }
+
+    /// What the hero owns.
+    #[must_use]
+    pub fn pack(&self) -> &Pack {
+        self.bytes.pack()
+    }
+
+    pub fn pack_mut(&mut self) -> &mut Pack {
+        self.bytes.pack_mut()
     }
 
     /// Borrows an effect slot without copying it.

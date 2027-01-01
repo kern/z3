@@ -3266,7 +3266,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn catfish_big_fish(&mut self, k: usize) {
         self.great_catfish_draw(k);
-        let has_given = self.game.get_u8(at::LINK_ITEM_QUAKE_MEDALLION) != 0;
+        let has_given = self.game.pack().quake != 0;
         self.mind()
             .great_fish(k, [0x12a, 0x12b], has_given, &mut |mind, k, what| {
                 let mut bank = SpriteMainBank2a::of(mind);

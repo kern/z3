@@ -1291,7 +1291,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let tiles = Self::dungeon_room_quadrants(
                 info as u8,
                 room_flags,
-                self.game.get_u16(at::LINK_DUNGEON_MAP) & mask != 0,
+                self.game.pack().maps & mask != 0,
             );
             let address = at::TILE_STAGING + offset * 2;
             self.game.set_u16(address, tiles[0]);
@@ -3163,7 +3163,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .get_u16(at::SAVE_DUNG_INFO + usize::from(self.dungeon_facts().boss_room) * 2)
             & 0x800
             != 0
-            || self.game.get_u16(at::LINK_COMPASS) & UPPER_BITMASKS[palace] == 0
+            || self.game.pack().compasses & UPPER_BITMASKS[palace] == 0
             || self.dungeon_facts().boss_floor < 0
         {
             return sprite;
@@ -3367,7 +3367,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.hero_mut().bunny_for = 0;
         let pan = self.runtime.calculate_link_sfx_pan(self.game);
         self.game.set_u8(at::SOUND_EFFECT_1, 0x27 | pan);
-        if (0..4).any(|i| self.game.get_u8(at::LINK_BOTTLE_INFO + i) == 6) {
+        if (0..4).any(|i| self.game.pack().bottles[i] == 6) {
             return;
         }
         self.game.set_u16(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS, 0);

@@ -415,7 +415,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
     }
     pub fn check_ability_to_swim(&mut self) {
-        if self.game.hero().looks_like_bunny == 0 && self.game.player().flippers() != 0 {
+        if self.game.hero().looks_like_bunny == 0 && self.game.pack().flippers != 0 {
             return;
         }
         if self.game.hero_keeps_shape() {
@@ -779,8 +779,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             return;
         }
         self.game.hero_mut().tool_buttons &= !0x40;
-        let index = usize::from(self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX).wrapping_sub(1));
-        let contents = self.game.get_u8(at::LINK_BOTTLE_INFO + index);
+        let index = usize::from(self.game.pack().bottle.wrapping_sub(1));
+        let contents = self.game.pack().bottles[index];
         if contents == 0 {
             return;
         }
@@ -793,7 +793,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             4 if full_of_magic => true,
             5 if healthy && full_of_magic => true,
             3..=5 => {
-                self.game.set_u8(at::LINK_BOTTLE_INFO + index, 2);
+                self.game.pack_mut().bottles[index] = 2;
                 self.game.hero_mut().item_in_hand = 0;
                 self.game.set_u8(
                     at::SUBMODULE_INDEX,
@@ -817,7 +817,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 if !self.runtime.release_fairy(self.game) {
                     true
                 } else {
-                    self.game.set_u8(at::LINK_BOTTLE_INFO + index, 2);
+                    self.game.pack_mut().bottles[index] = 2;
                     self.runtime.hud_rebuild(self.game);
                     false
                 }
@@ -826,7 +826,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 if !self.runtime.release_bee_from_bottle(self.game, index) {
                     true
                 } else {
-                    self.game.set_u8(at::LINK_BOTTLE_INFO + index, 2);
+                    self.game.pack_mut().bottles[index] = 2;
                     self.runtime.hud_rebuild(self.game);
                     false
                 }
@@ -842,7 +842,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0 || !self.check_y_button_press() {
             return;
         }
-        if self.game.get_u8(at::LINK_ITEM_TORCH) != 0 && self.link_check_magic_cost(6) {
+        if self.game.pack().lamp != 0 && self.link_check_magic_cost(6) {
             self.runtime.ancilla_add_magic_powder(self.game, 0x1a, 0);
             self.runtime.dungeon_light_torch(self.game);
             self.runtime.ancilla_add_lamp_flame(self.game, 0x2f, 2)
@@ -874,7 +874,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if self.game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0 || !self.check_y_button_press() {
                 return;
             }
-            if self.game.get_u8(at::LINK_ITEM_MUSHROOM) != 2 {
+            if self.game.pack().mushroom != 2 {
                 self.runtime.ancilla_sfx2_near(self.game, 60);
                 self.link_item_powder_finish();
                 return;
@@ -947,7 +947,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
         }
-        if self.game.get_u8(at::LINK_ITEM_FLUTE) == 2 {
+        if self.game.pack().flute == 2 {
             let y = self.game.hero().y;
             let x = self.game.hero().x;
             let screen = self.game.get_u16(at::OVERWORLD_SCREEN_INDEX);
@@ -1197,7 +1197,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             return;
         }
         if bit_sum4(self.game.get_u8(at::TILEDETECT_DEEPWATER)) >= 2 {
-            if self.game.player().flippers() != 0 {
+            if self.game.pack().flippers != 0 {
                 self.game.hero_mut().in_deep_water = 1;
                 self.game.hero_mut().carried_direction = self.game.hero().last_direction;
                 self.link_reset_swimming_state();
@@ -1519,7 +1519,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0
             || self.game.get_u8(at::FLAG_BLOCK_LINK_MENU) != 0
             || self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 != 0
-            || self.game.player().sword().wrapping_add(1) & !1 == 0
+            || self.game.pack().sword.wrapping_add(1) & !1 == 0
             || (self.game.get_u8(at::FOLLOWER_DROPPED) != 0
                 && self
                     .game
@@ -1925,7 +1925,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_item_shovel_and_flute(&mut self) {
-        match self.game.get_u8(at::LINK_ITEM_FLUTE) {
+        match self.game.pack().flute {
             1 => self.link_item_shovel(),
             2..=u8::MAX => self.link_item_flute(),
             _ => {}
@@ -2006,7 +2006,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         let old_down = self.game.get_u8(at::BUTTONS_HELD);
         let old_pressed = self.game.get_u8(at::BUTTONS_PRESSED);
-        let old_bottle = self.game.get_u8(at::LINK_ITEM_BOTTLE_INDEX);
+        let old_bottle = self.game.pack().bottle;
         if self.game.hero().item_in_hand | self.game.hero().item_pose == 0
             && old_down & 0x40 == 0
             && let Some((override_item, bottle, pressed)) =
@@ -2014,7 +2014,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         {
             item = override_item;
             if let Some(index) = bottle {
-                self.game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, index);
+                self.game.pack_mut().bottle = index;
             }
             self.game.set_u8(at::BUTTONS_HELD, old_down | 0x40);
             self.game.set_u8(
@@ -2023,9 +2023,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             );
         }
         if item != self.game.get_u8(at::CURRENT_ITEM_ACTIVE) {
-            if self.game.get_u8(at::CURRENT_ITEM_ACTIVE) == 8
-                && self.game.get_u8(at::LINK_ITEM_FLUTE) & 2 != 0
-            {
+            if self.game.get_u8(at::CURRENT_ITEM_ACTIVE) == 8 && self.game.pack().flute & 2 != 0 {
                 self.game.hero_mut().tool_buttons &= !0x40;
             }
             if self.game.get_u8(at::CURRENT_ITEM_ACTIVE) == 19 && self.game.hero().wears_cape != 0 {
@@ -2066,13 +2064,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         self.game.set_u8(at::BUTTONS_HELD, old_down);
         self.game.set_u8(at::BUTTONS_PRESSED, old_pressed);
-        self.game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, old_bottle);
+        self.game.pack_mut().bottle = old_bottle;
     }
     pub fn handle_sword_sfx_and_beam(&mut self) {
         self.game.hero_mut().direction &= !0xf;
         self.game.hero_mut().sword_step = 0;
         self.game.hero_mut().spin_step = 0;
-        let sword = self.game.player().sword();
+        let sword = self.game.pack().sword;
         let healthy_from = self.game.amount(Amount::MaxHealth) - 4;
         // Without any health the original's threshold wraps around.
         if healthy_from >= 0
@@ -2151,7 +2149,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             self.game.hero_mut().swing_delay = SPIN_ATTACK_DELAYS[usize::from(frame)];
             if frame == 5 {
-                let sword = self.game.player().sword();
+                let sword = self.game.pack().sword;
                 if !matches!(sword, 0 | 1 | 0xff) {
                     self.runtime
                         .ancilla_add_sword_swing_sparkle(self.game, 0x26, 4);
@@ -2292,7 +2290,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().swing_delay = 0;
             if !matches!(self.game.hero().gait, 4 | 16) {
                 self.game.hero_mut().gait = 12;
-                if self.game.player().sword().wrapping_add(1) & !1 == 0 {
+                if self.game.pack().sword.wrapping_add(1) & !1 == 0 {
                     return;
                 }
                 if (0..5)
@@ -2328,7 +2326,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if (delay as i8) < 0 {
             let mut frame = self.game.hero().sword_step.wrapping_add(1);
             if frame == 13 {
-                if self.game.player().sword().wrapping_add(1) & !1 != 0
+                if self.game.pack().sword.wrapping_add(1) & !1 != 0
                     && self.game.hero().pushes & 9 != 0
                 {
                     self.runtime.ancilla_add_wall_tap_spark(self.game, 27, 1);
@@ -2412,7 +2410,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             );
         }
         let kind = usize::from(self.game.get_u8(at::INTERACTING_WITH_LIFTABLE_TILE_X1));
-        if REQUIRED_GLOVES[kind] <= self.game.player().gloves() {
+        if REQUIRED_GLOVES[kind] <= self.game.pack().gloves {
             action = 1;
         }
         if self.game.get_u16(at::TILEDETECT_CHEST) & 1 != 0 {
@@ -2640,7 +2638,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     }
                 }
             }
-            if ABILITY[usize::from(action)] & self.game.get_u8(at::LINK_ABILITY_FLAGS) == 0 {
+            if ABILITY[usize::from(action)] & self.game.pack().abilities == 0 {
                 self.game.hero_mut().act_buttons = 0;
                 return;
             }
@@ -2726,7 +2724,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                                 self.link_force_unequip_cape_quietly();
                                 if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
                                     && previous != 2
-                                    && self.game.player().flippers() != 0
+                                    && self.game.pack().flippers != 0
                                 {
                                     self.game.hero_mut().layer = 1;
                                 }
@@ -3195,7 +3193,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         hero.spin_step = 0;
         hero.carries = 0;
         hero.lift_state = 0;
-        if self.game.player().flippers() == 0 {
+        if self.game.pack().flippers == 0 {
             return;
         }
         if self.game.swim_axis(SwimAxis::Vertical).speed()
@@ -3844,7 +3842,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().dash_count = dash.max(32);
         self.runtime.ancilla_add_dash_dust(self.game, false, 30, 0);
         self.game.hero_mut().spin_step = 0;
-        if self.game.player().sword().wrapping_add(1) & 0xfe != 0 {
+        if self.game.pack().sword.wrapping_add(1) & 0xfe != 0 {
             self.tile_detect_main_handler(7);
         }
         if self.game.quest().hero_is_armed(self.game.memory()) {
@@ -4765,7 +4763,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn link_check_magic_cost(&mut self, item: u8) -> bool {
         let cost = LINK_ITEM_MAGIC_COSTS
-            [usize::from(item) * 3 + usize::from(self.game.get_u8(at::LINK_MAGIC_CONSUMPTION))];
+            [usize::from(item) * 3 + usize::from(self.game.pack().magic_savings)];
         if self.game.use_magic(cost) {
             return true;
         }
@@ -4780,7 +4778,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn refund_magic(&mut self, item: u8) {
         let cost = LINK_ITEM_MAGIC_COSTS
-            [usize::from(item) * 3 + usize::from(self.game.get_u8(at::LINK_MAGIC_CONSUMPTION))];
+            [usize::from(item) * 3 + usize::from(self.game.pack().magic_savings)];
         let mut magic = self.game.amount(Amount::Magic) + i64::from(cost);
         if self.runtime.enhanced_features0() & 4096 != 0 {
             magic = magic.min(self.game.magic_limit());
@@ -5819,7 +5817,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().action_step = 0;
             self.game.hero_mut().wears_cape = 1;
             self.game.hero_mut().cape_cost_delay =
-                CAPE_DEPLETION_TIMERS[usize::from(self.game.get_u8(at::LINK_MAGIC_CONSUMPTION))];
+                CAPE_DEPLETION_TIMERS[usize::from(self.game.pack().magic_savings)];
             self.game.hero_mut().transforms_for = 20;
             self.runtime.ancilla_add_cape_poof(self.game, 35, 4);
             self.runtime.ancilla_sfx2_near(self.game, 20);
@@ -5830,8 +5828,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             let depletion = self.game.hero().cape_cost_delay.wrapping_sub(1);
             self.game.hero_mut().cape_cost_delay = depletion;
             if depletion == 0 {
-                self.game.hero_mut().cape_cost_delay = CAPE_DEPLETION_TIMERS
-                    [usize::from(self.game.get_u8(at::LINK_MAGIC_CONSUMPTION))];
+                self.game.hero_mut().cape_cost_delay =
+                    CAPE_DEPLETION_TIMERS[usize::from(self.game.pack().magic_savings)];
                 let magic = self.game.amount(Amount::Magic);
                 let keeps_nothing =
                     self.runtime.enhanced_features0() & 4096 != 0 || self.game.limits().is_some();
@@ -5897,7 +5895,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
             self.game.hero_mut().cape_cost_delay =
-                CAPE_DEPLETION_TIMERS[usize::from(self.game.get_u8(at::LINK_MAGIC_CONSUMPTION))];
+                CAPE_DEPLETION_TIMERS[usize::from(self.game.pack().magic_savings)];
             let magic = self.game.amount(Amount::Magic);
             if magic == 0 {
                 return;
@@ -6563,7 +6561,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.enter_deep_water();
             if self.game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) == 1 {
                 self.link_force_unequip_cape_quietly();
-                if self.game.player().flippers() != 0 {
+                if self.game.pack().flippers != 0 {
                     if self.game.hero().looks_like_bunny == 0 {
                         self.game.hero_mut().action = PlayerState::Swimming as u8
                     }
@@ -6763,7 +6761,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.enter_deep_water();
             if self.game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) == 1 {
                 self.link_force_unequip_cape_quietly();
-                if self.game.player().flippers() != 0 {
+                if self.game.pack().flippers != 0 {
                     if self.game.hero().looks_like_bunny == 0 {
                         self.game.hero_mut().action = PlayerState::Swimming as u8
                     }
@@ -8150,7 +8148,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     && self.game.hero().in_deep_water != 0
                     && self.game.hero().looks_like_bunny == 0
                 {
-                    if self.game.player().flippers() != 0 {
+                    if self.game.pack().flippers != 0 {
                         self.game.hero_mut().in_deep_water = 0;
                         self.game.hero_mut().last_direction = self.game.hero().carried_direction;
                         self.game.hero_mut().action = 0
@@ -8959,14 +8957,14 @@ mod tests {
         game.hero_mut().wears_cape = 1;
         game.hero_mut().cape_cost_delay = 1;
         game.hero_mut().transforms_for = 1;
-        game.set_player_magic(0);
+        game.pack_mut().magic = 0;
         let mut p = Player {
             game: &mut game,
             runtime: &mut rt,
             applied_movement_to_camera: false,
         };
         p.link_item_cape();
-        assert_eq!(p.game.player().magic(), 0xff);
+        assert_eq!(p.game.pack().magic, 0xff);
         assert_eq!(p.game.hero().wears_cape, 1)
     }
 
@@ -9001,10 +8999,10 @@ mod tests {
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
         game.set_u8(at::BUTTONS_PRESSED, 0x40);
-        game.set_u8(at::LINK_ITEM_BOTTLE_INDEX, 1);
-        game.set_u8(at::LINK_BOTTLE_INFO, 3);
-        game.set_player_max_health(0x50);
-        game.set_player_health(0x30);
+        game.pack_mut().bottle = 1;
+        game.pack_mut().bottles[0] = 3;
+        game.pack_mut().max_health = 0x50;
+        game.pack_mut().health = 0x30;
         game.set_u8(at::MAIN_MODULE_INDEX, 7);
         let mut p = Player {
             game: &mut game,
@@ -9012,7 +9010,7 @@ mod tests {
             applied_movement_to_camera: false,
         };
         p.link_item_bottle();
-        assert_eq!(p.game.get_u8(at::LINK_BOTTLE_INFO), 2);
+        assert_eq!(p.game.pack().bottles[0], 2);
         assert_eq!(p.game.get_u8(at::SAVED_MODULE_FOR_MENU), 7);
         assert_eq!(p.game.get_u8(at::MAIN_MODULE_INDEX), 14);
         assert_eq!(p.game.get_u8(at::SUBMODULE_INDEX), 4);
@@ -9180,7 +9178,7 @@ mod tests {
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
         game.hero_mut().damage = 8;
-        game.set_player_health(0x88);
+        game.pack_mut().health = 0x88;
         game.hero_mut().action = 22;
         let mut p = Player {
             game: &mut game,
@@ -9189,7 +9187,7 @@ mod tests {
         };
         p.link_control_handler();
         assert_eq!(p.game.hero().damage, 0);
-        assert_eq!(p.game.player().health(), 0x80);
+        assert_eq!(p.game.pack().health, 0x80);
         assert_eq!(p.game.hero().blinks_for, 58);
         assert_eq!(p.game.get_u8(at::NUMBER_OF_TIMES_HURT_BY_SPRITES), 1);
     }

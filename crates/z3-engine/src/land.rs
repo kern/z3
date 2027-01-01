@@ -686,7 +686,7 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     }
     game.hero_mut().z = 0;
     game.set_u16(at::CUR_PALACE_INDEX_X2, 0xff);
-    game.set_u8(at::LINK_NUM_KEYS, 0xff);
+    game.pack_mut().keys = 0xff;
     hooks.initialize_tilesets(game);
     hooks.initialize_follower(game);
     hooks.reload_overworld_sprites(game);

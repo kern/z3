@@ -705,7 +705,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.return_if_inactive(k) {
             return;
         }
-        if self.game.get_u8(at::LINK_SWORD_TYPE) >= 3 {
+        if self.game.pack().sword >= 3 {
             if self.return_if_recoiling(k) {
                 return;
             }
@@ -1432,7 +1432,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
                 if delay == 16
                     && let Some(j) = throws(self, k)
-                    && self.game.get_u8(at::LINK_SHIELD_TYPE) != 3
+                    && self.game.pack().shield != 3
                 {
                     self.game.set_sprite_flags5(j, 0);
                 }

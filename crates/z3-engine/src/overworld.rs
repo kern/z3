@@ -1867,7 +1867,7 @@ pub fn pre_overworld_load_properties(
         hooks.load_from_special_overworld(game);
     }
     set_song_list(game, assets);
-    game.set_u8(at::LINK_NUM_KEYS, 0xff);
+    game.pack_mut().keys = 0xff;
     hooks.hud_refill_logic(game);
 
     let screen = game.get_u8(at::OVERWORLD_SCREEN_INDEX);
@@ -6324,18 +6324,18 @@ mod tests {
     fn pit_damage_and_bunny_reset_keep_c_underflow_and_feature_rules() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::LINK_HEALTH_CURRENT, 4);
+        game.pack_mut().health = 4;
         take_damage_from_pit(&mut game);
         assert_eq!(game.hero().hidden, 12);
         assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 42);
-        assert_eq!(game.get_u8(at::LINK_HEALTH_CURRENT), 0);
+        assert_eq!(game.pack().health, 0);
         game.set_u8(at::PLAYER_IS_INDOORS, 1);
-        game.set_u8(at::LINK_HEALTH_CURRENT, 0x20);
+        game.pack_mut().health = 0x20;
         take_damage_from_pit(&mut game);
         assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 20);
-        assert_eq!(game.get_u8(at::LINK_HEALTH_CURRENT), 0x18);
+        assert_eq!(game.pack().health, 0x18);
 
-        game.set_u8(at::LINK_ITEM_MOON_PEARL, 1);
+        game.pack_mut().moon_pearl = 1;
         game.hero_mut().is_bunny = 1;
         game.hero_mut().looks_like_bunny = 1;
         game.hero_mut().is_running = 1;
@@ -6374,7 +6374,7 @@ mod tests {
         game.set_u8(at::VISIBLE_LAYERS, 0x15);
         game.set_u8(at::BLEND_LAYERS, 0x16);
         game.set_u8(at::MAIN_MODULE_INDEX, 9);
-        game.set_u8(at::LINK_HEALTH_CURRENT, 0);
+        game.pack_mut().health = 0;
         let calls = RefCell::new(Vec::new());
 
         recover_position_after_drowning(

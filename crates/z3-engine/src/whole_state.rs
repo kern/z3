@@ -75,7 +75,7 @@ impl GameState {
     }
 
     /// Puts everything back into the common store and stops handing it over, so
-    /// an unmodified frozen reference can run. Only the hero stays, whom both
+    /// an unmodified frozen reference can run. The hero and their pack stay, which both
     /// sides share. A reference that reached another typed domain would
     /// disagree with [`Self::stored_bytes`].
     #[must_use]
@@ -153,7 +153,7 @@ mod tests {
         let mut memory = GameState::default();
         assert_eq!(memory.owner_of(at::GARNISH_KIND, 1), Some("garnish"));
         assert_eq!(memory.owner_of(at::LINK_X_COORD, 2), Some("hero"));
-        assert_eq!(memory.owner_of(at::LINK_ITEM_BOW, 1), None);
+        assert_eq!(memory.owner_of(at::STORY_PROGRESS, 1), None);
         memory.unowned_mut().set_raw_byte(at::GARNISH_KIND + 5, 1);
         assert_eq!(
             memory.check_vacated(),

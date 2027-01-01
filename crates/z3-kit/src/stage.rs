@@ -127,7 +127,7 @@ pub fn begin<S: QuestScenes>(
         state.clear_save_block();
         state.set_number(facts::SLOT, slot);
         game.set_amount(Amount::MaxHealth, beginning.hearts * HEART);
-        game.set_u8(at::LINK_SWORD_TYPE, 1);
+        game.pack_mut().sword = 1;
         game.bytes_mut().enter_land(beginning.arrival);
     }
     let full = game.amount(Amount::MaxHealth);

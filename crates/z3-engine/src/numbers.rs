@@ -58,30 +58,15 @@ const ARROWS: [u8; 8] = [30, 35, 40, 45, 50, 55, 60, 70];
 /// A loss that wraps to this much or more empties the hero's health.
 const WRAPPED_HEALTH: i64 = 0xa8;
 
-impl Amount {
-    fn place(self) -> (Field, bool) {
-        match self {
-            Self::Money => (at::LINK_RUPEES_GOAL, true),
-            Self::ShownMoney => (at::LINK_RUPEES_ACTUAL, true),
-            Self::MaxHealth => (at::LINK_HEALTH_CAPACITY, false),
-            Self::Health => (at::LINK_HEALTH_CURRENT, false),
-            Self::HealthRefill => (at::LINK_HEARTS_FILLER, false),
-            Self::Magic => (at::LINK_MAGIC_POWER, false),
-            Self::MagicRefill => (at::LINK_MAGIC_FILLER, false),
-            Self::Bombs => (at::LINK_ITEM_BOMBS, false),
-            Self::BombRefill => (at::LINK_BOMB_FILLER, false),
-            Self::Arrows => (at::LINK_NUM_ARROWS, false),
-            Self::ArrowRefill => (at::LINK_ARROW_FILLER, false),
-            Self::Keys => (at::LINK_NUM_KEYS, false),
-            Self::DungeonKeys(dungeon) => (
-                at::LINK_KEYS_EARNED_PER_DUNGEON + usize::from(dungeon),
-                false,
-            ),
-            Self::HeroDamage => (at::LINK_GIVE_DAMAGE, false),
-            Self::CharacterHealth(slot) => (at::SPRITE_HEALTH + usize::from(slot), false),
-        }
-    }
+fn dungeon_keys(dungeon: u8) -> Field {
+    at::LINK_KEYS_EARNED_PER_DUNGEON + usize::from(dungeon)
+}
 
+fn character_health(slot: u8) -> Field {
+    at::SPRITE_HEALTH + usize::from(slot)
+}
+
+impl Amount {
     /// The most the bytes can show. The highest key count means no keys at all.
     const fn most_shown(self) -> i64 {
         match self {
@@ -163,11 +148,45 @@ impl GameState {
     }
 
     fn shown_amount(&self, amount: Amount) -> i64 {
-        let (place, word) = amount.place();
-        if word {
-            i64::from(self.get_u16(place))
-        } else {
-            i64::from(self.get_u8(place))
+        let pack = &self.pack;
+        i64::from(match amount {
+            Amount::Money => return i64::from(pack.money),
+            Amount::ShownMoney => return i64::from(pack.shown_money),
+            Amount::MaxHealth => pack.max_health,
+            Amount::Health => pack.health,
+            Amount::HealthRefill => pack.health_refill,
+            Amount::Magic => pack.magic,
+            Amount::MagicRefill => pack.magic_refill,
+            Amount::Bombs => pack.bombs,
+            Amount::BombRefill => pack.bomb_refill,
+            Amount::Arrows => pack.arrows,
+            Amount::ArrowRefill => pack.arrow_refill,
+            Amount::Keys => pack.keys,
+            Amount::DungeonKeys(dungeon) => self.get_u8(dungeon_keys(dungeon)),
+            Amount::HeroDamage => self.hero.damage,
+            Amount::CharacterHealth(slot) => self.get_u8(character_health(slot)),
+        })
+    }
+
+    fn show_amount(&mut self, amount: Amount, shown: i64) {
+        let pack = &mut self.pack;
+        let byte = shown as u8;
+        match amount {
+            Amount::Money => pack.money = shown as u16,
+            Amount::ShownMoney => pack.shown_money = shown as u16,
+            Amount::MaxHealth => pack.max_health = byte,
+            Amount::Health => pack.health = byte,
+            Amount::HealthRefill => pack.health_refill = byte,
+            Amount::Magic => pack.magic = byte,
+            Amount::MagicRefill => pack.magic_refill = byte,
+            Amount::Bombs => pack.bombs = byte,
+            Amount::BombRefill => pack.bomb_refill = byte,
+            Amount::Arrows => pack.arrows = byte,
+            Amount::ArrowRefill => pack.arrow_refill = byte,
+            Amount::Keys => pack.keys = byte,
+            Amount::DungeonKeys(dungeon) => self.set_u8(dungeon_keys(dungeon), byte),
+            Amount::HeroDamage => self.hero.damage = byte,
+            Amount::CharacterHealth(slot) => self.set_u8(character_health(slot), byte),
         }
     }
 
@@ -186,7 +205,6 @@ impl GameState {
 
     /// Sets an amount. The original's wrap at the size of their bytes.
     pub fn set_amount(&mut self, amount: Amount, value: i64) {
-        let (place, word) = amount.place();
         self.large_amounts.remove(&amount);
         let shown = if self.limits().is_some() {
             if value > amount.most_shown() {
@@ -196,11 +214,7 @@ impl GameState {
         } else {
             value
         };
-        if word {
-            self.set_u16(place, shown as u16);
-        } else {
-            self.set_u8(place, shown as u8);
-        }
+        self.show_amount(amount, shown);
     }
 
     pub fn add_amount(&mut self, amount: Amount, change: i64) {
@@ -268,7 +282,7 @@ impl GameState {
     /// Keys in hand, or `None` outside of places with keys.
     #[must_use]
     pub fn keys(&self) -> Option<i64> {
-        if self.get_u8(at::LINK_NUM_KEYS) == NO_KEYS as u8 {
+        if self.pack().keys == NO_KEYS as u8 {
             return None;
         }
         Some(self.amount(Amount::Keys))
@@ -294,14 +308,14 @@ impl GameState {
 
     #[must_use]
     pub fn bomb_limit(&self) -> i64 {
-        let level = usize::from(self.get_u8(at::LINK_BOMB_UPGRADES));
+        let level = usize::from(self.pack().bomb_upgrades);
         self.limits()
             .map_or_else(|| i64::from(BOMBS[level]), |limits| limits.bombs)
     }
 
     #[must_use]
     pub fn arrow_limit(&self) -> i64 {
-        let level = usize::from(self.get_u8(at::LINK_ARROW_UPGRADES));
+        let level = usize::from(self.pack().arrow_upgrades);
         self.limits()
             .map_or_else(|| i64::from(ARROWS[level]), |limits| limits.arrows)
     }

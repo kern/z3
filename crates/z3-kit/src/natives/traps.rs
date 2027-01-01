@@ -763,7 +763,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.return_if_inactive(k) {
             return;
         }
-        if (self.check_damage_from_link(k) != 0) && self.game.get_u8(at::LINK_SWORD_TYPE) < 2 {
+        if (self.check_damage_from_link(k) != 0) && self.game.pack().sword < 2 {
             self.game.set_sprite_hit_timer(k, 0);
             self.attempt_damage_to_link_plus_recoil(k);
             if self.game.hero().blinks_for == 0 {

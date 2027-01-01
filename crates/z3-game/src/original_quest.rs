@@ -205,7 +205,7 @@ impl Quest for OriginalQuest {
         let progress = memory.story().progress;
         let (special_area, set) = if progress >= 3 {
             (2, 3)
-        } else if memory.get_u8(at::LINK_SWORD_TYPE) >= 2 {
+        } else if memory.pack().sword >= 2 {
             (2, 2)
         } else if progress >= 2 {
             (5, 1)
@@ -249,7 +249,7 @@ impl Quest for OriginalQuest {
         };
         let song = if light_song == KEEP_FADED_SONG || memory.world_state().world == 0 {
             light_song
-        } else if memory.get_u8(at::LINK_ITEM_MOON_PEARL) == 0 {
+        } else if memory.pack().moon_pearl == 0 {
             4
         } else if matches!(screen, 0x40 | 0x43 | 0x45 | 0x47) {
             13
@@ -295,7 +295,7 @@ impl Quest for OriginalQuest {
         }
     }
     fn approach_song(&self, memory: &GameState, room: u16) -> Option<ApproachSong> {
-        let cleared = Some(memory.get_u8(at::LINK_WHICH_PENDANTS) & 1 != 0);
+        let cleared = Some(memory.pack().pendants & 1 != 0);
         let (song, keep_if_playing, cleared) = match room {
             7 => (0x15, false, cleared),
             16 => (0x1c, false, None),
@@ -552,7 +552,7 @@ impl Quest for OriginalQuest {
         const RESCUING: u8 = 5;
         if self.is_raining(memory) || memory.world_state().starting_point == RESCUING {
             None
-        } else if memory.get_u8(at::LINK_ITEM_MIRROR) == 2 {
+        } else if memory.pack().mirror == 2 {
             Some(0x185)
         } else {
             Some(0x184)
@@ -571,18 +571,18 @@ impl Quest for OriginalQuest {
     fn on_story_item(&self, memory: &mut GameState, item: u8) -> bool {
         let pendant = match item {
             POWDER_MUSHROOM => {
-                memory.set_u8(at::LINK_ITEM_MUSHROOM, 2);
+                memory.pack_mut().mushroom = 2;
                 return false;
             }
             MUSHROOM => {
-                let is_new = memory.get_u8(at::LINK_ITEM_MUSHROOM) != 2;
+                let is_new = memory.pack().mushroom != 2;
                 if is_new {
-                    memory.set_u8(at::LINK_ITEM_MUSHROOM, 1);
+                    memory.pack_mut().mushroom = 1;
                 }
                 return is_new;
             }
             MOON_PEARL => {
-                memory.set_u8(at::LINK_ITEM_MOON_PEARL, 1);
+                memory.pack_mut().moon_pearl = 1;
                 memory.hero_mut().is_bunny = 0;
                 return false;
             }
@@ -591,21 +591,22 @@ impl Quest for OriginalQuest {
             PENDANT_OF_WISDOM => 2,
             _ => return false,
         };
-        let owned = memory.get_u8(at::LINK_WHICH_PENDANTS) | pendant;
-        memory.set_u8(at::LINK_WHICH_PENDANTS, owned);
+        let owned = memory.pack().pendants | pendant;
+        memory.pack_mut().pendants = owned;
         if owned & 7 == 7 {
             memory.story_mut().map_marker = 4;
         }
         false
     }
     fn has_story_item(&self, memory: &GameState, item: u8) -> bool {
-        let place = match item {
-            POWDER_MUSHROOM | MUSHROOM => at::LINK_ITEM_MUSHROOM,
-            MOON_PEARL => at::LINK_ITEM_MOON_PEARL,
-            CRYSTAL => at::LINK_HAS_CRYSTALS,
-            _ => at::LINK_WHICH_PENDANTS,
+        let pack = memory.pack();
+        let owned = match item {
+            POWDER_MUSHROOM | MUSHROOM => pack.mushroom,
+            MOON_PEARL => pack.moon_pearl,
+            CRYSTAL => pack.crystals,
+            _ => pack.pendants,
         };
-        memory.get_u8(place) != 0
+        owned != 0
     }
     fn receipt_is_scene(&self, item: u8) -> bool {
         item == MASTER_SWORD
@@ -625,7 +626,7 @@ impl Quest for OriginalQuest {
         if item == CRYSTAL { 0x28 } else { 0x23 }
     }
     fn hero_keeps_shape(&self, memory: &GameState) -> bool {
-        memory.get_u8(at::LINK_ITEM_MOON_PEARL) != 0
+        memory.pack().moon_pearl != 0
     }
     fn world_layout(&self) -> &'static WorldLayout {
         &WORLD_LAYOUT
@@ -682,7 +683,7 @@ impl Quest for OriginalQuest {
         (screen < 0x80).then_some(if screen & 0x3f != 0 { 2 } else { 5 })
     }
     fn song_on_landing(&self, memory: &GameState, screen: u8) -> Option<u8> {
-        (screen >= 0x40 && memory.get_u8(at::LINK_ITEM_MOON_PEARL) == 0).then_some(4)
+        (screen >= 0x40 && memory.pack().moon_pearl == 0).then_some(4)
     }
     fn screen_picture(&self, screen: u8) -> Option<u8> {
         (screen & 0x3f == 0).then_some(0x1e)
@@ -745,8 +746,8 @@ impl Quest for OriginalQuest {
             return None;
         }
         let owned = match marker {
-            3 => icon < 3 && memory.get_u8(at::LINK_WHICH_PENDANTS) & PENDANT_MASK[icon] != 0,
-            7 => memory.get_u8(at::LINK_HAS_CRYSTALS) & CRYSTAL_MASK[icon] != 0,
+            3 => icon < 3 && memory.pack().pendants & PENDANT_MASK[icon] != 0,
+            7 => memory.pack().crystals & CRYSTAL_MASK[icon] != 0,
             _ => false,
         };
         let x = OW_MAP_X[icon][marker];
@@ -776,31 +777,31 @@ impl Quest for OriginalQuest {
     }
     fn has_dungeon_prize(&self, memory: &GameState, dungeon: usize) -> bool {
         let prizes = if memory.world_state().world != 0 {
-            at::LINK_HAS_CRYSTALS
+            memory.pack().crystals
         } else {
-            at::LINK_WHICH_PENDANTS
+            memory.pack().pendants
         };
         // No dungeon, no prize.
         PRIZE_BITS
             .get(dungeon)
-            .is_some_and(|prize| memory.get_u8(prizes) & prize != 0)
+            .is_some_and(|prize| prizes & prize != 0)
     }
     fn dungeon_prize(&self, dungeon: usize) -> u8 {
         PRIZE_ITEMS[dungeon]
     }
     fn has_dungeon_treasure(&self, memory: &GameState, dungeon: usize) -> bool {
         match dungeon {
-            2 => memory.get_u8(at::LINK_ITEM_BOW) != 0,
-            3 => memory.get_u8(at::LINK_ITEM_GLOVES) != 0,
-            5 => memory.get_u8(at::LINK_ITEM_HOOKSHOT) != 0,
-            6 => memory.get_u8(at::LINK_ITEM_HAMMER) != 0,
-            7 => memory.get_u8(at::LINK_ITEM_CANE_SOMARIA) != 0,
-            8 => memory.get_u8(at::LINK_ITEM_FIRE_ROD) != 0,
-            9 => memory.get_u8(at::LINK_ARMOR) != 0,
-            10 => memory.get_u8(at::LINK_ITEM_MOON_PEARL) != 0,
-            11 => memory.get_u8(at::LINK_ITEM_GLOVES) != 1,
-            12 => memory.get_u8(at::LINK_SHIELD_TYPE) == 3,
-            13 => memory.get_u8(at::LINK_ARMOR) == 2,
+            2 => memory.pack().bow != 0,
+            3 => memory.pack().gloves != 0,
+            5 => memory.pack().hookshot != 0,
+            6 => memory.pack().hammer != 0,
+            7 => memory.pack().block_cane != 0,
+            8 => memory.pack().fire_rod != 0,
+            9 => memory.pack().armor != 0,
+            10 => memory.pack().moon_pearl != 0,
+            11 => memory.pack().gloves != 1,
+            12 => memory.pack().shield == 3,
+            13 => memory.pack().armor == 2,
             _ => false,
         }
     }
@@ -898,12 +899,12 @@ impl Quest for OriginalQuest {
             return None;
         }
         let text = match item {
-            0x38 | 0x39 if memory.get_u8(at::LINK_WHICH_PENDANTS) & 7 == 7 => {
+            0x38 | 0x39 if memory.pack().pendants & 7 == 7 => {
                 [0x5b, 0x83][usize::from(item - 0x38)]
             }
             0x38 | 0x39 => RECEIPT_MESSAGES[usize::from(item)],
             _ if source == 2 => return None,
-            0x17 => [-1, 0x155, 0x156, 0x157][usize::from(memory.get_u8(at::LINK_HEART_PIECES))],
+            0x17 => [-1, 0x155, 0x156, 0x157][usize::from(memory.pack().heart_pieces)],
             _ => RECEIPT_MESSAGES[usize::from(item)],
         };
         (text >= 0).then_some(ItemMessage {
@@ -948,7 +949,7 @@ impl Quest for OriginalQuest {
         if crystals {
             let places = [(3, 3), (5, 3), (2, 5), (4, 5), (6, 5), (3, 7), (5, 7)];
             for (i, (x, y)) in places.into_iter().enumerate() {
-                if memory.get_u8(at::LINK_HAS_CRYSTALS) >> i & 1 != 0 {
+                if memory.pack().crystals >> i & 1 != 0 {
                     put(x, y, 0x2d44);
                     put(x + 1, y, 0x2d45);
                 }
@@ -956,7 +957,7 @@ impl Quest for OriginalQuest {
         } else {
             let places = [(4, 3, 0x252b), (2, 6, 0x2d2b), (6, 6, 0x3d2b)];
             for (i, (x, y, owned)) in places.into_iter().enumerate() {
-                let tile = if memory.get_u8(at::LINK_WHICH_PENDANTS) >> i & 1 != 0 {
+                let tile = if memory.pack().pendants >> i & 1 != 0 {
                     owned
                 } else {
                     0x313b
