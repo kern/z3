@@ -228,10 +228,10 @@ impl AttractRuntime for NativeGameServices<'_> {
     fn intro_initialize_memory_darken(&mut self, game: &mut Game<'_>) {
         self.with_load_gfx(game, |gfx| gfx.enable_force_blank());
         self.with_graphics_upload(game, |gfx| gfx.erase_tile_maps_normal());
-        game.set_u8(at::MAIN_TILE_THEME_INDEX, 35);
-        game.set_u8(at::SPRITE_GRAPHICS_INDEX, 125);
-        game.set_u8(at::AUX_TILE_THEME_INDEX, 81);
-        game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
+        game.look_mut().main_tiles = 35;
+        game.look_mut().characters = 125;
+        game.look_mut().more_tiles = 81;
+        game.look_mut().more_characters = 8;
         self.with_graphics_upload(game, |gfx| {
             gfx.load_default_graphics();
             gfx.initialize_tilesets();
@@ -239,13 +239,13 @@ impl AttractRuntime for NativeGameServices<'_> {
         self.with_load_gfx(game, |gfx| gfx.decompress_animated_dungeon_tiles(0x5d));
         game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
         at::put_low(0, &mut game.area_mut().number);
-        game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
+        game.look_mut().room_colors = 0;
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
         game.set_u16(at::SEQUENCE_COUNTER, 0);
         game.set_u16(at::SEQUENCE_TIMER, 0);
-        game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
-        game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
-        game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
+        game.look_mut().direction = 2;
+        game.look_mut().countdown = 31;
+        game.look_mut().target = 0;
         game.scene_mut().step = game.scene().step.wrapping_add(1);
     }
 
@@ -628,7 +628,7 @@ impl FileSelectRuntime for NativeGameServices<'_> {
         game.display_mut().hold_updates = 0;
         game.set_u8(at::DEATH_VAR5, 0);
         game.display_mut().colors_changed = 0;
-        game.set_u8(at::HUD_PALETTE, 0);
+        game.look_mut().hud_colors = 0;
     }
     fn persist_save_file(&mut self, save_file: &[u8]) {
         if let Ok(save_file) = <&[u8; 0x2000]>::try_from(save_file) {

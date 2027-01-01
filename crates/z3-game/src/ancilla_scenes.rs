@@ -49,7 +49,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         if self.game.scene().step == 0 && self.game.scene().frame & 7 == 0 {
             frame_support::ancilla_sfx2_near(self.game, 0x1c);
         }
-        self.game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 1);
+        self.game.hero_mut().wades_in = 1;
         let animation = self.game.hero().pose_step;
         if (animation.wrapping_sub(6) as i8) >= 0 {
             self.game.hero_mut().pose_step = animation - 6;
@@ -194,7 +194,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 self.set_step(k, self.step(k).wrapping_add(1));
                 self.game.sounds_mut().ambient = 5;
                 self.game.sounds_mut().song = 0xf1;
-                self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x13b);
+                self.game.dialogue_mut().number = 0x13b;
                 self.runtime.main_show_text_message(self.game);
                 central_only = true;
             }
@@ -224,8 +224,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     _ => {
                         let radius = self.gt_cutscene_advance_radius(k, 48);
                         if radius >= 240 {
-                            self.game.set_u8(at::PALETTE_SP6R_INDOORS, 0);
-                            self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+                            self.game.look_mut().character_colors_6_indoors = 0;
+                            self.game.look_mut().palette_target = 0x200;
                             self.runtime
                                 .palette_load_sprite_environment_dungeon(self.game);
                             self.game.display_mut().colors_changed =
@@ -346,7 +346,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 x.wrapping_add(i16::from(X[frame]) as u16),
                 y.wrapping_add(i16::from(Y[frame]) as u16),
                 CHAR[frame],
-                (FLAGS[frame] & !0x30) | 4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                (FLAGS[frame] & !0x30) | 4 | (self.game.drawing().priority >> 8) as u8,
                 0,
             );
             frame += 1;
@@ -390,8 +390,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 for offset in 0x40..0x100 {
                     self.game.set_u8(at::AUX_PALETTE_BUFFER + offset, 0);
                 }
-                self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
-                self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
+                self.game.look_mut().countdown = 0;
+                self.game.look_mut().direction = 0;
             }
         }
         let (x, y) = self.prep_adjusted_cel_coord(k);
@@ -430,8 +430,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             self.game.set_u8(at::BREAKTOWERSEAL_SPARKLE_VAR1 + i, 0xff);
         }
         self.runtime.decode_animated_sprite_tile(self.game, 0x28);
-        self.game.set_u8(at::PALETTE_SP6R_INDOORS, 4);
-        self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+        self.game.look_mut().character_colors_6_indoors = 4;
+        self.game.look_mut().palette_target = 0x200;
         self.runtime
             .palette_load_sprite_environment_dungeon(self.game);
         self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
@@ -1030,11 +1030,11 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     self.set_height(k, 0);
                 }
             } else if self.check_link_collision(k, 2).is_some()
-                && self.game.get_u8(at::RELATED_TO_HOOKSHOT) == 0
+                && self.game.hero().is_on_hookshot == 0
                 && self.game.hero().recoil == 0
             {
                 self.clear(k);
-                self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
+                self.game.hero_mut().receipt_method = 0;
                 self.runtime.link_receive_item(self.game, 0x14);
                 return;
             }
@@ -1046,7 +1046,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             x,
             y.wrapping_sub(i16::from(self.height(k) as i8) as u16),
             0x24,
-            (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8 | 4,
+            (self.game.drawing().priority >> 8) as u8 | 4,
             2,
         );
         if cel::read(self.game, index).y == 0xf0 {
@@ -1062,7 +1062,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         for slot in 1..=5 {
             self.clear(slot);
         }
-        self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 0);
+        self.game.hero_mut().boomerang_is_out = 0;
         self.set_sprite_count(0, PFLAGS[0x34]);
         for (i, value) in [253, 254, 255, 0].into_iter().enumerate() {
             self.game.set_u8(at::SKULLWOODSFIRE_VAR0 + i, value);
@@ -1132,7 +1132,7 @@ mod tests {
     fn fixture(f: impl FnOnce(&mut Ancilla<'_, '_, Runtime>)) {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::CEL_CUR_PTR, 0x800);
+        game.drawing_mut().cursor = 0x800;
         let mut runtime = Runtime::default();
         f(&mut Ancilla {
             game: &mut game,

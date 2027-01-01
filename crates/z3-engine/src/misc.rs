@@ -261,10 +261,7 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
         r.room_mut().lit_torches = old.wrapping_add(1);
         if old < 3 {
             r.display_mut().blend_layers = 0;
-            r.set_u8(
-                at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
-                LIT_TORCH_COLORS[usize::from(old.wrapping_add(1))],
-            );
+            r.look_mut().tint_change = LIT_TORCH_COLORS[usize::from(old.wrapping_add(1))];
             r.scene_mut().step = 10;
             r.scene_mut().substep = 0;
         }
@@ -350,7 +347,7 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
             load_dungeon_room_rebuild_hud(r, hooks);
             return;
         };
-        r.set_u16(at::DIALOGUE_MESSAGE_INDEX, question);
+        r.dialogue_mut().number = question;
         main_show_text_message(r);
         hooks.call(r, MiscCall::DungeonLoadPalettes);
         r.display_mut().brightness = 15;
@@ -417,7 +414,7 @@ pub fn dungeon_close_victory_spin(r: &mut Game<'_>) {
     at::count(&mut r.scene_mut().step);
     r.hero_mut().step_y = 0;
     r.hero_mut().step_x = 0;
-    r.set_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS, 0);
+    r.look_mut().tint_change = 0;
 }
 
 pub fn module13_boss_victory_first_prize<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
@@ -459,7 +456,7 @@ pub fn module16_04_fade_and_end<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.hero_mut().is_held = 0;
     hooks.call(r, MiscCall::PaletteRevertSwap);
     r.hero_mut().action = 0;
-    r.set_u8(at::LINK_RECEIVEITEM_INDEX, 0);
+    r.hero_mut().received_item = 0;
     r.hero_mut().receive_pose = 0;
     r.hero_mut().untouchable = 0;
     r.scene_mut().module = r.scene().interrupted;
@@ -480,7 +477,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
         return;
     }
     let ancilla = ancilla as usize;
-    let j = usize::from(r.get_u8(at::LINK_RECEIVEITEM_INDEX));
+    let j = usize::from(r.hero().received_item);
     let quest = r.quest();
     let prize = quest.celebration(j as u8);
     let is_prize = prize != Celebration::Ordinary;
@@ -536,7 +533,7 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
     } else {
         let increment = if j == 0x24 {
             Some(1)
-        } else if r.get_u8(at::ITEM_RECEIPT_METHOD) != 2 {
+        } else if r.hero().receipt_method != 2 {
             match j {
                 0x27 => Some(1),
                 0x28 => Some(3),
@@ -581,19 +578,19 @@ pub fn ancilla_add_item_receipt<H: MiscHooks>(
     let scene = hooks.begin_receipt_scene(r, ancilla, j as u8);
     r.set_ancilla_arr3(ancilla, if scene { 2 } else { 9 });
     r.set_ancilla_arr4(ancilla, 5);
-    r.set_ancilla_step(ancilla, r.get_u8(at::ITEM_RECEIPT_METHOD));
+    r.set_ancilla_step(ancilla, r.hero().receipt_method);
     let aux = if is_prize {
         0x68
     } else if j == 0x26 {
         2
-    } else if r.get_u8(at::ITEM_RECEIPT_METHOD) != 0 {
+    } else if r.hero().receipt_method != 0 {
         0x38
     } else {
         0x60
     };
     r.set_ancilla_aux_timer(ancilla, aux);
 
-    let method = r.get_u8(at::ITEM_RECEIPT_METHOD);
+    let method = r.hero().receipt_method;
     let (x, y) = if method == 1 {
         let y = ((chest_pos & 0x1f80) >> 4)
             + i32::from(r.get_u16(at::DUNG_LOADE_BGOFFS_V_COPY) & !0xff)
@@ -668,7 +665,7 @@ fn receive_new_item<H: MiscHooks>(
     let scene = hooks.begin_receipt_scene(r, ancilla, number);
     r.set_ancilla_arr3(ancilla, if scene { 2 } else { 9 });
     r.set_ancilla_arr4(ancilla, 5);
-    let method = r.get_u8(at::ITEM_RECEIPT_METHOD);
+    let method = r.hero().receipt_method;
     r.set_ancilla_step(ancilla, method);
     r.set_ancilla_aux_timer(ancilla, if method != 0 { 0x38 } else { 0x60 });
     let inset = if item.wide { 0 } else { 4 };
@@ -895,7 +892,7 @@ mod tests {
         let mut r = Game::new(&mut bytes);
         item_receipt_give_bottled_item(&mut r, 0x2b);
         assert_eq!(r.pack().bottles[0], 3);
-        r.set_u8(at::LINK_RECEIVEITEM_INDEX, 0x24);
+        r.hero_mut().received_item = 0x24;
         r.pack_mut().keys = 98;
         r.hero_mut().x = 0x120;
         r.hero_mut().y = 0x220;

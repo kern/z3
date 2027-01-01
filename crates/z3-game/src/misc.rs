@@ -74,9 +74,9 @@ fn kill_agahnim_func5<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     for i in 0..240 {
         r.set_u16(at::RASTER_LINES + i * 2, 0xff00);
     }
-    r.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
-    r.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
-    r.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x35);
+    r.look_mut().countdown = 0;
+    r.look_mut().direction = 0;
+    r.dialogue_mut().number = 0x35;
     main_show_text_message(r);
     hooks.call(r, MiscCall::ReloadSheets);
     hooks.call(r, MiscCall::HudRebuildIndoor);
@@ -99,7 +99,7 @@ fn kill_agahnim_func7<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         r.area_mut().load_step = 0;
         r.sounds_mut().ambient = 5;
         if r.pack().moon_pearl == 0 {
-            r.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x36);
+            r.dialogue_mut().number = 0x36;
             main_show_text_message(r);
             r.sounds_mut().ambient = 0;
             r.scene_mut().module = 21;

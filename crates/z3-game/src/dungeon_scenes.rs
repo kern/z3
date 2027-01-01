@@ -148,7 +148,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                     at::MAIN_PALETTE_BUFFER,
                     self.game.get_u16(at::MAIN_PALETTE_BUFFER + 0x40),
                 );
-                if self.game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN) != 0xff {
+                if self.game.look().direction.to_le_bytes()[0] != 0xff {
                     return;
                 }
                 for position in 0..0x1000 {
@@ -252,8 +252,8 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
 
     fn crystal_cutscene_initialize(&mut self) {
         self.game.display_mut().blend_mode = 0x33;
-        self.game.set_u8(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
-        self.game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 0);
+        at::put_low(0, &mut self.game.look_mut().direction);
+        at::put_low(0, &mut self.game.look_mut().countdown);
         self.hooks.palette_assert_translucency_swap(&mut self.game);
         self.hooks.palette_filter_crystal(&mut self.game);
         for (index, &color) in CRYSTAL_MAIDEN_PAL.iter().enumerate() {
@@ -287,7 +287,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             .hooks
             .ancilla_terminate_select_interactives(&mut self.game, sprite as u8);
         self.game.set_sprite_scratch_a(sprite, interactive);
-        self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
+        self.game.hero_mut().receipt_method = 0;
         let companion = prize_companion(self.game.room().dungeon as u8);
         if let Some(palette) = companion.palette {
             self.game.set_sprite_cel_flags(sprite, palette);

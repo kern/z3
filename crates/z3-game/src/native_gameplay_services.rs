@@ -528,14 +528,8 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     ) {
         let entry = crate::cel::current_index(game);
         crate::cel::set_plain(game, entry, x, y, character, flags, size);
-        game.set_u16(
-            at::CEL_CUR_PTR,
-            game.get_u16(at::CEL_CUR_PTR).wrapping_add(4),
-        );
-        game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(1),
-        );
+        game.drawing_mut().cursor = game.drawing().cursor.wrapping_add(4);
+        game.drawing_mut().size_cursor = game.drawing().size_cursor.wrapping_add(1);
     }
     fn spawn_small_splash(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
         let v = crate::sprite_main_bank0::SpriteMainBank0 {
@@ -838,14 +832,8 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     ) {
         let entry = crate::cel::current_index(game);
         crate::cel::set_helper0(game, entry, x, y, character, flags, 0);
-        game.set_u16(
-            at::CEL_CUR_PTR,
-            game.get_u16(at::CEL_CUR_PTR).wrapping_add(4),
-        );
-        game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(1),
-        );
+        game.drawing_mut().cursor = game.drawing().cursor.wrapping_add(4);
+        game.drawing_mut().size_cursor = game.drawing().size_cursor.wrapping_add(1);
     }
 
     fn random_number(&mut self, game: &mut Game<'_>) -> u8 {
@@ -1435,7 +1423,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         Sprite::new(game.bytes_mut(), self).sprite_show_message_unconditional(message);
     }
     fn show_message_quietly(&mut self, game: &mut Game<'_>, message: u16) {
-        game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+        game.dialogue_mut().number = message;
         Sprite::new(game.bytes_mut(), self).sprite_show_message_minimal();
     }
     fn queue_sfx2(&mut self, game: &mut Game<'_>, k: usize, sfx: u8) {
@@ -1638,18 +1626,9 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
             },
         ];
         let z = u16::from(game.sprite(k).z());
-        game.set_u16(
-            at::CUR_SPRITE_Y,
-            game.get_u16(at::CUR_SPRITE_Y).wrapping_add(z),
-        );
-        game.set_u16(
-            at::CEL_CUR_PTR,
-            game.get_u16(at::CEL_CUR_PTR).wrapping_add(16),
-        );
-        game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(4),
-        );
+        game.cast_mut().y = game.cast().y.wrapping_add(z);
+        game.drawing_mut().cursor = game.drawing().cursor.wrapping_add(16);
+        game.drawing_mut().size_cursor = game.drawing().size_cursor.wrapping_add(4);
         Sprite::new(game.bytes_mut(), self).sprite_draw_multiple(k, &SHADOW, None);
         Sprite::new(game.bytes_mut(), self).sprite_get_16_bit_coords(k);
     }
@@ -2712,11 +2691,8 @@ mod tests {
         with_native_services(|services| {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
-            game.set_u16(at::CEL_CUR_PTR, at::CEL_BUF.address() as u16);
-            game.set_u16(
-                at::CEL_EXT_CUR_PTR,
-                at::BYTEWISE_EXTENDED_CEL.address() as u16,
-            );
+            game.drawing_mut().cursor = at::CEL_BUF.address() as u16;
+            game.drawing_mut().size_cursor = at::BYTEWISE_EXTENDED_CEL.address() as u16;
             crate::sprite_main_bank1::SpriteMainBank1Runtime::emit_cel_sized(
                 services,
                 &mut game,
@@ -2728,12 +2704,9 @@ mod tests {
             assert_eq!(crate::cel::read(&game, 0).charnum, 0x53);
             assert_eq!(crate::cel::read(&game, 0).flags, 0x34);
             assert_eq!(game.get_u8(at::BYTEWISE_EXTENDED_CEL), 2);
+            assert_eq!(game.drawing().cursor, at::CEL_BUF.address() as u16 + 4);
             assert_eq!(
-                game.get_u16(at::CEL_CUR_PTR),
-                at::CEL_BUF.address() as u16 + 4
-            );
-            assert_eq!(
-                game.get_u16(at::CEL_EXT_CUR_PTR),
+                game.drawing().size_cursor,
                 at::BYTEWISE_EXTENDED_CEL.address() as u16 + 1
             );
         });
@@ -2785,10 +2758,7 @@ mod tests {
             SpriteHooks::ancilla_main(services, &mut game);
 
             assert_eq!(game.get_u16(at::CEL_REGION_BASE), 0x40);
-            assert_eq!(
-                game.get_u16(at::CEL_CUR_PTR),
-                at::CEL_BUF.address() as u16 + 0x30
-            );
+            assert_eq!(game.drawing().cursor, at::CEL_BUF.address() as u16 + 0x30);
             assert_eq!(crate::cel::read(&game, 12).charnum, 0x92);
         });
     }

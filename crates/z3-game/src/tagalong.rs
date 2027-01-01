@@ -219,7 +219,7 @@ pub fn main<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
                 r.set_u16(at::MESSAGE_TIMER, 0);
             } else {
                 r.set_u16(at::MESSAGE_TIMER, TIMED_DELAYS[j]);
-                r.set_u16(at::DIALOGUE_MESSAGE_INDEX, TIMED_MESSAGES[j]);
+                r.dialogue_mut().number = TIMED_MESSAGES[j];
                 hooks.show_text_message(r);
             }
         }
@@ -352,7 +352,7 @@ pub fn handle_trigger<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
             at::FOLLOWER_EVENT_FLAGS,
             r.get_u8(at::FOLLOWER_EVENT_FLAGS) | info.bit as u8,
         );
-        r.set_u16(at::DIALOGUE_MESSAGE_INDEX, info.message);
+        r.dialogue_mut().number = info.message;
         if info.message == 0xffff {
             if info.bit & 3 == 0 {
                 kiki_revert_to_sprite(r, hooks, st);
@@ -380,7 +380,7 @@ pub fn draw<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         return;
     }
     let step = companion::step(r);
-    r.set_u16(at::CEL_PRIORITY_VALUE, u16::from(step.depth) << 8);
+    r.drawing_mut().priority = u16::from(step.depth) << 8;
     animate_movement(r, hooks, step.look, step.x, step.y);
 }
 
@@ -429,14 +429,14 @@ pub fn animate_movement<H: TagalongHooks>(
         };
     }
     let frame = usize::from((ain & 3).wrapping_add(av).wrapping_add(yt));
-    let sort = usize::from(r.get_u8(at::SORT_SPRITES_SETTING));
+    let sort = usize::from(r.drawing().sorts);
     let spr_offs = if (r.hero().y == yin && ain & 3 == 0) || r.hero().y < yin {
         SPR_OFFS0[sort] >> 2
     } else {
         SPR_OFFS1[sort] >> 2
     };
-    r.set_u16(at::CEL_EXT_CUR_PTR, 0xa20 + spr_offs);
-    r.set_u16(at::CEL_CUR_PTR, 0x800 + spr_offs * 4);
+    r.drawing_mut().size_cursor = 0xa20 + spr_offs;
+    r.drawing_mut().cursor = 0x800 + spr_offs * 4;
     let mut oi = usize::from(spr_offs);
     let scrolly = yin.wrapping_sub(r.camera().back_y);
     let scrollx = xin.wrapping_sub(r.camera().back_x);
@@ -481,7 +481,7 @@ pub fn animate_movement<H: TagalongHooks>(
         oi += 2;
     }
     let mut pal = DRAW_PALS[usize::from(follower)];
-    if pal == 7 && r.get_u8(at::PALETTE_SWAP_FLAG) != 0 {
+    if pal == 7 && r.look().is_swapped != 0 {
         pal = 0;
     }
     if follower == 13 {
@@ -739,10 +739,7 @@ pub fn old_man_unused<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
 }
 
 pub fn do_layers<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    r.set_u16(
-        at::CEL_PRIORITY_VALUE,
-        u16::from(FLAGS[usize::from(r.companion().left_on_floor)]) << 8,
-    );
+    r.drawing_mut().priority = u16::from(FLAGS[usize::from(r.companion().left_on_floor)]) << 8;
     let a = if matches!(r.companion().kind, 12 | 13) {
         2
     } else {
@@ -878,7 +875,7 @@ mod tests {
         r.hero_mut().x = 0x288 - 4;
         handle_trigger(&mut r, &mut hooks);
         assert_eq!(r.get_u8(at::FOLLOWER_EVENT_FLAGS), 1);
-        assert_eq!(r.get_u16(at::DIALOGUE_MESSAGE_INDEX), 0x99);
+        assert_eq!(r.dialogue().number, 0x99);
         assert_eq!(hooks.messages, 1);
     }
 
@@ -975,7 +972,7 @@ mod tests {
 
         draw(&mut r, &mut hooks);
 
-        assert_eq!(r.get_u16(at::CEL_PRIORITY_VALUE), 0x2000);
+        assert_eq!(r.drawing().priority, 0x2000);
         assert_eq!(cel::read(&r, 92).x, 0x40);
     }
 }

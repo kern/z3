@@ -1,5 +1,4 @@
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 
 /// Someone who asks waits in stage 0, hears the answer in stage 1, and does
@@ -22,7 +21,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Whether the hero chose the first answer, which is yes.
     #[must_use]
     pub fn hears_yes(&self) -> bool {
-        self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX) == 0
+        self.game.dialogue().choice == 0
     }
 
     /// Says what comes of an answer, and goes on or waits again. Returns
@@ -35,7 +34,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Says something at once, wherever the hero is.
     pub fn says(&mut self, message: u16) {
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+        self.game.dialogue_mut().number = message;
         self.show_message_minimal();
     }
 

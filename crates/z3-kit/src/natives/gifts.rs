@@ -2,7 +2,6 @@
 //! with a secret.
 
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 
 /// What a quest does for someone who plays music.
@@ -334,13 +333,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         && self.game.sprite(j).state() == 3
                         && self
                             .game
-                            .get_u16(at::CUR_SPRITE_X)
+                            .cast()
+                            .x
                             .wrapping_sub(self.sprite_x(j))
                             .wrapping_add(32)
                             < 64
                         && self
                             .game
-                            .get_u16(at::CUR_SPRITE_Y)
+                            .cast()
+                            .y
                             .wrapping_sub(self.sprite_y(j))
                             .wrapping_add(32)
                             < 64

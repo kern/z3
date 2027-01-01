@@ -82,24 +82,24 @@ impl CelPointers {
     /// Reads the byte alias used by the ancilla's saved cel index field.
     #[must_use]
     pub fn legacy_primary_low_byte(game: &Game<'_>) -> u8 {
-        game.get_u8(at::CEL_CUR_PTR)
+        game.drawing().cursor.to_le_bytes()[0]
     }
     #[must_use]
     pub fn load(game: &Game<'_>) -> Self {
         Self {
-            entry: game.get_u16(at::CEL_CUR_PTR),
-            extended: game.get_u16(at::CEL_EXT_CUR_PTR),
+            entry: game.drawing().cursor,
+            extended: game.drawing().size_cursor,
         }
     }
 
     pub fn publish_entry_first(self, game: &mut Game<'_>) {
-        game.set_u16(at::CEL_CUR_PTR, self.entry);
-        game.set_u16(at::CEL_EXT_CUR_PTR, self.extended);
+        game.drawing_mut().cursor = self.entry;
+        game.drawing_mut().size_cursor = self.extended;
     }
 
     pub fn publish_extended_first(self, game: &mut Game<'_>) {
-        game.set_u16(at::CEL_EXT_CUR_PTR, self.extended);
-        game.set_u16(at::CEL_CUR_PTR, self.entry);
+        game.drawing_mut().size_cursor = self.extended;
+        game.drawing_mut().cursor = self.entry;
     }
 
     /// Reads only the primary pointer and retains the existing draw-time
@@ -115,15 +115,8 @@ impl CelPointers {
     /// Advances both live pointers in primary-then-extended order, retaining
     /// their existing relationship (including deliberately mismatched values).
     pub fn advance_entries(game: &mut Game<'_>, entries: u16) {
-        game.set_u16(
-            at::CEL_CUR_PTR,
-            game.get_u16(at::CEL_CUR_PTR)
-                .wrapping_add(entries.wrapping_mul(4)),
-        );
-        game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(entries),
-        );
+        game.drawing_mut().cursor = game.drawing().cursor.wrapping_add(entries.wrapping_mul(4));
+        game.drawing_mut().size_cursor = game.drawing().size_cursor.wrapping_add(entries);
     }
 }
 
@@ -353,23 +346,23 @@ pub fn index_of(position: u16) -> usize {
 /// Moves drawing to an entry. The size byte's position is kept separately and
 /// does not move: see [`set_current_size_index`].
 pub fn set_current_index(game: &mut Game<'_>, index: usize) {
-    game.set_u16(at::CEL_CUR_PTR, entry_number(index * 4));
+    game.drawing_mut().cursor = entry_number(index * 4);
 }
 
 pub fn set_current_size_index(game: &mut Game<'_>, index: usize) {
-    game.set_u16(at::CEL_EXT_CUR_PTR, extended_number(index));
+    game.drawing_mut().size_cursor = extended_number(index);
 }
 
 /// First byte of the entry the next picture is drawn to.
 #[must_use]
 pub fn current_entry(game: &Game<'_>) -> Field {
-    at::CEL_BUF.numbered(FIRST_ENTRY, game.get_u16(at::CEL_CUR_PTR))
+    at::CEL_BUF.numbered(FIRST_ENTRY, game.drawing().cursor)
 }
 
 /// Size byte of the entry the next picture is drawn to.
 #[must_use]
 pub fn current_size(game: &Game<'_>) -> Field {
-    at::BYTEWISE_EXTENDED_CEL.numbered(FIRST_EXTENDED, game.get_u16(at::CEL_EXT_CUR_PTR))
+    at::BYTEWISE_EXTENDED_CEL.numbered(FIRST_EXTENDED, game.drawing().size_cursor)
 }
 
 #[must_use]
@@ -543,7 +536,7 @@ mod tests {
         }
         let mut bytes = GameState::filled(0xa5);
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::CEL_CUR_PTR, 0xfe80);
+        game.drawing_mut().cursor = 0xfe80;
         assert_eq!(CelPointers::legacy_primary_low_byte(&game), 0x80);
         assert_eq!(CelPointers::load(&game).extended, 0xa5a5);
     }

@@ -777,7 +777,7 @@ pub fn run_spawn_select<H: MiscHooks>(game: &mut Game<'_>, hooks: &mut H) {
     hooks.call(game, misc::MiscCall::EnableForceBlank);
     hooks.call(game, misc::MiscCall::EraseTileMaps);
     let saved_start = game.world_state().starting_point;
-    let choice = usize::from(game.get_u8(at::CHOICE_IN_MULTISELECT_BOX));
+    let choice = usize::from(game.dialogue().choice);
     game.world_state_mut().starting_point = game.quest().start_points()[choice];
     game.scene_mut().substep = 0;
     misc::load_dungeon_room_rebuild_hud(game, hooks);
@@ -1115,7 +1115,7 @@ fn dispatch_overworld_submodule<S: GameServices>(
                 game.scene_mut().substep = 9;
             } else if game.scene().substep == 9 {
                 game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
-                game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+                game.look_mut().palette_target = 0;
                 call!(game, C::WhirlpoolReloadPalettes);
                 call!(game, C::LoadNewSpriteGfxSet);
                 game.display_mut().tint_blue = 0x80;
@@ -1125,7 +1125,7 @@ fn dispatch_overworld_submodule<S: GameServices>(
             } else if game.scene().substep == 10 {
                 game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
                 call!(game, C::WhirlpoolRestoreRedGreen);
-                if game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
+                if game.look().countdown.to_le_bytes()[0] != 0 {
                     call!(game, C::WhirlpoolRestoreRedGreen);
                 }
             } else if game.scene().substep == 11 {
@@ -1155,8 +1155,8 @@ fn dispatch_overworld_submodule<S: GameServices>(
             } else if game.scene().substep == 3 {
                 game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
                 game.display_mut().tint_blue = 0x9f;
-                game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
-                game.set_u8(at::HUD_PALETTE, 0);
+                game.look_mut().palette_target = 0;
+                game.look_mut().hud_colors = 0;
                 call!(game, C::FindPartnerWhirlpoolExit);
                 at::put_low(0, &mut game.room_mut().object_width);
                 overworld::overworld_load_overlays2(game, assets);

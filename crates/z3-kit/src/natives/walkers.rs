@@ -1,5 +1,6 @@
 use super::{CHAIN_X, CHAIN_Y, Mind, RING_X, RING_Y};
 use z3_engine::fields as at;
+use z3_engine::hero::Hero;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
 
@@ -449,7 +450,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .wrapping_sub(self.sprite_y(k))
                 .wrapping_add(48)
                 < 80
-            && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
+            && self.game.hero().sword_y != Hero::NO_REACH
             && (self.game.sprite(k).z() | self.game.sprite(k).pause()) == 0
             && self.game.sprite(k).floor() == self.game.hero().layer;
         if near {
@@ -987,8 +988,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     let y_offset = SURFACE_XY[usize::from(self.random() & 7)];
                     self.set_sprite_x(slot, original_x.wrapping_add(x_offset as i16 as u16));
                     self.set_sprite_y(slot, original_y.wrapping_add(y_offset as i16 as u16));
-                    self.game.set_u16(at::CUR_SPRITE_X, self.sprite_x(slot));
-                    self.game.set_u16(at::CUR_SPRITE_Y, self.sprite_y(slot));
+                    self.game.cast_mut().x = self.sprite_x(slot);
+                    self.game.cast_mut().y = self.sprite_y(slot);
                     let _ = self.check_tile_collision(slot);
                     let tile_type = self.game.get_u8(at::SPRITE_TILETYPE);
                     let spawn = tile_type == 8
@@ -1184,7 +1185,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .game
                         .hero()
                         .x
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                        .wrapping_sub(self.game.cast().x)
                         .wrapping_add(31)
                         < 62
                     && self
@@ -1192,7 +1193,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .hero()
                         .y
                         .wrapping_add(8)
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                        .wrapping_sub(self.game.cast().y)
                         .wrapping_add(48)
                         < 88
                     && delay == 0
@@ -1393,13 +1394,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                             self.game.sprite(k).scratch_c(),
                             self.game.sprite(k).scratch_e(),
                         ]);
-                        advance = x
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
-                            .wrapping_add(5)
-                            < 10
-                            && y.wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                                .wrapping_add(5)
-                                < 10;
+                        advance = x.wrapping_sub(self.game.cast().x).wrapping_add(5) < 10
+                            && y.wrapping_sub(self.game.cast().y).wrapping_add(5) < 10;
                         if !advance {
                             let (xv, yv) = self.aim_at(k, (x, y), 24);
                             self.game.set_sprite_velocity_x(k, xv);
@@ -1472,14 +1468,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .game
                         .hero()
                         .x
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                        .wrapping_sub(self.game.cast().x)
                         .wrapping_add(0x50)
                         < 0xa0
                     && self
                         .game
                         .hero()
                         .y
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                        .wrapping_sub(self.game.cast().y)
                         .wrapping_add(0x50)
                         < 0xa0
                 {
@@ -1511,14 +1507,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .game
                         .hero()
                         .x
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                        .wrapping_sub(self.game.cast().x)
                         .wrapping_add(0x50)
                         >= 0xa0
                         || self
                             .game
                             .hero()
                             .y
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                            .wrapping_sub(self.game.cast().y)
                             .wrapping_add(0x50)
                             >= 0xa0)
                 {
@@ -1820,18 +1816,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.sprite(k).scratch_c(),
             self.game.sprite(k).scratch_g(),
         ]);
-        let close = self
-            .game
-            .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(x)
-            .wrapping_add(48)
-            < 96
-            && self
-                .game
-                .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(y)
-                .wrapping_add(48)
-                < 96;
+        let close = self.game.cast().x.wrapping_sub(x).wrapping_add(48) < 96
+            && self.game.cast().y.wrapping_sub(y).wrapping_add(48) < 96;
         self.game.set_sprite_animation_clock(k, u8::from(close));
         match self.game.sprite(k).ai_state() {
             0 => {
@@ -1951,8 +1937,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     fn chain_follows(&mut self, k: usize) {
         let mut p = k * 8;
-        self.set_chain_hist_x(p, self.game.get_u16(at::CUR_SPRITE_X));
-        self.set_chain_hist_y(p, self.game.get_u16(at::CUR_SPRITE_Y));
+        self.set_chain_hist_x(p, self.game.cast().x);
+        self.set_chain_hist_y(p, self.game.cast().y);
         for _ in 0..6 {
             let x = self.chain_hist_x(p).wrapping_sub(self.chain_hist_x(p + 1));
             if (x.wrapping_sub(8) as i16) >= 0 {
@@ -2012,7 +1998,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         self.guard_parry_sword_attacks(slot);
-        if (self.check_damage_to_link(slot) || self.game.get_u8(at::SPRITE_ALERT_FLAG) != 0)
+        if (self.check_damage_to_link(slot) || self.game.cast().are_alert != 0)
             && self.game.sprite(slot).ai_state() < 3
         {
             self.game.set_sprite_ai_state(slot, 3);

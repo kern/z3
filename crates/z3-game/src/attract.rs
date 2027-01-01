@@ -73,8 +73,8 @@ pub trait AttractRuntime {
         game.set_sprite_y_high(k, (y >> 8) as u8);
     }
     fn sprite_get_16_bit_coords(&mut self, game: &mut Game<'_>, k: usize) {
-        game.set_u16(at::CUR_SPRITE_X, game.sprite(k).x());
-        game.set_u16(at::CUR_SPRITE_Y, game.sprite(k).y());
+        game.cast_mut().x = game.sprite(k).x();
+        game.cast_mut().y = game.sprite(k).y();
     }
     fn guard_handle_all_animation(&mut self, _game: &mut Game<'_>, _k: usize) {}
 }
@@ -170,10 +170,10 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.runtime.erase_tile_maps(self.game);
         self.runtime.load_bg3_gfx(self.game);
         self.game.set_u8(at::OVERWORLD_PALETTE_MODE, 4);
-        self.game.set_u8(at::HUD_PALETTE, 1);
-        self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        self.game.look_mut().hud_colors = 1;
+        self.game.look_mut().palette_target = 0;
         self.runtime.palette_load_hud(self.game);
-        self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+        self.game.look_mut().palette_target = 0x200;
         self.runtime.palette_load_ow_bg_main(self.game);
         self.runtime.palette_load_hud(self.game);
         self.runtime.palette_load_link_armor_and_gloves(self.game);
@@ -181,8 +181,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         at::count(&mut self.game.display_mut().colors_changed);
         self.game.set_u8(at::TEXT_SCROLL_Y, 20);
         self.build_backgrounds();
-        self.game.set_u8(at::MESSAGING_MODULE, 0);
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x112);
+        self.game.dialogue_mut().step = 0;
+        self.game.dialogue_mut().number = 0x112;
         self.game.camera_mut().back_y = 0;
         self.game.set_u16(at::ATTRACT_LEGEND_CTR, 0x1010);
         self.game.set_u8(
@@ -206,7 +206,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
     pub fn fade_in_step(&mut self) {
         if self.game.display().brightness != 15 {
-            if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
+            if (at::count_down(&mut self.game.hero_mut().gait) as i8) < 0 {
                 at::count(&mut self.game.display_mut().brightness);
                 self.game.hero_mut().gait = 1;
             }
@@ -216,7 +216,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
     pub fn fade_in_sequence(&mut self) {
         if self.game.display().brightness != 15 {
-            if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
+            if (at::count_down(&mut self.game.hero_mut().gait) as i8) < 0 {
                 at::count(&mut self.game.display_mut().brightness);
                 self.game.hero_mut().gait = 1;
             }
@@ -226,7 +226,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
     pub fn fade_out_sequence(&mut self) {
         if self.game.display().brightness != 0 {
-            if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
+            if (at::count_down(&mut self.game.hero_mut().gait) as i8) < 0 {
                 at::count_down(&mut self.game.display_mut().brightness);
                 self.game.hero_mut().gait = 1;
             }
@@ -281,11 +281,11 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             .dungeon_reset_torch_background_and_player(self.game);
     }
     pub fn dungeon_save_and_load_all_palettes(&mut self, a: u8, k: u8) {
-        self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, k);
-        self.game.set_u8(at::MAIN_TILE_THEME_INDEX, a);
-        self.game.set_u8(at::AUX_TILE_THEME_INDEX, a);
+        self.game.look_mut().characters = k;
+        self.game.look_mut().main_tiles = a;
+        self.game.look_mut().more_tiles = a;
         self.runtime.initialize_tilesets(self.game);
-        self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+        self.game.look_mut().palette_target = 0x200;
         at::count(&mut self.game.display_mut().colors_changed);
         self.runtime.palette_bg_and_fixed_color_black(self.game);
         self.palette_load_dungeon_bundle();
@@ -304,24 +304,24 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.display_mut().raster_effects = 0;
         self.game.display_mut().blend_control = 2;
         self.game.display_mut().blend_mode = 0x20;
-        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 10);
+        self.game.look_mut().more_characters = 10;
         self.runtime.load_common_sprites(self.game);
         let b0 = self.game.get_u16(at::ATTRACT_VAR12);
         let b1 = self.game.get_u16(at::ATTRACT_STATE);
         self.dungeon_load_and_draw_entrance_room(0x74);
         self.game.set_u16(at::ATTRACT_STATE, b1);
         self.game.set_u16(at::ATTRACT_VAR12, b0);
-        self.game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
-        self.game.set_u8(at::PALETTE_SP0L, 0);
-        self.game.set_u8(at::PALETTE_SP5L, 14);
-        self.game.set_u8(at::PALETTE_SP6L, 3);
+        self.game.look_mut().room_colors = 0;
+        self.game.look_mut().character_colors_0 = 0;
+        self.game.look_mut().character_colors_5 = 14;
+        self.game.look_mut().character_colors_6 = 3;
         self.dungeon_save_and_load_all_palettes(0, 0x7e);
         self.set_palette(at::MAIN_PALETTE_BUFFER, 0x1d, 0x3800);
-        self.game.set_u8(at::MESSAGING_MODULE, 0);
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x113);
+        self.game.dialogue_mut().step = 0;
+        self.game.dialogue_mut().number = 0x113;
         self.game.set_u8(at::ATTRACT_VAR10, 2);
         self.game.set_u8(at::ATTRACT_VAR13, 0xe0);
-        self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x210);
+        self.game.drawing_mut().priority = 0x210;
         self.prep_finish();
     }
     pub fn prep_finish(&mut self) {
@@ -345,14 +345,14 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.dungeon_load_and_draw_entrance_room(0x73);
         self.game.set_u16(at::ATTRACT_STATE, b1);
         self.game.set_u16(at::ATTRACT_VAR12, b0);
-        self.game.set_u8(at::PALETTE_MAIN_INDOORS, 2);
-        self.game.set_u8(at::PALETTE_SP0L, 0);
-        self.game.set_u8(at::PALETTE_SP5L, 14);
-        self.game.set_u8(at::PALETTE_SP6L, 3);
+        self.game.look_mut().room_colors = 2;
+        self.game.look_mut().character_colors_0 = 0;
+        self.game.look_mut().character_colors_5 = 14;
+        self.game.look_mut().character_colors_6 = 3;
         self.dungeon_save_and_load_all_palettes(1, 0x7f);
         self.set_palette(at::MAIN_PALETTE_BUFFER, 0x1d, 0x3800);
-        self.game.set_u8(at::MESSAGING_MODULE, 0);
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x114);
+        self.game.dialogue_mut().step = 0;
+        self.game.dialogue_mut().number = 0x114;
         for (a, v) in [
             (at::ATTRACT_VAR9, 148),
             (at::ATTRACT_VAR1, 0),
@@ -365,7 +365,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             self.game.set_u8(a, v);
         }
         self.game.set_u16(at::ATTRACT_CANVAS_DST, 0x68);
-        self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x240);
+        self.game.drawing_mut().priority = 0x240;
         self.prep_finish();
     }
     pub fn prep_maiden_warp(&mut self) {
@@ -374,17 +374,17 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.dungeon_load_and_draw_entrance_room(0x75);
         self.game.set_u16(at::ATTRACT_STATE, b1);
         self.game.set_u16(at::ATTRACT_VAR12, b0);
-        self.game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
-        self.game.set_u8(at::PALETTE_SP0L, 0);
-        self.game.set_u8(at::PALETTE_SP5L, 14);
-        self.game.set_u8(at::PALETTE_SP6L, 3);
-        self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        self.game.look_mut().room_colors = 0;
+        self.game.look_mut().character_colors_0 = 0;
+        self.game.look_mut().character_colors_5 = 14;
+        self.game.look_mut().character_colors_6 = 3;
+        self.game.look_mut().palette_target = 0;
         self.palette_load_dungeon_bundle();
         self.dungeon_save_and_load_all_palettes(2, 0x7f);
         self.set_palette(at::AUX_PALETTE_BUFFER, 0x1d, 0x3800);
         self.set_palette(at::MAIN_PALETTE_BUFFER, 0x1d, 0x3800);
-        self.game.set_u8(at::MESSAGING_MODULE, 0);
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x115);
+        self.game.dialogue_mut().step = 0;
+        self.game.dialogue_mut().number = 0x115;
         self.game.set_u8(at::ATTRACT_VAR10, 255);
         self.game.set_u8(at::ATTRACT_CANVAS_DST, 112);
         for (a, v) in [
@@ -400,7 +400,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         ] {
             self.game.set_u8(a, v);
         }
-        self.game.set_u16(at::CEL_PRIORITY_VALUE, 0xc0);
+        self.game.drawing_mut().priority = 0xc0;
         self.prep_finish();
     }
     pub fn scene_end_of_story(&mut self) {
@@ -494,7 +494,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         let k;
         if self.game.get_u8(at::ATTRACT_VAR10) < 0x80 {
             self.show_timed_text_message();
-            if self.game.get_u16(at::CEL_PRIORITY_VALUE) != 0 {
+            if self.game.drawing().priority != 0 {
                 k = 4;
             } else if self.game.get_u8(at::ATTRACT_VAR9) != 0x6e {
                 self.dec8(at::ATTRACT_VAR9);
@@ -645,7 +645,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
     pub fn maiden_warp_case4(&mut self) {
         self.show_timed_text_message();
-        if self.game.get_u16(at::CEL_PRIORITY_VALUE) == 0 {
+        if self.game.drawing().priority == 0 {
             let v = self.game.get_u8(at::ATTRACT_VAR21);
             if v < 31 && v & 1 == 0 {
                 at::count_down(&mut self.game.display_mut().brightness);
@@ -742,7 +742,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         }
         if self.game.camera().shown_back_y == 0 {
             self.show_timed_text_message();
-            if self.game.get_u16(at::CEL_PRIORITY_VALUE) == 0 {
+            if self.game.drawing().priority == 0 {
                 let v = self.game.get_u8(at::ATTRACT_VAR13);
                 if v < 31 && v & 1 == 0 {
                     at::count_down(&mut self.game.display_mut().brightness);
@@ -924,11 +924,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.buttons_mut().pressed = 0;
         self.runtime
             .render_text(self.game, self.save_file, self.messaging_assets);
-        if self.game.get_u16(at::CEL_PRIORITY_VALUE) != 0 {
-            self.game.set_u16(
-                at::CEL_PRIORITY_VALUE,
-                self.game.get_u16(at::CEL_PRIORITY_VALUE) - 1,
-            );
+        if self.game.drawing().priority != 0 {
+            self.game.drawing_mut().priority = self.game.drawing().priority - 1;
         }
     }
     pub fn control_map_zoom(&mut self) {
@@ -1036,8 +1033,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             .set_sprite_kind(k, if flags == 9 { 0x41 } else { 0x43 });
         self.game.set_sprite_flags2(k, 7);
         let i = k * 8;
-        self.game.set_u16(at::CEL_CUR_PTR, (0x800 + i * 4) as u16);
-        self.game.set_u16(at::CEL_EXT_CUR_PTR, (0xa20 + i) as u16);
+        self.game.drawing_mut().cursor = (0x800 + i * 4) as u16;
+        self.game.drawing_mut().size_cursor = (0xa20 + i) as u16;
         self.runtime.guard_handle_all_animation(self.game, k);
     }
     pub fn build_next_image_tile_map(&mut self) {
@@ -1326,16 +1323,10 @@ mod tests {
         game.set_u8(raw(at::SPRITE_Y_LO) + k, y as u8);
         game.set_u8(raw(at::SPRITE_Y_HI) + k, (y >> 8) as u8);
         game.set_u8(raw(at::SPRITE_Z) + k, 0);
-        game.set_u16(
-            at::CUR_SPRITE_X,
-            u16::from(game.get_u8(raw(at::SPRITE_X_LO) + k))
-                | u16::from(game.get_u8(raw(at::SPRITE_X_HI) + k)) << 8,
-        );
-        game.set_u16(
-            at::CUR_SPRITE_Y,
-            u16::from(game.get_u8(raw(at::SPRITE_Y_LO) + k))
-                | u16::from(game.get_u8(raw(at::SPRITE_Y_HI) + k)) << 8,
-        );
+        game.cast_mut().x = u16::from(game.get_u8(raw(at::SPRITE_X_LO) + k))
+            | u16::from(game.get_u8(raw(at::SPRITE_X_HI) + k)) << 8;
+        game.cast_mut().y = u16::from(game.get_u8(raw(at::SPRITE_Y_LO) + k))
+            | u16::from(game.get_u8(raw(at::SPRITE_Y_HI) + k)) << 8;
         game.set_u8(raw(at::SPRITE_D) + k, dir);
         game.set_u8(raw(at::SPRITE_HEAD_DIR) + k, dir);
         game.set_u8(
@@ -1351,8 +1342,8 @@ mod tests {
         );
         game.set_u8(raw(at::SPRITE_FLAGS2) + k, 7);
         let i = k * 8;
-        game.set_u16(at::CEL_CUR_PTR, (0x800 + i * 4) as u16);
-        game.set_u16(at::CEL_EXT_CUR_PTR, (0xa20 + i) as u16);
+        game.drawing_mut().cursor = (0x800 + i * 4) as u16;
+        game.drawing_mut().size_cursor = (0xa20 + i) as u16;
     }
     #[test]
     fn simulated_soldier_sprite_views_match_pre_migration_raw_writes() {

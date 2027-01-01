@@ -141,11 +141,52 @@ pub struct Hero {
     pub act_buttons: u8,
     /// How long the sword is out.
     pub sword_step: u8,
+    /// The reach of the sword, or 128 for none.
+    pub sword_y: i8,
+    pub sword_x: i8,
+    pub recoils_from_hit: u8,
+    pub forced_direction: u16,
+    pub door_edge: u8,
+    /// 1 in one that leads up or down, 2 in one to the side.
+    pub in_doorway: u8,
+    /// The slot of an effect to lift, counted from 1.
+    pub near_effect: u8,
+    /// The slot of a character to lift, counted from 1.
+    pub near_character: u8,
+    pub receipt_method: u8,
+    pub received_item: u8,
+    pub tool_step: u8,
+    pub tool_timer: u8,
+    pub spell_frame: u8,
+    pub spell_step: u8,
+    pub medallion_runs: u8,
+    pub boomerang_is_out: u8,
+    pub raised_sword_pose: u8,
+    pub is_on_hookshot: u8,
+    pub hookshot_effect: u8,
+    /// 1 is water, 2 grass.
+    pub wades_in: u8,
+    pub tile_layers: u8,
+    pub move_checks: u8,
+    pub stairs_delay: u8,
+    pub item_in_use: u8,
+    pub active_item: u8,
+    pub palette_bits: u16,
+    pub previous_x: u16,
+    pub previous_y: u16,
 }
 
 /// While they receive a medal, two numbers that swinging needs otherwise are
 /// one long countdown.
 impl Hero {
+    /// The reach of a sword that is not out.
+    pub const NO_REACH: i8 = i8::MIN;
+
+    pub fn put_sword_away(&mut self) {
+        self.sword_x = Self::NO_REACH;
+        self.sword_y = Self::NO_REACH;
+    }
+
     #[must_use]
     pub const fn medal_timer(&self) -> u16 {
         u16::from_le_bytes([self.sword_step, self.swing_delay])
@@ -295,6 +336,34 @@ stored! {
     BUTTON_MASK_B_Y: tool_buttons, u8;
     BITFIELD_FOR_A_BUTTON: act_buttons, u8;
     BUTTON_B_FRAMES: sword_step, u8;
+    PLAYER_CEL_Y_OFFSET: sword_y, i8;
+    PLAYER_CEL_X_OFFSET: sword_x, i8;
+    SET_WHEN_DAMAGING_ENEMIES: recoils_from_hit, u8;
+    FORCE_MOVE_ANY_DIRECTION: forced_direction, u16;
+    DOOR_EDGE: door_edge, u8;
+    IS_STANDING_IN_DOORWAY: in_doorway, u8;
+    FLAG_IS_ANCILLA_TO_PICK_UP: near_effect, u8;
+    FLAG_IS_SPRITE_TO_PICK_UP: near_character, u8;
+    ITEM_RECEIPT_METHOD: receipt_method, u8;
+    LINK_RECEIVEITEM_INDEX: received_item, u8;
+    SOME_ANIMATION_TIMER_STEPS: tool_step, u8;
+    SOME_ANIMATION_TIMER: tool_timer, u8;
+    STATE_FOR_SPIN_ATTACK: spell_frame, u8;
+    STEP_COUNTER_FOR_SPIN_ATTACK: spell_step, u8;
+    MEDALLION_STARTED: medallion_runs, u8;
+    FLAG_FOR_BOOMERANG_IN_PLACE: boomerang_is_out, u8;
+    SWORD_RAISED_POSE: raised_sword_pose, u8;
+    RELATED_TO_HOOKSHOT: is_on_hookshot, u8;
+    HOOKSHOT_EFFECT_INDEX: hookshot_effect, u8;
+    DRAW_WATER_RIPPLES_OR_GRASS: wades_in, u8;
+    TILE_COLL_FLAG: tile_layers, u8;
+    MOVE_CHECK_FLAGS: move_checks, u8;
+    COUNTDOWN_TIMER_FOR_STAIRCASES: stairs_delay, u8;
+    CURRENT_ITEM_Y: item_in_use, u8;
+    CURRENT_ITEM_ACTIVE: active_item, u8;
+    LINK_PALETTE_BITS_OF_CEL: palette_bits, u16;
+    LINK_X_COORD_PREV: previous_x, u16;
+    LINK_Y_COORD_PREV: previous_y, u16;
 }
 
 /// Names that the frozen references from before this struct use.

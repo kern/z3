@@ -273,8 +273,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 0x5a
             },
         );
-        self.game
-            .set_u8(at::SPRITE_GRAPHICS_INDEX, ENDING_SPRITE_PACK[k]);
+        self.game.look_mut().characters = ENDING_SPRITE_PACK[k];
         self.external(EndingCall::InitializeTilesets);
         self.external(EndingCall::OverworldLoadScreensPaletteSet);
         let bg = self
@@ -282,7 +281,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             .get_overworld_bg_palette(self.game.area().number.to_le_bytes()[0]);
         self.runtime
             .overworld_load_palettes(self.game, bg, ENDING_SPRITE_PAL[k]);
-        self.game.set_u8(at::HUD_PALETTE, 1);
+        self.game.look_mut().hud_colors = 1;
         self.external(EndingCall::PaletteLoadHud);
         if self.game.scene().step == 0 {
             self.external(EndingCall::TransferFontToCanvas)
@@ -312,9 +311,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
 
     pub fn credits_load_cool_background(&mut self) {
-        self.game.set_u8(at::MAIN_TILE_THEME_INDEX, 33);
-        self.game.set_u8(at::AUX_TILE_THEME_INDEX, 59);
-        self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, 45);
+        self.game.look_mut().main_tiles = 33;
+        self.game.look_mut().more_tiles = 59;
+        self.game.look_mut().characters = 45;
         self.external(EndingCall::InitializeTilesets);
         at::put_low(0x5b, &mut self.game.area_mut().number);
         let bg = self.runtime.get_overworld_bg_palette(0x5b);
@@ -339,19 +338,18 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::DungeonLoadAndDrawRoom);
         let anim = self
             .runtime
-            .dungeon_animated_tile_for_theme(self.game.get_u8(at::MAIN_TILE_THEME_INDEX));
+            .dungeon_animated_tile_for_theme(self.game.look().main_tiles);
         self.runtime
             .decompress_animated_dungeon_tiles(self.game, anim);
-        self.game
-            .set_u8(at::SPRITE_GRAPHICS_INDEX, ENDING_SPRITE_PACK[k]);
+        self.game.look_mut().characters = ENDING_SPRITE_PACK[k];
         let (p5, p6) = self
             .runtime
             .dungeon_palette_info(ENDING_SPRITE_PAL[k] & 0x3f);
-        self.game.set_u8(at::PALETTE_SP5L, p5);
-        self.game.set_u8(at::PALETTE_SP6L, p6);
-        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 10);
+        self.game.look_mut().character_colors_5 = p5;
+        self.game.look_mut().character_colors_6 = p6;
+        self.game.look_mut().more_characters = 10;
         self.external(EndingCall::InitializeTilesets);
-        self.game.set_u8(at::PALETTE_SP6R_INDOORS, 10);
+        self.game.look_mut().character_colors_6_indoors = 10;
         self.external(EndingCall::DungeonLoadPalettes);
         self.game.display_mut().layer_mode = 9;
         self.game.set_u16(at::SEQUENCE_COUNTER, 0);
@@ -467,7 +465,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             5 => {
                 if at::count(&mut self.game.display_mut().brightness) == 15 {
                     self.game.room_mut().progress = 0;
-                    self.game.set_u8(at::FLAG_UNK1, 0);
+                    self.game.cast_mut().are_paused = 0;
                     self.external(EndingCall::SpriteSpawnBatCrashCutscene);
                     self.game.hero_mut().facing = 2;
                     self.game.scene_mut().interrupted = 9;
@@ -513,9 +511,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.scene_mut().step = 0
             }
             3 => {
-                self.game.set_u8(at::MAIN_TILE_THEME_INDEX, 36);
-                self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, 125);
-                self.game.set_u8(at::AUX_TILE_THEME_INDEX, 81);
+                self.game.look_mut().main_tiles = 36;
+                self.game.look_mut().characters = 125;
+                self.game.look_mut().more_tiles = 81;
                 self.external(EndingCall::InitializeTilesets);
                 self.runtime.overworld_load_area_palettes_ex(self.game, 4);
                 self.runtime.overworld_load_palettes(self.game, 14, 0);
@@ -527,8 +525,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.external(EndingCall::Module0802LoadAndAdvance);
                 self.game.scene_mut().substep = s + 1;
                 self.game.display_mut().brightness = 15;
-                self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
-                self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
+                self.game.look_mut().countdown = 31;
+                self.game.look_mut().target = 0;
                 self.game.display_mut().blend_control = 2;
                 self.game.display_mut().blend_mode = 50;
                 self.game.display_mut().mosaic_level = 240;
@@ -552,7 +550,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 }
             }
             6 => {
-                if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) & 1 == 0
+                if self.game.look().countdown.to_le_bytes()[0] & 1 == 0
                     && self.game.display().mosaic_level != 0
                 {
                     self.add8(at::MOSAIC_LEVEL, 0xf0)
@@ -563,7 +561,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             7 => {
                 self.triforce_room_prep_gfx_slot_for_poly();
-                self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x173);
+                self.game.dialogue_mut().number = 0x173;
                 self.external(EndingCall::MainShowTextMessage);
                 self.external(EndingCall::RenderText);
                 self.game.set_u8(at::SEQUENCE_COUNTER, 0x80);
@@ -607,7 +605,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             13 => {
                 self.advance_polyhedral();
                 self.external(EndingCall::PaletteFilterBlindingWhiteTriforce);
-                if self.game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN) == 255 {
+                if self.game.look().direction.to_le_bytes()[0] == 255 {
                     at::count(&mut self.game.scene_mut().substep);
                 }
             }
@@ -683,9 +681,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.display_mut().blend_layers = 0;
         self.intro_initialize_background_settings();
         self.game.display_mut().blend_control = 0x20;
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 20);
+        self.game.look_mut().half_slot = 20;
         self.external(EndingCall::GraphicsLoadChrHalfSlot);
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
+        self.game.look_mut().half_slot = 0;
         self.external(EndingCall::LoadOwMusicIfNeeded);
         for i in 0..17 {
             self.game
@@ -765,23 +763,23 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     pub fn intro_initialize_memory_darken(&mut self) {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
-        self.game.set_u8(at::MAIN_TILE_THEME_INDEX, 35);
-        self.game.set_u8(at::SPRITE_GRAPHICS_INDEX, 125);
-        self.game.set_u8(at::AUX_TILE_THEME_INDEX, 81);
-        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
+        self.game.look_mut().main_tiles = 35;
+        self.game.look_mut().characters = 125;
+        self.game.look_mut().more_tiles = 81;
+        self.game.look_mut().more_characters = 8;
         self.external(EndingCall::LoadDefaultGraphics);
         self.external(EndingCall::InitializeTilesets);
         self.runtime
             .decompress_animated_dungeon_tiles(self.game, 0x5d);
         self.game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
         at::put_low(0, &mut self.game.area_mut().number);
-        self.game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
+        self.game.look_mut().room_colors = 0;
         self.game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
         self.game.set_u16(at::SEQUENCE_COUNTER, 0);
         self.game.set_u16(at::SEQUENCE_TIMER, 0);
-        self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
-        self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
-        self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
+        self.game.look_mut().direction = 2;
+        self.game.look_mut().countdown = 31;
+        self.game.look_mut().target = 0;
         at::count(&mut self.game.scene_mut().step);
     }
     pub fn intro_zelda_fadein(&mut self) {
@@ -790,7 +788,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             return;
         }
         self.external(EndingCall::PaletteFadeIntroOneStep);
-        let p = self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN);
+        let p = self.game.look().countdown.to_le_bytes()[0];
         if p == 0 {
             self.game.scene_mut().substep = 42;
             at::count(&mut self.game.scene_mut().step);
@@ -803,7 +801,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     pub fn intro_fade_in_bg(&mut self, features: u32) {
         self.intro_periodic_sword_and_intro_flash(features);
         self.intro_handle_all_triforce_animations();
-        if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
+        if self.game.look().countdown.to_le_bytes()[0] != 0 {
             if self.game.scene().frame & 1 != 0 {
                 self.external(EndingCall::PaletteFadeIntro2)
             }
@@ -822,7 +820,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             at::count(&mut self.game.scene_mut().step);
             self.game.display_mut().blend_control = 2;
             self.game.display_mut().blend_mode = 0x22;
-            self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
+            self.game.look_mut().countdown = 31;
             self.game.display_mut().blend_layers = 2
         }
     }
@@ -1252,7 +1250,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn triforce_room_prep_gfx_slot_for_poly(&mut self) {
-        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
+        self.game.look_mut().more_characters = 8;
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
         for k in 0..3 {
@@ -1263,7 +1261,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         at::count(&mut self.game.scene_mut().step);
     }
     pub fn credits_initialize_polyhedral(&mut self) {
-        self.game.set_u8(at::MISC_SPRITES_GRAPHICS_INDEX, 8);
+        self.game.look_mut().more_characters = 8;
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
         self.game.set_u8(at::POLY_CONFIG1, 0);
@@ -1483,10 +1481,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         let dungeon = matches!(scene, 1 | 10 | 11);
         if dungeon {
             let ri = self.game.room().shown;
-            self.game
-                .set_u8(at::ROOM_ORIGIN_Y_HIGH, (ri >> 3 & 254) as u8);
-            self.game
-                .set_u8(at::ROOM_ORIGIN_X_HIGH, ((ri & 15) << 1) as u8);
+            self.game.cast_mut().room_y_high = (ri >> 3 & 254) as u8;
+            self.game.cast_mut().room_x_high = ((ri & 15) << 1) as u8;
         }
         for k in (0..num).rev() {
             let (x, y) = if dungeon {
@@ -1817,7 +1813,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 let idx = ENDING_SPRITES_IDX[scene] as usize;
                 let n = ENDING_SPRITES_IDX[scene + 1] as usize - idx;
                 for k in (0..n).rev() {
-                    self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
+                    self.game.cast_mut().slot = k as u8;
                     self.game.set_sprite_kind(k, [0x52, 0x55, 0x55][k]);
                     self.runtime
                         .cel_allocate_region_a(self.game, [0x20, 8, 8][k]);
@@ -2391,7 +2387,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.runtime.sprite_move_xy(self.game, k)
     }
     pub fn credits_sprite_draw_activate_and_run_sprite(&mut self, k: usize, bytes: u8) {
-        self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
+        self.game.cast_mut().slot = k as u8;
         self.runtime.cel_allocate_region_a(self.game, bytes);
         self.runtime.sprite_get_16_bit_coords(self.game, k);
         let saved = self.game.scene().step;
@@ -2402,7 +2398,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn credits_sprite_draw_preexisting_sprite_draw(&mut self, k: usize, bytes: u8) {
         self.runtime.cel_allocate_region_a(self.game, bytes);
-        self.game.set_u8(at::CUR_OBJECT_INDEX, k as u8);
+        self.game.cast_mut().slot = k as u8;
         self.runtime.sprite_get_16_bit_coords(self.game, k);
         self.runtime.sprite_active_main(self.game, k);
     }
@@ -2429,8 +2425,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.credits_load_cool_background();
         self.credits_initialize_polyhedral();
         self.game.display_mut().brightness = 128;
-        self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
-        self.game.set_u8(at::HUD_PALETTE, 1);
+        self.game.look_mut().palette_target = 0x200;
+        self.game.look_mut().hud_colors = 1;
         self.external(EndingCall::PaletteLoadHud);
         at::count(&mut self.game.display_mut().colors_changed);
         self.game.set_u16(at::DEATHS_PER_PALACE + 4 * 2, 0);
@@ -2634,8 +2630,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn credits_stop_credits_scroll(&mut self) {
         if self.dec8(at::SEQUENCE_COUNTER) == 0 {
-            self.game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
-            self.game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
+            self.game.look_mut().direction = 0;
+            self.game.look_mut().countdown = 0;
             self.game.set_u16(at::MOSAIC_TARGET_LEVEL, 0x1f);
             at::count(&mut self.game.scene_mut().step);
             self.game.set_u16(at::SEQUENCE_COUNTER, 0xc0);
@@ -2647,7 +2643,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.dec8(at::SEQUENCE_COUNTER);
         if self.game.get_u8(at::SEQUENCE_TIMER) == 0 {
             self.external(EndingCall::ApplyPaletteFilterBounce);
-            if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 0 {
+            if self.game.look().countdown.to_le_bytes()[0] != 0 {
                 self.credits_animate_the_triangles();
                 return;
             }
@@ -2663,7 +2659,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     pub fn credits_fade_in_the_end(&mut self) {
         if self.game.scene().frame & 7 == 0 {
             self.external(EndingCall::PaletteFilterSp5F);
-            if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 0 {
+            if self.game.look().countdown.to_le_bytes()[0] == 0 {
                 at::count(&mut self.game.scene_mut().step);
             }
         }
@@ -3025,8 +3021,8 @@ mod tests {
             runtime: &mut rt,
         }
         .credits_prep_and_load_sprites();
-        assert_eq!(game.get_u8(at::ROOM_ORIGIN_X_HIGH), 4);
-        assert_eq!(game.get_u8(at::ROOM_ORIGIN_Y_HIGH), 2);
+        assert_eq!(game.cast().room_x_high, 4);
+        assert_eq!(game.cast().room_y_high, 2);
     }
     #[test]
     fn credits_preexisting_sprite_sets_current_object_index() {
@@ -3038,7 +3034,7 @@ mod tests {
             runtime: &mut rt,
         }
         .credits_sprite_draw_preexisting_sprite_draw(1, 16);
-        assert_eq!(game.get_u8(at::CUR_OBJECT_INDEX), 1);
+        assert_eq!(game.cast().slot, 1);
     }
     #[test]
     fn credits_birds_request_canvas_transfer_at_flag_travel_bird() {
@@ -3090,13 +3086,13 @@ mod tests {
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
         game.scene_mut().step = 13;
-        game.set_u8(at::CUR_OBJECT_INDEX, 4);
+        game.cast_mut().slot = 4;
         Ending {
             game: &mut game,
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(game.get_u8(at::CUR_OBJECT_INDEX), 0);
+        assert_eq!(game.cast().slot, 0);
     }
     #[test]
     fn credits_scene_seven_allocates_and_prepares_both_sprites() {

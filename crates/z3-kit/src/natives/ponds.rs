@@ -105,7 +105,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             2 => {
                 self.game.set_sprite_ai_state(slot, 3);
-                let choice = usize::from(self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX));
+                let choice = usize::from(self.game.dialogue().choice);
                 self.game.set_sprite_scratch_c(slot, choice as u8);
                 let (item, picture) = throws(self, choice);
                 self.game.set_sprite_graphics(slot, picture);
@@ -131,7 +131,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             4 => {
                 if self.game.scene().frame & 7 == 0 {
                     does(self, slot, Pond::Fades);
-                    if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 0 {
+                    if self.game.look().countdown.to_le_bytes()[0] == 0 {
                         self.show_message(says.is_yours);
                         does(self, slot, Pond::Shows);
                         self.game.set_sprite_ai_state(slot, 5);
@@ -161,7 +161,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             8 => {
                 if self.game.scene().frame & 7 == 0 {
                     does(self, slot, Pond::Fades);
-                    match self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) {
+                    match self.game.look().countdown.to_le_bytes()[0] {
                         30 => {
                             let spawned = usize::from(self.game.sprite(slot).scratch_e());
                             self.game.set_sprite_state(spawned, 0);
@@ -240,10 +240,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             2 => {
-                let i = usize::from(
-                    self.game.sprite(k).graphics()
-                        + self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX),
-                );
+                let i = usize::from(self.game.sprite(k).graphics() + self.game.dialogue().choice);
                 self.game
                     .set_u8(at::DIALOGUE_NUMBER + 0x1, in_tens(says.prices[i]));
                 if self.game.amount(Amount::Money) < i64::from(says.prices[i]) {
@@ -294,7 +291,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             6 => {
                 if self.game.scene().frame & 7 == 0 {
                     does(self, k, Pond::Fades);
-                    if self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN) == 0 {
+                    if self.game.look().countdown == 0 {
                         self.show_message(says.offers);
                         does(self, k, Pond::Shows);
                         self.game.set_sprite_ai_state(k, 7);
@@ -343,7 +340,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             10 => {
                 if self.game.scene().frame & 7 == 0 {
                     does(self, k, Pond::Fades);
-                    let countdown = self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN);
+                    let countdown = self.game.look().countdown;
                     if countdown == 30 {
                         let fairy = usize::from(self.game.sprite(k).scratch_e());
                         self.game.set_sprite_state(fairy, 0);

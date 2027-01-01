@@ -26,15 +26,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             .game
             .hero()
             .x
-            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+            .wrapping_sub(self.game.cast().x)
             .wrapping_add(14)
             < 28
-            && self
-                .game
-                .hero()
-                .y
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
-                < 28
+            && self.game.hero().y.wrapping_sub(self.game.cast().y) < 28
             && self.game.hero().blinks_for | self.game.hero().untouchable == 0
         {
             self.game.hero_mut().recoil = 1;
@@ -255,10 +250,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         self.game.set_sprite_scratch_a(k, 0);
                         self.game.set_sprite_main_delay(k, 255);
                         self.game.set_sprite_hit_timer(k, 255);
-                        self.game.set_u8(
-                            at::FLAG_BLOCK_LINK_MENU,
-                            self.game.get_u8(at::FLAG_BLOCK_LINK_MENU).wrapping_add(1),
-                        );
+                        self.game.menu_mut().is_blocked =
+                            self.game.menu().is_blocked.wrapping_add(1);
                         self.sfx3(k, 0x22);
                         return;
                     }

@@ -8,6 +8,7 @@ use crate::characters::{
 use crate::fields::{self as at, Field};
 use crate::game_state::GameState;
 use crate::groups::FILLED_SLOTS;
+use crate::hero::Hero;
 use crate::numbers::Amount;
 use crate::sound::{SoundPort, SoundRequest};
 #[cfg(test)]
@@ -404,7 +405,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let below = self.sprite_is_below_location(slot, y);
         let right = self.sprite_is_right_of_location(slot, x);
         let ym = (below.b as i8).unsigned_abs();
-        self.game.set_u8(at::TMP_COUNTER, ym);
+        self.game.cast_mut().counter = ym;
         let xm = (right.b as i8).unsigned_abs();
         if xm >= ym { right.a } else { below.a + 2 }
     }
@@ -412,7 +413,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let below = self.sprite_is_below_link(slot);
         let right = self.sprite_is_right_of_link(slot);
         let ym = (below.b as i8).unsigned_abs();
-        self.game.set_u8(at::TMP_COUNTER, ym);
+        self.game.cast_mut().counter = ym;
         let xm = (right.b as i8).unsigned_abs();
         (
             if xm >= ym { right.a } else { below.a + 2 },
@@ -424,13 +425,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
     pub fn sprite_return_if_inactive(&self, slot: usize) -> bool {
         self.game.sprite(slot).state() != 9
-            || self.game.get_u8(at::FLAG_UNK1) != 0
+            || self.game.cast().are_paused != 0
             || self.game.scene().step != 0
             || self.game.sprite(slot).deflection_bits() & 0x80 == 0
                 && self.game.sprite(slot).pause() != 0
     }
     pub fn sprite_return_if_paused(&self, slot: usize) -> bool {
-        self.game.get_u8(at::FLAG_UNK1) != 0
+        self.game.cast().are_paused != 0
             || self.game.scene().step != 0
             || self.game.sprite(slot).deflection_bits() & 0x80 == 0
                 && self.game.sprite(slot).pause() != 0
@@ -489,14 +490,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_show_message_minimal(&mut self) {
         self.game.set_u8(at::MENU_BLINK, 0);
-        self.game.set_u8(at::MESSAGING_MODULE, 0);
+        self.game.dialogue_mut().step = 0;
         self.game.scene_mut().step = 2;
         self.game.scene_mut().interrupted = self.game.scene().module;
         self.game.scene_mut().module = 14;
     }
 
     pub fn sprite_show_message_unconditional(&mut self, message: u16) {
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+        self.game.dialogue_mut().number = message;
         self.sprite_show_message_minimal();
         self.sprite_nullify_hookshot_drag();
         self.game.hero_mut().gait = 0;
@@ -525,7 +526,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_show_solicited_message(&mut self, slot: usize, message: u16) -> u16 {
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+        self.game.dialogue_mut().number = message;
         let Some(direction) = self.sprite_is_asked(slot) else {
             return u16::from(self.game.sprite(slot).scratch_d());
         };
@@ -535,7 +536,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_show_message_on_contact(&mut self, slot: usize, message: u16) -> u16 {
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+        self.game.dialogue_mut().number = message;
         if !self.sprite_check_damage_to_link_same_layer(slot) || self.game.hero().recoil == 2 {
             return u16::from(self.game.sprite(slot).scratch_d());
         }
@@ -548,7 +549,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         slot: usize,
         message: u16,
     ) -> bool {
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+        self.game.dialogue_mut().number = message;
         let flags2 = self.game.sprite(slot).flags2();
         let flags4 = self.game.sprite(slot).flags4();
         self.game.set_sprite_flags2(slot, 0x80);
@@ -567,8 +568,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         result
     }
     pub fn sprite_get_16_bit_coords(&mut self, slot: usize) {
-        self.game.set_u16(at::CUR_SPRITE_X, self.sprite_get_x(slot));
-        self.game.set_u16(at::CUR_SPRITE_Y, self.sprite_get_y(slot));
+        self.game.cast_mut().x = self.sprite_get_x(slot);
+        self.game.cast_mut().y = self.sprite_get_y(slot);
     }
     pub fn sprite_prep_cel_coord_or_double_ret(
         &mut self,
@@ -576,14 +577,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         result: &mut PrepCelCoordsRet,
     ) -> bool {
         self.game.set_sprite_pause(slot, 0);
-        let x = self
-            .game
-            .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(self.game.camera().back_x);
-        let y = self
-            .game
-            .get_u16(at::CUR_SPRITE_Y)
-            .wrapping_sub(self.game.camera().back_y);
+        let x = self.game.cast().x.wrapping_sub(self.game.camera().back_x);
+        let y = self.game.cast().y.wrapping_sub(self.game.camera().back_y);
         self.game.set_u16(at::WORK, x);
         self.game.set_u16(
             at::WORK + 2,
@@ -642,14 +637,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 .quest()
                 .last_words(self.game.memory(), self.game.sprite(slot).kind())
         {
-            self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message);
+            self.game.dialogue_mut().number = message;
             self.sprite_show_message_minimal();
         }
     }
     pub fn sprite_timers_and_cel(&mut self, slot: usize) {
         self.sprite_get_16_bit_coords(slot);
         let bytes = (self.game.sprite(slot).flags2() & 0x1f).wrapping_add(1) * 4;
-        if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0 {
+        if self.game.drawing().sorts != 0 {
             if self.game.sprite(slot).floor() != 0 {
                 self.cel_allocate_from_region_f(bytes);
             } else {
@@ -658,7 +653,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         } else {
             self.cel_allocate_from_region_a(bytes);
         }
-        if self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
+        if self.game.scene().step | self.game.cast().are_paused == 0 {
             self.game.sprite_mut(slot).tick_action_delays();
             let timer = self.game.sprite(slot).hit_timer() & 0x7f;
             if timer != 0 {
@@ -725,7 +720,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         for slot in SpriteSlot::all().rev() {
             let slot = slot.index();
-            self.game.set_u8(at::CUR_OBJECT_INDEX, slot as u8);
+            self.game.cast_mut().slot = slot as u8;
             if self.game.cached_sprite_present(slot) {
                 self.uncache_and_execute_sprite(slot);
             }
@@ -753,36 +748,28 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.draw_near(x, y);
         self.hooks.follower_main(&mut self.game);
         self.game.stop_drawing_near();
-        self.game.set_u8(
-            at::HIT_FLASH_KIND,
-            self.game.get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP),
-        );
-        self.game.set_u8(at::FLAG_IS_SPRITE_TO_PICK_UP, 0);
+        self.game
+            .set_u8(at::HIT_FLASH_KIND, self.game.hero().near_character);
+        self.game.hero_mut().near_character = 0;
         self.game.set_u8(at::DUNGMAP_VAR8 + 0x1, 0x80);
-        let damage_timer = self.game.get_u8(at::SET_WHEN_DAMAGING_ENEMIES);
-        self.game.set_u8(
-            at::SET_WHEN_DAMAGING_ENEMIES,
-            if damage_timer & 0x7f != 0 {
-                damage_timer.wrapping_sub(1)
-            } else {
-                0
-            },
-        );
+        let damage_timer = self.game.hero().recoils_from_hit;
+        self.game.hero_mut().recoils_from_hit = if damage_timer & 0x7f != 0 {
+            damage_timer.wrapping_sub(1)
+        } else {
+            0
+        };
         self.game.set_u8(at::LIFT_BLOCKED, 0);
-        self.game.set_u8(at::SWORD_RAISED_POSE, 0);
+        self.game.hero_mut().raised_sword_pose = 0;
         self.game.set_u8(at::LINK_PREVENT_FROM_MOVING, 0);
-        if self.game.get_u8(at::SPRITE_ALERT_FLAG) != 0 {
-            self.game.set_u8(
-                at::SPRITE_ALERT_FLAG,
-                self.game.get_u8(at::SPRITE_ALERT_FLAG).wrapping_sub(1),
-            );
+        if self.game.cast().are_alert != 0 {
+            self.game.cast_mut().are_alert = self.game.cast().are_alert.wrapping_sub(1);
         }
         self.hooks.ancilla_main(&mut self.game);
         self.hooks.overlord_main(&mut self.game);
         self.game.set_u8(at::BORROWED_ARROWS_GONE, 0);
         for slot in SpriteSlot::all().rev() {
             let slot = slot.index();
-            self.game.set_u8(at::CUR_OBJECT_INDEX, slot as u8);
+            self.game.cast_mut().slot = slot as u8;
             self.sprite_execute_single(slot);
         }
         self.game.stop_drawing_near();
@@ -792,11 +779,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.execute_cached_sprites();
         self.game.stop_drawing_near();
         self.run_other_groups();
-        if self.game.get_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD) != 0 {
-            self.game.set_u8(
-                at::LOADED_PICTURE_THEME,
-                self.game.get_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD),
-            );
+        if self.game.look().half_slot != 0 {
+            self.game.look_mut().loaded_characters = self.game.look().half_slot;
         }
     }
 
@@ -809,7 +793,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.exchange_pictures(group);
             self.cel_reset_region_bases();
             for slot in SpriteSlot::all().rev() {
-                self.game.set_u8(at::CUR_OBJECT_INDEX, slot.index() as u8);
+                self.game.cast_mut().slot = slot.index() as u8;
                 self.sprite_execute_single(slot.index());
             }
             self.execute_cached_sprites();
@@ -1180,27 +1164,22 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return slot;
         }
         self.game.set_sprite_state(slot, 8);
-        self.game.set_u8(at::TMP_COUNTER, y);
+        self.game.cast_mut().counter = y;
         self.game.set_sprite_floor(slot, y >> 7);
         self.sprite_set_y(
             slot,
-            (u16::from(y) << 4 & 0x1ff)
-                .wrapping_add(u16::from(self.game.get_u8(at::ROOM_ORIGIN_Y_HIGH)) << 8),
+            (u16::from(y) << 4 & 0x1ff).wrapping_add(u16::from(self.game.cast().room_y_high) << 8),
         );
-        self.game.set_u8(at::CHARACTER_TEMP, x);
+        self.game.cast_mut().temporary = x;
         self.sprite_set_x(
             slot,
-            (u16::from(x) << 4 & 0x1ff)
-                .wrapping_add(u16::from(self.game.get_u8(at::ROOM_ORIGIN_X_HIGH)) << 8),
+            (u16::from(x) << 4 & 0x1ff).wrapping_add(u16::from(self.game.cast().room_x_high) << 8),
         );
         self.game.set_sprite_kind(slot, kind);
-        self.game.set_u8(
-            at::TMP_COUNTER,
-            (self.game.get_u8(at::TMP_COUNTER) & 0x60) >> 2,
-        );
+        self.game.cast_mut().counter = (self.game.cast().counter & 0x60) >> 2;
         self.game.set_sprite_subtype(
             slot,
-            self.game.get_u8(at::TMP_COUNTER) | self.game.get_u8(at::CHARACTER_TEMP) >> 5,
+            self.game.cast().counter | self.game.cast().temporary >> 5,
         );
         self.game.set_sprite_scratch_n(slot, slot as u8);
         self.game.set_sprite_death_action(slot, 0);
@@ -1216,12 +1195,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let kind = source[2];
         self.game.set_controller_kind(slot, kind);
         self.game.set_controller_floor(slot, y >> 7);
-        let ypos = (u16::from(y) << 4 & 0x1ff)
-            .wrapping_add(u16::from(self.game.get_u8(at::ROOM_ORIGIN_Y_HIGH)) << 8);
+        let ypos =
+            (u16::from(y) << 4 & 0x1ff).wrapping_add(u16::from(self.game.cast().room_y_high) << 8);
         self.game.set_controller_y_low(slot, ypos as u8);
         self.game.set_controller_y_high(slot, (ypos >> 8) as u8);
-        let xpos = (u16::from(x) << 4 & 0x1ff)
-            .wrapping_add(u16::from(self.game.get_u8(at::ROOM_ORIGIN_X_HIGH)) << 8);
+        let xpos =
+            (u16::from(x) << 4 & 0x1ff).wrapping_add(u16::from(self.game.cast().room_x_high) << 8);
         self.game.set_controller_x_low(slot, xpos as u8);
         self.game.set_controller_x_high(slot, (xpos >> 8) as u8);
         self.game
@@ -1253,15 +1232,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn dungeon_load_sprites(&mut self) {
         let room = self.game.room().shown;
-        self.game
-            .set_u8(at::ROOM_ORIGIN_Y_HIGH, ((room >> 3) as u8) & 0xfe);
-        self.game
-            .set_u8(at::ROOM_ORIGIN_X_HIGH, ((room as u8) & 0x0f) << 1);
+        self.game.cast_mut().room_y_high = ((room >> 3) as u8) & 0xfe;
+        self.game.cast_mut().room_x_high = ((room as u8) & 0x0f) << 1;
         let source = self.hooks.dungeon_sprite_data(room).to_vec();
         if source.is_empty() {
             return;
         }
-        self.game.set_u8(at::SORT_SPRITES_SETTING, source[0]);
+        self.game.drawing_mut().sorts = source[0];
         let mut slot = 0usize;
         let last = self.game.group_count() - 1;
         let mut group = self.game.enter_group(0);
@@ -1292,8 +1269,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.hero_mut().lift_state = 0;
         self.game.hero_mut().carries = 0;
         self.sprite_disable_all();
-        self.game.set_u16(at::SPRCOLL_X_SIZE, 0xffff);
-        self.game.set_u16(at::SPRCOLL_Y_SIZE, 0xffff);
+        self.game.cast_mut().region_width = 0xffff;
+        self.game.cast_mut().region_height = 0xffff;
         let room = self.game.room().shown;
         let found =
             (0..4).any(|index| self.game.get_u16(at::DUNGEON_ROOM_HISTORY + index * 2) == room);
@@ -1392,7 +1369,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.game.set_sprite_cel_flags(slot, flags);
         self.game.set_sprite_unknown4(slot, 9);
-        self.game.set_u8(at::FLAG_IS_SPRITE_TO_PICK_UP, 2);
+        self.game.hero_mut().near_character = 2;
         self.game.set_u8(at::HIT_FLASH_KIND, 2);
         self.game.set_sprite_main_delay(slot, 16);
         self.game.set_sprite_floor(slot, self.game.hero().layer);
@@ -1420,14 +1397,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_spawn_immediately_smashed_terrain(&mut self, what: u8, x: u16, y: u16) {
-        let pickup = self.game.get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP);
+        let pickup = self.game.hero().near_character;
         let cached_pickup = self.game.get_u8(at::HIT_FLASH_KIND);
         let slot = self.sprite_spawn_throwable_terrain_silently(what, x, y);
         if slot >= 0 {
             self.throwable_scenery_transmute_to_debris(slot as usize);
         }
         self.game.set_u8(at::HIT_FLASH_KIND, cached_pickup);
-        self.game.set_u8(at::FLAG_IS_SPRITE_TO_PICK_UP, pickup);
+        self.game.hero_mut().near_character = pickup;
     }
 
     pub fn sprite_schedule_for_breakage(&mut self, slot: usize) {
@@ -1511,7 +1488,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         } else {
             if self.game.scene().frame & 1 != 0
                 || self.game.scene().step != 0
-                || self.game.get_u8(at::FLAG_UNK1) != 0
+                || self.game.cast().are_paused != 0
             {
                 return;
             }
@@ -1666,7 +1643,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         for other in (0..16).rev() {
-            if other != self.game.get_u8(at::CUR_OBJECT_INDEX) as usize
+            if other != self.game.cast().slot as usize
                 && self.game.sprite(slot).kind() != props::FISH
                 && self.game.sprite(other).state() >= 9
                 && (((other as u8 ^ self.game.scene().frame) & 3)
@@ -1684,18 +1661,18 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     /// place of one of theirs for a moment, then of another so that the first
     /// can be hit as well.
     pub(crate) fn thrown_sprite_check_other_groups(&mut self, slot: usize) {
-        let current = self.game.get_u8(at::CUR_OBJECT_INDEX);
+        let current = self.game.cast().slot;
         for number in 1..self.game.group_count() {
             for place in [slot, (slot + 1) % 16] {
                 let group = self.game.enter_group(number);
                 self.game.exchange_with_group(place, number, slot);
-                self.game.set_u8(at::CUR_OBJECT_INDEX, place as u8);
+                self.game.cast_mut().slot = place as u8;
                 self.thrown_sprite_check_damage_to_sprites(place);
                 self.game.exchange_with_group(place, number, slot);
                 self.game.leave_group(group);
             }
         }
-        self.game.set_u8(at::CUR_OBJECT_INDEX, current);
+        self.game.cast_mut().slot = current;
     }
 
     pub fn thrown_sprite_check_damage_to_single_sprite(&mut self, slot: usize, other: usize) {
@@ -1887,7 +1864,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_return_if_phasing_out(&mut self, slot: usize) -> bool {
         if self.game.sprite(slot).stunned() == 0
-            || self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) != 0
+            || self.game.scene().step | self.game.cast().are_paused != 0
         {
             return false;
         }
@@ -1944,7 +1921,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 if item == 12 {
                     self.game.add_amount(Amount::Keys, 1);
                 } else {
-                    self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
+                    self.game.hero_mut().receipt_method = 0;
                     SpriteHooks::link_receive_item(self.hooks, &mut self.game, 0x32, 0);
                 }
                 self.game
@@ -1975,10 +1952,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if transient && self.sprite_return_if_phasing_out(slot) {
             return false;
         }
-        if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 && self.game.scene().indoors != 0 {
+        if self.game.drawing().sorts == 0 && self.game.scene().indoors != 0 {
             self.game.set_sprite_object_priority(slot, 0x30);
         }
-        if self.game.get_u8(at::LOADED_PICTURE_THEME) >= 3 {
+        if self.game.look().loaded_characters >= 3 {
             return false;
         }
         if self.game.sprite(slot).aux2_delay() != 0 {
@@ -2069,7 +2046,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 {
                     continue;
                 }
-                if sprites.game.get_u8(at::LOADED_PICTURE_THEME) != 0x0e {
+                if sprites.game.look().loaded_characters != 0x0e {
                     sprites.sprite_setup_hit_box(slot, hitbox);
                     if !Self::check_if_hit_boxes_overlap(hitbox) {
                         continue;
@@ -2092,7 +2069,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_explode_spawn_ea(&mut self, slot: usize) {
         let kind = self.game.sprite(slot).kind();
-        self.game.set_u8(at::TMP_COUNTER, kind);
+        self.game.cast_mut().counter = kind;
         let mut info = SpriteSpawnInfo::default();
         let spawned = self.sprite_spawn_dynamically_ex(slot, props::HEART_CONTAINER, &mut info, 14);
         if spawned < 0 {
@@ -2123,7 +2100,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_kill_friends(&mut self) {
-        let current = usize::from(self.game.get_u8(at::CUR_OBJECT_INDEX));
+        let current = usize::from(self.game.cast().slot);
         self.in_every_group(|sprites, number| {
             for slot in SpriteSlot::all().rev() {
                 let slot = slot.index();
@@ -2161,15 +2138,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         if self.game.sprite(slot).flags3() & 0x20 != 0 {
-            self.game.set_u16(
-                at::CUR_SPRITE_X,
-                self.game.get_u16(at::CUR_SPRITE_X).wrapping_sub(4),
-            );
+            self.game.cast_mut().x = self.game.cast().x.wrapping_sub(4);
             if self.game.sprite(slot).kind() == props::SMALL_MAGIC {
-                self.game.set_u16(
-                    at::CUR_SPRITE_Y,
-                    self.game.get_u16(at::CUR_SPRITE_Y).wrapping_sub(7),
-                );
+                self.game.cast_mut().y = self.game.cast().y.wrapping_sub(7);
             }
         }
         self.hooks.sprite_draw_water_ripple(&mut self.game, slot);
@@ -2217,7 +2188,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         if delay >= 0x40 {
             if self.game.sprite(slot).cel_flags() != 5 {
-                if delay & 7 | self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
+                if delay & 7 | self.game.scene().step | self.game.cast().are_paused == 0 {
                     self.hooks.sprite_sfx3_with_pan(&mut self.game, slot, 0x31);
                 }
                 self.run_sprite_active_main(slot);
@@ -2293,7 +2264,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         let previous_state = self.game.sprite(slot).state();
-        self.game.set_u8(at::TMP_COUNTER, previous_state);
+        self.game.cast_mut().counter = previous_state;
         let damage = self.game.sprite(slot).damage();
         if damage == 253 {
             self.game.set_sprite_damage(slot, 0);
@@ -2401,10 +2372,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             }
         }
         if common {
-            self.game.set_u8(
-                at::FLAG_BLOCK_LINK_MENU,
-                self.game.get_u8(at::FLAG_BLOCK_LINK_MENU).wrapping_add(1),
-            );
+            self.game.menu_mut().is_blocked = self.game.menu().is_blocked.wrapping_add(1);
             clear_sound = true;
         }
         if clear_sound {
@@ -2597,8 +2565,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.run_sprite_active_main(slot);
             return;
         }
-        if (self.game.scene().frame & 3) | self.game.scene().step | self.game.get_u8(at::FLAG_UNK1)
-            == 0
+        if (self.game.scene().frame & 3) | self.game.scene().step | self.game.cast().are_paused == 0
         {
             self.game
                 .set_sprite_main_delay(slot, self.game.sprite(slot).main_delay().wrapping_add(1));
@@ -3066,9 +3033,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 {
                     return;
                 }
-                self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 1);
+                self.game.look_mut().half_slot = 1;
                 if !self.sprite_check_if_screen_is_clear() {
-                    self.game.set_u8(at::FLAG_BLOCK_LINK_MENU, 0);
+                    self.game.menu_mut().is_blocked = 0;
                 }
             } else {
                 let frame = usize::from((self.game.sprite(slot).main_delay() >> 2) ^ 7) * 4;
@@ -3113,7 +3080,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         let spawned = spawned as usize;
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 11);
+        self.game.look_mut().half_slot = 11;
         self.game.set_sprite_state(spawned, 4);
         self.game.set_sprite_flags2(spawned, 3);
         self.game.set_sprite_cel_flags(spawned, 0x0c);
@@ -3571,13 +3538,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.sprite_check_tile_collision_single_layer(slot);
             return;
         }
-        self.game
-            .set_u8(at::CHARACTER_TEMP, self.game.sprite(slot).floor());
+        self.game.cast_mut().temporary = self.game.sprite(slot).floor();
         self.game.set_sprite_floor(slot, 1);
         self.sprite_check_tile_collision_single_layer(slot);
         if self.game.room().collision == 4 {
-            self.game
-                .set_sprite_floor(slot, self.game.get_u8(at::CHARACTER_TEMP));
+            self.game.set_sprite_floor(slot, self.game.cast().temporary);
             return;
         }
         self.game.set_sprite_floor(slot, 0);
@@ -3629,9 +3594,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let tile = self.game.get_u8(at::SPRITE_TILETYPE);
         self.game.set_sprite_scratch_i(slot, tile);
         match tile {
-            0x1c if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0
-                && self.game.sprite(slot).state() == 11 =>
-            {
+            0x1c if self.game.drawing().sorts != 0 && self.game.sprite(slot).state() == 11 => {
                 self.game.set_sprite_floor(slot, 1);
             }
             0x20 if self.game.sprite(slot).flags() & 1 != 0 => {
@@ -3721,26 +3684,26 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_check_tile_property(&mut self, slot: usize, index: usize) -> bool {
         let index = index >> 1;
         let (mut x, y, in_bounds) = if self.game.scene().indoors != 0 {
-            let x = (self.game.get_u16(at::CUR_SPRITE_X).wrapping_add(8) & 0x1ff)
+            let x = (self.game.cast().x.wrapping_add(8) & 0x1ff)
                 .wrapping_add_signed(i16::from(SPRITE_FUNC5_X[index]))
                 .wrapping_sub(8);
-            let y = (self.game.get_u16(at::CUR_SPRITE_Y).wrapping_add(8) & 0x1ff)
+            let y = (self.game.cast().y.wrapping_add(8) & 0x1ff)
                 .wrapping_add_signed(i16::from(SPRITE_FUNC5_Y[index]))
                 .wrapping_sub(8);
             (x, y, x < 0x200 && y < 0x200)
         } else {
             let x = self
                 .game
-                .get_u16(at::CUR_SPRITE_X)
+                .cast()
+                .x
                 .wrapping_add_signed(i16::from(SPRITE_FUNC5_X[index]));
             let y = self
                 .game
-                .get_u16(at::CUR_SPRITE_Y)
+                .cast()
+                .y
                 .wrapping_add_signed(i16::from(SPRITE_FUNC5_Y[index]));
-            let valid = x.wrapping_sub(self.game.get_u16(at::SPRCOLL_X_BASE))
-                < self.game.get_u16(at::SPRCOLL_X_SIZE)
-                && y.wrapping_sub(self.game.get_u16(at::SPRCOLL_Y_BASE))
-                    < self.game.get_u16(at::SPRCOLL_Y_SIZE);
+            let valid = x.wrapping_sub(self.game.cast().region_x) < self.game.cast().region_width
+                && y.wrapping_sub(self.game.cast().region_y) < self.game.cast().region_height;
             (x, y, valid)
         };
         if !in_bounds {
@@ -3895,10 +3858,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_nullify_hookshot_drag(&mut self) {
         for slot in (0..5).rev() {
-            if self.game.ancilla(slot).kind() & 0x1f == 0
-                && self.game.get_u8(at::RELATED_TO_HOOKSHOT) != 0
-            {
-                self.game.set_u8(at::RELATED_TO_HOOKSHOT, 0);
+            if self.game.ancilla(slot).kind() & 0x1f == 0 && self.game.hero().is_on_hookshot != 0 {
+                self.game.hero_mut().is_on_hookshot = 0;
                 break;
             }
         }
@@ -3910,8 +3871,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             at::LINK_Y_COORD_SAFE_RETURN_HI,
             (self.game.hero().y >> 8) as u8,
         );
-        self.game.hero_mut().x = self.game.get_u16(at::LINK_X_COORD_PREV);
-        self.game.hero_mut().y = self.game.get_u16(at::LINK_Y_COORD_PREV);
+        self.game.hero_mut().x = self.game.hero().previous_x;
+        self.game.hero_mut().y = self.game.hero().previous_y;
         SpriteHooks::handle_indoor_camera_and_doors(self.hooks, &mut self.game);
     }
 
@@ -3931,10 +3892,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_overworld_proximity_motivated_load(&mut self, x: u16, y: u16) {
-        let x_relative = x.wrapping_sub(self.game.get_u16(at::SPRCOLL_X_BASE));
-        let y_relative = y.wrapping_sub(self.game.get_u16(at::SPRCOLL_Y_BASE));
-        if x_relative >= self.game.get_u16(at::SPRCOLL_X_SIZE)
-            || y_relative >= self.game.get_u16(at::SPRCOLL_Y_SIZE)
+        let x_relative = x.wrapping_sub(self.game.cast().region_x);
+        let y_relative = y.wrapping_sub(self.game.cast().region_y);
+        if x_relative >= self.game.cast().region_width
+            || y_relative >= self.game.cast().region_height
         {
             return;
         }
@@ -3969,13 +3930,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_controller_y_low(slot, block as u8 & 0xf0);
             self.game.set_controller_x_high(
                 slot,
-                ((block >> 8) as u8 & 3)
-                    .wrapping_add((self.game.get_u16(at::SPRCOLL_X_BASE) >> 8) as u8),
+                ((block >> 8) as u8 & 3).wrapping_add((self.game.cast().region_x >> 8) as u8),
             );
             self.game.set_controller_y_high(
                 slot,
-                ((block >> 10) as u8)
-                    .wrapping_add((self.game.get_u16(at::SPRCOLL_Y_BASE) >> 8) as u8),
+                ((block >> 10) as u8).wrapping_add((self.game.cast().region_y >> 8) as u8),
             );
             self.game.set_controller_floor(slot, 0);
             self.game
@@ -4010,12 +3969,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.set_sprite_y_low(slot, block as u8 & 0xf0);
         self.game.set_sprite_x_high(
             slot,
-            ((block >> 8) as u8 & 3)
-                .wrapping_add((self.game.get_u16(at::SPRCOLL_X_BASE) >> 8) as u8),
+            ((block >> 8) as u8 & 3).wrapping_add((self.game.cast().region_x >> 8) as u8),
         );
         self.game.set_sprite_y_high(
             slot,
-            ((block >> 10) as u8).wrapping_add((self.game.get_u16(at::SPRCOLL_Y_BASE) >> 8) as u8),
+            ((block >> 10) as u8).wrapping_add((self.game.cast().region_y >> 8) as u8),
         );
         self.game.set_sprite_floor(slot, 0);
         self.game.set_sprite_subtype(slot, 0);
@@ -4103,13 +4061,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn overworld_load_sprites(&mut self) {
         let area = self.game.area().region;
-        self.game.set_u16(at::SPRCOLL_X_BASE, (area & 7) << 9);
-        self.game
-            .set_u16(at::SPRCOLL_Y_BASE, ((area & 0x3f) >> 2 & 0x0e) << 8);
+        self.game.cast_mut().region_x = (area & 7) << 9;
+        self.game.cast_mut().region_y = ((area & 0x3f) >> 2 & 0x0e) << 8;
         let size =
             u16::from(self.game.quest().world_layout().sprite_sizes[usize::from(area as u8)]) << 8;
-        self.game.set_u16(at::SPRCOLL_X_SIZE, size);
-        self.game.set_u16(at::SPRCOLL_Y_SIZE, size);
+        self.game.cast_mut().region_width = size;
+        self.game.cast_mut().region_height = size;
         let source = self.hooks.overworld_sprite_data(&self.game, area).to_vec();
         for entry in source.as_chunks::<3>().0.iter() {
             if entry[0] == 0xff {
@@ -4192,14 +4149,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game
             .hero()
             .x
-            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+            .wrapping_sub(self.game.cast().x)
             .wrapping_add(11)
             < 23
             && self
                 .game
                 .hero()
                 .y
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                .wrapping_sub(self.game.cast().y)
                 .wrapping_add(u16::from(self.game.sprite(slot).z()))
                 .wrapping_add(16)
                 < 24
@@ -4242,11 +4199,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             }
             frame = usize::from(self.game.hero().facing) * 8 + usize::from(sword_frame) + 1;
         }
-        let x_offset = PLAYER_SETUP_ACTION_HIT_BOX_X[frame]
-            .wrapping_add(self.game.get_u8(at::PLAYER_CEL_X_OFFSET) as i8)
+        let x_offset = PLAYER_SETUP_ACTION_HIT_BOX_X[frame].wrapping_add(self.game.hero().sword_x)
             as i16 as u16;
-        let y_offset = PLAYER_SETUP_ACTION_HIT_BOX_Y[frame]
-            .wrapping_add(self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) as i8)
+        let y_offset = PLAYER_SETUP_ACTION_HIT_BOX_Y[frame].wrapping_add(self.game.hero().sword_y)
             as i16 as u16;
         let x = self.game.hero().x.wrapping_add(x_offset);
         let y = self.game.hero().y.wrapping_add(y_offset);
@@ -4268,13 +4223,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         let frame = usize::from(self.game.hero().facing) * 8 + usize::from(sword_frame) + 1;
         let mut x = self.game.hero().x.wrapping_add(
-            PLAYER_SETUP_ACTION_HIT_BOX_X[frame]
-                .wrapping_add(self.game.get_u8(at::PLAYER_CEL_X_OFFSET) as i8) as i16
+            PLAYER_SETUP_ACTION_HIT_BOX_X[frame].wrapping_add(self.game.hero().sword_x) as i16
                 as u16,
         );
         let mut y = self.game.hero().y.wrapping_add(
-            PLAYER_SETUP_ACTION_HIT_BOX_Y[frame]
-                .wrapping_add(self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) as i8) as i16
+            PLAYER_SETUP_ACTION_HIT_BOX_Y[frame].wrapping_add(self.game.hero().sword_y) as i16
                 as u16,
         );
         hitbox.r2 = PLAYER_SETUP_ACTION_HIT_BOX_W[frame] as u8;
@@ -4456,7 +4409,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn sprite_check_damage_from_link(&mut self, slot: usize) -> u8 {
         if self.game.sprite(slot).hit_timer() & 0x80 != 0
             || self.game.sprite(slot).floor() != self.game.hero().layer
-            || self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) == 0x80
+            || self.game.hero().sword_y == Hero::NO_REACH
         {
             return 0;
         }
@@ -4466,7 +4419,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if !Self::check_if_hit_boxes_overlap(&hitbox) {
             return 0;
         }
-        self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 0);
+        self.game.hero_mut().recoils_from_hit = 0;
         if self.game.hero().item_pose & 0x10 != 0 {
             return 3;
         }
@@ -4491,7 +4444,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         } else if sword == SwordContact::TailOnly {
             if self.game.sprite(slot).scratch_a() == 0 {
                 self.sprite_apply_recoil_to_link(slot, 48);
-                self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 144);
+                self.game.hero_mut().recoils_from_hit = 144;
                 self.game.hero_mut().knocked_back_for = 16;
                 self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 0x21);
                 self.game.set_sprite_aux1_delay(slot, 48);
@@ -4507,16 +4460,16 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             }
         } else if sword == SwordContact::Armored {
             if self.game.is_armored(slot) {
-                if self.game.get_u8(at::SET_WHEN_DAMAGING_ENEMIES) == 0 {
+                if self.game.hero().recoils_from_hit == 0 {
                     self.sprite_apply_recoil_to_link(slot, 4);
                     self.game.hero_mut().knocked_back_for = 16;
-                    self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 16);
+                    self.game.hero_mut().recoils_from_hit = 16;
                 }
                 self.link_place_weapon_tink();
                 return 1;
             }
             self.sprite_apply_recoil_to_link(slot, 32);
-            self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 144);
+            self.game.hero_mut().recoils_from_hit = 144;
             self.game.hero_mut().knocked_back_for = 16;
         } else if let SwordContact::Bumps(parry) = sword {
             let parry = match parry {
@@ -4529,7 +4482,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             };
             self.sprite_attempt_zap_damage(slot);
             self.sprite_apply_recoil_to_link(slot, 32);
-            self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 16);
+            self.game.hero_mut().recoils_from_hit = 16;
             self.game.hero_mut().knocked_back_for = 16;
             if parry {
                 self.game.set_sprite_hit_timer(slot, 0);
@@ -4538,17 +4491,17 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return 0;
         } else if sword == SwordContact::Repels {
             self.sprite_apply_recoil_to_link(slot, 32);
-            self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 144);
+            self.game.hero_mut().recoils_from_hit = 144;
             self.game.hero_mut().knocked_back_for = 16;
         }
         if self.game.sprite(slot).deflection_bits() & 4 == 0 {
             self.sprite_attempt_zap_damage(slot);
             return 1;
         }
-        if self.game.get_u8(at::SET_WHEN_DAMAGING_ENEMIES) == 0 {
+        if self.game.hero().recoils_from_hit == 0 {
             self.sprite_apply_recoil_to_link(slot, 4);
             self.game.hero_mut().knocked_back_for = 16;
-            self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 16);
+            self.game.hero_mut().recoils_from_hit = 16;
         }
         self.link_place_weapon_tink();
         1
@@ -4563,9 +4516,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         let mut hitbox = SpriteHitBox::default();
         self.sprite_do_hit_boxes_fast(slot, &mut hitbox);
-        if self.game.hero().item_pose & 0x10 != 0
-            || self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) == 0x80
-        {
+        if self.game.hero().item_pose & 0x10 != 0 || self.game.hero().sword_y == Hero::NO_REACH {
             self.sprite_attempt_damage_to_link_with_collision_check(slot);
             return;
         }
@@ -4605,7 +4556,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             },
         );
         self.link_place_weapon_tink();
-        self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 0x90);
+        self.game.hero_mut().recoils_from_hit = 0x90;
     }
 
     pub fn sprite_attempt_zap_damage(&mut self, slot: usize) {
@@ -4660,7 +4611,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_u8(at::DAMAGE_TYPE_DETERMINER, 3);
         }
         self.game.hero_mut().sword_delay = 4;
-        self.game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 16);
+        self.game.hero_mut().recoils_from_hit = 16;
         self.sprite_apply_calculated_damage(slot, 0x9d);
     }
 
@@ -4676,7 +4627,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         self.game.set_u8(at::REPULSESPARK_TIMER, 5);
-        let ancilla = usize::from(self.game.get_u8(at::CHARACTER_TEMP));
+        let ancilla = usize::from(self.game.cast().temporary);
         self.game.set_u8(
             at::REPULSESPARK_X_LO,
             self.game.ancilla(ancilla).x_low().wrapping_add(4),
@@ -4797,10 +4748,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.game.set_u8(at::REPULSESPARK_TIMER, 5);
         let x = u16::from(self.game.hero().x as u8)
-            + u16::from(self.game.get_u8(at::PLAYER_CEL_X_OFFSET));
+            + u16::from(self.game.hero().sword_x.cast_unsigned());
         self.game.set_u8(at::REPULSESPARK_X_LO, x as u8);
         let y = u16::from(self.game.hero().y as u8)
-            + u16::from(self.game.get_u8(at::PLAYER_CEL_Y_OFFSET))
+            + u16::from(self.game.hero().sword_y.cast_unsigned())
             + (x >> 8);
         self.game.set_u8(at::REPULSESPARK_Y_LO, y as u8);
         self.game
@@ -4845,7 +4796,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             .game
             .get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP_CACHED)
             .wrapping_sub(1)
-            != self.game.get_u8(at::CUR_OBJECT_INDEX)
+            != self.game.cast().slot
         {
             let mut hitbox = SpriteHitBox::default();
             self.link_setup_hit_box_conditional(&mut hitbox);
@@ -4853,7 +4804,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             if Self::check_if_hit_boxes_overlap(&hitbox) {
                 let value = (slot as u8).wrapping_add(1);
                 self.game.set_u8(at::HIT_FLASH_KIND, value);
-                self.game.set_u8(at::FLAG_IS_SPRITE_TO_PICK_UP, value);
+                self.game.hero_mut().near_character = value;
             }
             false
         } else {
@@ -4873,8 +4824,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_return_if_lifted(&mut self, slot: usize) -> bool {
-        if self.game.scene().step | self.game.hero().sword_step | self.game.get_u8(at::FLAG_UNK1)
-            != 0
+        if self.game.scene().step | self.game.hero().sword_step | self.game.cast().are_paused != 0
             || self.game.sprite(slot).floor() != self.game.hero().layer
         {
             return false;
@@ -4969,7 +4919,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn garnish_dust_common(&mut self, slot: usize, shift: u8) {
         const CHAR: [u8; 3] = [0xdf, 0xcf, 0xa9];
         let frame = self.game.garnish_countdown(slot) >> shift;
-        self.game.set_u8(at::TMP_COUNTER, frame);
+        self.game.cast_mut().counter = frame;
         let Some((x, y)) = self.garnish_return_if_prep_fails(slot) else {
             return;
         };
@@ -5107,7 +5057,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let countdown = self.game.garnish_countdown(slot);
         let mut value = countdown;
         if countdown == 0x1e {
-            value = self.game.scene().step | self.game.get_u8(at::FLAG_UNK1);
+            value = self.game.scene().step | self.game.cast().are_paused;
             if value == 0 {
                 let x = self.garnish_get_x(slot);
                 let y = self.garnish_get_y(slot).wrapping_sub(16);
@@ -5156,18 +5106,18 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn garnish_execute_single(&mut self, slot: usize) {
-        self.game.set_u8(at::CUR_OBJECT_INDEX, slot as u8);
+        self.game.cast_mut().slot = slot as u8;
         let kind = self.game.garnish_kind(slot);
         if kind == 0 {
             return;
         }
-        if (kind == 5 || self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0)
+        if (kind == 5 || self.game.scene().step | self.game.cast().are_paused == 0)
             && self.game.garnish_mut(slot).tick_lifetime()
         {
             return;
         }
         let bytes = GARNISH_CEL_MEM_SIZE[usize::from(self.game.garnish_kind(slot))];
-        if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0 {
+        if self.game.drawing().sorts != 0 {
             if self.game.garnish_floor(slot) != 0 {
                 self.cel_allocate_from_region_f(bytes);
             } else {
@@ -5212,7 +5162,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         };
         let cel_flags = self.game.garnish_cel_flags(slot);
-        if self.game.get_u8(at::LOADED_PICTURE_THEME) >= 3 {
+        if self.game.look().loaded_characters >= 3 {
             return;
         }
         let debris = self.game.garnish_source_sprite(slot);
@@ -5221,7 +5171,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         // The C renderer reuses this memory scratch byte for the debris kind.
-        self.game.set_u8(at::TMP_COUNTER, debris);
+        self.game.cast_mut().counter = debris;
         let mut base = usize::from(((self.game.garnish_countdown(slot) >> 2) ^ 7) << 2);
         if debris == 4 || debris == 2 && self.game.scene().indoors == 0 {
             base += 0x20;
@@ -5595,7 +5545,7 @@ mod tests {
             _y: u16,
             _tile: u8,
         ) {
-            self.tile_slots.push(game.get_u8(at::CUR_OBJECT_INDEX));
+            self.tile_slots.push(game.cast().slot);
             game.set_garnish_active_marker(0);
             // Slot14 was already visited; slot4 has not yet been visited.
             for slot in [4, 14] {
@@ -5678,7 +5628,7 @@ mod tests {
         assert_eq!(sprite.game.garnish_active_marker(), 0);
         assert_eq!(sprite.game.garnish_countdown(4), 1);
         assert_eq!(sprite.game.garnish_countdown(14), 2);
-        assert_eq!(sprite.game.get_u8(at::CUR_OBJECT_INDEX), 0);
+        assert_eq!(sprite.game.cast().slot, 0);
         assert_eq!(
             sprite.game.bytes_at(at::CEL_BUF + 0x30, 4),
             &[16, 32, 0x80, 0x30]
@@ -5912,7 +5862,7 @@ mod tests {
             CEL_GET_BUFFER_POS_TAB1[0] as u8
         );
         assert_eq!(
-            sprites.game.get_u16(at::CEL_EXT_CUR_PTR),
+            sprites.game.drawing().size_cursor,
             0xa20 + (CEL_GET_BUFFER_POS_TAB1[0] >> 2)
         );
     }
@@ -5978,8 +5928,8 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
-        sprites.game.set_u16(at::SPRCOLL_X_BASE, 0x0200);
-        sprites.game.set_u16(at::SPRCOLL_Y_BASE, 0x0400);
+        sprites.game.cast_mut().region_x = 0x0200;
+        sprites.game.cast_mut().region_y = 0x0400;
         let block = 0x0132u16;
         sprites
             .game
@@ -6030,7 +5980,7 @@ mod tests {
         assert_eq!(sprites.sprite_get_y(15), 0x5678);
         assert_eq!(sprites.game.sprite(15).cel_flags(), 0x50);
         assert_eq!(sprites.game.sprite(15).unknown4(), 9);
-        assert_eq!(sprites.game.get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP), 2);
+        assert_eq!(sprites.game.hero().near_character, 2);
         assert_eq!(sprites.game.get_u8(at::HIT_FLASH_KIND), 2);
     }
 
@@ -6088,7 +6038,7 @@ mod tests {
         assert_eq!(entry.flags, 0x34);
         assert_eq!(
             sprites.r8(at::Field::original(usize::from(
-                sprites.game.get_u16(at::CEL_EXT_CUR_PTR)
+                sprites.game.drawing().size_cursor
             ))),
             0
         );
@@ -6101,7 +6051,7 @@ mod tests {
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
         sprites.game.room_mut().shown = 0x0020;
         sprites.dungeon_load_sprites();
-        assert_eq!(sprites.game.get_u8(at::SORT_SPRITES_SETTING), 1);
+        assert_eq!(sprites.game.drawing().sorts, 1);
         assert_eq!(sprites.game.sprite(0).state(), 8);
         assert_eq!(sprites.game.sprite(0).kind(), 0x21);
         // The C loader masks the packed local coordinate to nine bits.

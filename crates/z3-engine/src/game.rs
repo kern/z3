@@ -4,16 +4,22 @@ use crate::ancilla_state::{AncillaMut, AncillaRef};
 use crate::area::Area;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
+use crate::cast::Cast;
 use crate::companion::Companion;
+use crate::dialogue::Dialogue;
 use crate::display::Display;
+use crate::drawing::Drawing;
 use crate::fields as at;
 use crate::game_state::GameState;
 use crate::ground::Ground;
 use crate::hero::Hero;
+use crate::look::Look;
+use crate::menu::Menu;
 use crate::pack::Pack;
 use crate::room::Room;
 use crate::scene::Scene;
 use crate::sounds::Sounds;
+use crate::strip::Strip;
 
 pub struct Game<'a> {
     bytes: &'a mut GameState,
@@ -135,6 +141,60 @@ impl<'a> Game<'a> {
 
     pub fn ground_mut(&mut self) -> &mut Ground {
         self.bytes.ground_mut()
+    }
+
+    #[must_use]
+    pub fn look(&self) -> &Look {
+        self.bytes.look()
+    }
+
+    pub fn look_mut(&mut self) -> &mut Look {
+        self.bytes.look_mut()
+    }
+
+    #[must_use]
+    pub fn drawing(&self) -> &Drawing {
+        self.bytes.drawing()
+    }
+
+    pub fn drawing_mut(&mut self) -> &mut Drawing {
+        self.bytes.drawing_mut()
+    }
+
+    #[must_use]
+    pub fn cast(&self) -> &Cast {
+        self.bytes.cast()
+    }
+
+    pub fn cast_mut(&mut self) -> &mut Cast {
+        self.bytes.cast_mut()
+    }
+
+    #[must_use]
+    pub fn menu(&self) -> &Menu {
+        self.bytes.menu()
+    }
+
+    pub fn menu_mut(&mut self) -> &mut Menu {
+        self.bytes.menu_mut()
+    }
+
+    #[must_use]
+    pub fn dialogue(&self) -> &Dialogue {
+        self.bytes.dialogue()
+    }
+
+    pub fn dialogue_mut(&mut self) -> &mut Dialogue {
+        self.bytes.dialogue_mut()
+    }
+
+    #[must_use]
+    pub fn strip(&self) -> &Strip {
+        self.bytes.strip()
+    }
+
+    pub fn strip_mut(&mut self) -> &mut Strip {
+        self.bytes.strip_mut()
     }
 
     #[must_use]

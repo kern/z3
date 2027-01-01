@@ -1,5 +1,6 @@
 use super::Mind;
 use z3_engine::fields as at;
+use z3_engine::hero::Hero;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
@@ -87,16 +88,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 k,
                 (self.game.sprite(k).cel_flags() & !0x40) | (right * 0x40),
             );
-            let x = self
-                .game
-                .hero()
-                .x
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X));
-            let y = self
-                .game
-                .hero()
-                .y
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y));
+            let x = self.game.hero().x.wrapping_sub(self.game.cast().x);
+            let y = self.game.hero().y.wrapping_sub(self.game.cast().y);
             if x.wrapping_add(0x50 + u16::from((x as i16) >= 0)) < 0xa0
                 && y.wrapping_add(0x58 + u16::from((y as i16) >= 0)) < 0xa0
             {
@@ -835,7 +828,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             if dx.wrapping_add(0x30) < 0x60 && dy.wrapping_add(0x30) < 0x60 {
                 self.link_cancel_dash();
                 self.game.set_sprite_ai_state(k, 1);
-                self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x15a);
+                self.game.dialogue_mut().number = 0x15a;
                 self.show_message_minimal();
                 self.game.hero_mut().is_held = 1;
                 if let Some(j) = spawns(self, k, 0xc8) {
@@ -1060,18 +1053,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if ((k as u8) ^ self.game.scene().frame) & 3 == 0 {
                     let x = self.sprite_x(j);
                     let y = self.sprite_y(j);
-                    if self
-                        .game
-                        .get_u16(at::CUR_SPRITE_X)
-                        .wrapping_sub(x)
-                        .wrapping_add(2)
-                        < 4
-                        && self
-                            .game
-                            .get_u16(at::CUR_SPRITE_Y)
-                            .wrapping_sub(y)
-                            .wrapping_add(2)
-                            < 4
+                    if self.game.cast().x.wrapping_sub(x).wrapping_add(2) < 4
+                        && self.game.cast().y.wrapping_sub(y).wrapping_add(2) < 4
                     {
                         self.game.set_sprite_state(j, 0);
                         self.game.set_sprite_scratch_a(k, 0);
@@ -1155,7 +1138,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let (_, dx, dy) = self.direction_and_deltas(k);
         if dx.wrapping_add(40) < 80
             && dy.wrapping_add(40) < 80
-            && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
+            && self.game.hero().sword_y != Hero::NO_REACH
             && (self.game.hero().is_running != 0
                 || (self.game.hero().sword_step.wrapping_sub(9) as i8) < 0)
         {

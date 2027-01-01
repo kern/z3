@@ -268,15 +268,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_graphics(k, 0)
                 } else {
                     let delta = if d < 2 {
-                        self.game
-                            .hero()
-                            .y
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                        self.game.hero().y.wrapping_sub(self.game.cast().y)
                     } else {
-                        self.game
-                            .hero()
-                            .x
-                            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                        self.game.hero().x.wrapping_sub(self.game.cast().x)
                     };
                     if delta.wrapping_add(16) < 32 {
                         self.game.set_sprite_main_delay(k, 32);
@@ -766,14 +760,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             .game
             .hero()
             .y
-            .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+            .wrapping_sub(self.game.cast().y)
             .wrapping_add(8)
             < 24
             && self
                 .game
                 .hero()
                 .x
-                .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                .wrapping_sub(self.game.cast().x)
                 .wrapping_add(32)
                 < 64
             && (self.game.hero().speed_y.cast_unsigned().wrapping_sub(1) as i8) < 0
@@ -815,18 +809,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             let x = self.sprite_x(j);
             let y = self.sprite_y(j);
-            if self
-                .game
-                .get_u16(at::CUR_SPRITE_X)
-                .wrapping_sub(x)
-                .wrapping_add(16)
-                < 32
-                && self
-                    .game
-                    .get_u16(at::CUR_SPRITE_Y)
-                    .wrapping_sub(y)
-                    .wrapping_add(16)
-                    < 32
+            if self.game.cast().x.wrapping_sub(x).wrapping_add(16) < 32
+                && self.game.cast().y.wrapping_sub(y).wrapping_add(16) < 32
             {
                 self.game.set_sprite_scratch_f(j, 15);
                 let (rx, ry) = self.aim_at_signed(k, x, y, 0x40);
@@ -857,12 +841,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             let x = self
                 .game
-                .get_u16(at::CUR_SPRITE_X)
+                .cast()
+                .x
                 .wrapping_sub(self.game.hero().x)
                 .wrapping_add(0x40);
             let y = self
                 .game
-                .get_u16(at::CUR_SPRITE_Y)
+                .cast()
+                .y
                 .wrapping_sub(self.game.hero().y)
                 .wrapping_add(0xf);
             if x < 0x51 && y < 0x12 {
@@ -884,10 +870,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     | FLAGS[(self.game.scene().frame >> 3 & 3) as usize],
             );
             makes_room(self, 4);
-            self.game.set_u16(
-                at::CUR_SPRITE_X,
-                self.game.get_u16(at::CUR_SPRITE_X).wrapping_sub(5),
-            );
+            self.game.cast_mut().x = self.game.cast().x.wrapping_sub(5);
             is_shown(self, k);
             if self.return_if_inactive(k) {
                 return;
@@ -946,12 +929,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     }
                     if !self.check_damage_to_and_from_link(k) {
                         self.move_xy(k);
-                        self.game.set_u16(
-                            at::CUR_SPRITE_Y,
-                            self.game
-                                .get_u16(at::CUR_SPRITE_Y)
-                                .wrapping_sub(self.game.sprite(k).z() as u16),
-                        );
+                        self.game.cast_mut().y = self
+                            .game
+                            .cast()
+                            .y
+                            .wrapping_sub(self.game.sprite(k).z() as u16);
                         if self.check_tile_collision(k) == 0 {
                             self.tile_spins(k);
                             return;

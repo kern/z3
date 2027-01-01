@@ -12,10 +12,13 @@ use crate::area::Area;
 use crate::artwork::Placed;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
+use crate::cast::Cast;
 use crate::companion::Companion;
 use crate::cues::Cue;
 use crate::delays::LargeDelays;
+use crate::dialogue::Dialogue;
 use crate::display::Display;
+use crate::drawing::Drawing;
 use crate::facts::Facts;
 use crate::fields::store::{Directory, Memory, Stored, owner_of};
 use crate::fields::{Field, Place};
@@ -24,6 +27,8 @@ use crate::ground::Ground;
 use crate::groups::CharacterGroup;
 use crate::hero::Hero;
 use crate::land::Lands;
+use crate::look::Look;
+use crate::menu::Menu;
 use crate::numbers::LargeAmounts;
 use crate::overlord_state::Controllers;
 use crate::pack::Pack;
@@ -34,6 +39,7 @@ use crate::saves::Saves;
 use crate::scene::Scene;
 use crate::sounds::Sounds;
 use crate::sprite_state::Characters;
+use crate::strip::Strip;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
 
@@ -55,6 +61,12 @@ pub struct GameState {
     pub(crate) area: Area,
     pub(crate) companion: Companion,
     pub(crate) ground: Ground,
+    pub(crate) look: Look,
+    pub(crate) drawing: Drawing,
+    pub(crate) cast: Cast,
+    pub(crate) menu: Menu,
+    pub(crate) dialogue: Dialogue,
+    pub(crate) strip: Strip,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -92,6 +104,12 @@ impl PartialEq for GameState {
             && self.area == other.area
             && self.companion == other.companion
             && self.ground == other.ground
+            && self.look == other.look
+            && self.drawing == other.drawing
+            && self.cast == other.cast
+            && self.menu == other.menu
+            && self.dialogue == other.dialogue
+            && self.strip == other.strip
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -148,6 +166,12 @@ impl GameState {
             area: Area::default(),
             companion: Companion::default(),
             ground: Ground::default(),
+            look: Look::default(),
+            drawing: Drawing::default(),
+            cast: Cast::default(),
+            menu: Menu::default(),
+            dialogue: Dialogue::default(),
+            strip: Strip::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -210,7 +234,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 17] = [
+        let owners: [&dyn Stored; 23] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -226,6 +250,12 @@ impl GameState {
             &self.area,
             &self.companion,
             &self.ground,
+            &self.look,
+            &self.drawing,
+            &self.cast,
+            &self.menu,
+            &self.dialogue,
+            &self.strip,
             &self.garnish,
             &self.world,
         ];
@@ -233,7 +263,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 17] = [
+        let owners: [&mut dyn Stored; 23] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -249,6 +279,12 @@ impl GameState {
             &mut self.area,
             &mut self.companion,
             &mut self.ground,
+            &mut self.look,
+            &mut self.drawing,
+            &mut self.cast,
+            &mut self.menu,
+            &mut self.dialogue,
+            &mut self.strip,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -334,6 +370,60 @@ impl GameState {
 
     pub fn ground_mut(&mut self) -> &mut Ground {
         &mut self.ground
+    }
+
+    #[must_use]
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
+    }
+
+    #[must_use]
+    pub fn drawing(&self) -> &Drawing {
+        &self.drawing
+    }
+
+    pub fn drawing_mut(&mut self) -> &mut Drawing {
+        &mut self.drawing
+    }
+
+    #[must_use]
+    pub fn cast(&self) -> &Cast {
+        &self.cast
+    }
+
+    pub fn cast_mut(&mut self) -> &mut Cast {
+        &mut self.cast
+    }
+
+    #[must_use]
+    pub fn menu(&self) -> &Menu {
+        &self.menu
+    }
+
+    pub fn menu_mut(&mut self) -> &mut Menu {
+        &mut self.menu
+    }
+
+    #[must_use]
+    pub fn dialogue(&self) -> &Dialogue {
+        &self.dialogue
+    }
+
+    pub fn dialogue_mut(&mut self) -> &mut Dialogue {
+        &mut self.dialogue
+    }
+
+    #[must_use]
+    pub fn strip(&self) -> &Strip {
+        &self.strip
+    }
+
+    pub fn strip_mut(&mut self) -> &mut Strip {
+        &mut self.strip
     }
 
     #[must_use]

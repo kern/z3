@@ -18,38 +18,24 @@ pub trait PaletteScenes {
 
 impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
     fn agahnim_warp_shadow_filter(&mut self, index: usize, settings_addr: Field) {
-        self.memory.set_u16(
-            at::PALETTE_FILTER_COUNTDOWN,
-            self.memory.get_u16(settings_addr + index * 2),
-        );
-        self.memory.set_u16(
-            at::DARKENING_OR_LIGHTENING_SCREEN,
-            self.memory.get_u16(settings_addr + (index + 3) * 2),
-        );
+        self.memory.look_mut().countdown = self.memory.get_u16(settings_addr + index * 2);
+        self.memory.look_mut().direction = self.memory.get_u16(settings_addr + (index + 3) * 2);
         let start = usize::from(PALETTE_FILTER_APPARITION[index] >> 1);
         for _ in 0..2 {
             self.palette_filter_range(start, start + 8);
-            let next = self
-                .memory
-                .get_u16(at::PALETTE_FILTER_COUNTDOWN)
-                .wrapping_add(1);
-            self.memory.set_u16(at::PALETTE_FILTER_COUNTDOWN, next);
+            let next = self.memory.look().countdown.wrapping_add(1);
+            self.memory.look_mut().countdown = next;
             if next == 0x1f {
-                self.memory.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
-                self.memory.set_u16(
-                    at::DARKENING_OR_LIGHTENING_SCREEN,
-                    self.memory.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN) ^ 2,
-                );
+                self.memory.look_mut().countdown = 0;
+                self.memory.look_mut().direction ^= 2;
                 break;
             }
         }
-        self.memory.set_u16(
-            settings_addr + index * 2,
-            self.memory.get_u16(at::PALETTE_FILTER_COUNTDOWN),
-        );
+        self.memory
+            .set_u16(settings_addr + index * 2, self.memory.look().countdown);
         self.memory.set_u16(
             settings_addr + (index + 3) * 2,
-            self.memory.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN),
+            self.memory.look().direction,
         );
         at::count(&mut self.memory.display_mut().colors_changed);
     }
@@ -149,8 +135,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
                     self.palette(at::AUX_PALETTE_BUFFER, i),
                 );
             }
-            self.memory.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
-            self.memory.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
+            self.memory.look_mut().countdown = 0;
+            self.memory.look_mut().direction = 0;
             at::count(&mut self.memory.display_mut().colors_changed);
             self.memory.scene_mut().substep = 1;
             return;
@@ -158,7 +144,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
         for _ in 0..2 {
             self.palette_filter_range(start, start + 8);
             self.palette_filter_incr_countdown();
-            if self.memory.get_u16(at::PALETTE_FILTER_COUNTDOWN) == 0 {
+            if self.memory.look().countdown == 0 {
                 self.memory.display_mut().blend_layers = 0;
                 break;
             }

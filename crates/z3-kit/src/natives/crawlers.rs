@@ -415,14 +415,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .game
                         .hero()
                         .x
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                        .wrapping_sub(self.game.cast().x)
                         .wrapping_add(0x30)
                         < 0x60
                     && self
                         .game
                         .hero()
                         .y
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                        .wrapping_sub(self.game.cast().y)
                         .wrapping_add(0x30)
                         < 0x60
                 {
@@ -866,7 +866,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         | self.game.sprite(slot).scratch_g()
                         | self.game.scene().step
                         | self.game.sprite(slot).pause()
-                        | self.game.get_u8(at::FLAG_UNK1)
+                        | self.game.cast().are_paused
                         == 0
                     {
                         spits(self, slot);

@@ -382,7 +382,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn ancilla_allocate_cel_from_region_b_or_e(&mut self, size: u8) {
-        let region = if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 {
+        let region = if self.game.drawing().sorts == 0 {
             b'B'
         } else {
             b'E'
@@ -481,10 +481,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     pub fn prep_cel_coord(&mut self, k: usize) -> (u16, u16) {
         const LAYER_BITS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
-        self.game.set_u16(
-            at::CEL_PRIORITY_VALUE,
-            u16::from(LAYER_BITS[usize::from(self.floor(k))]) << 8,
-        );
+        self.game.drawing_mut().priority = u16::from(LAYER_BITS[usize::from(self.floor(k))]) << 8;
         (
             self.get_x(k).wrapping_sub(self.game.camera().back_x),
             self.get_y(k).wrapping_sub(self.game.camera().back_y),
@@ -493,10 +490,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     pub fn prep_adjusted_cel_coord(&mut self, k: usize) -> (u16, u16) {
         const LAYER_BITS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
-        self.game.set_u16(
-            at::CEL_PRIORITY_VALUE,
-            u16::from(LAYER_BITS[usize::from(self.floor(k))]) << 8,
-        );
+        self.game.drawing_mut().priority = u16::from(LAYER_BITS[usize::from(self.floor(k))]) << 8;
         (
             self.get_x(k).wrapping_sub(self.game.camera().shown_back_x),
             self.get_y(k).wrapping_sub(self.game.camera().shown_back_y),
@@ -515,8 +509,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             let t = (base + i) as usize;
             let charnum = SPIN_CHAR[t];
             if charnum != 0xff {
-                let flags = (SPIN_FLAGS[t] & !0x30)
-                    | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8;
+                let flags = (SPIN_FLAGS[t] & !0x30) | (self.game.drawing().priority >> 8) as u8;
                 self.set_cel(
                     cel_index,
                     x.wrapping_add(SPIN_X[t] as u16),
@@ -674,7 +667,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     pub fn medallion_check_sprite_damage(&mut self, k: usize) {
         let kind = self.kind(k);
-        self.game.set_u8(at::TMP_COUNTER, kind);
+        self.game.cast_mut().counter = kind;
         for number in 0..self.game.group_count() {
             let group = self.game.enter_group(number);
             for sprite in (0..16).rev() {
@@ -895,13 +888,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             match collision {
                 0 => return false,
                 1 => {
-                    self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+                    self.game.cast_mut().are_alert = 3;
                     return true;
                 }
                 2 => return self.runtime.sloped_tile_collision(self.game, x, y),
                 3 => {
                     if self.floor2(k) != 0 {
-                        self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+                        self.game.cast_mut().are_alert = 3;
                         return true;
                     }
                     return false;
@@ -1213,7 +1206,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const Y: [u16; 7] = [0x48, 0x78, 0x78, 0x78, 0x78, 0x68, 0x78];
         const SPRITE_Z: [u8; 7] = [0x60, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80];
         let prize = usize::from(prize_index);
-        self.game.set_u8(at::LINK_RECEIVEITEM_INDEX, prize_index);
+        self.game.hero_mut().received_item = prize_index;
         let k = self.add_ancilla(kind, limit)?;
         let item = self.game.quest().falling_item(prize_index);
         self.set_item_to_link(k, item);
@@ -1230,7 +1223,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr3(k, 0);
         self.set_state_l(k, 0);
         self.set_state_g(k, G[prize] as u8);
-        self.game.set_u8(at::LINK_RECEIVEITEM_INDEX, item);
+        self.game.hero_mut().received_item = item;
         let (x, y) = if !matches!(prize_index, 0 | 5) {
             if self
                 .game
@@ -1379,7 +1372,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_state_k(k, 0);
         self.set_height(k, 0);
         self.set_state_l(k, self.sprite_count(k));
-        self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 1);
+        self.game.hero_mut().boomerang_is_out = 1;
         let boomerang = self.game.pack().boomerang.wrapping_sub(1);
         self.set_state_g(k, boomerang);
         self.set_step(k, STEP[usize::from(boomerang)]);
@@ -1395,7 +1388,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         } else {
             DIRECTION_MASK[usize::from(self.game.hero().facing >> 1)]
         };
-        self.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, 0);
+        self.game.hero_mut().hookshot_effect = 0;
         if input & 0x0c != 0 {
             let velocity = if input & 8 != 0 {
                 speed.wrapping_neg()
@@ -1405,8 +1398,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_y_velocity(k, velocity);
             let direction = usize::from((velocity as i8) >= 0);
             self.set_direction(k, direction as u8);
-            self.game
-                .set_u8(at::HOOKSHOT_EFFECT_INDEX, DIRECTION_MASK[direction]);
+            self.game.hero_mut().hookshot_effect = DIRECTION_MASK[direction];
         }
         self.set_state_s(k, 0);
         if input & 3 != 0 {
@@ -1421,10 +1413,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_x_velocity(k, velocity);
             let direction = if (velocity as i8) < 0 { 2 } else { 3 };
             self.set_direction(k, direction as u8);
-            self.game.set_u8(
-                at::HOOKSHOT_EFFECT_INDEX,
-                self.game.get_u8(at::HOOKSHOT_EFFECT_INDEX) | DIRECTION_MASK[direction],
-            );
+            self.game.hero_mut().hookshot_effect |= DIRECTION_MASK[direction];
         }
 
         let mut offset = INPUT.iter().position(|&value| value == input).unwrap_or(0);
@@ -1454,7 +1443,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             );
         } else {
             self.clear(k);
-            self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 0);
+            self.game.hero_mut().boomerang_is_out = 0;
             let sfx = if self.tile_attribute(k) != 0xf0 { 5 } else { 6 };
             self.game.sounds_mut().effect_a =
                 frame_support::calculate_sfx_pan(self.game, self.get_x(k)) | sfx;
@@ -1480,7 +1469,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr3(k, 0);
         self.runtime.allocate_cel_region(
             self.game,
-            if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 {
+            if self.game.drawing().sorts == 0 {
                 b'A'
             } else {
                 b'D'
@@ -1507,7 +1496,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     fn revival_fairy_monitor_hp(&mut self) {
         let health = self.game.amount(Amount::Health);
         if (health == self.game.amount(Amount::MaxHealth) || health == 0x38)
-            && self.game.get_u8(at::IS_DOING_HEART_ANIMATION) == 0
+            && self.game.menu().heart_is_filling == 0
         {
             if self.game.hero().in_deep_water != 0 {
                 self.game.hero_mut().carried_direction = 4;
@@ -1530,7 +1519,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.hero_mut().recoil = 0;
             self.game.set_u8(at::PLAYER_UNK1, 0);
             self.game.hero_mut().item_step = 0;
-            self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
+            self.game.hero_mut().tool_step = 0;
             self.game.hero_mut().set_z_low(0);
             self.game.hero_mut().knocked_back_for = 0;
             for k in 0..5 {
@@ -1675,7 +1664,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         ];
         cel::CelPointers::for_cursor(cel::CelCursor::from_index(0)).publish_entry_first(self.game);
         let mut index = self.current_cel_index();
-        let mut k = self.game.get_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE) as i8;
+        let mut k = self.game.hero().boomerang_is_out as i8;
         loop {
             let slot = k as usize;
             self.set_cel(index, self.get_x(slot), 0x57, CHAR[slot * 2], 0x3c, 0);
@@ -1832,7 +1821,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr3(k, 3);
         self.set_y_velocity(k, 127);
         self.game.set_u8(at::QUAKE_ARR2 + 0x3, 40);
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 9);
+        self.game.look_mut().half_slot = 9;
         self.game.set_u8(at::ETHER_VAR1, 0x40);
         let sound = SoundRequest::at_player(self.game, 0x26);
         SoundPort::EffectsB.overwrite(self.game, sound);
@@ -1893,7 +1882,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.check_tile_collision(k);
         self.game
             .set_u8(at::TORCH_ATTRIBUTE, self.tile_attribute(k));
-        if self.game.get_u8(at::CURRENT_ITEM_ACTIVE) == 9 {
+        if self.game.hero().active_item == 9 {
             self.clear(k);
             return Some(k);
         }
@@ -2025,7 +2014,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let k = self.add_ancilla(kind, limit)?;
         self.set_step(k, 0);
         self.set_item_to_link(k, 0);
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 13);
+        self.game.look_mut().half_slot = 13;
         self.game.sounds_mut().effect_a = 0x35;
         for i in 0..5 {
             self.game.set_u8(at::QUAKE_ARR2 + i, 0);
@@ -2226,7 +2215,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.clear(k);
         }
         self.set_item_to_link(0, 0);
-        self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+        self.game.hero_mut().near_effect = 0;
         self.game.hero_mut().carries = 0;
         self.game.hero_mut().keeps_facing = 0;
         self.set_state_k(0, 0);
@@ -2295,12 +2284,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 }
             }
             if (self.game.hero().carries as i8) < 0 {
-                if i + 1 != usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
+                if i + 1 != usize::from(self.game.hero().near_effect) {
                     self.clear(i);
                 }
             } else {
-                if i + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
-                    self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                if i + 1 == usize::from(self.game.hero().near_effect) {
+                    self.game.hero_mut().near_effect = 0;
                 }
                 self.clear(i);
             }
@@ -2326,7 +2315,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.hero_mut().tool_buttons &= !0x40;
             self.game.hero_mut().keeps_facing &= !1;
             self.game.hero_mut().item_pose &= !4;
-            self.game.set_u8(at::RELATED_TO_HOOKSHOT, 0);
+            self.game.hero_mut().is_on_hookshot = 0;
         }
         selected
     }
@@ -2358,8 +2347,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if j == k || self.kind(j) != 0x2c {
                 continue;
             }
-            if usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == j + 1 {
-                self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+            if usize::from(self.game.hero().near_effect) == j + 1 {
+                self.game.hero_mut().near_effect = 0;
             }
             self.add_exploding_somaria_block(j);
             self.clear(k);
@@ -2465,14 +2454,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_floor2(j, self.game.hero().collision_layer);
             }
         }
-        self.game.set_u8(at::TMP_COUNTER, 0xff);
+        self.game.cast_mut().counter = 0xff;
     }
 
     pub fn weapon_tink(&mut self) {
         if self.game.get_u8(at::REPULSESPARK_TIMER) == 0 {
             return;
         }
-        self.game.set_u8(at::SPRITE_ALERT_FLAG, 2);
+        self.game.cast_mut().are_alert = 2;
         let delay = self
             .game
             .get_u8(at::REPULSESPARK_ANIM_DELAY)
@@ -2485,7 +2474,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             );
             self.game.set_u8(at::REPULSESPARK_ANIM_DELAY, 1);
         }
-        let region = if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0 {
+        let region = if self.game.drawing().sorts != 0 {
             if self.game.get_u8(at::REPULSESPARK_FLOOR_STATUS) != 0 {
                 b'F'
             } else {
@@ -2591,7 +2580,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             info.flags = 0x30;
         }
-        let region = if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0 {
+        let region = if self.game.drawing().sorts != 0 {
             if self.floor(k) != 0 { b'E' } else { b'D' }
         } else {
             b'A'
@@ -2680,7 +2669,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_direction(k, direction);
             if direction == OPPOSITE[usize::from(direction)] {
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+                self.game.cast_mut().are_alert = 3;
                 return return_value;
             }
         }
@@ -2689,20 +2678,20 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.kind(k) == 0x1f && self.game.character_rules(sprite).hookshot_pulls;
             if !hookshot_exception && self.game.sprite(sprite).hit_timer() != 0 {
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+                self.game.cast_mut().are_alert = 3;
                 return return_value;
             }
             if hookshot_exception || self.game.sprite(sprite).deflection_bits() & 2 != 0 {
                 self.game.set_sprite_scratch_b(sprite, k as u8 + 1);
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+                self.game.cast_mut().are_alert = 3;
                 return return_value;
             }
         }
         if self.game.sprite(sprite).ignore_projectile() == 0 {
             if self.game.is_armored(sprite) {
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+                self.game.cast_mut().are_alert = 3;
                 return return_value;
             }
             let direction = usize::from(self.direction(k) & 3);
@@ -2710,10 +2699,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 .set_sprite_recoil_x(sprite, [0, 0, 0xc0, 0x40][direction]);
             self.game
                 .set_sprite_recoil_y(sprite, [0xc0, 0x40, 0, 0][direction]);
-            self.game.set_u8(at::CHARACTER_TEMP, k as u8);
+            self.game.cast_mut().temporary = k as u8;
             self.check_damage_to_sprite(sprite, self.kind(k));
             self.game.set_sprite_unknown2(sprite, self.kind(k));
-            self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+            self.game.cast_mut().are_alert = 3;
             return return_value;
         }
         false
@@ -3008,7 +2997,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     fn wrap_custom_cel_cursor(&mut self, cursor: cel::CelCursor) -> cel::CelCursor {
-        cel::EffectCelLayout::from_sort_setting(self.game.get_u8(at::SORT_SPRITES_SETTING))
+        cel::EffectCelLayout::from_sort_setting(self.game.drawing().sorts)
             .wrap_effect_cursor(self.game, cursor)
     }
 
@@ -3023,8 +3012,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if let Some(k) = self.add_ancilla(6, 1) {
             self.set_item_to_link(k, 0);
             self.set_arr3(k, 1);
-            let direction =
-                usize::from(OFFSET[usize::from(self.game.get_u8(at::HOOKSHOT_EFFECT_INDEX))] >> 1);
+            let direction = usize::from(OFFSET[usize::from(self.game.hero().hookshot_effect)] >> 1);
             self.set_xy(
                 k,
                 x.wrapping_add(i16::from(X[direction]) as u16),
@@ -3060,7 +3048,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn boomerang_screen_edge(&self, k: usize) -> bool {
         let x = self.get_x(k);
         let y = self.get_y(k);
-        let effect = self.game.get_u8(at::HOOKSHOT_EFFECT_INDEX);
+        let effect = self.game.hero().hookshot_effect;
         if effect & 3 != 0 {
             let adjusted = x
                 .wrapping_add(if effect & 1 != 0 { 16 } else { 0 })
@@ -3082,7 +3070,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     pub fn boomerang_terminate(&mut self, k: usize) {
         self.clear(k);
-        self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 0);
+        self.game.hero_mut().boomerang_is_out = 0;
         if self.game.hero().item_in_hand & 0x80 != 0 {
             self.game.hero_mut().item_in_hand = 0;
             self.game.hero_mut().tool_buttons &= !0x40;
@@ -3110,13 +3098,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.item_to_link(k) != 0 {
             let floor = self.game.hero().layer;
             self.set_floor(k, floor);
-            self.game.set_u16(
-                at::CEL_PRIORITY_VALUE,
-                u16::from([0x20_u8, 0x10, 0x30, 0x20][usize::from(floor)]) << 8,
-            );
+            self.game.drawing_mut().priority =
+                u16::from([0x20_u8, 0x10, 0x30, 0x20][usize::from(floor)]) << 8;
         }
         if self.object_priority(k) != 0 {
-            self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
+            self.game.drawing_mut().priority = 0x3000;
         }
         if self.game.scene().step == 0 && self.aux_timer(k) != 0 {
             let countdown = self.arr3(k).wrapping_sub(1);
@@ -3131,7 +3117,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let x = x0.wrapping_add(i16::from(XY[frame * 2 + 1]) as u16);
         let y = y0.wrapping_add(i16::from(XY[frame * 2]) as u16);
         if self.aux_timer(k) == 0 {
-            let offset = [0x180_u16, 0xd0][usize::from(self.game.get_u8(at::SORT_SPRITES_SETTING))];
+            let offset = [0x180_u16, 0xd0][usize::from(self.game.drawing().sorts)];
             cel::CelPointers::for_cursor(cel::CelCursor::from_byte_offset(usize::from(offset)))
                 .publish_extended_first(self.game);
         }
@@ -3141,7 +3127,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             y,
             0x26,
             (FLAGS[usize::from(self.state_g(k)) * 4 + frame] & !0x30)
-                | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                | (self.game.drawing().priority >> 8) as u8,
             2,
         );
     }
@@ -3271,7 +3257,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     x.wrapping_add(i16::from(X[frame]) as u16),
                     y.wrapping_add(i16::from(Y[frame]) as u16),
                     CHAR[frame],
-                    (FLAGS[frame] & !0x30) | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                    (FLAGS[frame] & !0x30) | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
                 index += 1;
@@ -3297,7 +3283,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn sword_wall_hit(&mut self, k: usize) {
-        self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+        self.game.cast_mut().are_alert = 3;
         let countdown = self.aux_timer(k).wrapping_sub(1);
         self.set_aux_timer(k, countdown);
         if (countdown as i8) < 0 {
@@ -3343,7 +3329,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x.wrapping_add(XY[t * 2 + 1]),
                 y.wrapping_add(XY[t * 2]),
                 data as u8,
-                ((data >> 8) as u8 & 0xc0) | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                ((data >> 8) as u8 & 0xc0) | (self.game.drawing().priority >> 8) as u8,
                 0,
             );
             index = self.allocate_cel_from_custom_region(index + 1);
@@ -3410,7 +3396,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         ];
         let (mut x, mut y) = self.prep_adjusted_cel_coord(k);
         if self.object_priority(k) != 0 {
-            self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
+            self.game.drawing_mut().priority = 0x3000;
         }
         if self.state_h(k) != 0 {
             x = x.wrapping_add(
@@ -3445,9 +3431,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     x.wrapping_add(i16::from(X[t]) as u16),
                     y.wrapping_add(i16::from(Y[t]) as u16),
                     CHAR[t],
-                    (FLAGS[t] & !0x3e)
-                        | palette
-                        | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                    (FLAGS[t] & !0x3e) | palette | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
                 index += 1;
@@ -3649,8 +3633,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             entry.y = visible_y;
             entry.charnum = CHAR_FLAGS[frame * 2];
-            entry.flags = (CHAR_FLAGS[frame * 2 + 1] & !0x30)
-                | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8;
+            entry.flags =
+                (CHAR_FLAGS[frame * 2 + 1] & !0x30) | (self.game.drawing().priority >> 8) as u8;
             cel::write(self.game, index, entry);
             self.game.set_u8(at::BYTEWISE_EXTENDED_CEL + index, 0);
             index = self.allocate_cel_from_custom_region(index + 1);
@@ -3808,10 +3792,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         ];
         const CHAR: [u8; 3] = [0x86, 0xa9, 0x9b];
         const EXT: [u8; 3] = [2, 0, 0];
-        if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0
+        if self.game.drawing().sorts != 0
             && self.floor(k) != 0
-            && (self.game.get_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE) == 0
-                || self.game.scene().frame & 1 != 0)
+            && (self.game.hero().boomerang_is_out == 0 || self.game.scene().frame & 1 != 0)
         {
             cel::CelPointers::for_cursor(cel::CelCursor::from_byte_offset(0xd0))
                 .publish_entry_first(self.game);
@@ -3827,7 +3810,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x.wrapping_add(i16::from(X[j]) as u16),
                 y.wrapping_add(i16::from(Y[j]) as u16),
                 CHAR[frame],
-                FLAGS[j] | 4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                FLAGS[j] | 4 | (self.game.drawing().priority >> 8) as u8,
                 ext,
             );
             index += 1;
@@ -3895,7 +3878,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x.wrapping_add(i16::from(X[j]) as u16),
                 y.wrapping_add(i16::from(Y[j]) as u16),
                 CHAR[j],
-                FLAGS[j] | 4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                FLAGS[j] | 4 | (self.game.drawing().priority >> 8) as u8,
                 0,
             );
             index += 1;
@@ -3948,7 +3931,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     x.wrapping_add(i16::from(X[table_index]) as u16),
                     y.wrapping_add(i16::from(Y[table_index]) as u16),
                     CHAR[table_index],
-                    FLAGS[table_index] | 4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                    FLAGS[table_index] | 4 | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
             }
@@ -3981,8 +3964,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             .wrapping_add(i16::from(Y[direction]) as u16)
             .wrapping_sub(self.game.camera().back_y);
         let priority = PRIORITY[usize::from(self.floor(k))];
-        self.game
-            .set_u16(at::CEL_PRIORITY_VALUE, u16::from(priority) << 8);
+        self.game.drawing_mut().priority = u16::from(priority) << 8;
         self.set_cel(self.current_cel_index(), x, y, 0xd7, priority | 2, 0);
     }
 
@@ -4007,7 +3989,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     x.wrapping_add(i16::from(X[j]) as u16),
                     y.wrapping_add(i16::from(Y[j]) as u16),
                     CHAR[j],
-                    (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8 | 2,
+                    (self.game.drawing().priority >> 8) as u8 | 2,
                     0,
                 );
                 index += 1;
@@ -4050,7 +4032,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     x.wrapping_add(i16::from(X[j]) as u16),
                     y.wrapping_add(i16::from(Y[j]) as u16),
                     CHAR[j],
-                    FLAGS[j] & !0x30 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                    FLAGS[j] & !0x30 | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
             }
@@ -4095,7 +4077,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 y.wrapping_add(i16::from(Y[j]) as u16)
                     .wrapping_sub(i16::from(z as i8) as u16),
                 CHAR[j],
-                FLAGS[j] & !0x30 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                FLAGS[j] & !0x30 | (self.game.drawing().priority >> 8) as u8,
                 0,
             );
             index += 1;
@@ -4173,7 +4155,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         let original = self.current_cel_index();
         let spin = self.state_s(k);
-        let priority = (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8;
+        let priority = (self.game.drawing().priority >> 8) as u8;
         for i in (0..4).rev() {
             if self.game.scene().step == 0 {
                 self.game.set_u8(
@@ -4404,7 +4386,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         let original = self.current_cel_index();
         let step = usize::from(self.step(k));
-        let priority = (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8;
+        let priority = (self.game.drawing().priority >> 8) as u8;
         let mut index = original;
         for i in (0..=step).rev() {
             if self.game.scene().step == 0 {
@@ -4531,7 +4513,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         } else {
             usize::from((frame & 1) + 1) * 4
         };
-        let priority = (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8;
+        let priority = (self.game.drawing().priority >> 8) as u8;
         let mut index = self.current_cel_index();
         for _ in 0..4 {
             if CHAR[table] != 0xff {
@@ -4554,7 +4536,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const CHAR: [u8; 4] = [0xd7, 0xb7, 0x80, 0x83];
         let mut flags = 2;
         if self.game.scene().step == 0 {
-            if self.game.get_u8(at::CURRENT_ITEM_Y) != 13 {
+            if self.game.hero().item_in_use != 13 {
                 self.game.hero_mut().untouchable = 0;
                 self.clear(k);
                 self.game.hero_mut().damage = 0;
@@ -4624,7 +4606,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_timer(k, 21);
             frame_support::ancilla_sfx3_near(self.game, 0x30);
         }
-        let priority = (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8;
+        let priority = (self.game.drawing().priority >> 8) as u8;
         let mut index = self.current_cel_index();
         for i in (0..=usize::from(self.step(k))).rev() {
             if self.game.scene().step == 0 {
@@ -4685,10 +4667,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_z_velocity(k, self.z_velocity(k).wrapping_sub(1));
                 self.move_z(k);
             } else if self.step(k) != 0 {
-                self.game.set_u8(
-                    at::FLAG_UNK1,
-                    self.game.get_u8(at::FLAG_UNK1).wrapping_add(1),
-                );
+                self.game.cast_mut().are_paused = self.game.cast().are_paused.wrapping_add(1);
                 self.set_z_velocity(k, self.z_velocity(k).wrapping_sub(1));
                 self.move_z(k);
             }
@@ -4696,10 +4675,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if self.state_l(k) != 0 {
                 let x = self.get_x(k);
                 if self.step(k) != 0 {
-                    self.game.set_u8(
-                        at::FLAG_UNK1,
-                        self.game.get_u8(at::FLAG_UNK1).wrapping_add(1),
-                    );
+                    self.game.cast_mut().are_paused = self.game.cast().are_paused.wrapping_add(1);
                 }
                 if (x as i16) >= 0 && x >= self.game.hero().x {
                     if self.step(k) != 0 {
@@ -4727,7 +4703,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     && (matches!(self.game.hero().action, 8..=10)
                         || self.game.hero().pit_state == 2
                         || (self.game.hero().receive_pose
-                            | self.game.get_u8(at::RELATED_TO_HOOKSHOT)
+                            | self.game.hero().is_on_hookshot
                             | self.game.hero().holds_sword_up
                             | self.game.hero().untouchable)
                             != 0
@@ -4759,10 +4735,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.game.hero_mut().untouchable = 1;
                     self.game.companion_mut().waits = 1;
                     self.set_step(k, 2);
-                    self.game.set_u8(
-                        at::FLAG_UNK1,
-                        self.game.get_u8(at::FLAG_UNK1).wrapping_add(1),
-                    );
+                    self.game.cast_mut().are_paused = self.game.cast().are_paused.wrapping_add(1);
                     self.game.hero_mut().damage = 0;
                     if indoors {
                         self.game
@@ -4855,16 +4828,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             } else {
                 0
             };
-            self.game.set_u8(at::LINK_RECEIVEITEM_INDEX, 0);
+            self.game.hero_mut().received_item = 0;
             self.game.hero_mut().receive_pose = 0;
             self.game.hero_mut().untouchable = 0;
             self.item_receipt_add_rupees(k);
         }
-        self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
+        self.game.hero_mut().receipt_method = 0;
         if item == 0x17 && self.game.pack().heart_pieces == 0 {
             self.runtime.receive_item(self.game, 0x26);
             self.clear(k);
-            self.game.set_u8(at::FLAG_UNK1, 0);
+            self.game.cast_mut().are_paused = 0;
             return;
         }
         if matches!(item, 0x26 | 0x3f) {
@@ -4890,7 +4863,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.runtime.palette_load_link_armor_and_gloves(self.game);
         }
         self.clear(k);
-        self.game.set_u8(at::FLAG_UNK1, 0);
+        self.game.cast_mut().are_paused = 0;
         if self.step(k) == 3 && self.game.quest().prize_ends_dungeon(item) {
             self.runtime.prepare_dungeon_exit_from_boss_fight(self.game);
         }
@@ -4906,7 +4879,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         else {
             return;
         };
-        self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, message.text);
+        self.game.dialogue_mut().number = message.text;
         if let Some(sound) = message.sound {
             self.game.sounds_mut().ambient = sound;
         }
@@ -4928,10 +4901,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.set_timer(k, 16);
                 }
             } else {
-                self.game.set_u8(
-                    at::FLAG_UNK1,
-                    self.game.get_u8(at::FLAG_UNK1).wrapping_add(1),
-                );
+                self.game.cast_mut().are_paused = self.game.cast().are_paused.wrapping_add(1);
                 if self.step(k) != 0 && self.step(k) != 3 {
                     let timer = self.aux_timer(k).wrapping_sub(1);
                     self.set_aux_timer(k, timer);
@@ -5030,8 +5000,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             if self.arr3(k) == 0 && is_grand {
                 self.set_arr3(k, 1);
-                self.game.set_u8(at::PALETTE_SP6R_INDOORS, 4);
-                self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+                self.game.look_mut().character_colors_6_indoors = 4;
+                self.game.look_mut().palette_target = 0x200;
                 self.runtime
                     .palette_load_sprite_environment_dungeon(self.game);
                 self.game.display_mut().colors_changed =
@@ -5047,7 +5017,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.game.scene().step == 0 {
             if self.height(k) < 24
                 && self.check_link_collision(k, 2).is_some()
-                && self.game.get_u8(at::RELATED_TO_HOOKSHOT) == 0
+                && self.game.hero().is_on_hookshot == 0
                 && self.game.hero().recoil == 0
             {
                 self.clear(k);
@@ -5056,7 +5026,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.game.hero_mut().holds_sword_up = 0;
                     self.game.hero_mut().action = 0;
                 }
-                self.game.set_u8(at::ITEM_RECEIPT_METHOD, 3);
+                self.game.hero_mut().receipt_method = 3;
                 self.runtime.receive_item(self.game, item);
                 return;
             }
@@ -5116,7 +5086,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_arr3(k, super::BOMB_FRAME_DELAYS[usize::from(state)]);
             }
         }
-        self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
+        self.game.drawing_mut().priority = 0x3000;
         let state = usize::from(self.item_to_link(k));
         let count = usize::from(DRAW_COUNT[state]);
         let frame = usize::from(DRAW_FRAME[state]) * 6;
@@ -5205,8 +5175,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr3(k, 0);
         self.set_arr1(k, 0);
         self.set_state_r(k, 0);
-        if usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1 {
-            self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+        if usize::from(self.game.hero().near_effect) == k + 1 {
+            self.game.hero_mut().near_effect = 0;
             self.game.hero_mut().carries &= 0x80;
         }
         self.somaria_block_fizz(k);
@@ -5218,7 +5188,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const FLAGS: [u8; 12] = [
             0, 0x40, 0x80, 0xc0, 0, 0x40, 0x80, 0xc0, 0, 0x40, 0x80, 0xc0,
         ];
-        let picked = usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1;
+        let picked = usize::from(self.game.hero().near_effect) == k + 1;
         if picked
             && self.game.hero().carries & 0x80 != 0
             && self.state_k(k) != 3
@@ -5226,14 +5196,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.runtime.allocate_cel_region(
                 self.game,
-                if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 {
+                if self.game.drawing().sorts == 0 {
                     b'B'
                 } else {
                     b'E'
                 },
                 self.sprite_count(k),
             );
-        } else if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0
+        } else if self.game.drawing().sorts != 0
             && self.floor(k) != 0
             && (self.state_l(k) != 0 || picked && self.game.hero().carries & 0x80 != 0)
         {
@@ -5243,12 +5213,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let (x, mut y) = self.prep_adjusted_cel_coord(k);
         let z = self.height(k) as i8;
         if z != 0 && z != -1 && self.state_k(k) != 3 && self.object_priority(k) != 0 {
-            self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
+            self.game.drawing_mut().priority = 0x3000;
         }
         y = y.wrapping_sub(i16::from(z) as u16);
         let original = self.current_cel_index();
         let mut table = usize::from(self.arr1(k)) * 4;
-        let priority = (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8;
+        let priority = (self.game.drawing().priority >> 8) as u8;
         for i in 0..4 {
             self.set_cel_safe(
                 original + i,
@@ -5264,7 +5234,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.room_mut().block_on_switch = 0;
             self.clear(k);
             if picked {
-                self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                self.game.hero_mut().near_effect = 0;
                 if self.game.hero().carries & 0x80 != 0 {
                     self.game.hero_mut().carries = 0;
                 }
@@ -5281,11 +5251,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         }
         self.set_state_g(k, 0);
-        let mut picked = usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1;
+        let mut picked = usize::from(self.game.hero().near_effect) == k + 1;
         if self.state_h(k) == 0 {
             if matches!(self.game.scene().step, 0 | 8 | 16) {
                 self.handle_lift_logic(k);
-                picked = usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1;
+                picked = usize::from(self.game.hero().near_effect) == k + 1;
             } else if picked && self.state_k(k) != 0 {
                 if self.state_k(k) != 3 {
                     self.latch_link_coordinates(k, 3);
@@ -5311,7 +5281,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                                 self.set_xy(k, x, y);
                                 self.add_somaria_platform_poof(k);
                                 if picked {
-                                    self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                                    self.game.hero_mut().near_effect = 0;
                                 }
                                 return;
                             }
@@ -5420,7 +5390,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             {
                 if self.game.hero().carries & 0x80 == 0 {
                     if picked {
-                        self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                        self.game.hero_mut().near_effect = 0;
                     }
                     if self.timer(k) == 0 {
                         if self.game.hero().gait == 18 {
@@ -5433,7 +5403,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 }
             } else if attribute == 8 {
                 if picked {
-                    self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                    self.game.hero_mut().near_effect = 0;
                 }
                 if self.timer(k) == 0 {
                     self.set_y(k, self.get_y(k).wrapping_sub(24));
@@ -5564,7 +5534,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         self.bomb_check_sprite_damage(k);
         if self.game.hero().untouchable != 0 {
-            if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
+            if k + 1 == usize::from(self.game.hero().near_effect)
                 && self.game.hero().carries & 0x80 != 0
             {
                 self.game.hero_mut().carries &= !0x80;
@@ -5604,7 +5574,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let y = self.get_y(k).wrapping_sub(12);
         let displacement = self.bomb_get_displacement_from_link(k);
         let speed = self.bomb_project_speed_towards_player(k, x, y, SPEED[displacement]);
-        if self.game.hero().blinks_for != 0 || self.game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 2 {
+        if self.game.hero().blinks_for != 0 || self.game.menu().is_blocked == 2 {
             return;
         }
         self.game.hero_mut().speed_x = speed.x.cast_signed();
@@ -5667,7 +5637,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     fn clear_pickup_item_and_check(&mut self, k: usize) {
-        self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+        self.game.hero_mut().near_effect = 0;
         if self.item_to_link(k) != 0
             || self.game.hero().carries != 0
             || self.floor(k) != self.game.hero().layer
@@ -5689,8 +5659,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 return;
             }
         }
-        self.game
-            .set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, (k + 1) as u8);
+        self.game.hero_mut().near_effect = (k + 1) as u8;
         self.set_state_k(k, 0);
         self.set_aux_timer(k, 16);
         self.set_state_l(k, 0);
@@ -5724,11 +5693,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         }
         if self.state_l(k) == 0 {
-            if self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP) == 0 {
+            if self.game.hero().near_effect == 0 {
                 self.clear_pickup_item_and_check(k);
                 return;
             }
-            if usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) != k + 1 {
+            if usize::from(self.game.hero().near_effect) != k + 1 {
                 return;
             }
             if (self.game.hero().untouchable == 0 && self.game.hero().knocked_back_for != 0)
@@ -5737,7 +5706,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             {
                 self.set_state_r(k, 1);
                 self.set_z_velocity(k, 0);
-                self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                self.game.hero_mut().near_effect = 0;
                 self.set_arr4(k, 0);
                 self.handle_lift_logic(k);
                 return;
@@ -5747,10 +5716,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 return;
             }
             let mut phase = usize::from(self.state_k(k));
-            if self.game.hero().lift_state != 2
-                && self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP) != 0
-                && phase != 3
-            {
+            if self.game.hero().lift_state != 2 && self.game.hero().near_effect != 0 && phase != 3 {
                 if phase == 0 && self.aux_timer(k) == 16 {
                     self.sfx2_pan(k, 0x1d);
                 }
@@ -5780,8 +5746,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 }
                 if self.game.hero().pit_state >= 2 {
                     self.game.hero_mut().gait = 0;
-                    if usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1 {
-                        self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                    if usize::from(self.game.hero().near_effect) == k + 1 {
+                        self.game.hero_mut().near_effect = 0;
                         self.clear(k);
                     }
                     return;
@@ -5801,7 +5767,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_x_velocity(k, X_VEL[direction] as u8);
             self.game.hero_mut().lift_state = 2;
             self.set_state_l(k, 1);
-            self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+            self.game.hero_mut().near_effect = 0;
             self.set_arr4(k, 0);
             self.set_state_k(k, 0);
             self.set_object_priority(k, 0);
@@ -5918,7 +5884,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if (2..252).contains(&z) {
             shadow = 2;
         }
-        if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
+        if k + 1 == usize::from(self.game.hero().near_effect)
             && self.game.hero().carries & 0x80 != 0
         {
             return None;
@@ -5937,7 +5903,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let mut position = self.prep_adjusted_cel_coord(k);
         let z = self.height(k) as i8;
         if z != 0 && z != -1 && self.state_k(k) != 3 && self.object_priority(k) != 0 {
-            self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
+            self.game.drawing_mut().priority = 0x3000;
         }
         position.1 = position.1.wrapping_sub(i16::from(z) as u16);
         let state = usize::from(self.item_to_link(k));
@@ -5951,23 +5917,23 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             };
             if self.state_l(k) == 0
                 && (self.game.character_rules(0).huge
-                    || k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)))
+                    || k + 1 == usize::from(self.game.hero().near_effect))
                 && (self.game.hero().carries & 0x80 == 0
                     || self.state_k(k) != 3 && self.game.hero().facing == 0)
             {
                 self.runtime.allocate_cel_region(
                     self.game,
-                    if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 {
+                    if self.game.drawing().sorts == 0 {
                         b'B'
                     } else {
                         b'E'
                     },
                     12,
                 );
-            } else if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0
+            } else if self.game.drawing().sorts != 0
                 && self.floor(k) != 0
                 && (self.state_l(k) != 0
-                    || k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
+                    || k + 1 == usize::from(self.game.hero().near_effect)
                         && self.game.hero().carries & 0x80 != 0)
             {
                 cel::CelPointers::for_cursor(cel::CelCursor::from_byte_offset(0xd0))
@@ -5991,7 +5957,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 shadow,
                 position.0,
                 position.1,
-                (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                (self.game.drawing().priority >> 8) as u8,
             );
         }
     }
@@ -6000,9 +5966,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.game.scene().step != 0 {
             if matches!(self.game.scene().step, 8 | 16) {
                 self.handle_lift_logic(k);
-            } else if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
-                && self.state_k(k) != 0
-            {
+            } else if k + 1 == usize::from(self.game.hero().near_effect) && self.state_k(k) != 0 {
                 if self.state_k(k) != 3 {
                     self.latch_link_coordinates(k, 3);
                     self.latch_altitude_above_link(k);
@@ -6052,7 +6016,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.set_state_l(k, 2);
                 }
             }
-        } else if !(k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
+        } else if !(k + 1 == usize::from(self.game.hero().near_effect)
             && self.game.hero().carries & 0x80 != 0)
             && matches!(self.height(k), 0 | 0xff)
         {
@@ -6103,8 +6067,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 || attribute & 0xf0 == 0xb0 && !matches!(attribute, 0xb6 | 0xbc)
             {
                 if self.game.hero().carries & 0x80 == 0 {
-                    if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
-                        self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                    if k + 1 == usize::from(self.game.hero().near_effect) {
+                        self.game.hero_mut().near_effect = 0;
                     }
                     if self.timer(k) == 0 {
                         self.clear(k);
@@ -6112,8 +6076,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     }
                 }
             } else if attribute == 8 {
-                if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
-                    self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                if k + 1 == usize::from(self.game.hero().near_effect) {
+                    self.game.hero_mut().near_effect = 0;
                 }
                 if self.timer(k) == 0 {
                     self.set_y(k, self.get_y(k).wrapping_sub(24));
@@ -6139,8 +6103,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_item_to_link(k, state);
             if state == 1 {
                 self.sfx2_pan(k, 0x0c);
-                if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
-                    self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
+                if k + 1 == usize::from(self.game.hero().near_effect) {
+                    self.game.hero_mut().near_effect = 0;
                     if self.game.hero().carries & 0x80 != 0 {
                         self.game.hero_mut().carries = 0;
                         self.game.hero_mut().keeps_facing = 0;
@@ -6205,7 +6169,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     y.wrapping_add(i16::from(XY[i * 2]) as u16),
                     CHAR_FLAGS[frame * 2],
                     (CHAR_FLAGS[frame * 2 + 1] & !0x3e)
-                        | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8
+                        | (self.game.drawing().priority >> 8) as u8
                         | palette,
                     EXT[frame],
                 );
@@ -6250,10 +6214,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     fn draw_blast_wall_blast(&mut self, k: usize, x: u16, y: u16) {
         const DRAW_FRAME: [u8; 12] = [0, 1, 2, 3, 2, 3, 4, 5, 6, 7, 8, 9];
         const DRAW_COUNT: [u8; 11] = [1, 4, 4, 4, 4, 4, 5, 4, 6, 6, 6];
-        self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
+        self.game.drawing_mut().priority = 0x3000;
         self.runtime.allocate_cel_region(
             self.game,
-            if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0 {
+            if self.game.drawing().sorts != 0 {
                 b'D'
             } else {
                 b'A'
@@ -6412,7 +6376,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     /// Compatibility entry point for `HitStars_UpdateCelBufferPosition`.
     pub fn hit_stars_update_cel_buffer_position(&mut self, index: usize) -> usize {
-        cel::EffectCelLayout::from_sort_setting(self.game.get_u8(at::SORT_SPRITES_SETTING))
+        cel::EffectCelLayout::from_sort_setting(self.game.drawing().sorts)
             .wrap_hit_stars_cursor(self.game, cel::CelCursor::from_index(index))
             .index()
     }
@@ -6454,7 +6418,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.step(k) == 2 {
             self.runtime.allocate_cel_region(
                 self.game,
-                if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 {
+                if self.game.drawing().sorts == 0 {
                     b'B'
                 } else {
                     b'E'
@@ -6470,7 +6434,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x,
                 y,
                 CHAR[usize::from(self.item_to_link(k))],
-                (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8 | 4 | flags,
+                (self.game.drawing().priority >> 8) as u8 | 4 | flags,
                 0,
             );
             flags = 0x40;
@@ -6503,7 +6467,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x.wrapping_add(i * 8),
                 y,
                 CHAR[frame].wrapping_add(i as u8),
-                4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                4 | (self.game.drawing().priority >> 8) as u8,
                 0,
             );
             index = self.allocate_cel_from_custom_region(index + 1);
@@ -6527,7 +6491,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         self.runtime.allocate_cel_region(
             self.game,
-            if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0 {
+            if self.game.drawing().sorts != 0 {
                 b'D'
             } else {
                 b'A'
@@ -6608,7 +6572,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x,
                 y,
                 SEGMENT_CHAR[frame * 2 + alternating],
-                0x3c | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                0x3c | (self.game.drawing().priority >> 8) as u8,
                 2,
             );
             y = y.wrapping_sub(16);
@@ -6763,12 +6727,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         }
         self.clear(k);
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 1);
-        self.game.set_u8(at::MEDALLION_STARTED, 0);
-        self.game.set_u8(at::STATE_FOR_SPIN_ATTACK, 0);
-        self.game.set_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK, 0);
+        self.game.look_mut().half_slot = 1;
+        self.game.hero_mut().medallion_runs = 0;
+        self.game.hero_mut().spell_frame = 0;
+        self.game.hero_mut().spell_step = 0;
         self.game.hero_mut().keeps_facing = 0;
-        self.game.set_u8(at::FLAG_UNK1, 0);
+        self.game.cast_mut().are_paused = 0;
         if let Some(entrance) = self
             .game
             .quest()
@@ -6818,7 +6782,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_x_velocity(k, 16);
             self.set_item_to_link(k, 0);
             self.set_aux_timer(k, 2);
-            if self.game.get_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK) != 0 {
+            if self.game.hero().spell_step != 0 {
                 self.medallion_check_sprite_damage(k);
             }
         }
@@ -6846,12 +6810,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         }
         if self.step(k) != 0 {
-            let flash = if self.game.get_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK) == 0 {
+            let flash = if self.game.hero().spell_step == 0 {
                 let value = self.arr4(k).wrapping_add(1);
                 self.set_arr4(k, value);
                 value & 4 == 0
             } else {
-                self.game.get_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK) == 11
+                self.game.hero().spell_step == 11
             };
             if flash {
                 self.runtime.palette_electro_themed_gear(self.game);
@@ -6905,7 +6869,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn allocate_cel_from_region_a_d_f(&mut self, k: usize, size: u8) -> usize {
-        let region = if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0 {
+        let region = if self.game.drawing().sorts != 0 {
             if self.floor(k) != 0 { b'F' } else { b'D' }
         } else {
             b'A'
@@ -6928,7 +6892,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.set_u8(at::BOMBOS_VAR2, 0);
         self.game.set_u8(at::BOMBOS_VAR3, 0x80);
         self.game.set_u8(at::BOMBOS_ARR7, 0x10);
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 11);
+        self.game.look_mut().half_slot = 11;
         self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 1);
         self.set_step(k, 0);
         self.set_item_to_link(k, 0);
@@ -7240,12 +7204,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_step(k, last as u8);
         } else {
             self.clear(k);
-            self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 1);
-            self.game.set_u8(at::MEDALLION_STARTED, 0);
-            self.game.set_u8(at::STATE_FOR_SPIN_ATTACK, 0);
-            self.game.set_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK, 0);
+            self.game.look_mut().half_slot = 1;
+            self.game.hero_mut().medallion_runs = 0;
+            self.game.hero_mut().spell_frame = 0;
+            self.game.hero_mut().spell_step = 0;
             self.game.hero_mut().keeps_facing = 0;
-            self.game.set_u8(at::FLAG_UNK1, 0);
+            self.game.cast_mut().are_paused = 0;
             if self.game.hero().action != 26 {
                 self.game.hero_mut().action = 0;
                 self.game.hero_mut().swing_delay = 0;
@@ -7453,13 +7417,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.runtime.prepare_apply_rumble_to_sprites(self.game);
         self.clear(k);
         self.game.hero_mut().action = 0;
-        self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 1);
-        self.game.set_u8(at::MEDALLION_STARTED, 0);
-        self.game.set_u8(at::STATE_FOR_SPIN_ATTACK, 0);
-        self.game.set_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK, 0);
+        self.game.look_mut().half_slot = 1;
+        self.game.hero_mut().medallion_runs = 0;
+        self.game.hero_mut().spell_frame = 0;
+        self.game.hero_mut().spell_step = 0;
         self.game.hero_mut().keeps_facing = 0;
         self.game.hero_mut().swing_delay = 0;
-        self.game.set_u8(at::FLAG_UNK1, 0);
+        self.game.cast_mut().are_paused = 0;
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
         if let Some(entrance) = self
@@ -7513,7 +7477,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x.wrapping_add(i16::from(X[table]) as u16),
                 y.wrapping_add(i16::from(Y[table]) as u16),
                 CHAR[frame],
-                (FLAGS[table] & !0x30) | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                (FLAGS[table] & !0x30) | (self.game.drawing().priority >> 8) as u8,
                 0,
             );
         }
@@ -7581,7 +7545,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         self.runtime.allocate_cel_region(
             self.game,
-            if self.game.get_u8(at::SORT_SPRITES_SETTING) == 0 {
+            if self.game.drawing().sorts == 0 {
                 b'B'
             } else {
                 b'E'
@@ -7650,7 +7614,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 .cast_signed();
             }
         }
-        self.game.set_u8(at::SPRITE_ALERT_FLAG, 3);
+        self.game.cast_mut().are_alert = 3;
     }
 
     fn dash_dust_motive(&mut self, k: usize) {
@@ -7673,7 +7637,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             x,
             y,
             CHAR[usize::from(self.item_to_link(k))],
-            4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+            4 | (self.game.drawing().priority >> 8) as u8,
             0,
         );
     }
@@ -7716,11 +7680,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let adjustment = i16::from(X_ADJUST[usize::from(self.game.hero().facing >> 1)]);
         let mut frame = 3
             * (usize::from(self.item_to_link(k))
-                + if self.game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) == 1 {
-                    5
-                } else {
-                    0
-                });
+                + if self.game.hero().wades_in == 1 { 5 } else { 0 });
         let mut index = self.current_cel_index();
         for _ in (0..3).rev() {
             if CHAR[frame] != 0xff {
@@ -7729,7 +7689,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     x.wrapping_add(adjustment.wrapping_add(X[frame]) as u16),
                     y.wrapping_add(Y[frame] as u16),
                     CHAR[frame],
-                    4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                    4 | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
                 index += 1;
@@ -7815,7 +7775,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const CHAR: [u8; 12] = [9, 0x0a, 0xff, 9, 0x0a, 0xff, 9, 0xff, 0x0a, 9, 0xff, 0x0a];
         let (x0, y0) = self.prep_cel_coord(k);
         if self.state_l(k) != 0 {
-            self.game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
+            self.game.drawing_mut().priority = 0x3000;
         }
         let mut index = self.current_cel_index();
         let direction = usize::from(self.direction(k));
@@ -7829,7 +7789,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     x,
                     y,
                     CHAR[frame],
-                    FLAGS[frame] | 2 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                    FLAGS[frame] | 2 | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
                 index += 1;
@@ -7877,7 +7837,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     0x19,
                     (self.game.scene().frame & 2) << 6
                         | 2
-                        | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                        | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
                 index += 1;
@@ -7898,7 +7858,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_timer(k, 7);
             self.sfx2_pan(k, 0x0a);
         }
-        if self.game.get_u8(at::RELATED_TO_HOOKSHOT) != 0 {
+        if self.game.hero().is_on_hookshot != 0 {
             self.hookshot_draw(k);
             return;
         }
@@ -8010,8 +7970,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.clear(k);
                 return;
             }
-            self.game.set_u8(at::RELATED_TO_HOOKSHOT, 1);
-            self.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, k as u8);
+            self.game.hero_mut().is_on_hookshot = 1;
+            self.game.hero_mut().hookshot_effect = k as u8;
         }
         self.hookshot_draw(k);
     }
@@ -8060,7 +8020,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         .wrapping_add(i16::from(Y[frame]) as u16)
                         .wrapping_sub(self.game.camera().back_y),
                     CHAR[frame],
-                    FLAGS[frame] | 4 | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+                    FLAGS[frame] | 4 | (self.game.drawing().priority >> 8) as u8,
                     0,
                 );
                 index += 1;
@@ -8090,7 +8050,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             x,
             y,
             CHAR[frame],
-            FLAGS[frame] | (self.game.get_u16(at::CEL_PRIORITY_VALUE) >> 8) as u8,
+            FLAGS[frame] | (self.game.drawing().priority >> 8) as u8,
             0,
         );
     }
@@ -8417,7 +8377,7 @@ mod tests {
     fn fixture(f: impl FnOnce(&mut Ancilla<'_, '_, Runtime>)) {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::CEL_CUR_PTR, 0x800);
+        game.drawing_mut().cursor = 0x800;
         let mut runtime = Runtime::default();
         f(&mut Ancilla {
             game: &mut game,
@@ -8595,7 +8555,7 @@ mod tests {
             assert_eq!(ctx.get_x(4), 0x176);
             assert_eq!(ctx.get_y(4), 0x18e);
             assert_eq!(ctx.game.ancilla(4).y_velocity(), (-32_i8) as u8);
-            assert_eq!(ctx.game.get_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE), 1);
+            assert_eq!(ctx.game.hero().boomerang_is_out, 1);
         });
     }
 
@@ -8631,7 +8591,7 @@ mod tests {
             }
             assert_eq!(ctx.direction(4), 3);
             assert_eq!(ctx.direction(1), 0);
-            assert_eq!(ctx.game.get_u8(at::TMP_COUNTER), 0xff);
+            assert_eq!(ctx.game.cast().counter, 0xff);
         });
     }
 
@@ -8641,7 +8601,7 @@ mod tests {
             ctx.write(at::Field::original(Ancilla::<Runtime>::type_address(0)), 5);
             ctx.game.set_ancilla_aux_timer(0, 1);
             ctx.game.set_ancilla_step(0, 7);
-            ctx.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, 1);
+            ctx.game.hero_mut().hookshot_effect = 1;
             ctx.set_xy(0, 0x200, 0x80);
             ctx.boomerang(0);
             assert_eq!(ctx.item_to_link(0), 1);
@@ -8902,7 +8862,7 @@ mod tests {
                 at::Field::original(Ancilla::<Runtime>::type_address(3)),
                 0x2c,
             );
-            ctx.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 4);
+            ctx.game.hero_mut().near_effect = 4;
             ctx.game.hero_mut().gait = 0x12;
             ctx.game.hero_mut().pushes = 0xff;
 
@@ -8911,7 +8871,7 @@ mod tests {
             assert_eq!(new_slot, 4);
             assert_eq!(ctx.kind(3), 0x2e);
             assert_eq!(ctx.kind(4), 0);
-            assert_eq!(ctx.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP), 0);
+            assert_eq!(ctx.game.hero().near_effect, 0);
             assert_eq!(ctx.game.hero().gait, 0);
             assert_eq!(ctx.game.hero().pushes, 0);
         });

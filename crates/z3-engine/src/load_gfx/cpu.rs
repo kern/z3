@@ -286,15 +286,15 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn animate_mirror_warp_decompress_new_tile_sets(&mut self) {
-        let main = MAIN_TILESETS[usize::from(self.memory.get_u8(at::MAIN_TILE_THEME_INDEX))];
-        let aux = AUX_TILESETS[usize::from(self.memory.get_u8(at::AUX_TILE_THEME_INDEX))];
+        let main = MAIN_TILESETS[usize::from(self.memory.look().main_tiles)];
+        let aux = AUX_TILESETS[usize::from(self.memory.look().more_tiles)];
         for i in 0..4 {
             self.memory.set_u8(
                 at::AUX_BG_SUBSET_0 + i,
                 if aux[i] != 0 { aux[i] } else { main[i + 3] },
             );
         }
-        let sprites = SPRITE_TILESETS[usize::from(self.memory.get_u8(at::SPRITE_GRAPHICS_INDEX))];
+        let sprites = SPRITE_TILESETS[usize::from(self.memory.look().characters)];
         for (i, value) in sprites.into_iter().enumerate() {
             if value != 0 {
                 self.memory.set_u8(at::SPRITE_GFX_SUBSET_0 + i, value);
@@ -303,7 +303,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn gfx_load_sprites_inner(&mut self, destination: Field) {
-        let packs = SPRITE_TILESETS[usize::from(self.memory.get_u8(at::SPRITE_GRAPHICS_INDEX))];
+        let packs = SPRITE_TILESETS[usize::from(self.memory.look().characters)];
         for (i, selected) in packs.into_iter().enumerate() {
             if selected != 0 {
                 self.memory.set_u8(at::SPRITE_GFX_SUBSET_0 + i, selected);
@@ -316,7 +316,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn load_trans_aux_gfx(&mut self) {
-        let packs = AUX_TILESETS[usize::from(self.memory.get_u8(at::AUX_TILE_THEME_INDEX))];
+        let packs = AUX_TILESETS[usize::from(self.memory.look().more_tiles)];
         for (i, pack) in packs.into_iter().enumerate() {
             if pack != 0 {
                 self.memory.set_u8(at::AUX_BG_SUBSET_0 + i, pack);
@@ -509,17 +509,16 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn graphics_load_chr_half_slot(&mut self) {
-        let mut k = usize::from(self.memory.get_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD));
+        let mut k = usize::from(self.memory.look().half_slot);
         if k == 0 {
             return;
         }
         let sp6 = GRAPHICS_LOAD_SP6[k - 1];
         if sp6 >= 0 {
-            self.memory.set_u8(at::PALETTE_SP6R_INDOORS, sp6 as u8);
-            self.memory
-                .set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+            self.memory.look_mut().character_colors_6_indoors = sp6 as u8;
+            self.memory.look_mut().palette_target = 0x200;
             if k == 1 {
-                self.memory.set_u8(at::PALETTE_SP6R_INDOORS, 10);
+                self.memory.look_mut().character_colors_6_indoors = 10;
                 self.palette_load_sprite_environment();
             } else {
                 self.palette_load_sprite_environment_dungeon();
@@ -528,14 +527,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         }
         let mut tilebytes = 0x44;
         let mut bank_offset = 0;
-        self.memory.set_u8(
-            at::LOAD_CHR_HALFSLOT_EVEN_ODD,
-            self.memory
-                .get_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD)
-                .wrapping_add(1),
-        );
-        if self.memory.get_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD) & 1 != 0 {
-            self.memory.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
+        self.memory.look_mut().half_slot = self.memory.look().half_slot.wrapping_add(1);
+        if self.memory.look().half_slot & 1 != 0 {
+            self.memory.look_mut().half_slot = 0;
             if k != 18 {
                 bank_offset = 0x300;
                 tilebytes = 0x46;
@@ -548,7 +542,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         self.memory.display_mut().pending_picture_job = 11;
         k = usize::from(GRAPHICS_HALF_SLOT_PACKS[k - 1]);
         if k == 1 {
-            k = usize::from(self.memory.get_u8(at::MISC_SPRITES_GRAPHICS_INDEX));
+            k = usize::from(self.memory.look().more_characters);
         }
         let source = &self.assets.sprite(k)[bank_offset..bank_offset + 0x300];
         do_3_to_4_high_16(
@@ -560,7 +554,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn prep_trans_aux_gfx(&mut self) {
         self.convert_planes(at::TILE_STAGING, at::BACKGROUND_PICTURES, 0x40, true);
-        if self.memory.get_u8(at::AUX_TILE_THEME_INDEX) >= 32 {
+        if self.memory.look().more_tiles >= 32 {
             self.convert_planes(
                 at::BLASTWALL_VAR12 + 0x7c0,
                 at::BACKGROUND_PICTURES + 0x600,
@@ -604,10 +598,10 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn apply_palette_filter_bounce(&mut self) {
-        let countdown = self.read16(at::PALETTE_FILTER_COUNTDOWN);
+        let countdown = self.memory.look().countdown;
         let table_offset = usize::from(countdown >= 0x10);
         let mask = 0x8000u16 >> (countdown & 15);
-        let lighten = self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) != 0;
+        let lighten = self.memory.look().direction != 0;
         let delta = if lighten { 1u16 } else { u16::MAX };
         let mut j = 0usize;
         loop {
@@ -634,31 +628,28 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             }
         }
         at::count(&mut self.memory.display_mut().colors_changed);
-        let target = u16::from(self.read8(at::MOSAIC_TARGET_LEVEL));
+        let target = u16::from(self.memory.look().target);
         let reached = if !lighten {
             let next = countdown.wrapping_add(1);
-            self.write16(at::PALETTE_FILTER_COUNTDOWN, next);
+            self.memory.look_mut().countdown = next;
             next == target
         } else {
-            self.write16(at::PALETTE_FILTER_COUNTDOWN, countdown.wrapping_sub(1));
+            self.memory.look_mut().countdown = countdown.wrapping_sub(1);
             countdown == target
         };
         if !reached {
             return;
         }
-        self.write16(
-            at::DARKENING_OR_LIGHTENING_SCREEN,
-            self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) ^ 2,
-        );
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
+        self.memory.look_mut().direction ^= 2;
+        self.memory.look_mut().countdown = 0;
         at::count(&mut self.memory.scene_mut().substep);
     }
 
     pub fn palette_filter_range(&mut self, from: usize, to: usize) {
-        let countdown = self.read16(at::PALETTE_FILTER_COUNTDOWN);
+        let countdown = self.memory.look().countdown;
         let table_offset = usize::from(countdown >= 0x10);
         let mask = 0x8000u16 >> (countdown & 15);
-        let delta = if self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) != 0 {
+        let delta = if self.memory.look().direction != 0 {
             1u16
         } else {
             u16::MAX
@@ -680,12 +671,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_filter_incr_countdown(&mut self) {
-        let next = self.read16(at::PALETTE_FILTER_COUNTDOWN).wrapping_add(1);
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, next);
+        let next = self.memory.look().countdown.wrapping_add(1);
+        self.memory.look_mut().countdown = next;
         if next == 0x1f {
-            self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
-            let mode = self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) ^ 2;
-            self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, mode);
+            self.memory.look_mut().countdown = 0;
+            let mode = self.memory.look().direction ^ 2;
+            self.memory.look_mut().direction = mode;
             // A slip of the original: both speeds are counted up as if one number.
             if mode != 0 {
                 let hero = self.memory.hero_mut();
@@ -737,8 +728,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         for i in 16..24 {
             self.set_palette(at::MAIN_PALETTE_BUFFER, i, 0);
         }
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
-        self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
+        self.memory.look_mut().countdown = 0;
+        self.memory.look_mut().direction = 2;
         at::count(&mut self.memory.display_mut().colors_changed);
     }
 
@@ -757,8 +748,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         for i in 0xd0..0xd8 {
             self.set_palette(at::MAIN_PALETTE_BUFFER, i, 0);
         }
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
-        self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
+        self.memory.look_mut().countdown = 0;
+        self.memory.look_mut().direction = 2;
         at::count(&mut self.memory.display_mut().colors_changed);
     }
 
@@ -779,7 +770,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         for _ in 0..2 {
             self.palette_filter_range(208, 216);
             self.palette_filter_incr_countdown();
-            if self.read16(at::PALETTE_FILTER_COUNTDOWN) == 0 {
+            if self.memory.look().countdown == 0 {
                 break;
             }
         }
@@ -788,9 +779,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_fade_intro_one_step(&mut self) {
         self.palette_filter_restore_additive(0x100, 0x1a0);
         self.palette_filter_restore_additive(0xc0, 0x100);
-        self.write8(
-            at::PALETTE_FILTER_COUNTDOWN,
-            self.read8(at::PALETTE_FILTER_COUNTDOWN).wrapping_sub(1),
+        at::put_low(
+            self.memory.look().countdown.to_le_bytes()[0].wrapping_sub(1),
+            &mut self.memory.look_mut().countdown,
         );
         at::count(&mut self.memory.display_mut().colors_changed);
     }
@@ -798,9 +789,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_fade_intro_2(&mut self) {
         self.palette_filter_restore_additive(0x40, 0xc0);
         self.palette_filter_restore_additive(0x40, 0xc0);
-        self.write8(
-            at::PALETTE_FILTER_COUNTDOWN,
-            self.read8(at::PALETTE_FILTER_COUNTDOWN).wrapping_sub(1),
+        at::put_low(
+            self.memory.look().countdown.to_le_bytes()[0].wrapping_sub(1),
+            &mut self.memory.look_mut().countdown,
         );
         at::count(&mut self.memory.display_mut().colors_changed);
     }
@@ -814,8 +805,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             32,
             self.palette(at::MAIN_PALETTE_BUFFER, 0),
         );
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
-        self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
+        self.memory.look_mut().countdown = 0;
+        self.memory.look_mut().direction = 2;
         if self
             .memory
             .quest()
@@ -845,10 +836,10 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_filter_blinding_white(&mut self) {
-        if self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) == 0xff {
+        if self.memory.look().direction == 0xff {
             return;
         }
-        if self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) == 2 {
+        if self.memory.look().direction == 2 {
             self.palette_filter_restore_additive(0x40, 0x1b0);
             self.palette_filter_restore_additive(0x1c0, 0x1e0);
         } else {
@@ -864,18 +855,15 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             0,
             self.palette(at::MAIN_PALETTE_BUFFER, 32),
         );
-        let next = self.read16(at::PALETTE_FILTER_COUNTDOWN).wrapping_add(1);
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, next);
-        if self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) == 0 {
+        let next = self.memory.look().countdown.wrapping_add(1);
+        self.memory.look_mut().countdown = next;
+        if self.memory.look().direction == 0 {
             if next == 66 {
-                self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, 0xff);
+                self.memory.look_mut().direction = 0xff;
                 self.memory.set_u8(at::DUNG_STAIRS_TABLE_1 + 0x3, 32);
             }
         } else if next == 31 {
-            self.write16(
-                at::DARKENING_OR_LIGHTENING_SCREEN,
-                self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) ^ 2,
-            );
+            self.memory.look_mut().direction ^= 2;
             if self.memory.scene().module != 21 {
                 return;
             }
@@ -890,14 +878,14 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_filter_restore_bg_subtractive_strict(&mut self) {
-        if self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) == 255 {
+        if self.memory.look().direction == 255 {
             return;
         }
         self.palette_filter_restore_subtractive(0x40, 0x100);
-        let next = self.read16(at::PALETTE_FILTER_COUNTDOWN).wrapping_add(1);
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, next);
+        let next = self.memory.look().countdown.wrapping_add(1);
+        self.memory.look_mut().countdown = next;
         if next == 0x20 {
-            self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, 255);
+            self.memory.look_mut().direction = 255;
             self.memory.set_u16(at::BLEND_LAYERS, 0);
         }
         at::count(&mut self.memory.display_mut().colors_changed);
@@ -905,10 +893,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_filter_restore_bg_additive_strict(&mut self) {
         self.palette_filter_restore_additive(0x40, 0x100);
-        self.write16(
-            at::PALETTE_FILTER_COUNTDOWN,
-            self.read16(at::PALETTE_FILTER_COUNTDOWN).wrapping_add(1),
-        );
+        self.memory.look_mut().countdown = self.memory.look().countdown.wrapping_add(1);
         at::count(&mut self.memory.display_mut().colors_changed);
     }
 
@@ -971,7 +956,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_set_translucency_swap(&mut self, value: bool) {
-        self.write8(at::PALETTE_SWAP_FLAG, u8::from(value));
+        self.memory.look_mut().is_swapped = u8::from(value);
         for i in 0..8 {
             for (a, b) in [(0x80, 0xf0), (0x88, 0xf8), (0xb8, 0xd8)] {
                 let ca = self.palette(at::AUX_PALETTE_BUFFER, i + a);
@@ -1052,8 +1037,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_load_single(&mut self, source: &[u16], destination: usize, entries: usize) {
-        let destination =
-            (destination + usize::from(self.memory.get_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN))) / 2;
+        let destination = (destination + usize::from(self.memory.look().palette_target)) / 2;
         for (i, &color) in source[..=entries].iter().enumerate() {
             self.set_palette(at::AUX_PALETTE_BUFFER, destination + i, color);
         }
@@ -1068,10 +1052,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     ) {
         let width = entries + 1;
         for row in 0..=palettes {
-            let destination = (destination
-                + row * 0x20
-                + usize::from(self.memory.get_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN)))
-                / 2;
+            let destination =
+                (destination + row * 0x20 + usize::from(self.memory.look().palette_target)) / 2;
             for (i, &color) in source[row * width..(row + 1) * width].iter().enumerate() {
                 self.set_palette(at::AUX_PALETTE_BUFFER, destination + i, color);
             }
@@ -1129,8 +1111,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_load_sp0l(&mut self) {
-        let offset = usize::from(self.memory.get_u8(at::PALETTE_SP0L)) * 7;
-        let destination = if self.read8(at::PALETTE_SWAP_FLAG) != 0 {
+        let offset = usize::from(self.memory.look().character_colors_0) * 7;
+        let destination = if self.memory.look().is_swapped != 0 {
             0x1e2
         } else {
             0x102
@@ -1150,7 +1132,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_load_sp5l(&mut self) {
         self.load_asset_single(
             ASSET_PAL_SPR_AUX1,
-            usize::from(self.memory.get_u8(at::PALETTE_SP5L)) * 7,
+            usize::from(self.memory.look().character_colors_5) * 7,
             0x1a2,
             6,
         );
@@ -1159,7 +1141,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_load_sp6l(&mut self) {
         self.load_asset_single(
             ASSET_PAL_SPR_AUX1,
-            usize::from(self.memory.get_u8(at::PALETTE_SP6L)) * 7,
+            usize::from(self.memory.look().character_colors_6) * 7,
             0x1c2,
             6,
         );
@@ -1198,7 +1180,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_load_sprite_environment_dungeon(&mut self) {
         self.load_asset_single(
             ASSET_PAL_MISC_SPR,
-            usize::from(self.memory.get_u8(at::PALETTE_SP6R_INDOORS)) * 7,
+            usize::from(self.memory.look().character_colors_6_indoors) * 7,
             0x1d2,
             6,
         );
@@ -1210,7 +1192,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         } else {
             7
         };
-        let destination = if self.read8(at::PALETTE_SWAP_FLAG) != 0 {
+        let destination = if self.memory.look().is_swapped != 0 {
             0x1f2
         } else {
             0x112
@@ -1254,7 +1236,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_load_hud(&mut self) {
         self.load_asset_multiple(
             ASSET_HUD_PAL,
-            usize::from(self.memory.get_u8(at::HUD_PALETTE)) * 32,
+            usize::from(self.memory.look().hud_colors) * 32,
             0,
             15,
             1,
@@ -1262,9 +1244,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_load_dungeon_set(&mut self) {
-        let offset = usize::from(self.memory.get_u8(at::PALETTE_MAIN_INDOORS) >> 1) * 90;
+        let offset = usize::from(self.memory.look().room_colors >> 1) * 90;
         self.load_asset_multiple(ASSET_PAL_DUNG_BG_MAIN, offset, 0x42, 14, 5);
-        let destination = if self.read8(at::PALETTE_SWAP_FLAG) != 0 {
+        let destination = if self.memory.look().is_swapped != 0 {
             0x1f2
         } else {
             0x112
@@ -1406,7 +1388,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn overworld_load_palettes(&mut self, bg: u8, sprites: u8) {
-        self.memory.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        self.memory.look_mut().palette_target = 0;
         let bg_offset = usize::from(bg) * 3;
         // The credits scene requests palette 167; the C table access runs into
         // adjacent static data. Preserve the observed C oracle bytes here.
@@ -1459,7 +1441,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         ] {
             self.memory.set_u8(address, value);
         }
-        self.memory.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        self.memory.look_mut().palette_target = 0;
         self.palette_bg_and_fixed_color_black();
         self.palette_load_sp0l();
         self.palette_load_sprite_main();
@@ -1479,7 +1461,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn dungeon_load_palettes(&mut self) {
-        self.memory.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        self.memory.look_mut().palette_target = 0;
         self.palette_bg_and_fixed_color_black();
         self.palette_load_sp0l();
         self.palette_load_sprite_main();
@@ -1495,10 +1477,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn overworld_load_palettes_inner(&mut self) {
-        self.memory.set_u8(
-            at::OVERWORLD_PAL_UNK1,
-            self.memory.get_u8(at::PALETTE_MAIN_INDOORS),
-        );
+        self.memory
+            .set_u8(at::OVERWORLD_PAL_UNK1, self.memory.look().room_colors);
         self.memory.set_u8(
             at::OVERWORLD_PAL_UNK2,
             self.memory.get_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO),
@@ -1507,9 +1487,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             at::OVERWORLD_PAL_UNK3,
             self.memory.get_u8(at::PALETTE_CHOICE_3),
         );
-        self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
-        self.write16(at::MOSAIC_TARGET_LEVEL, 0);
+        self.memory.look_mut().direction = 2;
+        self.memory.look_mut().countdown = 0;
+        self.memory.set_u16(at::MOSAIC_TARGET_LEVEL, 0);
         self.overworld_copy_palettes_to_cache();
     }
 
@@ -1528,10 +1508,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn overworld_load_area_palettes_ex(&mut self, index: u8) {
         self.memory.set_u8(at::OVERWORLD_PALETTE_MODE, index);
-        self.memory.set_u16(
-            at::OVERWORLD_PALETTE_AUX_OR_MAIN,
-            self.memory.get_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN) & 0xff,
-        );
+        self.memory.look_mut().palette_target &= 0xff;
         self.palette_load_sprite_main();
         self.palette_load_sprite_environment();
         self.palette_load_sp5l();
@@ -1539,21 +1516,18 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         self.palette_load_sword();
         self.palette_load_shield();
         self.palette_load_link_armor_and_gloves();
-        self.memory.set_u8(
-            at::PALETTE_SP0L,
-            if self.memory.world_state().world & 0x40 != 0 {
-                3
-            } else {
-                1
-            },
-        );
+        self.memory.look_mut().character_colors_0 = if self.memory.world_state().world & 0x40 != 0 {
+            3
+        } else {
+            1
+        };
         self.palette_load_sp0l();
         self.palette_load_hud();
         self.palette_load_owbg_main();
     }
 
     pub fn dungeon_handle_translucency_and_palette(&mut self) {
-        if self.read8(at::PALETTE_SWAP_FLAG) != 0 {
+        if self.memory.look().is_swapped != 0 {
             self.palette_revert_translucency_swap();
         }
         self.memory.display_mut().blend_control = 2;
@@ -1589,14 +1563,11 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             self.memory.display_mut().blend_mode = color_math;
             torch = 3;
         }
-        self.memory.set_u8(
-            at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
-            LIT_TORCHES_COLOR_PLUS[usize::from(torch)],
-        );
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, 31);
-        self.write8(at::MOSAIC_TARGET_LEVEL, 0);
-        self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
-        self.memory.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
+        self.memory.look_mut().tint_change = LIT_TORCHES_COLOR_PLUS[usize::from(torch)];
+        self.memory.look_mut().countdown = 31;
+        self.memory.look_mut().target = 0;
+        self.memory.look_mut().direction = 2;
+        self.memory.look_mut().palette_target = 0;
         self.palette_load_dungeon_set();
         self.palette_load_sp0l();
         self.palette_load_sp5l();
@@ -1636,14 +1607,14 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 0,
                 self.palette(at::MAIN_PALETTE_BUFFER, 32),
             );
-            let countdown = self.read16(at::PALETTE_FILTER_COUNTDOWN);
+            let countdown = self.memory.look().countdown;
             if countdown & 1 == 0 {
                 self.memory.display_mut().mosaic_level =
                     self.memory.display().mosaic_level.wrapping_add(16);
             }
-            self.write16(at::PALETTE_FILTER_COUNTDOWN, countdown.wrapping_add(1));
+            self.memory.look_mut().countdown = countdown.wrapping_add(1);
             if countdown.wrapping_add(1) == 31 {
-                self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
+                self.memory.look_mut().countdown = 0;
                 at::count(&mut self.memory.scene_mut().substep);
                 self.memory.display_mut().mosaic_level = 0xf0;
             }
@@ -1669,10 +1640,10 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             0,
             self.palette(at::MAIN_PALETTE_BUFFER, 32),
         );
-        let countdown = self.read16(at::PALETTE_FILTER_COUNTDOWN).wrapping_add(1);
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, countdown);
+        let countdown = self.memory.look().countdown.wrapping_add(1);
+        self.memory.look_mut().countdown = countdown;
         if countdown == 31 {
-            self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
+            self.memory.look_mut().countdown = 0;
             at::count(&mut self.memory.scene_mut().substep);
             self.memory.display_mut().mosaic_level = 0xf0;
         }
@@ -1696,14 +1667,14 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 0,
                 self.palette(at::MAIN_PALETTE_BUFFER, 32),
             );
-            let countdown = self.read16(at::PALETTE_FILTER_COUNTDOWN);
+            let countdown = self.memory.look().countdown;
             if countdown & 1 == 0 {
                 self.memory.display_mut().mosaic_level =
                     self.memory.display().mosaic_level.wrapping_sub(16);
             }
-            self.write16(at::PALETTE_FILTER_COUNTDOWN, countdown.wrapping_add(1));
+            self.memory.look_mut().countdown = countdown.wrapping_add(1);
             if countdown.wrapping_add(1) == 31 {
-                self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
+                self.memory.look_mut().countdown = 0;
                 at::count(&mut self.memory.scene_mut().substep);
                 self.memory.display_mut().mosaic_level = 0;
             }
@@ -1730,10 +1701,10 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             0,
             self.palette(at::MAIN_PALETTE_BUFFER, 32),
         );
-        let countdown = self.read16(at::PALETTE_FILTER_COUNTDOWN).wrapping_add(1);
-        self.write16(at::PALETTE_FILTER_COUNTDOWN, countdown);
+        let countdown = self.memory.look().countdown.wrapping_add(1);
+        self.memory.look_mut().countdown = countdown;
         if countdown == 31 {
-            self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
+            self.memory.look_mut().countdown = 0;
             at::count(&mut self.memory.scene_mut().substep);
         }
         at::count(&mut self.memory.display_mut().colors_changed);

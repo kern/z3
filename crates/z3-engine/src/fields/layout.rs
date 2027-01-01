@@ -1292,7 +1292,6 @@ pub const FAR_ORIGINS: Place = Place::area(LAYOUTS + 0x59b, 0x10);
 /// which all groups share.
 pub const DEFEATED_LISTS: Place = Place::area(STORIES + 0x1f80, 0x280);
 pub const CEL_REGIONS: Place = Place::area(BUFFERS + 0x8, 0x18);
-pub const CEL_CURSORS: Place = Place::area(VIEW + 0xc, 0x4);
 
 /// The part of the state that a saved game keeps.
 pub const SAVE_BLOCK_SIZE: usize = 0x500;

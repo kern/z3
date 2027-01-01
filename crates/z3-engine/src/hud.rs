@@ -509,7 +509,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
                 None => self.current_item_position(item).max(0) as usize,
             }];
             self.copy_2x2(hud_xy(25, 6), pos);
-            if self.game.get_u8(at::TIMER_FOR_FLASHING_CIRCLE) & 0x10 != 0 {
+            if self.game.menu().blink_timer & 0x10 != 0 {
                 self.draw_flashing_circle(pos, PALETTES[button]);
             }
         }
@@ -541,7 +541,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             let slot = usize::from((selected - 1).min(3));
             let kind = usize::from(self.game.pack().bottles[slot].min(8));
             self.draw_item_at(ITEM_POSITIONS[15], BOTTLE_ICONS[kind]);
-            if self.game.get_u8(at::TIMER_FOR_FLASHING_CIRCLE) & 0x10 != 0 {
+            if self.game.menu().blink_timer & 0x10 != 0 {
                 self.draw_flashing_circle(hud_xy(25, 13 + slot * 4), 7);
             }
         }
@@ -698,18 +698,18 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
 
     pub fn search_for_equipped_item(&mut self) {
         if !self.have_any_items() {
-            self.game.set_u8(at::HUD_CUR_ITEM, 0);
+            self.game.menu_mut().item = 0;
             self.game.set_u8(at::HUD_VAR1, 0);
             return;
         }
-        let mut item = self.game.get_u8(at::HUD_CUR_ITEM);
+        let mut item = self.game.menu().item;
         if item == 0 {
             item = 1;
         }
         if !self.have_item(item) {
             self.equip_next(&mut item, true);
         }
-        self.game.set_u8(at::HUD_CUR_ITEM, item);
+        self.game.menu_mut().item = item;
     }
 
     pub fn check_palace_item_possession(&self) -> bool {
@@ -818,7 +818,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.adjust_rupees();
         self.adjust_ammunition();
         self.low_health_beep();
-        if self.game.get_u8(at::IS_DOING_HEART_ANIMATION) != 0 {
+        if self.game.menu().heart_is_filling != 0 {
             self.update_magic();
             self.update_inventory();
             self.animate_heart_refill();
@@ -836,8 +836,8 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
                 self.game.sounds_mut().effect_b = 13;
             }
             self.game.set_amount(Amount::HealthRefill, filler - step);
-            self.increment(at::IS_DOING_HEART_ANIMATION);
-            self.game.set_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN, 7);
+            at::count(&mut self.game.menu_mut().heart_is_filling);
+            self.game.menu_mut().heart_countdown = 7;
             self.update_magic();
             self.update_inventory();
             self.animate_heart_refill();
@@ -1017,12 +1017,12 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
                 }
                 Some(_) => {}
             }
-            if self.game.get_u8(at::HUD_CUR_ITEM) == 16 {
-                self.game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 16);
+            if self.game.menu().item == 16 {
+                self.game.menu_mut().blink_timer = 16;
                 self.draw_bottle_menu();
             }
         }
-        self.game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 16);
+        self.game.menu_mut().blink_timer = 16;
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
         at::count(&mut self.game.area_mut().load_step);
@@ -1041,11 +1041,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             self.game.display_mut().pending_picture_job = 1;
             self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
             self.draw_selected_y_button_item();
-            self.game.area_mut().load_step = if self.game.get_u8(at::HUD_CUR_ITEM) == 16 {
-                10
-            } else {
-                4
-            };
+            self.game.area_mut().load_step = if self.game.menu().item == 16 { 10 } else { 4 };
         } else if self.game.buttons().pressed != 0 {
             self.game.area_mut().load_step = 5;
         }
@@ -1077,7 +1073,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn normal_menu(&mut self) {
-        self.increment(at::TIMER_FOR_FLASHING_CIRCLE);
+        at::count(&mut self.game.menu_mut().blink_timer);
         if self.game.buttons().held == 0 {
             self.game.set_u8(at::HUD_TMP1, 0);
         }
@@ -1125,13 +1121,13 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             self.game.set_u8(address, item);
             self.game.set_u8(at::HUD_TMP1, filtered);
             if item != old {
-                self.game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 16);
+                self.game.menu_mut().blink_timer = 16;
                 self.game.sounds_mut().effect_b = 32;
             }
         }
         self.draw_y_button_items();
         self.draw_selected_y_button_item();
-        if self.game.get_u8(at::HUD_CUR_ITEM) == 16 {
+        if self.game.menu().item == 16 {
             self.game.area_mut().load_step = 7;
         }
         self.game.display_mut().pending_picture_job = 1;
@@ -1152,16 +1148,15 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn update_equipped_item(&mut self) {
-        let item = self.game.get_u8(at::HUD_CUR_ITEM);
+        let item = self.game.menu().item;
         if later_menu_cell(item).is_some() {
-            self.game.set_u8(at::CURRENT_ITEM_Y, item);
+            self.game.hero_mut().item_in_use = item;
             return;
         }
         if item >= 21 {
             self.game.pack_mut().bottle = item - 21 + 1;
         }
-        self.game
-            .set_u8(at::CURRENT_ITEM_Y, Self::lookup_inventory_item(item));
+        self.game.hero_mut().item_in_use = Self::lookup_inventory_item(item);
     }
 
     pub fn close_menu(&mut self) {
@@ -1176,7 +1171,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         self.game.scene_mut().module = self.game.scene().interrupted;
         // The C source tests `submodule_index` immediately after clearing it,
         // so its torch-restoration call is intentionally unreachable here.
-        if !matches!(self.game.get_u8(at::CURRENT_ITEM_Y), 5 | 6) {
+        if !matches!(self.game.hero().item_in_use, 5 | 6) {
             self.game.set_u8(at::EQ_DEBUG_VARIABLE, 2);
             self.game.set_u8(at::LINK_DEBUG_VALUE_1, 0);
         } else {
@@ -1186,20 +1181,20 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn goto_bottle_menu(&mut self) {
-        self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 0);
+        self.game.menu_mut().bottle_row = 0;
         at::count(&mut self.game.area_mut().load_step);
     }
 
     pub fn init_bottle_menu(&mut self) {
-        let row = self.game.get_u8(at::BOTTLE_MENU_EXPAND_ROW);
+        let row = self.game.menu().bottle_row;
         for x in 21..=30 {
             self.menu_set(hud_xy(x, 11 + usize::from(row)), 0x207f);
         }
         let next = row + 1;
-        self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, next);
+        self.game.menu_mut().bottle_row = next;
         if next == 19 {
             at::count(&mut self.game.area_mut().load_step);
-            self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 17);
+            self.game.menu_mut().bottle_row = 17;
         }
         self.game.display_mut().pending_picture_job = 1;
         self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
@@ -1215,12 +1210,12 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         const BOTTOM: [u16; 10] = [
             0xa8fb, 0xa8f9, 0xa8f9, 0xa8f9, 0xa8f9, 0xa8f9, 0xa8f9, 0xa8f9, 0xa8f9, 0xe8fb,
         ];
-        let current = usize::from(self.game.get_u8(at::BOTTLE_MENU_EXPAND_ROW));
+        let current = usize::from(self.game.menu().bottle_row);
         self.draw_nxn(hud_xy(21, 11 + current), &TOP, 10, 1);
         self.draw_nxn(hud_xy(21, 12 + current), &MID, 10, 1);
         self.draw_nxn(hud_xy(21, 29), &BOTTOM, 10, 1);
-        let row = self.game.get_u8(at::BOTTLE_MENU_EXPAND_ROW).wrapping_sub(1);
-        self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, row);
+        let row = self.game.menu().bottle_row.wrapping_sub(1);
+        self.game.menu_mut().bottle_row = row;
         if (row as i8) < 0 {
             at::count(&mut self.game.area_mut().load_step);
         }
@@ -1229,25 +1224,25 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn bottle_menu(&mut self) {
-        self.increment(at::TIMER_FOR_FLASHING_CIRCLE);
+        at::count(&mut self.game.menu_mut().blink_timer);
         let input = self.game.buttons().pressed;
         if input & JOY_START != 0 {
             self.game.sounds_mut().effect_b = 18;
             self.game.area_mut().load_step = 5;
         } else if input & (JOY_LEFT | JOY_RIGHT) != 0 {
-            let mut item = self.game.get_u8(at::HUD_CUR_ITEM);
+            let mut item = self.game.menu().item;
             if input & JOY_LEFT != 0 {
                 self.equip_previous(&mut item, true);
             } else {
                 self.equip_next(&mut item, true);
             }
-            self.game.set_u8(at::HUD_CUR_ITEM, item);
-            self.game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 16);
+            self.game.menu_mut().item = item;
+            self.game.menu_mut().blink_timer = 16;
             self.game.sounds_mut().effect_b = 32;
             self.draw_y_button_items();
             self.draw_selected_y_button_item();
             at::count(&mut self.game.area_mut().load_step);
-            self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 0);
+            self.game.menu_mut().bottle_row = 0;
             return;
         }
         self.draw_bottle_menu_update();
@@ -1266,18 +1261,18 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             }
             if old != value {
                 self.game.pack_mut().bottle = value + 1;
-                self.game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 16);
+                self.game.menu_mut().blink_timer = 16;
                 self.game.sounds_mut().effect_b = 32;
             }
         }
     }
 
     pub fn erase_bottle_menu(&mut self) {
-        let row = self.game.get_u8(at::BOTTLE_MENU_EXPAND_ROW);
+        let row = self.game.menu().bottle_row;
         for x in 21..=30 {
             self.menu_set(hud_xy(x, 11 + usize::from(row)), 0x207f);
         }
-        self.game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, row + 1);
+        self.game.menu_mut().bottle_row = row + 1;
         if row + 1 == 19 {
             at::count(&mut self.game.area_mut().load_step);
         }
@@ -1298,7 +1293,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         if self.game.amount(Amount::Health) >= capacity {
             self.game.set_amount(Amount::Health, capacity);
             self.game.set_amount(Amount::HealthRefill, 0);
-            return self.game.get_u8(at::IS_DOING_HEART_ANIMATION) == 0;
+            return self.game.menu().heart_is_filling == 0;
         }
         let refill = self.game.health_limit();
         self.game.set_amount(Amount::HealthRefill, refill);
@@ -1316,11 +1311,8 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn animate_heart_refill(&mut self) {
-        let timer = self
-            .game
-            .get_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN)
-            .wrapping_sub(1);
-        self.game.set_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN, timer);
+        let timer = self.game.menu().heart_countdown.wrapping_sub(1);
+        self.game.menu_mut().heart_countdown = timer;
         if timer != 0 {
             return;
         }
@@ -1330,18 +1322,17 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             n -= 20;
             index += 0x20;
         }
-        self.game.set_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN, 1);
+        self.game.menu_mut().heart_countdown = 1;
         const PARTIAL: [u16; 4] = [0x24a3, 0x24a4, 0x24a3, 0x24a0];
         self.set_tile(
             index + usize::from(n >> 1),
-            PARTIAL[usize::from(self.game.get_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN_SUBPOS))],
+            PARTIAL[usize::from(self.game.menu().heart_frame)],
         );
-        let sub = (self.game.get_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN_SUBPOS) + 1) & 3;
-        self.game
-            .set_u8(at::ANIMATE_HEART_REFILL_COUNTDOWN_SUBPOS, sub);
+        let sub = (self.game.menu().heart_frame + 1) & 3;
+        self.game.menu_mut().heart_frame = sub;
         if sub == 0 {
             self.rebuild();
-            self.game.set_u8(at::IS_DOING_HEART_ANIMATION, 0);
+            self.game.menu_mut().heart_is_filling = 0;
         }
     }
 
@@ -1360,7 +1351,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     }
 
     pub fn rebuild_indoor(&mut self) {
-        self.game.set_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS, 0);
+        self.game.look_mut().tint_change = 0;
         self.game.pack_mut().keys = 0xff;
         self.rebuild();
     }
@@ -1543,7 +1534,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
     /// HUD tilemap. This is intentionally narrower than `rebuild` because the
     /// L/R quick-switch path updates the item box in-place.
     fn update_item_box(&mut self) {
-        let item = self.game.get_u8(at::HUD_CUR_ITEM);
+        let item = self.game.menu().item;
         if item != 0 {
             let icon = self.icon_for(item);
             let index = hud_xy(5, 1);
@@ -1600,7 +1591,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
         } else {
             return;
         };
-        let mut item = self.game.get_u8(at::HUD_CUR_ITEM);
+        let mut item = self.game.menu().item;
         for _ in 0..HUD_ITEM_COUNT * usize::from(self.menu_pages()) {
             if direction {
                 self.goto_next(&mut item, true);
@@ -1610,8 +1601,8 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             if self.have_item(item)
                 && (!self.feature(FEATURE_SWITCH_LR_LIMIT) || self.current_item_position(item) <= 3)
             {
-                if item != self.game.get_u8(at::HUD_CUR_ITEM) {
-                    self.game.set_u8(at::HUD_CUR_ITEM, item);
+                if item != self.game.menu().item {
+                    self.game.menu_mut().item = item;
                     self.game.sounds_mut().effect_b = 32;
                     self.update_equipped_item();
                     self.update_item_box();
@@ -1624,7 +1615,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
 
     pub fn reorder_item(&mut self, direction: i32) {
         // Only the first page can be rearranged.
-        if later_menu_cell(self.game.get_u8(at::HUD_CUR_ITEM)).is_some() {
+        if later_menu_cell(self.game.menu().item).is_some() {
             return;
         }
         if self.game.get_u8(at::MENU_BLINK + 0x2) == 0 {
@@ -1632,7 +1623,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
                 self.game.set_u8(at::MENU_BLINK + 0x2 + i, i as u8 + 1);
             }
         }
-        let old = self.current_item_position(self.game.get_u8(at::HUD_CUR_ITEM)) as usize;
+        let old = self.current_item_position(self.game.menu().item) as usize;
         let new = (old as i32 + direction).rem_euclid(HUD_ITEM_COUNT as i32) as usize;
         let a = self.game.get_u8(at::MENU_BLINK + 0x2 + old);
         let b = self.game.get_u8(at::MENU_BLINK + 0x2 + new);
@@ -1663,7 +1654,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         let mut runtime = TestRuntime::default();
         game.set_u8(at::LINK_ITEM_BOW + 2, 1);
-        game.set_u8(at::HUD_CUR_ITEM, 1);
+        game.menu_mut().item = 1;
         let mut hud = Hud {
             game: &mut game,
             runtime: &mut runtime,
@@ -1725,13 +1716,13 @@ mod tests {
             let back = [(); 3].map(|()| visit(&mut hud, false));
             assert_eq!(back, [third, second, 1]);
 
-            hud.game.set_u8(at::HUD_CUR_ITEM, second);
+            hud.game.menu_mut().item = second;
             hud.draw_y_button_items();
             hud.draw_selected_y_button_item();
             assert_eq!(hud.menu_get(ITEM_POSITIONS[7]), u16::from(second));
             assert_eq!(hud.menu_get(ITEM_POSITIONS[0]), EMPTY_ICON[0]);
             hud.update_equipped_item();
-            assert_eq!(hud.game.get_u8(at::CURRENT_ITEM_Y), second);
+            assert_eq!(hud.game.hero().item_in_use, second);
         }
     }
 
@@ -1783,8 +1774,8 @@ mod tests {
         game.pack_mut().bottles[0] = 3;
         game.pack_mut().bottles[1] = 6;
         game.pack_mut().bottle = 2;
-        game.set_u8(at::TIMER_FOR_FLASHING_CIRCLE, 0x10);
-        game.set_u8(at::BOTTLE_MENU_EXPAND_ROW, 17);
+        game.menu_mut().blink_timer = 0x10;
+        game.menu_mut().bottle_row = 17;
         let mut hud = Hud {
             game: &mut game,
             runtime: &mut runtime,
@@ -1797,7 +1788,7 @@ mod tests {
         hud.expand_bottle_menu();
         assert_eq!(hud.menu_get(hud_xy(21, 28)), 0x28fb);
         assert_eq!(hud.menu_get(hud_xy(21, 29)), 0xa8fb);
-        assert_eq!(hud.game.get_u8(at::BOTTLE_MENU_EXPAND_ROW), 16);
+        assert_eq!(hud.game.menu().bottle_row, 16);
         assert!(hud.runtime.0.is_empty());
     }
 
@@ -1808,7 +1799,7 @@ mod tests {
         let mut runtime = TestRuntime::default();
         game.bytes_at_mut(at::ENHANCED_FEATURES, 4)
             .copy_from_slice(&FEATURE_SWITCH_LR.to_le_bytes());
-        game.set_u8(at::HUD_CUR_ITEM, 1);
+        game.menu_mut().item = 1;
         game.pack_mut().bow = 1;
         game.set_u8(at::LINK_ITEM_BOW + 2, 1);
         game.buttons_mut().pressed_more = JOY_R;
@@ -1819,8 +1810,8 @@ mod tests {
 
         hud.handle_item_switch_inputs();
 
-        assert_eq!(hud.game.get_u8(at::HUD_CUR_ITEM), 3);
-        assert_eq!(hud.game.get_u8(at::CURRENT_ITEM_Y), 14);
+        assert_eq!(hud.game.menu().item, 3);
+        assert_eq!(hud.game.hero().item_in_use, 14);
         assert_eq!(hud.tile(hud_xy(6, 1)), 0x24f6);
         assert_eq!(hud.game.sounds().effect_b, 32);
         assert_eq!(hud.game.display().hud_changed, 1);

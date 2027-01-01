@@ -16,6 +16,7 @@ use crate::sprite::SpriteHitBox;
 use crate::sprite_state::SpriteField;
 use crate::story_state::StoryAccess;
 use crate::{cel, game::Game};
+use z3_engine::hero::Hero;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
 use z3_kit::natives::Warlock;
@@ -637,7 +638,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 match self.game.sprite(k).ai_state() {
                     0 => {
                         self.game.set_sprite_ai_state(k, 1);
-                        self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
+                        self.game.hero_mut().receipt_method = 0;
                         self.runtime.link_receive_item_same_way(self.game, 0x1a);
                         self.game.world_state_mut().starting_point = 1;
                         self.old_man_enable_cutscene();
@@ -769,14 +770,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.runtime
             .draw_multiple(self.game, k, &BODY[gfx * 2..gfx * 2 + 2]);
         if gfx == 14 || gfx == 19 {
-            self.game.set_u16(
-                at::CEL_CUR_PTR,
-                self.game.get_u16(at::CEL_CUR_PTR).wrapping_add(8),
-            );
-            self.game.set_u16(
-                at::CEL_EXT_CUR_PTR,
-                self.game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(2),
-            );
+            self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(8);
+            self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_add(2);
             let i = if gfx == 14 { 0 } else { 2 };
             self.runtime.draw_multiple(self.game, k, &FEET[i..i + 2]);
         }
@@ -809,10 +804,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             (0, 0, 0x002a, 2),
         ];
         let i = self.game.sprite(k).graphics() as usize * 2;
-        let cel = self.game.get_u16(at::CEL_CUR_PTR);
-        self.game.set_u16(at::CEL_CUR_PTR, cel.wrapping_add(4));
+        let cel = self.game.drawing().cursor;
+        self.game.drawing_mut().cursor = cel.wrapping_add(4);
         self.runtime.draw_multiple(self.game, k, &D[i..i + 2]);
-        self.game.set_u16(at::CEL_CUR_PTR, cel);
+        self.game.drawing_mut().cursor = cel;
         if self.game.sprite(k).pause() == 0 {
             self.yellow_stalfos_draw_head(k);
             self.runtime.draw_shadow(self.game, k);
@@ -865,14 +860,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 .set_u8(cel + 4 * 4 + 3, self.game.get_u8(cel + 4 * 4 + 3) | 0x40);
         }
         if !turbulent {
-            self.game.set_u16(
-                at::CEL_CUR_PTR,
-                self.game.get_u16(at::CEL_CUR_PTR).wrapping_add(4),
-            );
-            self.game.set_u16(
-                at::CEL_EXT_CUR_PTR,
-                self.game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(1),
-            );
+            self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(4);
+            self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_add(1);
             if self.game.sprite(k).z() < 0xa0 {
                 let f = self.game.sprite(k).cel_flags();
                 self.game.set_sprite_cel_flags(k, f & !1);
@@ -994,23 +983,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         ];
         self.sprite_draw_stalfos_knight_head(k);
         let i = self.game.sprite(k).graphics() as usize * 5;
-        self.game.set_u16(
-            at::CEL_CUR_PTR,
-            self.game.get_u16(at::CEL_CUR_PTR).wrapping_add(4),
-        );
-        self.game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            self.game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(1),
-        );
+        self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(4);
+        self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_add(1);
         self.runtime.draw_multiple(self.game, k, &D[i..i + 5]);
-        self.game.set_u16(
-            at::CEL_CUR_PTR,
-            self.game.get_u16(at::CEL_CUR_PTR).wrapping_sub(4),
-        );
-        self.game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            self.game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_sub(1),
-        );
+        self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_sub(4);
+        self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_sub(1);
         self.runtime.draw_shadow_custom(self.game, k, 18);
     }
 
@@ -1082,14 +1059,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_sprite_cel_flags(k, f);
         // The bird reserves a cel entry even when its separate blink sprite
         // is not emitted, so the following large sprite lands in the next slot.
-        self.game.set_u16(
-            at::CEL_CUR_PTR,
-            self.game.get_u16(at::CEL_CUR_PTR).wrapping_add(4),
-        );
-        self.game.set_u16(
-            at::CEL_EXT_CUR_PTR,
-            self.game.get_u16(at::CEL_EXT_CUR_PTR).wrapping_add(1),
-        );
+        self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(4);
+        self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_add(1);
         self.game
             .set_sprite_flags2(k, self.game.sprite(k).flags2().wrapping_sub(1));
         self.runtime.draw_single_large(self.game, k);
@@ -1207,9 +1178,9 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.game.set_sprite_scratch_d(j, DIR[i]);
         self.game.set_sprite_scratch_e(j, 1);
         self.game
-            .set_sprite_x_high(j, self.game.get_u8(at::ROOM_ORIGIN_X_HIGH).wrapping_add(1));
+            .set_sprite_x_high(j, self.game.cast().room_x_high.wrapping_add(1));
         self.game
-            .set_sprite_y_high(j, self.game.get_u8(at::ROOM_ORIGIN_Y_HIGH).wrapping_add(1));
+            .set_sprite_y_high(j, self.game.cast().room_y_high.wrapping_add(1));
         self.game
             .set_sprite_signed_field(j, SpriteField::VelocityX, 1);
         self.body().sprite_get_16_bit_coords(j);
@@ -1348,13 +1319,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.game.sprite(k).pause() == 0 {
             self.runtime.draw_shadow(self.game, k);
         }
-        let x = self
-            .game
-            .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(self.game.camera().back_x);
+        let x = self.game.cast().x.wrapping_sub(self.game.camera().back_x);
         let y = self
             .game
-            .get_u16(at::CUR_SPRITE_Y)
+            .cast()
+            .y
             .wrapping_sub(self.game.camera().back_y)
             .wrapping_sub(u16::from(self.game.sprite(k).z()));
         (x | y) & 0xff00 != 0
@@ -1366,8 +1335,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             return;
         }
         if self.game.sprite(k).z() == 0
-            && self.game.get_u16(at::CUR_SPRITE_X).wrapping_sub(0xc98) < 0xd0
-            && self.game.get_u16(at::CUR_SPRITE_Y).wrapping_sub(0x6a5) < 0xd0
+            && self.game.cast().x.wrapping_sub(0xc98) < 0xd0
+            && self.game.cast().y.wrapping_sub(0x6a5) < 0xd0
         {
             flag = true;
         }
@@ -1704,7 +1673,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let msg = if dark { 0x15f } else { 0x165 };
         self.body().sprite_show_solicited_message(k, msg);
         if self.game.sprite(k).ai_state() == 0
-            && self.game.get_u16(at::CUR_SPRITE_Y).wrapping_add(0x60) >= self.game.hero().y
+            && self.game.cast().y.wrapping_add(0x60) >= self.game.hero().y
         {
             self.runtime.show_message(self.game, msg);
             self.game.set_sprite_ai_state(k, 1);
@@ -1905,9 +1874,9 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
         self.game.set_sprite_scratch_a(k, 0);
         self.game.set_sprite_scratch_b(k, 0);
-        self.game.set_u8(at::TMP_COUNTER, 2);
+        self.game.cast_mut().counter = 2;
         loop {
-            let i = self.game.get_u8(at::TMP_COUNTER) as usize;
+            let i = self.game.cast().counter as usize;
             if let Some((j, x, y, _)) = self.runtime.spawn_dynamic(self.game, k, 0x82) {
                 self.set_sprite_x(j, x.wrapping_add_signed(X[i] as i16));
                 self.set_sprite_y(j, y.wrapping_add_signed(Y[i] as i16));
@@ -1918,8 +1887,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 self.game.set_sprite_scratch_a(j, A[i]);
                 self.game.set_sprite_scratch_b(j, B[i]);
             }
-            let n = self.game.get_u8(at::TMP_COUNTER).wrapping_sub(1);
-            self.game.set_u8(at::TMP_COUNTER, n);
+            let n = self.game.cast().counter.wrapping_sub(1);
+            self.game.cast_mut().counter = n;
             if (n as i8) < 0 {
                 break;
             }
@@ -1976,10 +1945,10 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 }
                 if self.game.sprite(k).scratch_e() & 1 == 0 {
                     self.runtime.palette_filter_sp5f(self.game);
-                    if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 0 {
+                    if self.game.look().countdown.to_le_bytes()[0] == 0 {
                         self.game.set_sprite_ai_state(k, 5);
                         self.game.hero_mut().is_held = 1;
-                        self.game.set_u8(at::LINK_RECEIVEITEM_INDEX, 0);
+                        self.game.hero_mut().received_item = 0;
                         self.game.hero_mut().receive_pose = 0;
                         self.game.hero_mut().pose_step = 0;
                         self.game.hero_mut().facing = 0;
@@ -2387,9 +2356,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn zol_draw(&mut self, k: usize) {
-        if self.game.sprite(k).cel_flags() & 1 == 0
-            && self.game.get_u8(at::LOADED_PICTURE_THEME) >= 3
-        {
+        if self.game.sprite(k).cel_flags() & 1 == 0 && self.game.look().loaded_characters >= 3 {
             return;
         }
         if self.game.sprite(k).aux4_delay() != 0 {
@@ -2450,7 +2417,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.game.sprite(k).z() == 0
             && self.game.sprite(k).aux2_delay() == 0
             && self.game.sprite(k).floor() == self.game.hero().layer
-            && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
+            && self.game.hero().sword_y != Hero::NO_REACH
             && self.game.hero().item_in_hand & 0xa != 0
         {
             let mut hb = SpriteHitBox::default();
@@ -2796,8 +2763,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         if self.game.hero().facing != 0 || !self.body().sprite_check_damage_to_link_same_layer(k) {
             return;
         }
-        let book =
-            self.game.get_u8(at::HUD_CUR_ITEM) == 15 && self.game.buttons().pressed & 0x40 != 0;
+        let book = self.game.menu().item == 15 && self.game.buttons().pressed & 0x40 != 0;
         if !book {
             if self.game.buttons().pressed_more & 0x80 == 0 {
                 return;
@@ -2835,9 +2801,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
     }
     pub fn bee_handle_interactions(&mut self, k: usize) {
-        if self.game.scene().step == 2
-            && matches!(self.game.get_u16(at::DIALOGUE_MESSAGE_INDEX), 0xc8 | 0xca)
-        {
+        if self.game.scene().step == 2 && matches!(self.game.dialogue().number, 0xc8 | 0xca) {
             self.game.set_sprite_aux4_delay(k, 40);
         }
     }
@@ -2984,7 +2948,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 self.game.set_sprite_z(j, 0);
             }
         }
-        self.game.set_u8(at::TMP_COUNTER, 0xff);
+        self.game.cast_mut().counter = 0xff;
     }
     pub fn yellow_stalfos_emancipate_head(&mut self, k: usize) {
         if let Some((j, x, y, _)) = self.runtime.spawn_dynamic(self.game, k, 2) {
@@ -3107,7 +3071,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let Some((x, y, base_flags)) = self.runtime.firebar_prep_cel(self.game, k) else {
             return;
         };
-        self.game.set_u8(at::CHARACTER_TEMP, base_flags);
+        self.game.cast_mut().temporary = base_flags;
         let angle =
             self.game.sprite(k).scratch_a() as u16 | (self.game.sprite(k).scratch_b() as u16) << 8;
         let s = swing(angle, 0x40);
@@ -3129,7 +3093,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         self.body().sprite_correct_cel_entries(k, 3, 0xff);
         if ((k as u8) ^ self.game.scene().frame) & 3 == 0
             && self.game.scene().step == 0
-            && self.game.get_u8(at::FLAG_UNK1) == 0
+            && self.game.cast().are_paused == 0
         {
             let lx = self.game.hero().x;
             let ly = self.game.hero().y;
@@ -3286,7 +3250,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 self.game.set_sprite_main_delay(j, 32);
             }
         }
-        self.game.set_u8(at::TMP_COUNTER, 0xff);
+        self.game.cast_mut().counter = 0xff;
     }
 
     pub fn sprite_a2_kholdstare(&mut self, k: usize) {
@@ -3377,14 +3341,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() & 0x3f | FLAGS[j]);
         self.game.set_sprite_graphics(k, G[j]);
         if j < 4 {
-            self.game.set_u16(
-                at::CUR_SPRITE_X,
-                self.game.get_u16(at::CUR_SPRITE_X).wrapping_add(4),
-            );
-            self.game.set_u16(
-                at::CUR_SPRITE_Y,
-                self.game.get_u16(at::CUR_SPRITE_Y).wrapping_add(4),
-            );
+            self.game.cast_mut().x = self.game.cast().x.wrapping_add(4);
+            self.game.cast_mut().y = self.game.cast().y.wrapping_add(4);
             self.runtime.draw_single_small(self.game, k);
         } else {
             self.runtime.draw_single_large(self.game, k);
@@ -3462,7 +3420,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                 self.game.set_sprite_flags4(j, 0x1c);
             }
         }
-        self.game.set_u8(at::TMP_COUNTER, 0xff);
+        self.game.cast_mut().counter = 0xff;
     }
     pub fn sprite_bomb_shop_bomb(&mut self, k: usize) {
         self.bomb_shop_entity_draw(k);
@@ -3692,18 +3650,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     }
 
     pub fn sprite_ab_crystal_maiden(&mut self, k: usize) {
-        self.game.set_u16(
-            at::CUR_SPRITE_X,
-            self.game
-                .get_u16(at::CUR_SPRITE_X)
-                .wrapping_sub(self.game.room().floor_x),
-        );
-        self.game.set_u16(
-            at::CUR_SPRITE_Y,
-            self.game
-                .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(self.game.room().floor_y),
-        );
+        self.game.cast_mut().x = self.game.cast().x.wrapping_sub(self.game.room().floor_x);
+        self.game.cast_mut().y = self.game.cast().y.wrapping_sub(self.game.room().floor_y);
         if self.game.sprite(k).ai_state() >= 3 {
             self.runtime.crystal_maiden_draw(self.game, k)
         }
@@ -4195,7 +4143,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
     pub fn somaria_platform_drag_link(&mut self, _k: usize) {
         let x = self
             .game
-            .get_u16(at::CUR_SPRITE_X)
+            .cast()
+            .x
             .wrapping_sub(8)
             .wrapping_sub(self.game.hero().x);
         if x != 0 {
@@ -4209,7 +4158,8 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         }
         let y = self
             .game
-            .get_u16(at::CUR_SPRITE_Y)
+            .cast()
+            .y
             .wrapping_sub(16)
             .wrapping_sub(self.game.hero().y);
         if y != 0 {

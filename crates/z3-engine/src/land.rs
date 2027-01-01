@@ -633,12 +633,13 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     room.needs_lamp = 0;
     room.is_dark = 0;
     room.collision = 0;
+    let hero = game.hero_mut();
+    hero.in_doorway = 0;
+    hero.wades_in = 0;
     for flag in [
         at::PLAYER_IS_INDOORS,
         at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
         at::DUNG_UNK6,
-        at::IS_STANDING_IN_DOORWAY,
-        at::DRAW_WATER_RIPPLES_OR_GRASS,
         at::DEATH_VAR4,
         at::DEATH_VAR5,
     ] {
@@ -665,10 +666,10 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     hooks.reset_torch_background_and_player(game);
     // The quest's land says who lives there, not the list of area 0.
     game.bytes_at_mut(at::SPRITE_WHERE_IN_ROOM, 0x1000).fill(0);
-    game.set_u16(at::SPRCOLL_X_BASE, 0);
-    game.set_u16(at::SPRCOLL_Y_BASE, 0);
-    game.set_u16(at::SPRCOLL_X_SIZE, 0xffff);
-    game.set_u16(at::SPRCOLL_Y_SIZE, 0xffff);
+    game.cast_mut().region_x = 0;
+    game.cast_mut().region_y = 0;
+    game.cast_mut().region_width = 0xffff;
+    game.cast_mut().region_height = 0xffff;
     const EIGHTS: u16 = !7;
     let mask = ((WINDOW - 1) * TILE_SIZE) as u16;
     game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, EIGHTS);

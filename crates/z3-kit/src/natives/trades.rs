@@ -148,10 +148,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         const ACROSS: [i8; 5] = [-6, -3, 0, 4, 7];
         const DOWN: [i8; 5] = [11, 14, 16, 14, 11];
         self.sfx3(k, 0x13);
-        self.game.set_u8(at::TMP_COUNTER, 4);
+        self.game.cast_mut().counter = 4;
         for i in (0..5).rev() {
             if all {
-                self.game.set_u8(at::TMP_COUNTER, i as u8);
+                self.game.cast_mut().counter = i as u8;
             }
             let Some(j) = self.spawn(k, kinds[i]) else {
                 if all {
@@ -168,11 +168,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_velocity_z(j, 32);
             self.game.set_sprite_aux4_delay(j, 32);
             if !all {
-                self.game.set_u8(at::TMP_COUNTER, (i as u8).wrapping_sub(1));
+                self.game.cast_mut().counter = (i as u8).wrapping_sub(1);
             }
         }
         if all {
-            self.game.set_u8(at::TMP_COUNTER, 0xff);
+            self.game.cast_mut().counter = 0xff;
         }
     }
 
@@ -330,14 +330,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .game
                     .hero()
                     .x
-                    .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
+                    .wrapping_sub(self.game.cast().x)
                     .wrapping_add(16)
                     < 32
                     && self
                         .game
                         .hero()
                         .y
-                        .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
+                        .wrapping_sub(self.game.cast().y)
                         .wrapping_add(48)
                         < 96
                 {
@@ -585,7 +585,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Whether the hero strikes with the hammer right here.
     pub fn hears_hammer(&mut self, k: usize) -> bool {
         self.game.sprite(k).aux1_delay() == 0
-            && self.game.get_u8(at::HUD_CUR_ITEM) == 3
+            && self.game.menu().item == 3
             && self.game.hero().item_in_hand & 2 != 0
             && self.game.hero().action_step == 2
             && self.check_damage_same_layer(k)

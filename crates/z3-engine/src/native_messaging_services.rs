@@ -26,21 +26,12 @@ pub fn dungeon_map_recover_graphics<Q: QuestScenes>(
     services.with_graphics_upload(game, |gfx| gfx.erase_tile_maps_normal());
     game.display_mut().visible_layers = game.get_u8(at::MAPBAK_TM);
     game.display_mut().blend_layers = game.get_u8(at::MAPBAK_TS);
-    game.set_u8(
-        at::MAIN_TILE_THEME_INDEX,
-        game.get_u8(at::MAPBAK_MAIN_TILE_THEME_INDEX),
-    );
-    game.set_u8(
-        at::SPRITE_GRAPHICS_INDEX,
-        game.get_u8(at::MAPBAK_SPRITE_GRAPHICS_INDEX),
-    );
-    game.set_u8(
-        at::AUX_TILE_THEME_INDEX,
-        game.get_u8(at::MAPBAK_AUX_TILE_THEME_INDEX),
-    );
+    game.look_mut().main_tiles = game.get_u8(at::MAPBAK_MAIN_TILE_THEME_INDEX);
+    game.look_mut().characters = game.get_u8(at::MAPBAK_SPRITE_GRAPHICS_INDEX);
+    game.look_mut().more_tiles = game.get_u8(at::MAPBAK_AUX_TILE_THEME_INDEX);
     services.with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
-    game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
-    game.set_u8(at::HUD_PALETTE, 0);
+    game.look_mut().palette_target = 0;
+    game.look_mut().hud_colors = 0;
     Hud {
         game,
         runtime: services,
@@ -69,7 +60,7 @@ pub fn dungeon_map_recover_graphics<Q: QuestScenes>(
     let palette = game.bytes_at(at::MAPBAK_PALETTE, 512).to_vec();
     game.bytes_at_mut(at::MAIN_PALETTE_BUFFER, 512)
         .copy_from_slice(&palette);
-    let plusminus = game.get_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS);
+    let plusminus = game.look().tint_change;
     for address in [at::TINT_RED, at::TINT_GREEN, at::TINT_BLUE] {
         game.set_u8(address, game.get_u8(address) | plusminus);
     }
@@ -104,8 +95,8 @@ fn death_prep_faint<Q: QuestScenes>(services: &mut NativeGameServices<'_, Q>, ga
     game.hero_mut().facing = 2;
     game.set_u8(at::PLAYER_UNK1, 1);
     game.hero_mut().item_step = 0;
-    game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
-    game.set_u8(at::SOME_ANIMATION_TIMER, 5);
+    game.hero_mut().tool_step = 0;
+    game.hero_mut().tool_timer = 5;
     game.set_amount(Amount::HealthRefill, 0);
     game.set_amount(Amount::Health, 0);
     MessagingRuntime::link_reset_properties_c(services, game);
@@ -119,12 +110,9 @@ fn death_prep_faint<Q: QuestScenes>(services: &mut NativeGameServices<'_, Q>, ga
     hero.is_transforming = 0;
     hero.gait = 0;
     hero.wants_poof = 0;
-    for address in [
-        at::DRAW_WATER_RIPPLES_OR_GRASS,
-        at::FLAG_IS_ANCILLA_TO_PICK_UP,
-    ] {
-        game.set_u8(address, 0);
-    }
+    let hero = game.hero_mut();
+    hero.wades_in = 0;
+    hero.near_effect = 0;
     if game.hero_keeps_shape() {
         game.hero_mut().is_bunny = 0;
     }
@@ -196,8 +184,8 @@ pub fn death_step<Q: QuestScenes>(
             game.display_mut().blend_layers = 0;
             game.display_mut().blend_mode = 32;
             game.set_u8(at::SEQUENCE_COUNTER, 64);
-            game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 0);
-            game.set_u8(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
+            at::put_low(0, &mut game.look_mut().countdown);
+            at::put_low(0, &mut game.look_mut().direction);
             death_prep_faint(services, game);
         }
         5 => {
@@ -208,7 +196,7 @@ pub fn death_step<Q: QuestScenes>(
                 at::MAIN_PALETTE_BUFFER,
                 game.get_u16(at::MAIN_PALETTE_BUFFER + 0x40),
             );
-            if game.get_u8(at::DARKENING_OR_LIGHTENING_SCREEN) != 0xff {
+            if game.look().direction.to_le_bytes()[0] != 0xff {
                 return;
             }
             game.display_mut().mosaic_level = 0;
@@ -218,9 +206,9 @@ pub fn death_step<Q: QuestScenes>(
                 if game.pack().bottles[i] == 6 {
                     game.pack_mut().bottles[i] = 2;
                     game.set_u8(at::SEQUENCE_COUNTER, 12);
-                    game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 15);
+                    game.look_mut().half_slot = 15;
                     services.with_load_gfx(game, |gfx| gfx.graphics_load_chr_half_slot());
-                    game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
+                    game.look_mut().half_slot = 0;
                     game.scene_mut().step = 10;
                     return;
                 }
@@ -233,11 +221,11 @@ pub fn death_step<Q: QuestScenes>(
         }
         6 => {
             game.set_u8(at::SEQUENCE_COUNTER, 12);
-            game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 15);
+            game.look_mut().half_slot = 15;
             services.with_load_gfx(game, |gfx| gfx.graphics_load_chr_half_slot());
-            game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 0);
-            game.set_u8(at::PALETTE_SP6R_INDOORS, 5);
-            game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0x200);
+            game.look_mut().half_slot = 0;
+            game.look_mut().character_colors_6_indoors = 5;
+            game.look_mut().palette_target = 0x200;
             services.with_load_gfx(game, |gfx| {
                 gfx.palette_load_sprite_environment_dungeon();
                 gfx.palette_load_sprite_main();
@@ -272,8 +260,8 @@ pub fn death_step<Q: QuestScenes>(
                 game.bytes_at_mut(at::MAIN_PALETTE_BUFFER + 0x40, 192)
                     .fill(0);
                 game.set_u16(at::MAIN_PALETTE_BUFFER, 0);
-                game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
-                game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
+                game.look_mut().countdown = 0;
+                game.look_mut().direction = 2;
                 game.set_u16(at::BLEND_CONTROL, game.get_u16(at::MAPBAK_BLEND_CONTROL));
                 game.scene_mut().step = game.scene().step.wrapping_add(1);
             }
@@ -285,9 +273,9 @@ pub fn death_step<Q: QuestScenes>(
             .refill_logic();
         }
         13 => {
-            game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 1);
+            game.look_mut().half_slot = 1;
             services.with_load_gfx(game, |gfx| gfx.graphics_load_chr_half_slot());
-            let fixed_color = game.get_u8(at::OVERWORLD_FIXED_COLOR_PLUSMINUS);
+            let fixed_color = game.look().tint_change;
             Dungeon::new(game.bytes_mut(), services)
                 .dungeon_approach_fixed_color_variable(fixed_color);
             game.scene_mut().step = game.scene().step.wrapping_add(1);
@@ -309,7 +297,7 @@ pub fn death_step<Q: QuestScenes>(
                 at::MAIN_PALETTE_BUFFER,
                 game.get_u16(at::MAIN_PALETTE_BUFFER + 0x40),
             );
-            if game.get_u8(at::PALETTE_FILTER_COUNTDOWN) != 32 {
+            if game.look().countdown.to_le_bytes()[0] != 32 {
                 return;
             }
             if game.scene().indoors == 0 {
@@ -321,14 +309,8 @@ pub fn death_step<Q: QuestScenes>(
             game.hero_mut().blinks_for = 144;
             game.sounds_mut().song = game.get_u8(at::MUSIC_UNK1_DEATH);
             game.sounds_mut().ambient = game.get_u8(at::SOUND_EFFECT_AMBIENT_LAST_DEATH);
-            game.set_u16(
-                at::PALETTE_FILTER_COUNTDOWN,
-                game.get_u16(at::MAPBAK_BG1_X_OFFSET),
-            );
-            game.set_u16(
-                at::DARKENING_OR_LIGHTENING_SCREEN,
-                game.get_u16(at::MAPBAK_BG1_Y_OFFSET),
-            );
+            game.look_mut().countdown = game.get_u16(at::MAPBAK_BG1_X_OFFSET);
+            game.look_mut().direction = game.get_u16(at::MAPBAK_BG1_Y_OFFSET);
         }
         0x30 => {
             Ancilla {

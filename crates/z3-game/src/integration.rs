@@ -1233,7 +1233,7 @@ mod tests {
     fn spawn_select_uses_selected_start_then_restores_the_saved_start() {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::CHOICE_IN_MULTISELECT_BOX, 2);
+        game.dialogue_mut().choice = 2;
         game.world_state_mut().starting_point = 4;
         game.scene_mut().substep = 9;
         let mut services = Services::default();
