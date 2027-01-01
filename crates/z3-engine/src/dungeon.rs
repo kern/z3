@@ -5869,10 +5869,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn save_palace_deaths(&mut self) {
         let palace = usize::from(self.game.room().dungeon as u8);
-        let history = self.game.history_mut();
-        if let Some(deaths) = history.deaths.get_mut(palace >> 1) {
-            *deaths = history.recent_deaths;
-        }
+        self.game.history_mut().keep_deaths(palace >> 1);
         if !self.game.quest().keeps_death_count_after(palace as u8) {
             self.game.history_mut().recent_deaths = 0;
         }

@@ -15,6 +15,8 @@ pub struct History {
     pub screens: [u8; SCREENS],
     /// How often the hero died before each dungeon was won.
     pub deaths: [u16; DUNGEONS],
+    /// The same for a boss outside of any dungeon.
+    pub deaths_elsewhere: u16,
     /// Deaths since the last dungeon was won.
     pub recent_deaths: u16,
     /// All deaths, once the quest is won. 0xffff before.
@@ -54,6 +56,15 @@ impl History {
         }
     }
 
+    /// Notes the deaths of a dungeon that was just won.
+    pub fn keep_deaths(&mut self, dungeon: usize) {
+        let recent = self.recent_deaths;
+        *self
+            .deaths
+            .get_mut(dungeon)
+            .unwrap_or(&mut self.deaths_elsewhere) = recent;
+    }
+
     pub fn add_to_room(&mut self, room: usize, flags: u16) {
         self.set_room(room, self.room(room) | flags);
     }
@@ -88,6 +99,7 @@ impl Default for History {
             rooms: [0; ROOMS],
             screens: [0; SCREENS],
             deaths: [0; DUNGEONS],
+            deaths_elsewhere: 0,
             recent_deaths: 0,
             all_deaths: 0,
             checksum: 0,
@@ -101,6 +113,7 @@ stored! { History, "history";
     SAVE_DUNG_INFO: rooms, [u16; ROOMS];
     SAVE_OW_EVENT_INFO: screens, [u8; SCREENS];
     DEATHS_PER_PALACE: deaths, [u16; DUNGEONS];
+    DEATH_VAR2 + 224: deaths_elsewhere, u16;
     DEATH_SAVE_COUNTER: recent_deaths, u16;
     DEATH_VAR2: all_deaths, u16;
     SAVE_CHECKSUM: checksum, u16;
@@ -111,6 +124,18 @@ stored! { History, "history";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_boss_outside_of_any_dungeon_has_its_own_count() {
+        let mut history = History {
+            recent_deaths: 5,
+            ..History::default()
+        };
+        history.keep_deaths(2);
+        assert_eq!((history.deaths[2], history.deaths_elsewhere), (5, 0));
+        history.keep_deaths(0xff >> 1);
+        assert_eq!(history.deaths_elsewhere, 5);
+    }
 
     #[test]
     fn special_areas_keep_their_flags_with_the_screens() {
