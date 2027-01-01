@@ -583,7 +583,7 @@ impl Quest for OriginalQuest {
             }
             MOON_PEARL => {
                 memory.set_u8(at::LINK_ITEM_MOON_PEARL, 1);
-                memory.set_u8(at::LINK_IS_BUNNY, 0);
+                memory.hero_mut().is_bunny = 0;
                 return false;
             }
             PENDANT_OF_COURAGE => 4,

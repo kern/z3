@@ -68,7 +68,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn stops_hero(&mut self, k: usize) {
         if self.check_damage_same_layer(k) {
             self.nullify_hookshot_drag();
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            self.game.hero_mut().gait = 0;
             self.link_cancel_dash();
         }
     }

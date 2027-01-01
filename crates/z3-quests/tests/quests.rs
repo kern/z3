@@ -193,7 +193,7 @@ fn sleepers_stay_where_they_fell_asleep() {
     let corner = standing_on((23, 42));
     let walk = |session: &mut Session, buttons: u16| {
         let state = &mut session.player.state;
-        state.set_u8(at::COUNTDOWN_FOR_BLINK, 60);
+        state.hero_mut().blinks_for = 60;
         let found = (0..16).find(|&slot| state.inhabitant(0, slot) == Some(number));
         if let Some(slot) = found {
             state.place_character(slot, corner);

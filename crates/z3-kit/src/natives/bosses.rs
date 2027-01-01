@@ -810,12 +810,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             return;
         }
-        if self.game.get_u8(at::LINK_INCAPACITATED_TIMER) == 0 && self.check_damage_to_link(k) {
+        if self.game.hero().knocked_back_for == 0 && self.check_damage_to_link(k) {
             self.link_cancel_dash();
             let (x_velocity, y_velocity) = self.aim(k, 0x28);
             self.game.hero_mut().speed_y = y_velocity.cast_signed();
             self.game.hero_mut().speed_x = x_velocity.cast_signed();
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 24);
+            self.game.hero_mut().knocked_back_for = 24;
             self.game.set_sprite_aux1_delay(k, 48);
             let pan = self.sound_pan(k);
             self.game.set_u8(

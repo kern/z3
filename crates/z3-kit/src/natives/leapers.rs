@@ -65,7 +65,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     && dy.wrapping_add(40) < 80
                     && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
                     && self.game.sprite(k).z() | self.game.sprite(k).pause() == 0
-                    && self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) == self.game.sprite(k).floor()
+                    && self.game.hero().layer == self.game.sprite(k).floor()
                     && direction != DIR[usize::from(self.game.hero().facing >> 1)]
                 {
                     let (x, y) = self.aim(k, 32);

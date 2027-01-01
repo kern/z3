@@ -1,10 +1,13 @@
-//! The hero: where they are and how they move.
+//! The hero: where they are, how they move and what they do.
 
 use crate::fields as at;
 use crate::fields::Place;
 use crate::fields::store::Stored;
 
-/// Where the hero is and how they move.
+/// Where the hero is, how they move and what they do.
+///
+/// Flags are numbers: some have more than two values, and a saved state may
+/// hold any.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Hero {
     pub x: u16,
@@ -24,6 +27,135 @@ pub struct Hero {
     pub step_y: i8,
     /// 0 up, 2 down, 4 left, 6 right.
     pub facing: u8,
+    /// Where they walk: 8 up, 4 down, 2 left, 1 right.
+    pub direction: u8,
+    /// The same, in the turn before.
+    pub last_direction: u8,
+    /// 0 up, 1 down, 2 left, 3 right.
+    pub moves_towards: u8,
+    /// Where running, swimming or sliding carries them.
+    pub carried_direction: u8,
+    /// 0 when they walk straight; at a slant 1 facing up or down, 2 sideways.
+    pub slants: u8,
+    /// The ways a slanted wall leads them.
+    pub slides_along: u8,
+    /// Ways that nothing blocks.
+    pub open_ways_a: u8,
+    pub open_ways_b: u8,
+    /// Where their picture faces.
+    pub drawn_facing: u8,
+    /// Set bits keep them facing one way.
+    pub keeps_facing: u8,
+    /// Screens moved in this turn.
+    pub screen_step_y: u8,
+    pub screen_step_x: u8,
+    /// Which speed from the table they walk at.
+    pub gait: u8,
+    /// Other than 0, changes that speed, as near a pit.
+    pub gait_change: u8,
+    /// 1 or 2 on ice, by its kind.
+    pub on_ice: u8,
+    /// How far the picture of their movement is.
+    pub pose_step: u8,
+    /// Turns since the picture changed.
+    pub pose_delay: u8,
+    /// What they do; see `PlayerState`.
+    pub action: u8,
+    /// How far that is.
+    pub action_step: u8,
+    /// 1 knocked back; other numbers for jumps and throws.
+    pub recoil: u8,
+    /// Turns until they can act again.
+    pub knocked_back_for: u8,
+    pub recoil_bounces: u8,
+    /// The upward speed of a jump, as first set.
+    pub recoil_speed_z: u8,
+    /// Height and speeds while hopping off a ledge.
+    pub jump_speed_z: u8,
+    pub jump_speed_z_first: u8,
+    pub jump_z: u16,
+    /// Turns until the swing's next picture.
+    pub swing_delay: u8,
+    pub spin_step: u8,
+    pub sword_delay: u8,
+    pub holds_sword_up: u8,
+    /// 12 while nobody sees them.
+    pub hidden: u8,
+    /// Turns in which nothing hurts them.
+    pub blinks_for: u8,
+    pub untouchable: u8,
+    /// What the last hit costs.
+    pub damage: u8,
+    pub electrocuted: u8,
+    pub is_bunny: u8,
+    pub looks_like_bunny: u8,
+    pub is_transforming: u8,
+    pub transforms_for: u8,
+    /// Turns a spell keeps them a bunny.
+    pub bunny_for: u16,
+    pub wants_poof: u8,
+    pub wears_cape: u8,
+    pub cape_cost_delay: u8,
+    pub in_deep_water: u8,
+    pub swim_stroke: u8,
+    pub swims_hard: u8,
+    pub on_conveyor_belt: u8,
+    pub is_running: u8,
+    /// Turns until they start to run.
+    pub dash_delay: u8,
+    /// Falls from 64 to 32 while they run.
+    pub dash_count: u8,
+    pub push_delay: u8,
+    /// Turns to push at a ledge before they jump.
+    pub ledge_delay: u8,
+    pub grabs_wall: u8,
+    /// What they push against, one bit each.
+    pub pushes: u8,
+    /// Picking up, or throwing.
+    pub lift_state: u8,
+    /// 128 something over their head, 2 praying.
+    pub carries: u8,
+    /// The tool in use, one bit each.
+    pub item_in_hand: u8,
+    /// The stance that a tool needs, one bit each.
+    pub item_pose: u8,
+    /// How far using a tool is.
+    pub item_step: u8,
+    pub item_picture: u8,
+    /// 1 one hand up, 2 both.
+    pub receive_pose: u8,
+    pub bed_pose: u8,
+    pub bed_state: u8,
+    /// 1 at the edge, 2 falling, 3 gone.
+    pub pit_state: u8,
+    pub fall_delay: u8,
+    pub fall_step: u8,
+    /// Something else moves them.
+    pub is_held: u8,
+    /// 1 on the lower of a room's two floors.
+    pub layer: u8,
+    /// The floor whose walls stop them.
+    pub collision_layer: u8,
+    pub on_platform: u8,
+    /// Buttons that are doing something.
+    pub tool_buttons: u8,
+    /// What the action button is doing.
+    pub act_buttons: u8,
+    /// How long the sword is out.
+    pub sword_step: u8,
+}
+
+/// While they receive a medal, two numbers that swinging needs otherwise are
+/// one long countdown.
+impl Hero {
+    #[must_use]
+    pub const fn medal_timer(&self) -> u16 {
+        u16::from_le_bytes([self.sword_step, self.swing_delay])
+    }
+
+    pub const fn set_medal_timer(&mut self, turns: u16) {
+        [self.sword_step, self.swing_delay] = turns.to_le_bytes();
+    }
 }
 
 /// One of the two ways along the ground: down (and up), or across.
@@ -44,6 +176,12 @@ impl Hero {
             &mut self.step_x
         }
     }
+}
+
+/// Counts one of the hero's numbers up and gives the new one.
+pub const fn count(number: &mut u8) -> u8 {
+    *number = number.wrapping_add(1);
+    *number
 }
 
 macro_rules! halves {
@@ -75,61 +213,130 @@ halves! {
     x: x_low, set_x_low, x_high, set_x_high;
     y: y_low, set_y_low, y_high, set_y_high;
     z: z_low, set_z_low, z_high, set_z_high;
+    jump_z: jump_z_low, set_jump_z_low, jump_z_high, set_jump_z_high;
 }
 
-const PLACES: [Place; 3] = [
-    Place::new(at::LINK_Y_COORD, 6),
-    Place::new(at::LINK_ACTUAL_VEL_Y, 6),
-    Place::new(at::LINK_DIRECTION_FACING, 3),
-];
+macro_rules! stored {
+    ($($place:ident: $field:ident, $kind:ty;)*) => {
+        const PLACES: &[Place] = &[
+            $(Place::new(at::$place, size_of::<$kind>()),)*
+        ];
 
-/// For saved states and scenes. Some scenes without a hero keep other things here, a byte at a time.
-impl Stored for Hero {
-    fn name(&self) -> &'static str {
-        "hero"
-    }
-
-    fn places(&self) -> &'static [Place] {
-        &PLACES
-    }
-
-    fn byte(&self, place: usize, offset: usize) -> u8 {
-        match (place, offset) {
-            (0, _) => [self.y, self.x, self.z][offset / 2].to_le_bytes()[offset % 2],
-            (1, 0) => self.speed_y.cast_unsigned(),
-            (1, 1) => self.speed_x.cast_unsigned(),
-            (1, 2) => self.speed_z.cast_unsigned(),
-            (1, 3) => self.fraction_y,
-            (1, 4) => self.fraction_x,
-            (1, _) => self.fraction_z,
-            (_, 0) => self.facing,
-            (_, 1) => self.step_y.cast_unsigned(),
-            _ => self.step_x.cast_unsigned(),
-        }
-    }
-
-    fn set_byte(&mut self, place: usize, offset: usize, value: u8) {
-        match (place, offset) {
-            (0, _) => {
-                let word = [&mut self.y, &mut self.x, &mut self.z]
-                    .into_iter()
-                    .nth(offset / 2)
-                    .expect("one of three");
-                let mut bytes = word.to_le_bytes();
-                bytes[offset % 2] = value;
-                *word = u16::from_le_bytes(bytes);
+        /// For saved states and scenes. Some scenes without a hero keep other
+        /// things here, a byte at a time.
+        impl Stored for Hero {
+            fn name(&self) -> &'static str {
+                "hero"
             }
-            (1, 0) => self.speed_y = value.cast_signed(),
-            (1, 1) => self.speed_x = value.cast_signed(),
-            (1, 2) => self.speed_z = value.cast_signed(),
-            (1, 3) => self.fraction_y = value,
-            (1, 4) => self.fraction_x = value,
-            (1, _) => self.fraction_z = value,
-            (_, 0) => self.facing = value,
-            (_, 1) => self.step_y = value.cast_signed(),
-            _ => self.step_x = value.cast_signed(),
+
+            fn places(&self) -> &'static [Place] {
+                PLACES
+            }
+
+            fn byte(&self, place: usize, offset: usize) -> u8 {
+                const BYTES: &[fn(&Hero, usize) -> u8] =
+                    &[$(|hero, offset| hero.$field.to_le_bytes()[offset],)*];
+                BYTES[place](self, offset)
+            }
+
+            fn set_byte(&mut self, place: usize, offset: usize, value: u8) {
+                const SET_BYTES: &[fn(&mut Hero, usize, u8)] = &[$(|hero, offset, value| {
+                    let mut bytes = hero.$field.to_le_bytes();
+                    bytes[offset] = value;
+                    hero.$field = <$kind>::from_le_bytes(bytes);
+                },)*];
+                SET_BYTES[place](self, offset, value);
+            }
         }
-    }
+    };
+}
+
+stored! {
+    LINK_Y_COORD: y, u16;
+    LINK_X_COORD: x, u16;
+    LINK_Z_COORD: z, u16;
+    LINK_ACTUAL_VEL_Y: speed_y, i8;
+    LINK_ACTUAL_VEL_X: speed_x, i8;
+    LINK_ACTUAL_VEL_Z: speed_z, i8;
+    LINK_SUBPIXEL_Y: fraction_y, u8;
+    LINK_SUBPIXEL_X: fraction_x, u8;
+    LINK_SUBPIXEL_Z: fraction_z, u8;
+    LINK_DIRECTION_FACING: facing, u8;
+    LINK_Y_VEL: step_y, i8;
+    LINK_X_VEL: step_x, i8;
+    LINK_DIRECTION: direction, u8;
+    LINK_DIRECTION_LAST: last_direction, u8;
+    LINK_LAST_DIRECTION_MOVED_TOWARDS: moves_towards, u8;
+    LINK_SOME_DIRECTION_BITS: carried_direction, u8;
+    LINK_NUM_ORTHOGONAL_DIRECTIONS: slants, u8;
+    LINK_MOVING_AGAINST_DIAG_TILE: slides_along, u8;
+    LINK_DIRECTION_MASK_A: open_ways_a, u8;
+    LINK_DIRECTION_MASK_B: open_ways_b, u8;
+    LINK_DIRECTION_FACING_MIRROR: drawn_facing, u8;
+    LINK_CANT_CHANGE_DIRECTION: keeps_facing, u8;
+    LINK_Y_PAGE_MOVEMENT_DELTA: screen_step_y, u8;
+    LINK_X_PAGE_MOVEMENT_DELTA: screen_step_x, u8;
+    LINK_SPEED_SETTING: gait, u8;
+    LINK_SPEED_MODIFIER: gait_change, u8;
+    LINK_FLAG_MOVING: on_ice, u8;
+    LINK_ANIMATION_STEPS: pose_step, u8;
+    LINK_COUNTER_VAR1: pose_delay, u8;
+    LINK_PLAYER_HANDLER_STATE: action, u8;
+    PLAYER_HANDLER_TIMER: action_step, u8;
+    LINK_AUXILIARY_STATE: recoil, u8;
+    LINK_INCAPACITATED_TIMER: knocked_back_for, u8;
+    LINK_RECOILMODE_TIMER: recoil_bounces, u8;
+    LINK_ACTUAL_VEL_Z_COPY: recoil_speed_z, u8;
+    LINK_ACTUAL_VEL_Z_MIRROR: jump_speed_z, u8;
+    LINK_ACTUAL_VEL_Z_COPY_MIRROR: jump_speed_z_first, u8;
+    LINK_Z_COORD_MIRROR: jump_z, u16;
+    LINK_DELAY_TIMER_SPIN_ATTACK: swing_delay, u8;
+    LINK_SPIN_ATTACK_STEP_COUNTER: spin_step, u8;
+    LINK_SWORD_DELAY_TIMER: sword_delay, u8;
+    LINK_FORCE_HOLD_SWORD_UP: holds_sword_up, u8;
+    LINK_VISIBILITY_STATUS: hidden, u8;
+    COUNTDOWN_FOR_BLINK: blinks_for, u8;
+    LINK_DISABLE_SPRITE_DAMAGE: untouchable, u8;
+    LINK_GIVE_DAMAGE: damage, u8;
+    LINK_ELECTROCUTE_ON_TOUCH: electrocuted, u8;
+    LINK_IS_BUNNY: is_bunny, u8;
+    LINK_IS_BUNNY_MIRROR: looks_like_bunny, u8;
+    LINK_IS_TRANSFORMING: is_transforming, u8;
+    LINK_BUNNY_TRANSFORM_TIMER: transforms_for, u8;
+    LINK_TIMER_TEMPBUNNY: bunny_for, u16;
+    LINK_NEED_FOR_POOF_FOR_TRANSFORM: wants_poof, u8;
+    LINK_CAPE_MODE: wears_cape, u8;
+    CAPE_DECREMENT_COUNTER: cape_cost_delay, u8;
+    LINK_IS_IN_DEEP_WATER: in_deep_water, u8;
+    LINK_MAYBE_SWIM_FASTER: swim_stroke, u8;
+    LINK_SWIM_HARD_STROKE: swims_hard, u8;
+    LINK_ON_CONVEYOR_BELT: on_conveyor_belt, u8;
+    LINK_IS_RUNNING: is_running, u8;
+    LINK_COUNTDOWN_FOR_DASH: dash_delay, u8;
+    LINK_DASH_CTR: dash_count, u8;
+    LINK_TIMER_PUSH_GET_TIRED: push_delay, u8;
+    LINK_TIMER_JUMP_LEDGE: ledge_delay, u8;
+    LINK_GRABBING_WALL: grabs_wall, u8;
+    BITMASK_OF_DRAGSTATE: pushes, u8;
+    LINK_PICKING_THROW_STATE: lift_state, u8;
+    LINK_STATE_BITS: carries, u8;
+    LINK_ITEM_IN_HAND: item_in_hand, u8;
+    LINK_POSITION_MODE: item_pose, u8;
+    LINK_VAR30D: item_step, u8;
+    LINK_VAR30E: item_picture, u8;
+    LINK_POSE_FOR_ITEM: receive_pose, u8;
+    LINK_POSE_DURING_OPENING: bed_pose, u8;
+    PLAYER_SLEEP_IN_BED_STATE: bed_state, u8;
+    PLAYER_NEAR_PIT_STATE: pit_state, u8;
+    FALL_FRAME_TIMER: fall_delay, u8;
+    LINK_THIS_CONTROLS_SPRITE_CEL: fall_step, u8;
+    FLAG_IS_LINK_IMMOBILIZED: is_held, u8;
+    LINK_IS_ON_LOWER_LEVEL: layer, u8;
+    LINK_IS_ON_LOWER_LEVEL_MIRROR: collision_layer, u8;
+    PLAYER_ON_SOMARIA_PLATFORM: on_platform, u8;
+    BUTTON_MASK_B_Y: tool_buttons, u8;
+    BITFIELD_FOR_A_BUTTON: act_buttons, u8;
+    BUTTON_B_FRAMES: sword_step, u8;
 }
 
 /// Names that the frozen references from before this struct use.
@@ -162,6 +369,7 @@ mod old_names {
         actual_velocity_y, set_player_actual_velocity_y: speed_y, u8;
         velocity_x, set_player_velocity_x: step_x, u8;
         velocity_y, set_player_velocity_y: step_y, u8;
+        action_state, set_player_action_state: action, u8;
     }
 }
 

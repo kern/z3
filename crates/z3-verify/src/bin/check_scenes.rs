@@ -156,7 +156,7 @@ fn places(bytes: &[u8], recording: u16) -> Result<Vec<Place>, String> {
             };
             found.push(Place {
                 hero: [memory.hero().x, memory.hero().y],
-                floor: memory.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
+                floor: memory.hero().layer,
                 indoors,
                 step,
                 snapshot: player

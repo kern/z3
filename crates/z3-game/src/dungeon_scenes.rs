@@ -56,14 +56,14 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                 return;
             }
         }
-        if self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 1 {
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 26);
+        if self.game.hero().action != 1 {
+            self.game.hero_mut().is_held = 26;
             self.game.set_u8(at::SUBMODULE_INDEX, 26);
             self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
             self.game.set_u8(at::DUNG_HDR_TAG, 0);
-            self.game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 1);
-            self.game.set_u8(at::BUTTON_MASK_B_Y, 0);
-            self.game.set_u8(at::BUTTON_B_FRAMES, 0);
+            self.game.hero_mut().holds_sword_up = 1;
+            self.game.hero_mut().tool_buttons = 0;
+            self.game.hero_mut().sword_step = 0;
             self.game.set_u16(at::SEQUENCE_COUNTER, 0x364);
         }
     }
@@ -172,7 +172,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             1 => {
                 self.hooks.palette_filter_crystal(&mut self.game);
                 self.game.set_u8(at::BLEND_LAYERS, 1);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 2);
+                self.game.hero_mut().is_held = 2;
                 let room = self.game.get_u16(at::DUNGEON_ROOM_INDEX);
                 let boss = BOSS_ROOMS
                     .iter()
@@ -208,7 +208,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     }
 
     fn module07_1a_room_draw_open_triforce_door_bounce(&mut self) {
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+        self.game.hero_mut().is_held = 1;
         if self.game.get_u16(at::SEQUENCE_COUNTER) != 0 {
             let low = self.game.get_u8(at::SEQUENCE_COUNTER).wrapping_sub(1);
             self.game.set_u8(at::SEQUENCE_COUNTER, low);
@@ -221,10 +221,10 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
                 return;
             }
             self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 21);
-            self.game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 0);
-            self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+            self.game.hero_mut().holds_sword_up = 0;
+            self.game.hero_mut().keeps_facing = 0;
         }
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+        self.game.hero_mut().is_held = 0;
         let state = self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1);
         self.game.set_u8(at::SUBSUBMODULE_INDEX, state);
         if state & 3 != 0 {

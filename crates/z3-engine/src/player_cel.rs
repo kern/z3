@@ -777,24 +777,24 @@ fn write_xy(game: &mut Game<'_>, pos: CelCursor, x: u8, y: u8) {
 
 #[must_use]
 pub fn want_invoke_sword(game: &Game<'_>) -> bool {
-    let state = game.get_u8(at::LINK_PLAYER_HANDLER_STATE);
+    let state = game.hero().action;
     if state != PLAYER_STATE_ETHER
         && state != PLAYER_STATE_BOMBOS
         && state != PLAYER_STATE_QUAKE
         && state != PLAYER_STATE_SPIN_ATTACKING
         && state != PLAYER_STATE_SPIN_ATTACK_MOTION
-        && game.get_u8(at::LINK_STATE_BITS) == 0
-        && game.get_u8(at::LINK_FORCE_HOLD_SWORD_UP) == 0
-        && game.get_u8(at::LINK_ELECTROCUTE_ON_TOUCH) == 0
+        && game.hero().carries == 0
+        && game.hero().holds_sword_up == 0
+        && game.hero().electrocuted == 0
     {
-        let held = game.get_u8(at::LINK_ITEM_IN_HAND);
+        let held = game.hero().item_in_hand;
         if held & 0x40 != 0 {
             return false;
         }
-        if game.get_u8(at::LINK_POSITION_MODE) & 0x3d != 0 || held & 0x93 != 0 {
+        if game.hero().item_pose & 0x3d != 0 || held & 0x93 != 0 {
             return true;
         }
-        if game.get_u8(at::BUTTON_MASK_B_Y) & 0x80 == 0 {
+        if game.hero().tool_buttons & 0x80 == 0 {
             return false;
         }
     }
@@ -806,7 +806,7 @@ pub fn calculate_sword_hit_box(game: &mut Game<'_>) {
     if sword == 0 || sword == 0xff {
         return;
     }
-    let frames = game.get_u8(at::BUTTON_B_FRAMES);
+    let frames = game.hero().sword_step;
     let dir = usize::from(game.hero().facing >> 1);
     if sword >= 2 && frames < 9 {
         let i = usize::from(frames) + dir * 9;
@@ -847,7 +847,7 @@ pub fn set_weapon_canvas_offsets(game: &mut Game<'_>, r2: usize, result: &mut Sw
     if j < 29 {
         game.set_u8(at::LINK_TRANSFER_VAR3, value);
     } else {
-        if game.get_u8(at::LINK_ITEM_IN_HAND) & 5 != 0 {
+        if game.hero().item_in_hand & 5 != 0 {
             value = kPlayerCel_Main_SwordStuff_array4[usize::from(j - 29)];
         }
         game.set_u8(at::LINK_TRANSFER_VAR5, value);
@@ -868,7 +868,7 @@ pub fn set_equipment_canvas_offsets(
     }
     let mut value = kPlayerCel_ShieldStuff_array2[usize::from(j)];
     if j >= 8 {
-        if game.get_u8(at::LINK_ITEM_IN_HAND) & 5 != 0 {
+        if game.hero().item_in_hand & 5 != 0 {
             value = kPlayerCel_ShieldStuff_array3[usize::from(j - 8)];
         }
         game.set_u8(at::LINK_TRANSFER_VAR5, value);
@@ -896,11 +896,11 @@ pub fn calculate_sword_sparkle_position(
     mut cel_y: u8,
 ) -> usize {
     let sword = game.get_u8(at::LINK_SWORD_TYPE);
-    let frames = game.get_u8(at::BUTTON_B_FRAMES);
-    if game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 0
-        || game.get_u8(at::LINK_SPEED_SETTING) != 0
+    let frames = game.hero().sword_step;
+    if game.hero().action != 0
+        || game.hero().gait != 0
         || matches!(sword, 0 | 1 | 0xff)
-        || game.get_u8(at::BUTTON_MASK_B_Y) & 0x80 == 0
+        || game.hero().tool_buttons & 0x80 == 0
         || frames >= 9
     {
         return cel_pos;
@@ -927,7 +927,7 @@ pub fn calculate_sword_sparkle_position(
 }
 
 pub fn unused_weapon_settings(game: &mut Game<'_>, r4loc: usize, cel_x: u8, cel_y: u8) {
-    let mut j = usize::from(game.get_u8(at::LINK_VAR30E)) * 4;
+    let mut j = usize::from(game.hero().item_picture) * 4;
     let table = if game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) != 0 {
         kSwordStuff_cel_index_ptrs_1
     } else {
@@ -1016,7 +1016,7 @@ pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8)
     }
     game.set_u8(at::PRIMARY_WATER_GRASS_TIMER, primary);
     let i = usize::from(
-        (game.get_u8(at::LINK_DIRECTION_FACING_MIRROR) >> 1)
+        (game.hero().drawn_facing >> 1)
             + kShieldTypeToOffs[usize::from(game.get_u8(at::LINK_SHIELD_TYPE))],
     );
     x = add_i8(x, kOffsToShadowGivenDir_X[i]);
@@ -1027,7 +1027,7 @@ pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8)
     );
     let ripple = game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) == 2;
     let frame = if ripple {
-        let a = game.get_u8(at::LINK_ANIMATION_STEPS);
+        let a = game.hero().pose_step;
         if a >= 3 { a - 3 } else { a }
     } else {
         secondary
@@ -1072,7 +1072,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
         if game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
             t += 6;
         }
-        let anim = game.get_u8(at::LINK_ANIMATION_STEPS);
+        let anim = game.hero().pose_step;
         if anim < 6 {
             t += usize::from(anim);
         }
@@ -1085,7 +1085,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     let foot = game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) != 0;
     game.set_u16(
         at::CEL_PRIORITY_VALUE,
-        kPlayerCel_FloorCelPrio[usize::from(game.get_u8(at::LINK_IS_ON_LOWER_LEVEL))],
+        kPlayerCel_FloorCelPrio[usize::from(game.hero().layer)],
     );
     game.set_u16(
         at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER,
@@ -1117,7 +1117,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     draw_extra_body_parts(game, foot, xcoord, ycoord, yt, r2, r4loc);
 
     let mut sr = SwordResult::default();
-    if game.get_u8(at::LINK_PICKING_THROW_STATE) & 4 != 0 {
+    if game.hero().lift_state & 4 != 0 {
         unused_weapon_settings(game, r4loc, xcoord, ycoord);
     } else if want_invoke_sword(game) && !set_weapon_canvas_offsets(game, r2, &mut sr) {
         draw_sword(game, foot, xcoord, ycoord, r4loc, sr);
@@ -1128,20 +1128,14 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     {
         draw_shield(game, foot, xcoord, ycoord, r4loc, sr);
     }
-    if game.get_u8(at::LINK_VISIBILITY_STATUS) != 12
-        && game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != PLAYER_STATE_ASLEEP_IN_BED
-    {
+    if game.hero().hidden != 12 && game.hero().action != PLAYER_STATE_ASLEEP_IN_BED {
         if game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL) != 5 && foot {
             draw_foot_object(game, r4loc, xcoord, ycoord);
-        } else if game.get_u8(at::LINK_AUXILIARY_STATE) != 4
-            && game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != PLAYER_STATE_SWIMMING
-        {
-            if !matches!(game.get_u8(at::PLAYER_NEAR_PIT_STATE), 0 | 1)
-                && game.get_u8(at::LINK_THIS_CONTROLS_SPRITE_CEL) >= 6
-            {
+        } else if game.hero().recoil != 4 && game.hero().action != PLAYER_STATE_SWIMMING {
+            if !matches!(game.hero().pit_state, 0 | 1) && game.hero().fall_step >= 6 {
                 draw_dungeon_fall_shadow(game, r4loc, xcoord);
                 r4loc = 2;
-            } else if matches!(game.get_u8(at::PLAYER_NEAR_PIT_STATE), 0 | 1) {
+            } else if matches!(game.hero().pit_state, 0 | 1) {
                 draw_normal_shadow(game, foot, xcoord, r4loc);
             }
         }
@@ -1154,17 +1148,17 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
 }
 
 fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
-    let state = game.get_u8(at::LINK_PLAYER_HANDLER_STATE);
-    if state == PLAYER_STATE_ASLEEP_IN_BED && game.get_u8(at::LINK_POSE_DURING_OPENING) != 2 {
-        return (0x1f, game.get_u8(at::LINK_POSE_DURING_OPENING));
+    let state = game.hero().action;
+    if state == PLAYER_STATE_ASLEEP_IN_BED && game.hero().bed_pose != 2 {
+        return (0x1f, game.hero().bed_pose);
     }
-    if game.get_u8(at::LINK_FORCE_HOLD_SWORD_UP) != 0 {
-        game.set_u8(at::LINK_DIRECTION_FACING_MIRROR, game.hero().facing);
+    if game.hero().holds_sword_up != 0 {
+        game.hero_mut().drawn_facing = game.hero().facing;
         return (0x24, 0);
     }
-    if game.get_u8(at::LINK_IS_BUNNY_MIRROR) != 0 {
-        game.set_u8(at::LINK_DIRECTION_FACING_MIRROR, game.hero().facing);
-        return (0x21, game.get_u8(at::LINK_ANIMATION_STEPS) & 3);
+    if game.hero().looks_like_bunny != 0 {
+        game.hero_mut().drawn_facing = game.hero().facing;
+        return (0x21, game.hero().pose_step & 3);
     }
     let mut yt = if game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) != 0 {
         10
@@ -1183,29 +1177,29 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
         };
     if moving_on_stairs {
         if !matches!(game.hero().facing, 4 | 6) {
-            rt = kPlayerCel_Tab1[usize::from(game.get_u8(at::LINK_ANIMATION_STEPS))] as u8;
+            rt = kPlayerCel_Tab1[usize::from(game.hero().pose_step)] as u8;
             yt = if game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
                 0x1a
             } else {
                 0x19
             };
         } else {
-            rt = game.get_u8(at::LINK_ANIMATION_STEPS);
+            rt = game.hero().pose_step;
         }
-    } else if game.get_u8(at::LINK_GRABBING_WALL) & 3 != 0 {
+    } else if game.hero().grabs_wall & 3 != 0 {
         yt = 0x18;
         rt = game.get_u8(at::SOME_ANIMATION_TIMER_STEPS);
     } else {
-        if game.get_u8(at::BITMASK_OF_DRAGSTATE) & 0xd != 0 {
+        if game.hero().pushes & 0xd != 0 {
             yt = 0x16;
-            if game.get_u8(at::LINK_ANIMATION_STEPS) >= 5 {
-                game.set_u8(at::LINK_ANIMATION_STEPS, 0);
+            if game.hero().pose_step >= 5 {
+                game.hero_mut().pose_step = 0;
             }
         }
-        rt = game.get_u8(at::LINK_ANIMATION_STEPS);
+        rt = game.hero().pose_step;
     }
-    game.set_u8(at::LINK_DIRECTION_FACING_MIRROR, game.hero().facing);
-    if game.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0 {
+    game.hero_mut().drawn_facing = game.hero().facing;
+    if game.hero().in_deep_water != 0 {
         game.set_u16(at::CEL_PRIORITY_VALUE, 0x2000);
     }
     if state == PLAYER_STATE_SWIMMING {
@@ -1219,15 +1213,15 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
             yt = 0x13;
             rt = game.get_u8(at::SWIM_ARM_FRAME);
         }
-        if game.get_u8(at::LINK_MAYBE_SWIM_FASTER) != 0 {
+        if game.hero().swim_stroke != 0 {
             yt = 0x12;
-            rt = game.get_u8(at::LINK_MAYBE_SWIM_FASTER) - 1;
+            rt = game.hero().swim_stroke - 1;
         }
         return (yt, rt);
     }
-    if game.get_u8(at::LINK_POSE_FOR_ITEM) != 0 {
+    if game.hero().receive_pose != 0 {
         return (
-            if game.get_u8(at::LINK_POSE_FOR_ITEM) != 2 {
+            if game.hero().receive_pose != 2 {
                 0x1d
             } else {
                 0x1e
@@ -1238,21 +1232,21 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if game.get_u8(at::PLAYER_UNK1) & 1 != 0 {
         return (0x1b, game.get_u8(at::SOME_ANIMATION_TIMER_STEPS));
     }
-    if game.get_u8(at::LINK_AUXILIARY_STATE) == 4 {
+    if game.hero().recoil == 4 {
         return (
             0x13,
             hooks.swimming_animation(usize::from((game.get_u8(at::FRAME_COUNTER) & 0x18) >> 3)),
         );
     }
-    let skip_to_empty = if game.get_u8(at::LINK_AUXILIARY_STATE) == 1 {
+    let skip_to_empty = if game.hero().recoil == 1 {
         if state == PLAYER_STATE_ON_MOVING_PLATFORM {
             if game.get_u8(at::KEEP_DRAW_PRIORITY) == 0 {
                 game.set_u16(at::CEL_PRIORITY_VALUE, 0x3000);
             }
             true
-        } else if state != PLAYER_STATE_HOOKSHOT && game.get_u8(at::LINK_CAPE_MODE) == 0 {
-            return if game.get_u8(at::LINK_ELECTROCUTE_ON_TOUCH) != 0 {
-                (0x14, game.get_u8(at::PLAYER_HANDLER_TIMER) & 3)
+        } else if state != PLAYER_STATE_HOOKSHOT && game.hero().wears_cape == 0 {
+            return if game.hero().electrocuted != 0 {
+                (0x14, game.hero().action_step & 3)
             } else {
                 (5, 0)
             };
@@ -1263,30 +1257,30 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
         false
     };
     if !skip_to_empty {
-        if !matches!(game.get_u8(at::PLAYER_NEAR_PIT_STATE), 0 | 1) {
-            if game.get_u8(at::PLAYER_NEAR_PIT_STATE) == 3 {
+        if !matches!(game.hero().pit_state, 0 | 1) {
+            if game.hero().pit_state == 3 {
                 game.set_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER, 0);
             }
-            if game.get_u8(at::LINK_THIS_CONTROLS_SPRITE_CEL) >= 6 {
+            if game.hero().fall_step >= 6 {
                 game.set_u16(
                     at::CEL_PRIORITY_VALUE,
                     game.get_u16(at::CEL_PRIORITY_VALUE) | 0x3000,
                 );
             }
-            return (4, game.get_u8(at::LINK_THIS_CONTROLS_SPRITE_CEL));
+            return (4, game.hero().fall_step);
         }
-        let bits = game.get_u8(at::LINK_STATE_BITS);
+        let bits = game.hero().carries;
         if bits != 0 {
             let bit = find_most_significant_bit(bits);
             if bit < 6 {
-                game.set_u8(at::LINK_DIRECTION_FACING_MIRROR, 2);
+                game.hero_mut().drawn_facing = 2;
             }
             let mut pose = kPlayerCel_Tab4[usize::from(bit)] as u8;
             if pose >= 0xd {
-                if game.get_u8(at::LINK_PICKING_THROW_STATE) & 2 != 0 {
+                if game.hero().lift_state & 2 != 0 {
                     pose += 1;
                 }
-                if game.get_u8(at::LINK_PICKING_THROW_STATE) & 1 != 0 {
+                if game.hero().lift_state & 1 != 0 {
                     pose = 0x10;
                 } else if bits & 0x80 != 0 {
                     return (pose, rt);
@@ -1298,20 +1292,16 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if game.get_u8(at::SWORD_RAISED_POSE) != 0 {
         return (0x17, game.get_u8(at::SWORD_RAISED_POSE) - 1);
     }
-    if game.get_u8(at::LINK_ITEM_IN_HAND) != 0 {
+    if game.hero().item_in_hand != 0 {
         return (
-            kPlayerCel_Tab2[usize::from(find_most_significant_bit(
-                game.get_u8(at::LINK_ITEM_IN_HAND),
-            ))] as u8,
-            game.get_u8(at::PLAYER_HANDLER_TIMER),
+            kPlayerCel_Tab2[usize::from(find_most_significant_bit(game.hero().item_in_hand))] as u8,
+            game.hero().action_step,
         );
     }
-    if game.get_u8(at::LINK_POSITION_MODE) != 0 {
+    if game.hero().item_pose != 0 {
         return (
-            kPlayerCel_Tab3[usize::from(find_most_significant_bit(
-                game.get_u8(at::LINK_POSITION_MODE),
-            ))] as u8,
-            game.get_u8(at::PLAYER_HANDLER_TIMER),
+            kPlayerCel_Tab3[usize::from(find_most_significant_bit(game.hero().item_pose))] as u8,
+            game.hero().action_step,
         );
     }
     if matches!(
@@ -1326,8 +1316,8 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     ) {
         return (0xf, game.get_u8(at::STATE_FOR_SPIN_ATTACK));
     }
-    if game.get_u8(at::BUTTON_MASK_B_Y) & 0x80 != 0 {
-        let frames = game.get_u8(at::BUTTON_B_FRAMES);
+    if game.hero().tool_buttons & 0x80 != 0 {
+        let frames = game.hero().sword_step;
         if frames == 9 {
             return (2, rt);
         }
@@ -1430,10 +1420,9 @@ fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swor
             + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
     ) + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE));
     let mut ox = add_i8(x, kDrawSword_x[r2]);
-    let held = game.get_u8(at::LINK_ITEM_IN_HAND);
+    let held = game.hero().item_in_hand;
     if if held & 2 != 0 {
-        game.get_u8(at::PLAYER_HANDLER_TIMER) == 2
-            && game.get_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK) == 15
+        game.hero().action_step == 2 && game.hero().swing_delay == 15
     } else {
         held & 5 == 0
     } {
@@ -1445,7 +1434,7 @@ fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swor
     } else {
         0
     };
-    if game.get_u8(at::LINK_POSITION_MODE) & 8 != 0 && game.get_u8(at::CURRENT_ITEM_Y) == 13 {
+    if game.hero().item_pose & 8 != 0 && game.get_u8(at::CURRENT_ITEM_Y) == 13 {
         pal = 0x400;
     }
     let table = if foot {
@@ -1529,9 +1518,9 @@ fn draw_shield(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swo
 }
 
 fn draw_normal_shadow(game: &mut Game<'_>, foot: bool, x: u8, r4: usize) {
-    let aux = game.get_u8(at::LINK_AUXILIARY_STATE);
-    let idx = usize::from(aux != 0 && (aux != 1 || game.get_u8(at::LINK_CAPE_MODE) == 0));
-    let dir = usize::from(game.get_u8(at::LINK_DIRECTION_FACING_MIRROR) >> 1);
+    let aux = game.hero().recoil;
+    let idx = usize::from(aux != 0 && (aux != 1 || game.hero().wears_cape == 0));
+    let dir = usize::from(game.hero().drawn_facing >> 1);
     let oy = game
         .hero()
         .y
@@ -1573,7 +1562,7 @@ fn draw_body(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r2: usize, r4: usize
     );
     let j = usize::from(kLinkTransferGraphicsIndices[r2]);
     game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, (j * 2) as u16);
-    if game.get_u8(at::LINK_VISIBILITY_STATUS) == 12 {
+    if game.hero().hidden == 12 {
         return;
     }
     let z = visible_z(game);
@@ -1615,20 +1604,16 @@ fn apply_visibility(game: &mut Game<'_>, hooks: &impl PlayerCelHooks, foot: bool
     let mut blink_hide = false;
     if !doorway {
         hide_shadow = false;
-        if game.get_u8(at::SUBMODULE_INDEX) == 0 && game.get_u8(at::COUNTDOWN_FOR_BLINK) != 0 {
-            let n = game.get_u8(at::COUNTDOWN_FOR_BLINK) - 1;
-            game.set_u8(at::COUNTDOWN_FOR_BLINK, n);
+        if game.get_u8(at::SUBMODULE_INDEX) == 0 && game.hero().blinks_for != 0 {
+            let n = game.hero().blinks_for - 1;
+            game.hero_mut().blinks_for = n;
             blink_hide = n >= 4 && n & 1 == 0;
         }
     }
-    if !(doorway
-        || blink_hide
-        || game.get_u8(at::LINK_VISIBILITY_STATUS) == 12
-        || game.get_u8(at::LINK_CAPE_MODE) != 0)
-    {
+    if !(doorway || blink_hide || game.hero().hidden == 12 || game.hero().wears_cape != 0) {
         return;
     }
-    let shadow = if !hide_shadow && game.get_u8(at::LINK_VISIBILITY_STATUS) != 12 {
+    let shadow = if !hide_shadow && game.hero().hidden != 12 {
         Some(
             usize::from(if foot {
                 kShadow_cel_indexes_1[r4]
@@ -1683,7 +1668,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::LINK_SWORD_TYPE, 2);
         game.hero_mut().facing = 0;
-        game.set_u8(at::BUTTON_B_FRAMES, 2);
+        game.hero_mut().sword_step = 2;
         calculate_sword_hit_box(&mut game);
         assert_eq!(
             (
@@ -1693,7 +1678,7 @@ mod tests {
             (15, -5)
         );
         game.set_u8(at::LINK_SWORD_TYPE, 1);
-        game.set_u8(at::BUTTON_B_FRAMES, 10);
+        game.hero_mut().sword_step = 10;
         calculate_sword_hit_box(&mut game);
         assert_eq!(
             (
@@ -1722,8 +1707,8 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::LINK_SWORD_TYPE, 2);
-        game.set_u8(at::BUTTON_MASK_B_Y, 0x80);
-        game.set_u8(at::BUTTON_B_FRAMES, 2);
+        game.hero_mut().tool_buttons = 0x80;
+        game.hero_mut().sword_step = 2;
         game.hero_mut().x = 0x1f8;
         game.set_u16(at::BACK_SCROLL_X, 0);
         game.set_u16(at::CEL_PRIORITY_VALUE, 0x2000);
@@ -1749,11 +1734,11 @@ mod tests {
     fn sparkle_at_last_entry_returns_one_past_without_advancing_global_pointer() {
         let mut bytes = GameState::filled(0xa5);
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-        game.set_u8(at::LINK_SPEED_SETTING, 0);
+        game.hero_mut().action = 0;
+        game.hero_mut().gait = 0;
         game.set_u8(at::LINK_SWORD_TYPE, 2);
-        game.set_u8(at::BUTTON_MASK_B_Y, 0x80);
-        game.set_u8(at::BUTTON_B_FRAMES, 2);
+        game.hero_mut().tool_buttons = 0x80;
+        game.hero_mut().sword_step = 2;
         game.hero_mut().facing = 0;
         game.hero_mut().x = 0x1f8;
         game.set_u16(at::BACK_SCROLL_X, 0);
@@ -1785,9 +1770,9 @@ mod tests {
             let mut game = Game::new(&mut bytes);
             game.set_u8(at::IS_STANDING_IN_DOORWAY, 0);
             game.set_u8(at::SUBMODULE_INDEX, 0);
-            game.set_u8(at::COUNTDOWN_FOR_BLINK, 7);
-            game.set_u8(at::LINK_VISIBILITY_STATUS, 0);
-            game.set_u8(at::LINK_CAPE_MODE, 0);
+            game.hero_mut().blinks_for = 7;
+            game.hero_mut().hidden = 0;
+            game.hero_mut().wears_cape = 0;
             game.set_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER, 0x190);
             let mut expected = game.memory().to_image();
             expected[0x31f] = 6;
@@ -1842,17 +1827,14 @@ mod tests {
     fn pose_control_flow_matches_swimming_and_turtle_rock_gotos() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::LINK_PLAYER_HANDLER_STATE, PLAYER_STATE_SWIMMING);
-        game.set_u8(at::PLAYER_NEAR_PIT_STATE, 3);
+        game.hero_mut().action = PLAYER_STATE_SWIMMING;
+        game.hero_mut().pit_state = 3;
         game.set_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER, 0x190);
         assert_eq!(select_pose(&mut game, &Hooks), (0x11, 0));
         assert_eq!(game.get_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER), 0x190);
 
-        game.set_u8(
-            at::LINK_PLAYER_HANDLER_STATE,
-            PLAYER_STATE_ON_MOVING_PLATFORM,
-        );
-        game.set_u8(at::LINK_AUXILIARY_STATE, 1);
+        game.hero_mut().action = PLAYER_STATE_ON_MOVING_PLATFORM;
+        game.hero_mut().recoil = 1;
         game.set_u8(at::KEEP_DRAW_PRIORITY, 0);
         game.set_u8(at::SWORD_RAISED_POSE, 2);
         assert_eq!(select_pose(&mut game, &Hooks), (0x17, 1));
@@ -1865,9 +1847,9 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.hero_mut().facing = 6;
-        game.set_u8(at::LINK_GRABBING_WALL, 1);
+        game.hero_mut().grabs_wall = 1;
         assert_eq!(select_pose(&mut game, &Hooks), (0x18, 0));
-        assert_eq!(game.get_u8(at::LINK_DIRECTION_FACING_MIRROR), 6);
+        assert_eq!(game.hero().drawn_facing, 6);
         assert_eq!(absolute_screen_x_distance(4, 250), 246);
         assert_eq!(absolute_screen_x_distance(250, 4), 246);
     }
@@ -1877,12 +1859,12 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.set_u16(at::CEL_PRIORITY_VALUE, 0x1000);
-        game.set_u8(at::LINK_IS_IN_DEEP_WATER, 1);
-        game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 1);
+        game.hero_mut().in_deep_water = 1;
+        game.hero_mut().holds_sword_up = 1;
         assert_eq!(select_pose(&mut game, &Hooks), (0x24, 0));
         assert_eq!(game.get_u16(at::CEL_PRIORITY_VALUE), 0x1000);
 
-        game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 0);
+        game.hero_mut().holds_sword_up = 0;
         assert_eq!(select_pose(&mut game, &Hooks), (0, 0));
         assert_eq!(game.get_u16(at::CEL_PRIORITY_VALUE), 0x2000);
     }

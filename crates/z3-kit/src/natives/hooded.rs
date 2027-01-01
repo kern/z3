@@ -35,13 +35,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .y
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                 < 28
-            && self.game.get_u8(at::COUNTDOWN_FOR_BLINK)
-                | self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE)
-                == 0
+            && self.game.hero().blinks_for | self.game.hero().untouchable == 0
         {
-            self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
-            self.game.set_u8(at::LINK_GIVE_DAMAGE, 8);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
+            self.game.hero_mut().recoil = 1;
+            self.game.hero_mut().damage = 8;
+            self.game.hero_mut().knocked_back_for = 16;
             self.game.hero_mut().speed_x = !self.game.hero().speed_x;
             self.game.hero_mut().speed_y = !self.game.hero().speed_y;
         }

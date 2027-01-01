@@ -153,7 +153,7 @@ mod tests {
         let mut memory = GameState::default();
         assert_eq!(memory.owner_of(at::GARNISH_KIND, 1), Some("garnish"));
         assert_eq!(memory.owner_of(at::LINK_X_COORD, 2), Some("hero"));
-        assert_eq!(memory.owner_of(at::LINK_DIRECTION, 1), None);
+        assert_eq!(memory.owner_of(at::LINK_ITEM_BOW, 1), None);
         memory.unowned_mut().set_raw_byte(at::GARNISH_KIND + 5, 1);
         assert_eq!(
             memory.check_vacated(),

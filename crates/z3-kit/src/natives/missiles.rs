@@ -148,17 +148,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_state(slot, 0);
             return;
         }
-        if self.game.get_u8(at::LINK_IS_BUNNY_MIRROR)
-            | self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE)
-            != 0
-            || self.game.get_i8(at::LINK_STATE_BITS) < 0
+        if self.game.hero().looks_like_bunny | self.game.hero().untouchable != 0
+            || self.game.hero().carries & 0x80 != 0
             || self.game.get_u8(at::LINK_SHIELD_TYPE) < 2
-            || self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != self.game.sprite(slot).floor()
+            || self.game.hero().layer != self.game.sprite(slot).floor()
         {
             return;
         }
         let facing = usize::from(self.game.hero().facing >> 1);
-        let hitbox = if self.game.get_u8(at::BUTTON_B_FRAMES) != 0 {
+        let hitbox = if self.game.hero().sword_step != 0 {
             usize::from(OFFSETS[facing])
         } else {
             facing

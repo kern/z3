@@ -575,8 +575,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             }
             2 => {
                 if self.game.sprite(k).z() == 0 {
-                    self.game
-                        .set_sprite_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+                    self.game.set_sprite_floor(k, self.game.hero().layer);
                 }
             }
             3 => {
@@ -598,7 +597,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         if self.body().sprite_check_damage_to_link_same_layer(k) {
             self.body().sprite_nullify_hookshot_drag();
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            self.game.hero_mut().gait = 0;
             self.runtime.repel_dash(self.game);
         }
         self.body().sprite_move_xy(k);
@@ -1691,8 +1690,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.game.set_sprite_velocity_x(i, XV[j] as u8);
             self.game.set_sprite_flags4(i, FLAGS4[j]);
             self.game.set_sprite_cel_flags(i, 13);
-            self.game
-                .set_sprite_floor(i, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+            self.game.set_sprite_floor(i, self.game.hero().layer);
             let subtype = self.runtime.random_number(self.game);
             self.game.set_sprite_subtype2(i, subtype);
         }
@@ -2064,13 +2062,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_1c_statue(&mut self, k: usize) {
         if self.game.sprite(k).scratch_d() != 0 {
             self.game.set_sprite_scratch_d(k, 0);
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
-            self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 0);
+            self.game.hero_mut().gait = 0;
+            self.game.hero_mut().pushes = 0;
         }
         if self.game.sprite(k).main_delay() != 0 {
             self.game.set_sprite_scratch_d(k, 1);
-            self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 129);
-            self.game.set_u8(at::LINK_SPEED_SETTING, 8);
+            self.game.hero_mut().pushes = 129;
+            self.game.hero_mut().gait = 8;
         }
         self.movable_statue_draw(k);
         Mind::new(self.game, self.runtime).push_statue(
@@ -2477,8 +2475,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_02_stalfos_head(&mut self, k: usize) {
         const FL: [u8; 4] = [0, 0, 0, 0x40];
         const GFX: [u8; 4] = [0, 1, 2, 1];
-        self.game
-            .set_sprite_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+        self.game.set_sprite_floor(k, self.game.hero().layer);
         if self.game.sprite(k).aux1_delay() != 0 {
             self.body().cel_allocate_from_region_c(8);
         }
@@ -2958,7 +2955,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.game.set_u16(at::CEL_CUR_PTR, cel_start);
         self.game.set_u16(at::CEL_EXT_CUR_PTR, ext_start);
         self.body().sprite_correct_cel_entries(k, 4, 0xff);
-        if self.game.sprite(k).floor() != self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) {
+        if self.game.sprite(k).floor() != self.game.hero().layer {
             return;
         }
         self.game.set_sprite_scratch_c(k, 0);
@@ -2983,7 +2980,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         }
         self.body().sprite_nullify_hookshot_drag();
-        self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+        self.game.hero_mut().gait = 0;
         self.runtime.repel_dash(self.game);
     }
 
@@ -3901,7 +3898,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                         self.game.get_u8(at::ANIMALS_LEAVING).wrapping_add(1),
                     );
                     self.game.set_sprite_main_delay(k, 176);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 }
                 if self.game.sprite(k).main_delay() == 0 {
                     self.game.set_sprite_main_delay(k, 25);
@@ -3909,7 +3906,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
             }
             1 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                self.game.hero_mut().is_held = 1;
                 if self.game.sprite(k).main_delay() == 0 {
                     self.game.set_u8(at::BLEND_LAYERS, 2);
                     self.game.set_u8(at::BLEND_MODE, 48);
@@ -3931,7 +3928,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.runtime.palette_filter_restore_sp5f(self.game);
                 self.runtime.palette_revert_translucency_swap(self.game);
                 self.game.set_sprite_state(k, 0);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
             }
             _ => {}
         }
@@ -4066,7 +4063,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             1 => {
                 self.body().sprite_behave_as_barrier(k);
                 self.body().sprite_show_solicited_message(k, 0xe3);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 self.game.set_sprite_scratch_d(k, 1);
                 self.game.story_mut().side_events = self.game.story().side_events | 32;
             }
@@ -4514,14 +4511,13 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn pipe_validate_entry(&mut self) -> bool {
         for k in (0..5).rev() {
             if self.game.get_u8(at::ANCILLA_TYPE + k) == 0x31 {
-                self.game.set_u8(at::LINK_POSITION_MODE, 0);
-                self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+                self.game.hero_mut().item_pose = 0;
+                self.game.hero_mut().keeps_facing = 0;
                 self.game.set_u8(at::ANCILLA_TYPE + k, 0);
                 break;
             }
         }
-        (self.game.get_u8(at::LINK_STATE_BITS) & 0x80) | self.game.get_u8(at::LINK_AUXILIARY_STATE)
-            != 0
+        (self.game.hero().carries & 0x80) | self.game.hero().recoil != 0
     }
 
     pub fn ancilla_terminate_sparkle_objects(&mut self) {
@@ -5839,7 +5835,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         if self.lumberjack_check_proximity(k, 0) {
             self.body().sprite_nullify_hookshot_drag();
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            self.game.hero_mut().gait = 0;
             self.runtime.link_cancel_dash(self.game);
         }
         if !self.body().sprite_check_if_link_is_busy()
@@ -5922,7 +5918,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 }
                 if self.body().sprite_check_damage_to_link_same_layer(k) {
                     self.body().sprite_nullify_hookshot_drag();
-                    self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+                    self.game.hero_mut().gait = 0;
                     self.runtime.link_cancel_dash(self.game);
                 }
             }
@@ -6051,8 +6047,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn octoballoon_recoil_link(&mut self, k: usize) {
-        if self.game.get_u8(at::LINK_INCAPACITATED_TIMER) == 0 {
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 4);
+        if self.game.hero().knocked_back_for == 0 {
+            self.game.hero_mut().knocked_back_for = 4;
             self.body().sprite_apply_recoil_to_link(k, 16);
             self.body().sprite_invert_speed_xy(k);
         }
@@ -6154,7 +6150,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.game.set_sprite_scratch_a(k, 1);
         } else if self.game.sprite(k).scratch_a() != 0 {
             self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
-            if self.game.get_u8(at::LINK_STATE_BITS) & 1 != 0 {
+            if self.game.hero().carries & 1 != 0 {
                 self.game.set_sprite_state(k, 0);
                 self.runtime.rupee_pull_spawn_prize(self.game, k);
                 self.runtime.spawn_poof_garnish(self.game, k);
@@ -6176,7 +6172,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         }
         self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
-        if self.game.get_u8(at::LINK_STATE_BITS) & 1 == 0 {
+        if self.game.hero().carries & 1 == 0 {
             return;
         }
         self.runtime.sfx2_with_pan(self.game, k, 0x1f);
@@ -6225,7 +6221,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                         self.game.set_u8(at::SOUND_EFFECT_AMBIENT, pan | 0xd);
                         self.game.set_sprite_ai_state(k, 1);
                         self.game.set_sprite_scratch_a(k, 20);
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                        self.game.hero_mut().is_held = 1;
                         self.game
                             .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() | 32);
                         return;
@@ -6290,7 +6286,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             4 => {
                 self.sprite_spawn_dummy_death_animation(k);
                 self.game.set_sprite_state(k, 0);
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
             }
             _ => {}
         }

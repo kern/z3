@@ -81,7 +81,7 @@ impl<S: QuestScenes> CompanionHooks for Host<'_, S> {
 /// Whether the hero is free to be followed now.
 #[must_use]
 pub fn walks_along(r: &Game<'_>) -> bool {
-    r.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) == 0
+    r.hero().is_held == 0
         && r.get_u8(at::SUBMODULE_INDEX) != 10
         && !(r.get_u8(at::MAIN_MODULE_INDEX) == 9 && r.get_u8(at::SUBMODULE_INDEX) == 0x23)
         && !(r.get_u8(at::MAIN_MODULE_INDEX) == 14
@@ -91,15 +91,15 @@ pub fn walks_along(r: &Game<'_>) -> bool {
 /// Whether the hero does nothing that keeps them from listening.
 #[must_use]
 pub fn can_listen(r: &Game<'_>) -> bool {
-    matches!(r.get_u8(at::LINK_PLAYER_HANDLER_STATE), 0 | 4 | 17)
-        && (r.get_u8(at::BUTTON_MASK_B_Y) & 0x80
+    matches!(r.hero().action, 0 | 4 | 17)
+        && (r.hero().tool_buttons & 0x80
             | r.get_u8(at::SWORD_RAISED_POSE)
-            | r.get_u8(at::LINK_ITEM_IN_HAND)
-            | r.get_u8(at::LINK_POSITION_MODE)
+            | r.hero().item_in_hand
+            | r.hero().item_pose
             | r.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)
             | r.get_u8(at::FLAG_IS_SPRITE_TO_PICK_UP)
-            | r.get_u8(at::LINK_STATE_BITS)
-            | r.get_u8(at::LINK_GRABBING_WALL))
+            | r.hero().carries
+            | r.hero().grabs_wall)
             == 0
 }
 
@@ -111,21 +111,22 @@ pub fn begins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &H) {
     HISTORY_X.set_pixels(r, 0, x);
     r.set_u8(
         at::FOLLOWER_LAYERBITS,
-        FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2 | r.hero().facing >> 1,
+        FLAGS[usize::from(r.hero().layer)] >> 2 | r.hero().facing >> 1,
     );
     r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
+    let hero = r.hero_mut();
+    hero.gait = 0;
     for a in [
         at::FOLLOWER_VAR2,
         at::FOLLOWER_VAR1,
         at::FOLLOWER_VAR3,
         at::FOLLOWER_VAR4,
-        at::LINK_SPEED_SETTING,
     ] {
-        r.set_u8(a, 0)
+        r.set_u8(a, 0);
     }
     if hooks.enhanced_features0() & 4 != 0 {
-        r.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-        r.set_u8(at::LINK_IS_RUNNING, 0);
+        r.hero_mut().action = 0;
+        r.hero_mut().is_running = 0;
     }
 }
 
@@ -161,7 +162,7 @@ pub fn comes_closer<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H) {
         HISTORY_X.set_pixels(r, k, x);
         r.set_u8(
             at::FOLLOWER_LAYERBITS + k,
-            FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2 | 1,
+            FLAGS[usize::from(r.hero().layer)] >> 2 | 1,
         );
     }
 }
@@ -176,15 +177,16 @@ pub fn joins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
     HISTORY_X.set_pixels(r, 0, x);
     r.set_u8(
         at::FOLLOWER_LAYERBITS,
-        FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2 | 1,
+        FLAGS[usize::from(r.hero().layer)] >> 2 | 1,
     );
     r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
+    let hero = r.hero_mut();
+    hero.gait = 0;
     for a in [
         at::FOLLOWER_VAR1,
         at::FOLLOWER_VAR2,
         at::FOLLOWER_VAR3,
         at::FOLLOWER_VAR4,
-        at::LINK_SPEED_SETTING,
         at::FOLLOWER_VAR5,
         at::FOLLOWER_DROPPED,
     ] {
@@ -215,10 +217,7 @@ pub fn waits(r: &mut Game<'_>) {
     let k = usize::from(r.get_u8(at::FOLLOWER_VAR2));
     r.set_u16(at::SAVED_FOLLOWER_Y, HISTORY_Y.pixels(r, k));
     r.set_u16(at::SAVED_FOLLOWER_X, HISTORY_X.pixels(r, k));
-    r.set_u8(
-        at::SAVED_FOLLOWER_FLOOR,
-        r.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-    );
+    r.set_u8(at::SAVED_FOLLOWER_FLOOR, r.hero().layer);
     r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.get_u8(at::PLAYER_IS_INDOORS));
     r.set_u8(at::FOLLOWER_DROPPED, 128)
 }
@@ -239,14 +238,11 @@ pub fn notes_step(r: &mut Game<'_>) {
         r.set_u8(at::FOLLOWER_Z + i, z);
         HISTORY_Y.set_pixels(r, i, r.hero().y.wrapping_sub(u16::from(z)));
         HISTORY_X.set_pixels(r, i, r.hero().x);
-        let mut l =
-            r.hero().facing >> 1 | FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2;
-        if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 4 {
+        let mut l = r.hero().facing >> 1 | FLAGS[usize::from(r.hero().layer)] >> 2;
+        if r.hero().action == 4 {
             l |= 0x20
         } else {
-            if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 19
-                && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0
-            {
+            if r.hero().action == 19 && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0 {
                 l |= 0x10
             }
             let q = r.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS);
@@ -265,11 +261,11 @@ pub fn follows(r: &mut Game<'_>) {
     let mut check_lag = false;
     let mut advance = false;
     if r.get_u8(at::FOLLOWER_VAR3) == 0 {
-        if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 19 && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0 {
+        if r.hero().action == 19 && r.get_u8(at::RELATED_TO_HOOKSHOT) != 0 {
             r.set_u8(at::FOLLOWER_VAR3, 1);
             check_lag = true;
         }
-    } else if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 19 {
+    } else if r.hero().action == 19 {
         check_lag = true;
     } else if r.get_u8(at::FOLLOWER_VAR7) != r.get_u8(at::FOLLOWER_VAR2) {
         advance = true;
@@ -351,7 +347,7 @@ pub fn step(r: &Game<'_>) -> Step {
         if r.get_u8(at::FOLLOWER_Z + priority_k) != 0 && r.get_u8(at::PLAYER_IS_INDOORS) == 0 {
             0x20
         } else if r.get_u8(at::SUBMODULE_INDEX) == 14 {
-            FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))]
+            FLAGS[usize::from(r.hero().layer)]
         } else {
             (r.get_u8(at::FOLLOWER_LAYERBITS + priority_k) & 0xc) << 2
         };

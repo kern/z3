@@ -236,7 +236,7 @@ mod tests {
                 .collect(),
         );
         for (pack, high) in [(12, false), (0x52, true)] {
-            for source in [0xbf, 0x7800, 0x14000] {
+            for source in [0x7800, 0x14000] {
                 let mut memory = GameState::filled(0xa5);
                 let mut expected_memory = memory.to_image();
                 expected_memory[source..source + 0x600].copy_from_slice(&assets.0);

@@ -295,7 +295,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     if delay == 1 {
                         does(self, k, King::Shakes(false));
                         self.king_warps(k, 13);
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                        self.game.hero_mut().is_held = 0;
                         does(self, k, King::BreaksFloor);
                         if self.game.sprite(k).animation_clock() >= 4 {
                             self.king_warps(k, 10);
@@ -312,7 +312,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                                 1
                             },
                         );
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                        self.game.hero_mut().is_held = 1;
                     }
                 } else {
                     self.move_z(k);
@@ -420,10 +420,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_main_delay(k, 0);
             return;
         }
-        if self.game.sprite(k).ignore_projectile() | self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED)
-            == 0
-            && is_here
-        {
+        if self.game.sprite(k).ignore_projectile() | self.game.hero().is_held == 0 && is_here {
             self.check_damage_to_and_from_link(k);
         }
         self.game.set_sprite_ignore_projectile(k, 0);

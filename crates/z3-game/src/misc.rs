@@ -39,7 +39,7 @@ fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::PaletteWhiteFilter);
     hooks.call(r, MiscCall::OverworldLoadGfx);
     inc8(r, at::SUBMODULE_INDEX);
-    r.set_u8(at::LINK_PLAYER_HANDLER_STATE, 20);
+    r.hero_mut().action = 20;
     r.set_u16(at::BG1_X_OFFSET, 0);
     r.set_u16(at::BG1_Y_OFFSET, 0);
     r.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
@@ -172,23 +172,23 @@ pub fn module15_mirror_warp_from_aga<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut
 pub fn triforce_room_link_approach_triforce(r: &mut Game<'_>) {
     let y = r.hero().y as u8;
     if y < 152 {
-        r.set_u8(at::LINK_ANIMATION_STEPS, 0);
-        r.set_u8(at::LINK_DIRECTION, 0);
-        r.set_u8(at::LINK_DIRECTION_LAST, 0);
-        let t = r.get_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK).wrapping_sub(1);
-        r.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, t);
+        r.hero_mut().pose_step = 0;
+        r.hero_mut().direction = 0;
+        r.hero_mut().last_direction = 0;
+        let t = r.hero().swing_delay.wrapping_sub(1);
+        r.hero_mut().swing_delay = t;
         if t == 0 {
-            r.set_u8(at::LINK_POSE_FOR_ITEM, 2);
+            r.hero_mut().receive_pose = 2;
             inc8(r, at::SUBSUBMODULE_INDEX);
         }
     } else {
         if y < 169 {
-            r.set_u8(at::LINK_SPEED_SETTING, 0x14);
+            r.hero_mut().gait = 0x14;
         }
-        r.set_u8(at::LINK_DIRECTION, 8);
-        r.set_u8(at::LINK_DIRECTION_LAST, 8);
+        r.hero_mut().direction = 8;
+        r.hero_mut().last_direction = 8;
         r.hero_mut().facing = 0;
-        r.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 64);
+        r.hero_mut().swing_delay = 64;
     }
 }
 

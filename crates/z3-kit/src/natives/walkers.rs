@@ -451,11 +451,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 < 80
             && self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) != 0x80
             && (self.game.sprite(k).z() | self.game.sprite(k).pause()) == 0
-            && self.game.sprite(k).floor() == self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL);
+            && self.game.sprite(k).floor() == self.game.hero().layer;
         if near {
             let dir = self.direction_to_face_link(k);
-            let b = self.game.get_u8(at::BUTTON_B_FRAMES);
-            let jump = if self.game.get_u8(at::LINK_IS_RUNNING) == 0 {
+            let b = self.game.hero().sword_step;
+            let jump = if self.game.hero().is_running == 0 {
                 if b >= 0x90 {
                     true
                 } else if (b.wrapping_sub(9) as i8) >= 0 {
@@ -565,7 +565,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     return;
                 } else if stands
                     && self.game.sprite(k).scratch_d() == self.direction_to_face_link(k)
-                    && self.game.sprite(k).floor() == self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL)
+                    && self.game.sprite(k).floor() == self.game.hero().layer
                 {
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.set_sprite_main_delay(k, 48);
@@ -909,9 +909,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(k).aux1_delay() == 8 {
             spits(self, k);
         }
-        if self.game.get_u8(at::BITMASK_OF_DRAGSTATE) != 0
-            || self.game.get_u8(at::BUTTONS_HELD) & 0xf == 0
-        {
+        if self.game.hero().pushes != 0 || self.game.get_u8(at::BUTTONS_HELD) & 0xf == 0 {
             self.game.set_sprite_scratch_a(k, 0);
             self.check_damage_to_and_from_link(k);
             self.check_tile_collision(k);

@@ -450,12 +450,7 @@ pub fn from_above(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kin
     sprite_set_y(game, j, game.hero().y);
     write_index(game, at::SPRITE_Z, j, 208);
     hooks.queue_sfx2_with_pan(game, j, 0x20);
-    write_index(
-        game,
-        at::SPRITE_FLOOR,
-        j,
-        game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-    );
+    write_index(game, at::SPRITE_FLOOR, j, game.hero().layer);
 }
 
 const DRIP_X: [i8; 4] = [0, 0, -48, 48];
@@ -483,12 +478,7 @@ pub fn drips(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8
         sprite_set_x(game, j, add_i8(game.hero().x, DRIP_X[direction]));
         sprite_set_y(game, j, add_i8(game.hero().y, DRIP_Y[direction]));
         write_index(game, at::SPRITE_Z, j, 192);
-        write_index(
-            game,
-            at::SPRITE_FLOOR,
-            j,
-            game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-        );
+        write_index(game, at::SPRITE_FLOOR, j, game.hero().layer);
         write_index(game, at::SPRITE_AI_STATE, j, 2);
         write_index(game, at::SPRITE_E, j, 2);
         write_index(game, at::SPRITE_C, j, 2);

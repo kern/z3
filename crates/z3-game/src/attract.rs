@@ -214,7 +214,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         if self.game.get_u8(at::BRIGHTNESS) != 15 {
             if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
                 self.inc8(at::BRIGHTNESS);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 1);
+                self.game.hero_mut().gait = 1;
             }
         } else {
             self.inc8(at::ATTRACT_VAR18);
@@ -224,7 +224,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         if self.game.get_u8(at::BRIGHTNESS) != 15 {
             if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
                 self.inc8(at::BRIGHTNESS);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 1);
+                self.game.hero_mut().gait = 1;
             }
         } else {
             self.inc8(at::ATTRACT_STATE);
@@ -234,7 +234,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         if self.game.get_u8(at::BRIGHTNESS) != 0 {
             if (self.dec8(at::LINK_SPEED_SETTING) as i8) < 0 {
                 self.dec8(at::BRIGHTNESS);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 1);
+                self.game.hero_mut().gait = 1;
             }
         } else {
             self.runtime.force_blank(self.game);
@@ -1301,10 +1301,10 @@ mod tests {
     #[test]
     fn fade_cadence_preserves_wrapping_signed_test() {
         with_attract(|a| {
-            a.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            a.game.hero_mut().gait = 0;
             a.fade_in_step();
             assert_eq!(a.game.get_u8(at::BRIGHTNESS), 1);
-            assert_eq!(a.game.get_u8(at::LINK_SPEED_SETTING), 1);
+            assert_eq!(a.game.hero().gait, 1);
             a.game.set_u8(at::BRIGHTNESS, 15);
             a.fade_in_step();
             assert_eq!(a.game.get_u8(at::ATTRACT_VAR18), 1);

@@ -166,19 +166,19 @@ fn detect_box(
 
 pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, index: usize) {
     let room = game.get_u8(at::DUNGEON_ROOM_INDEX);
-    let lower = game.get_u8(at::LINK_IS_ON_LOWER_LEVEL);
+    let lower = game.hero().layer;
     if game.get_u8(at::ANCILLA_ARR1 + index) != 0 {
         if game.get_u8(at::KIND_OF_IN_ROOM_STAIRCASE) == 0 {
             game.set_u8(at::DUNGEON_ROOM_INDEX, room.wrapping_add(0x10));
         }
-        game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, lower ^ 1);
+        game.hero_mut().layer = lower ^ 1;
     }
     let x = hooks.ancilla_x(game, index);
     let y = hooks.ancilla_y(game, index);
     let direction = usize::from(game.get_u8(at::ANCILLA_DIR + index));
     reset_state(game);
     if game.get_u8(at::DUNG_HDR_COLLISION) == 2 {
-        game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 1);
+        game.hero_mut().layer = 1;
         let x2 = x
             .wrapping_add(game.get_u16(at::FRONT_SCROLL_X))
             .wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
@@ -186,10 +186,10 @@ pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, ind
             .wrapping_add(game.get_u16(at::FRONT_SCROLL_Y))
             .wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
         hookshot_single_layer(game, hooks, x2, y2, direction);
-        game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 0);
+        game.hero_mut().layer = 0;
     }
     hookshot_single_layer(game, hooks, x, y, direction);
-    game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, lower);
+    game.hero_mut().layer = lower;
     game.set_u8(at::DUNGEON_ROOM_INDEX, room);
 }
 
@@ -224,7 +224,7 @@ pub fn hookshot_single_layer(
 pub fn nudge_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, speed: i8) {
     const YO: [i8; 4] = [8, 23, 16, 16];
     const XO: [i8; 4] = [8, 8, 0, 15];
-    let vertical = game.get_u8(at::LINK_LAST_DIRECTION_MOVED_TOWARDS) & 2 != 0;
+    let vertical = game.hero().moves_towards & 2 != 0;
     let which = if vertical {
         if (game.hero().y as u8) < 0x80 { 1 } else { 0 }
     } else if (game.hero().x as u8) < 0x80 {
@@ -313,13 +313,10 @@ pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16
             at::FORCE_MOVE_ANY_DIRECTION,
             game.get_u16(at::FORCE_MOVE_ANY_DIRECTION) & 0xff,
         );
-        let offset = (y & !7).wrapping_mul(8).wrapping_add(x & 63).wrapping_add(
-            if game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
-                0x1000
-            } else {
-                0
-            },
-        );
+        let offset = (y & !7)
+            .wrapping_mul(8)
+            .wrapping_add(x & 63)
+            .wrapping_add(if game.hero().layer != 0 { 0x1000 } else { 0 });
         let offset = usize::from(offset);
         let tile = DungeonAttributes::read(game, TileWordIndex::new(offset));
         game.set_u8(at::LINK_TILE_BELOW, tile);
@@ -420,7 +417,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
             or8(game, at::TILEDETECT_STAIR_TILE, bits as u8);
         }
         0x20 | 0xb0..=0xbd => {
-            if game.get_u8(at::PLAYER_ON_SOMARIA_PLATFORM) == 0 {
+            if game.hero().on_platform == 0 {
                 or8(game, at::TILEDETECT_PIT_TILE, bits as u8);
             }
         }
@@ -690,7 +687,7 @@ mod tests {
         game.set_u8(at::PLAYER_IS_INDOORS, 1);
         game.set_u8(at::DUNG_BG2_ATTR_TABLE, 0x08);
         game.set_u8(at::DUNG_BG2_ATTR_TABLE + 0x1000, 0x09);
-        game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 1);
+        game.hero_mut().layer = 1;
         execute(&mut game, &hooks, 0, 0, 1);
         assert_eq!(game.get_u8(at::LINK_TILE_BELOW), 0x09);
         assert_eq!(game.get_u16(at::TILEDETECT_SHALLOW_WATER), 1);

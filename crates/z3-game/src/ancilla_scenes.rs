@@ -52,9 +52,9 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             frame_support::ancilla_sfx2_near(self.game, 0x1c);
         }
         self.game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 1);
-        let animation = self.game.get_u8(at::LINK_ANIMATION_STEPS);
+        let animation = self.game.hero().pose_step;
         if (animation.wrapping_sub(6) as i8) >= 0 {
-            self.game.set_u8(at::LINK_ANIMATION_STEPS, animation - 6);
+            self.game.hero_mut().pose_step = animation - 6;
         }
         if self.timer(k) == 0 {
             self.set_timer(k, 2);
@@ -417,9 +417,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
 
     /// Exact port of `AncillaAdd_GTCutscene`.
     fn add_ganons_tower_cutscene(&mut self) -> Option<usize> {
-        if ((self.game.get_u8(at::LINK_STATE_BITS) & 0x80)
-            | self.game.get_u8(at::LINK_AUXILIARY_STATE))
-            != 0
+        if ((self.game.hero().carries & 0x80) | self.game.hero().recoil) != 0
             || self.game.get_u8(at::LINK_HAS_CRYSTALS) & 0x7f != 0x7f
             || self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x43) & 0x20 != 0
         {
@@ -449,7 +447,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             at::COLORS_CHANGED,
             self.game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
         );
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+        self.game.hero_mut().is_held = 1;
         self.set_y_fraction(k, 0);
         self.set_x_fraction(k, 0);
         self.set_step(k, 0);
@@ -966,9 +964,9 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             let x = X[j];
             if x < self.game.hero().x && x.wrapping_add(15) >= self.game.hero().x {
                 let rejected = if j == 13 {
-                    self.game.get_u8(at::LINK_IS_RUNNING) == 0
+                    self.game.hero().is_running == 0
                 } else {
-                    self.game.get_u8(at::LINK_IS_RUNNING) != 0
+                    self.game.hero().is_running != 0
                 };
                 if rejected {
                     break;
@@ -1004,7 +1002,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     );
                 }
                 let y = Y1[j];
-                self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 4);
+                self.game.hero_mut().pushes = 4;
                 self.game.set_u8(at::LINK_SOMETHING_WITH_HOOKSHOT, 1);
                 let lifted_y = y.wrapping_sub(18);
                 self.set_state_a(k, lifted_y as u8);
@@ -1054,7 +1052,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 }
             } else if self.check_link_collision(k, 2).is_some()
                 && self.game.get_u8(at::RELATED_TO_HOOKSHOT) == 0
-                && self.game.get_u8(at::LINK_AUXILIARY_STATE) == 0
+                && self.game.hero().recoil == 0
             {
                 self.clear(k);
                 self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
@@ -1102,8 +1100,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 2);
         self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
         self.game.set_u8(at::SEQUENCE_COUNTER, 0);
-        self.set_floor(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-        self.set_floor2(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+        self.set_floor(0, self.game.hero().layer);
+        self.set_floor2(0, self.game.hero().collision_layer);
         self.set_item_to_link(0, 0);
         self.set_step(0, 0);
     }
@@ -1299,7 +1297,7 @@ mod tests {
             assert_eq!(ctx.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER), 0x30);
             assert_eq!(ctx.get_x(k), 0x8f0);
             assert_eq!(ctx.get_y(k), 0x52e);
-            assert_eq!(ctx.game.get_u8(at::BITMASK_OF_DRAGSTATE), 4);
+            assert_eq!(ctx.game.hero().pushes, 4);
             assert_eq!(ctx.runtime.map_updates, 1);
         });
     }

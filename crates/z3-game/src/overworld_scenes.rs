@@ -18,7 +18,7 @@ pub enum EntranceAnimation {
 #[must_use]
 pub fn animate_entrance(game: &mut Game<'_>) -> EntranceAnimation {
     let sequence = game.get_u8(at::TRIGGER_SPECIAL_ENTRANCE);
-    game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, sequence);
+    game.hero_mut().is_held = sequence;
     game.set_u8(at::FLAG_UNK1, sequence);
     game.set_u8(at::HOLD_SCREEN_UPDATES, sequence);
     match sequence {
@@ -592,7 +592,7 @@ pub fn entrance_play_jingle(game: &mut Game<'_>) {
     game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 0);
     game.set_u8(at::SUBSUBMODULE_INDEX, 0);
     game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
-    game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+    game.hero_mut().is_held = 0;
     game.set_u8(at::FLAG_UNK1, 0);
     game.set_u16(at::BG1_X_OFFSET, 0);
     game.set_u16(at::BG1_Y_OFFSET, 0);
@@ -895,7 +895,7 @@ mod tests {
         game.set_u8(at::SEQUENCE_COUNTER, 71);
         game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, 5);
         game.set_u8(at::HOLD_SCREEN_UPDATES, 5);
-        game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 5);
+        game.hero_mut().is_held = 5;
         game.set_u8(at::FLAG_UNK1, 5);
         game.set_u16(at::BG1_X_OFFSET, 0x1234);
         animate_entrance_ganons_tower(&mut game, &data, |_| panic!());
@@ -963,10 +963,7 @@ mod tests {
         {
             game.set_u8(at::TRIGGER_SPECIAL_ENTRANCE, sequence as u8 + 1);
             assert_eq!(animate_entrance(&mut game), expected);
-            assert_eq!(
-                game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED),
-                sequence as u8 + 1
-            );
+            assert_eq!(game.hero().is_held, sequence as u8 + 1);
             assert_eq!(game.get_u8(at::FLAG_UNK1), sequence as u8 + 1);
             assert_eq!(game.get_u8(at::HOLD_SCREEN_UPDATES), sequence as u8 + 1);
         }

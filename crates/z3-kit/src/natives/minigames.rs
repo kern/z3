@@ -235,7 +235,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             4 => {
                 if (self.game.get_u8(at::SUPER_BOMB_INDICATOR_UNK2) as i8) > 0
-                    || self.game.get_u8(at::LINK_POSITION_MODE) & 1 != 0
+                    || self.game.hero().item_pose & 1 != 0
                 {
                     return;
                 }
@@ -337,7 +337,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.show_message(message);
                 self.game.set_sprite_ai_state(k, state);
                 if state != 4 {
-                    let handler = self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE);
+                    let handler = self.game.hero().action;
                     self.game.set_sprite_scratch_d(k, handler);
                     self.game.set_sprite_head_direction(k, handler);
                 }

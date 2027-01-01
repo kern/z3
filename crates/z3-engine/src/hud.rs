@@ -967,7 +967,7 @@ impl<R: HudRuntime> Hud<'_, '_, R> {
             None if self.game.limits().is_some() => capacity / 8,
             _ => i64::from(ENOUGH_HEALTH[level]),
         };
-        if self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) != 0
+        if self.game.hero().is_held != 0
             || self.game.amount(Amount::HealthRefill) != 0
             || self.game.amount(Amount::Health) >= enough
         {

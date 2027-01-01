@@ -235,23 +235,23 @@ pub fn no_timed_message<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         return;
     }
     let follower = r.get_u8(at::FOLLOWER_INDICATOR);
-    let aux = r.get_u8(at::LINK_AUXILIARY_STATE);
+    let aux = r.hero().recoil;
     let may_drop = if follower == 12 {
         aux == 0
     } else if follower == 13 {
-        !(aux == 2 || r.get_u8(at::PLAYER_NEAR_PIT_STATE) == 2)
+        !(aux == 2 || r.hero().pit_state == 2)
     } else {
         false
     };
     let input_drop = may_drop
         && r.get_u8(at::SUBMODULE_INDEX) == 0
         && aux != 1
-        && r.get_u8(at::LINK_STATE_BITS) & 0x80 == 0
+        && r.hero().carries & 0x80 == 0
         && r.get_u8(at::FOLLOWER_VAR5) == 0
         && r.get_u8(at::FOLLOWER_VAR3) == 0
         && r.get_i8(at::FOLLOWER_Z + usize::from(r.get_u8(at::FOLLOWER_VAR2))) <= 0
         && r.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0;
-    let forced_bomb_drop = follower == 13 && (aux == 2 || r.get_u8(at::PLAYER_NEAR_PIT_STATE) == 2);
+    let forced_bomb_drop = follower == 13 && (aux == 2 || r.hero().pit_state == 2);
     if input_drop || forced_bomb_drop {
         drop_follower(r, hooks);
     } else {
@@ -261,7 +261,7 @@ pub fn no_timed_message<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
 
 fn drop_follower<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if r.get_u8(at::FOLLOWER_INDICATOR) == 13 && r.get_u8(at::PLAYER_IS_INDOORS) == 0 {
-        if matches!(r.get_u8(at::LINK_PLAYER_HANDLER_STATE), 8..=10) {
+        if matches!(r.hero().action, 8..=10) {
             check_game_mode(r, hooks);
             return;
         }
@@ -319,9 +319,9 @@ pub fn drop_snapshot(r: &mut Game<'_>) {
     companion::waits(r);
 }
 pub fn old_man_unused_state(r: &mut Game<'_>) {
-    r.set_u8(at::LINK_SPEED_SETTING, 16);
-    if r.get_u8(at::LINK_IS_RUNNING) == 0 {
-        r.set_u8(at::LINK_SPEED_SETTING, 0)
+    r.hero_mut().gait = 16;
+    if r.hero().is_running == 0 {
+        r.hero_mut().gait = 0
     }
 }
 
@@ -414,7 +414,7 @@ pub fn animate_movement<H: TagalongHooks>(
             r.get_u8(at::FRAME_COUNTER) >> 2 & 4
         };
     } else if matches!(r.get_u8(at::SUBMODULE_INDEX), 8 | 14 | 16) {
-        av = if r.get_u8(at::LINK_IS_RUNNING) != 0 {
+        av = if r.hero().is_running != 0 {
             r.get_u8(at::FRAME_COUNTER) & 4
         } else {
             r.get_u8(at::FRAME_COUNTER) >> 1 & 4
@@ -422,7 +422,7 @@ pub fn animate_movement<H: TagalongHooks>(
     } else if follower == 11 {
         av = r.get_u8(at::FRAME_COUNTER) >> 1 & 4;
     } else if (matches!(follower, 12 | 13) && r.get_u8(at::FOLLOWER_DROPPED) != 0)
-        || r.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) != 0
+        || r.hero().is_held != 0
         || r.get_u8(at::SUBMODULE_INDEX) == 10
         || (r.get_u8(at::MAIN_MODULE_INDEX) == 9 && r.get_u8(at::SUBMODULE_INDEX) == 0x23)
         || (r.get_u8(at::MAIN_MODULE_INDEX) == 14 && matches!(r.get_u8(at::SUBMODULE_INDEX), 1 | 2))
@@ -431,7 +431,7 @@ pub fn animate_movement<H: TagalongHooks>(
         av = 4;
         sc = 4;
     } else {
-        av = if r.get_u8(at::LINK_IS_RUNNING) != 0 {
+        av = if r.hero().is_running != 0 {
             r.get_u8(at::FRAME_COUNTER) & 4
         } else {
             r.get_u8(at::FRAME_COUNTER) >> 1 & 4
@@ -602,10 +602,10 @@ pub fn kiki_spawn_handler_monke<H: TagalongHooks>(
         r.set_u8(at::SPRITE_D + j, dir);
         SPRITE_X.set_pixels(r, j, HISTORY_X.pixels(r, k).wrapping_add(2));
         SPRITE_Y.set_pixels(r, j, HISTORY_Y.pixels(r, k).wrapping_add(2));
-        r.set_u8(at::SPRITE_FLOOR + j, r.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+        r.set_u8(at::SPRITE_FLOOR + j, r.hero().layer);
         r.set_u8(at::SPRITE_IGNORE_PROJECTILE + j, 1);
         r.set_u8(at::SPRITE_FLOOR + j, 2);
-        r.set_u8(at::LINK_SPEED_SETTING, 0);
+        r.hero_mut().gait = 0;
     }
     j
 }
@@ -632,10 +632,7 @@ pub fn basic_mover<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         return;
     }
     handle_trigger(r, hooks);
-    if r.get_u8(at::FOLLOWER_INDICATOR) == 10
-        && r.get_u8(at::LINK_AUXILIARY_STATE) != 0
-        && r.get_u8(at::COUNTDOWN_FOR_BLINK) != 0
-    {
+    if r.get_u8(at::FOLLOWER_INDICATOR) == 10 && r.hero().recoil != 0 && r.hero().blinks_for != 0 {
         let k = next_history(r.get_u8(at::FOLLOWER_VAR2));
         kiki_spawn_handler_b(r, hooks, usize::from(k));
         r.set_u8(at::FOLLOWER_INDICATOR, 0);
@@ -669,7 +666,7 @@ pub fn not_following<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
     if r.get_u8(at::SAVED_FOLLOWER_INDOORS) != r.get_u8(at::PLAYER_IS_INDOORS) {
         return;
     }
-    if r.get_u8(at::LINK_IS_RUNNING) == 0 && !check_proximity_to_link(r) {
+    if r.hero().is_running == 0 && !check_proximity_to_link(r) {
         initialize(r, hooks);
         r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.get_u8(at::PLAYER_IS_INDOORS));
         if r.get_u8(at::FOLLOWER_INDICATOR) == 13 {
@@ -702,8 +699,8 @@ pub fn old_man<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         draw(r, hooks);
         return;
     }
-    if r.get_u8(at::LINK_SPEED_SETTING) != 4 {
-        r.set_u8(at::LINK_SPEED_SETTING, 12);
+    if r.hero().gait != 4 {
+        r.hero_mut().gait = 12;
     }
     handle_trigger(r, hooks);
     match r.get_u8(at::FOLLOWER_INDICATOR) {
@@ -719,8 +716,8 @@ pub fn old_man<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
             }
         }
         _ => {
-            let aux = r.get_u8(at::LINK_AUXILIARY_STATE);
-            let recoil = aux & 1 != 0 && r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 6;
+            let aux = r.hero().recoil;
+            let recoil = aux & 1 != 0 && r.hero().action == 6;
             if recoil && r.get_u8(at::FOLLOWER_VAR1) == r.get_u8(at::FOLLOWER_VAR2) {
                 panic!("C port asserts because the transform X value is undefined");
             }
@@ -733,10 +730,7 @@ pub fn old_man<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
                 let k = usize::from(r.get_u8(at::FOLLOWER_VAR2));
                 r.set_u16(at::SAVED_FOLLOWER_Y, HISTORY_Y.pixels(r, k));
                 r.set_u16(at::SAVED_FOLLOWER_X, HISTORY_X.pixels(r, k));
-                r.set_u8(
-                    at::SAVED_FOLLOWER_FLOOR,
-                    r.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-                );
+                r.set_u8(at::SAVED_FOLLOWER_FLOOR, r.hero().layer);
                 old_man_unused(r, hooks);
                 return;
             }
@@ -747,13 +741,10 @@ pub fn old_man<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
 }
 
 pub fn old_man_unused<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
-    r.set_u8(at::LINK_SPEED_SETTING, 16);
-    if r.get_u8(at::LINK_IS_RUNNING) == 0
-        && r.get_u8(at::LINK_AUXILIARY_STATE) == 0
-        && r.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 4
-    {
-        r.set_u8(at::LINK_SPEED_SETTING, 0);
-        if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 19 && !check_proximity_to_link(r) {
+    r.hero_mut().gait = 16;
+    if r.hero().is_running == 0 && r.hero().recoil == 0 && r.hero().action != 4 {
+        r.hero_mut().gait = 0;
+        if r.hero().action != 19 && !check_proximity_to_link(r) {
             initialize(r, hooks);
             let follower = usize::from(r.get_u8(at::FOLLOWER_INDICATOR));
             r.set_u8(at::FOLLOWER_INDICATOR, TAB5[follower]);
@@ -875,7 +866,7 @@ mod tests {
         let mut r = Game::new(&mut b);
         r.hero_mut().x = 0x1234;
         r.hero_mut().y = 0xabcd;
-        r.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 1);
+        r.hero_mut().layer = 1;
         r.hero_mut().facing = 6;
         initialize(&mut r, &Hooks::default());
         assert_eq!(HISTORY_X.pixels(&r, 0), 0x1234);
@@ -939,7 +930,7 @@ mod tests {
         HISTORY_X.set_pixels(&mut r, 7, 0x1111);
         HISTORY_Y.set_pixels(&mut r, 7, 0x2222);
         r.set_u8(at::FOLLOWER_LAYERBITS + 7, 0x23);
-        r.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 1);
+        r.hero_mut().layer = 1;
         assert_eq!(kiki_spawn_handler_monke(&mut r, &mut hooks, 7), 3);
         assert_eq!(SPRITE_X.pixels(&r, 3), 0x1113);
         assert_eq!(SPRITE_Y.pixels(&r, 3), 0x2224);
@@ -975,7 +966,7 @@ mod tests {
         let mut r = Game::new(&mut b);
         let mut hooks = Hooks::default();
         r.set_u8(at::FOLLOWER_INDICATOR, 1);
-        r.set_u8(at::LINK_PLAYER_HANDLER_STATE, 19);
+        r.hero_mut().action = 19;
         r.set_u8(at::Field::original(HOOKSHOT), 1);
         r.set_u8(at::FOLLOWER_VAR1, 0);
         r.set_u8(at::FOLLOWER_VAR2, 2);

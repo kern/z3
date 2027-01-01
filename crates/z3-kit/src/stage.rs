@@ -297,7 +297,7 @@ pub fn end_turn(game: &mut Game<'_>, beginning: &Beginning) {
             state.cue(Cue::Song(Some(beginning.song)));
         }
     }
-    let swinging = (1..9).contains(&state.get_u8(at::BUTTON_B_FRAMES));
+    let swinging = (1..9).contains(&state.hero().sword_step);
     if swinging && !state.flag(facts::SWINGING) {
         play(state, sounds::SWORD);
     }
@@ -341,17 +341,17 @@ fn show_hero(state: &mut GameState) {
     const CLOCKWISE: [bool; 4] = [true, true, false, true];
     let (x, y) = state.hero_place();
     let facing = usize::from(state.hero().facing >> 1) & 3;
-    let swims = state.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0;
+    let swims = state.hero().in_deep_water != 0;
     if let Some(hero) = &sheet::chosen().hero {
         show_posed_hero(state, hero);
         return;
     }
     let feet = hero_depth(state);
-    let hurt = state.get_u8(at::COUNTDOWN_FOR_BLINK);
+    let hurt = state.hero().blinks_for;
     if hurt & 4 != 0 {
         return;
     }
-    let walking = state.get_u8(at::LINK_DIRECTION) & 15 != 0;
+    let walking = state.hero().direction & 15 != 0;
     let step = if walking {
         [0, 1, 0, 2][(state.number(facts::TURNS) / 6 % 4) as usize]
     } else {
@@ -361,7 +361,7 @@ fn show_hero(state: &mut GameState) {
     if !swims {
         show(state, &art::SHADOW, (x + 1, y + 18), Depth::SHADOW);
     }
-    let frames = state.get_u8(at::BUTTON_B_FRAMES);
+    let frames = state.hero().sword_step;
     let sword = (1..=9).contains(&frames).then(|| {
         let turned = usize::from(frames.min(8) - 1) * 4 / 7;
         let turned = if CLOCKWISE[facing] {
@@ -678,20 +678,20 @@ pub fn tile_ahead(state: &GameState) -> Option<TilePlace> {
 
 #[must_use]
 pub fn is_swinging(state: &GameState) -> bool {
-    (1..9).contains(&state.get_u8(at::BUTTON_B_FRAMES))
+    (1..9).contains(&state.hero().sword_step)
 }
 
 /// Takes health from the hero and throws them back.
 pub fn hurt(state: &mut GameState, from: WidePlace, damage: u8) {
-    if state.get_u8(at::COUNTDOWN_FOR_BLINK) | state.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE) != 0 {
+    if state.hero().blinks_for | state.hero().untouchable != 0 {
         return;
     }
     let (across, down) = toward(from, middle(state), 24);
-    state.set_u8(at::LINK_INCAPACITATED_TIMER, 14);
+    state.hero_mut().knocked_back_for = 14;
     state.hero_mut().speed_x = (across as i8 as u8).cast_signed();
     state.hero_mut().speed_y = (down as i8 as u8).cast_signed();
-    state.set_u8(at::LINK_AUXILIARY_STATE, 1);
-    state.set_u8(at::LINK_GIVE_DAMAGE, damage);
+    state.hero_mut().recoil = 1;
+    state.hero_mut().damage = damage;
 }
 
 /// The tile that a dot is on.

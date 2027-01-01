@@ -454,10 +454,7 @@ impl<Q: QuestScenes> AncillaRuntime for NativeGameServices<'_, Q> {
         }
         game.set_u8(at::SPRITE_STATE + slot, 6);
         game.set_u8(at::SPRITE_DELAY_MAIN + slot, 31);
-        game.set_u8(
-            at::SPRITE_FLOOR + slot,
-            game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-        );
+        game.set_u8(at::SPRITE_FLOOR + slot, game.hero().layer);
         Sprite::new(game.bytes_mut(), self).sprite_place_weapon_tink(slot);
     }
 

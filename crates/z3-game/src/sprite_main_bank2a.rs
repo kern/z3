@@ -455,9 +455,9 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game.set_sprite_bump_damage(k, 0x30);
             if self.body().sprite_check_damage_to_link(k) {
                 self.game.set_sprite_state(k, 0);
-                self.game.set_u16(at::LINK_TIMER_TEMPBUNNY, 256);
+                self.game.hero_mut().bunny_for = 256;
             }
-            if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) == self.game.sprite(k).floor() {
+            if self.game.hero().layer == self.game.sprite(k).floor() {
                 self.body().sprite_apply_speed_towards_link(k, 16);
             }
             self.body().sprite_move_xy(k);
@@ -1612,7 +1612,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game.set_sprite_recoil_y(k, y ^ 255);
             self.game.hero_mut().speed_x = x.cast_signed();
             self.game.set_sprite_recoil_x(k, x ^ 255);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 4);
+            self.game.hero_mut().knocked_back_for = 4;
             self.game.set_sprite_scratch_f(k, 12);
             self.runtime.sfx2_with_pan(self.game, k, 0xb);
         }
@@ -1957,7 +1957,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     self.game.set_sprite_scratch_a(k, a);
                     if a >= 0x80 {
                         self.game.set_sprite_scratch_a(k, 255);
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                        self.game.hero_mut().is_held = 0;
                         self.game.set_sprite_state(k, 0);
                     }
                 }
@@ -2517,7 +2517,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 self.game.set_sprite_graphics(k, 0);
                 if self.body().sprite_check_damage_to_link_same_layer(k) {
                     self.runtime.link_cancel_dash(self.game);
-                    self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
+                    self.game.hero_mut().knocked_back_for = 16;
                     let (x, y) = self.runtime.project_speed_towards_link(self.game, k, 48);
                     self.game.hero_mut().speed_y = y.cast_signed();
                     self.game.hero_mut().speed_x = x.cast_signed();
@@ -3667,15 +3667,15 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     .wrapping_add(16)
                     < 16
                 && (self.game.sprite(k).ai_state() as i8) >= 0
-                && (self.game.get_u8(at::COUNTDOWN_FOR_BLINK)
-                    | self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE)
+                && (self.game.hero().blinks_for
+                    | self.game.hero().untouchable
                     | self.game.get_u8(at::SUBMODULE_INDEX)
                     | self.game.get_u8(at::FLAG_UNK1))
                     == 0
             {
-                self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
-                self.game.set_u8(at::LINK_GIVE_DAMAGE, 8);
-                self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
+                self.game.hero_mut().recoil = 1;
+                self.game.hero_mut().damage = 8;
+                self.game.hero_mut().knocked_back_for = 16;
                 self.game.hero_mut().speed_x = !self.game.hero().speed_x;
                 self.game.hero_mut().speed_y = !self.game.hero().speed_y;
             }
@@ -4079,7 +4079,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         match self.game.sprite(k).ai_state() {
             0 => {
                 if self.game.sprite(k).main_delay() == 0 {
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                     self.game.set_u16(at::DIALOGUE_MESSAGE_INDEX, 0x13d);
                     self.body().sprite_show_message_minimal();
                     self.game.set_sprite_ai_state(k, 1);
@@ -4160,7 +4160,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 self.sprite_agahnim_apply_motion_blur(k);
             }
             6 if self.game.sprite(k).aux4_delay() == 0 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 self.game.set_sprite_state(k, 0);
                 self.body().sprite_manually_set_death_flag_uw(k);
                 self.game.set_u16(

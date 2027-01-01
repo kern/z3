@@ -81,7 +81,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     ) {
         match self.game.sprite(slot).ai_state() {
             0 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 if self.game.sprite(slot).main_delay() != 0 || self.check_if_link_is_busy() {
                     return;
                 }
@@ -96,7 +96,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.hears_yes() {
                     self.show_message(says.chooses);
                     self.game.set_sprite_ai_state(slot, 2);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 } else {
                     self.show_message(says.no);
                     self.game.set_sprite_ai_state(slot, 0);
@@ -212,7 +212,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     ) {
         match self.game.sprite(k).ai_state() {
             0 => {
-                self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+                self.game.hero_mut().is_held = 0;
                 if self.game.sprite(k).main_delay() == 0
                     && !self.check_if_link_is_busy()
                     && self.show_message_on_contact(k, says.asks) & 0x100 != 0
@@ -236,7 +236,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         .set_u8(at::DIALOGUE_NUMBER + 0x1, in_tens(says.prices[i + 1]));
                     self.show_message(says.how_much);
                     self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+                    self.game.hero_mut().is_held = 1;
                 } else {
                     self.leaves_water(k, says.no);
                 }

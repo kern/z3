@@ -109,7 +109,6 @@ word_fields! {
 }
 
 byte_fields! {
-    action_state, set_action_state, set_player_action_state => at::LINK_PLAYER_HANDLER_STATE;
     bow, set_bow, set_player_bow => at::LINK_ITEM_BOW;
     boomerang, set_boomerang, set_player_boomerang => at::LINK_ITEM_BOOMERANG;
     bombs, set_bombs, set_player_bombs => at::LINK_ITEM_BOMBS;
@@ -162,8 +161,8 @@ mod tests {
             hero.set_x_high(0x12);
             (hero.fraction_y, hero.fraction_x, hero.fraction_z) = (0x78, 0x56, 0x34);
             (hero.facing, hero.step_y, hero.step_x) = (6, -2, 2);
+            hero.action = 0xff;
             let mut player = game.player_mut();
-            player.set_action_state(0xff);
             player.set_sword(4);
             player.set_shield(3);
             player.set_armor(2);

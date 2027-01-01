@@ -112,31 +112,32 @@ pub fn dungeon_map_terminal_step<Q: QuestScenes>(
 fn death_prep_faint<Q: QuestScenes>(services: &mut NativeGameServices<'_, Q>, game: &mut Game<'_>) {
     game.hero_mut().facing = 2;
     game.set_u8(at::PLAYER_UNK1, 1);
-    game.set_u8(at::LINK_VAR30D, 0);
+    game.hero_mut().item_step = 0;
     game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
     game.set_u8(at::SOME_ANIMATION_TIMER, 5);
     game.set_amount(Amount::HealthRefill, 0);
     game.set_amount(Amount::Health, 0);
     MessagingRuntime::link_reset_properties_c(services, game);
+    let hero = game.hero_mut();
+    hero.on_platform = 0;
+    hero.looks_like_bunny = 0;
+    hero.pushes = 0;
+    hero.recoil = 0;
+    hero.knocked_back_for = 0;
+    hero.damage = 0;
+    hero.is_transforming = 0;
+    hero.gait = 0;
+    hero.wants_poof = 0;
     for address in [
-        at::PLAYER_ON_SOMARIA_PLATFORM,
         at::DRAW_WATER_RIPPLES_OR_GRASS,
-        at::LINK_IS_BUNNY_MIRROR,
-        at::BITMASK_OF_DRAGSTATE,
         at::FLAG_IS_ANCILLA_TO_PICK_UP,
-        at::LINK_AUXILIARY_STATE,
-        at::LINK_INCAPACITATED_TIMER,
-        at::LINK_GIVE_DAMAGE,
-        at::LINK_IS_TRANSFORMING,
-        at::LINK_SPEED_SETTING,
-        at::LINK_NEED_FOR_POOF_FOR_TRANSFORM,
     ] {
         game.set_u8(address, 0);
     }
     if game.hero_keeps_shape() {
-        game.set_u8(at::LINK_IS_BUNNY, 0);
+        game.hero_mut().is_bunny = 0;
     }
-    game.set_u16(at::LINK_TIMER_TEMPBUNNY, 0);
+    game.hero_mut().bunny_for = 0;
     let pan = MessagingRuntime::calculate_link_sfx_pan(services, game);
     game.set_u8(at::SOUND_EFFECT_1, 0x27 | pan);
     if !(0..4).any(|i| game.get_u8(at::LINK_BOTTLE_INFO + i) == 6) {
@@ -350,7 +351,7 @@ pub fn death_step<Q: QuestScenes>(
                 game.get_u8(at::SAVED_MODULE_FOR_MENU),
             );
             game.set_u8(at::SUBMODULE_INDEX, 0);
-            game.set_u8(at::COUNTDOWN_FOR_BLINK, 144);
+            game.hero_mut().blinks_for = 144;
             game.set_u8(at::MUSIC_CONTROL, game.get_u8(at::MUSIC_UNK1_DEATH));
             game.set_u8(
                 at::SOUND_EFFECT_AMBIENT,

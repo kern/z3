@@ -4278,7 +4278,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(0x20) & !0x1ff,
             )
         } else {
-            let direction = self.game.get_u8(at::LINK_DIRECTION) & 0xf;
+            let direction = self.game.hero().direction & 0xf;
             if direction >> 1 < 2 {
                 (
                     self.game
@@ -5287,9 +5287,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_tag_trigger_chest(&mut self, slot: usize) {
-        if self.game.get_u8(at::COUNTDOWN_FOR_BLINK) == 0
-            && self.room_tag_maybe_check_shutters().is_some()
-        {
+        if self.game.hero().blinks_for == 0 && self.room_tag_maybe_check_shutters().is_some() {
             self.room_tag_operate_chest_reveal(slot);
         }
     }
@@ -5540,7 +5538,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) | (0x1000 >> slot),
         );
         self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+        self.game.hero_mut().is_held = 1;
         self.game.set_u8(at::FLAG_UNK1, 1);
     }
 
@@ -5628,7 +5626,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::SOUND_EFFECT_2, 0x1b);
         self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
         self.game.set_u8(at::DUNG_HDR_TAG + slot, 0);
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+        self.game.hero_mut().is_held = 0;
         self.game.set_u8(at::FLAG_UNK1, 0);
         self.game.set_u16(at::BG1_X_OFFSET, 0);
         self.game.set_u16(at::BG1_Y_OFFSET, 0);
@@ -5818,7 +5816,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         usize::from(
             ((self.game.hero().x.wrapping_sub(1) & 0x1f8) >> 3)
                 | ((self.game.hero().y.wrapping_add(14) & 0x1f8) << 3)
-                | if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+                | if self.game.hero().layer != 0 {
                     0x1000
                 } else {
                     0
@@ -5829,9 +5827,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     #[must_use]
     pub fn room_tag_maybe_check_shutters(&mut self) -> Option<u8> {
         self.game.set_u16(at::LAST_FLOOR_TILE, 0);
-        if self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) != 0
-            || self.game.get_u8(at::LINK_AUXILIARY_STATE) != 0
-        {
+        if self.game.hero().is_held != 0 || self.game.hero().recoil != 0 {
             return None;
         }
         let origin = self.room_tag_get_tilemap_coords();
@@ -5851,9 +5847,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     #[must_use]
     pub fn room_tag_check_for_pressed_switch(&mut self) -> Option<u8> {
         self.game.set_u16(at::LAST_FLOOR_TILE, 0);
-        if self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) != 0
-            || self.game.get_u8(at::LINK_AUXILIARY_STATE) != 0
-        {
+        if self.game.hero().is_held != 0 || self.game.hero().recoil != 0 {
             return None;
         }
         let origin = self.room_tag_get_tilemap_coords();
@@ -6048,7 +6042,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_detect_staircase(&mut self) {
         const BUGGY_LOOKUP: [i16; 8] = [7, 24, 8, 8, 0, 0, -1, 17];
-        let direction = self.game.get_u8(at::LINK_DIRECTION) & 12;
+        let direction = self.game.hero().direction & 12;
         if direction == 0 {
             return;
         }
@@ -6060,7 +6054,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let position = usize::from(
             ((y & 0x1f8) << 3)
                 | ((self.game.hero().x & 0x1f8) >> 3)
-                | if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+                | if self.game.hero().layer != 0 {
                     0x1000
                 } else {
                     0
@@ -6076,7 +6070,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if staircase & 0xf8 != 0x30 {
             return;
         }
-        if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0 {
+        if self.game.hero().carries & 0x80 != 0 {
             self.game.hero_mut().y = self.game.get_u16(at::LINK_Y_COORD_PREV);
             return;
         }
@@ -6108,23 +6102,18 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         );
         self.game.set_u8(
             at::STAIR_ARRIVAL_PLANE,
-            if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0
-                || self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR) != 0
-            {
+            if self.game.hero().layer != 0 || self.game.hero().collision_layer != 0 {
                 2
             } else {
                 0
             },
         );
         self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-        self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 0);
-        self.game.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 0);
-        self.game.set_u8(at::BUTTON_MASK_B_Y, 0);
-        self.game.set_u8(at::BUTTON_B_FRAMES, 0);
-        self.game.set_u8(
-            at::LINK_CANT_CHANGE_DIRECTION,
-            self.game.get_u8(at::LINK_CANT_CHANGE_DIRECTION) & !1,
-        );
+        self.game.hero_mut().pushes = 0;
+        self.game.hero_mut().swing_delay = 0;
+        self.game.hero_mut().tool_buttons = 0;
+        self.game.hero_mut().sword_step = 0;
+        self.game.hero_mut().keeps_facing &= !1;
         match attribute {
             0x26 => {
                 self.game.set_u8(at::SUBMODULE_INDEX, 6);
@@ -6140,7 +6129,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             0x38 | 0x39 => {
                 self.game
                     .set_u8(at::SUBMODULE_INDEX, if attribute == 0x38 { 18 } else { 19 });
-                self.game.set_u8(at::LINK_TIMER_PUSH_GET_TIRED, 7);
+                self.game.hero_mut().push_delay = 7;
             }
             _ => {
                 self.used_for_straight_inter_room_staircase();
@@ -6632,7 +6621,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_clear_away_exploding_wall(&mut self) {
-        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 6);
+        self.game.hero_mut().is_held = 6;
         self.game.set_u8(at::FLAG_UNK1, 6);
         if self.game.get_u8(at::BLASTWALL_VAR5) != 6 {
             return;
@@ -6683,7 +6672,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.set_u16(at::DUNG_UNK_BLAST_WALLS_2, 0);
             self.game.set_u16(at::DUNG_UNK_BLAST_WALLS_3, 0);
             self.dungeon_flag_room_data_quadrants();
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+            self.game.hero_mut().is_held = 0;
             self.game.set_u8(at::FLAG_UNK1, 0);
         }
         self.game.set_u8(at::PENDING_TILE_EDITS, 3);
@@ -6776,11 +6765,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .sprite_load_graphics_properties_light_world_only(&mut self.game);
             self.hooks
                 .ancilla_terminate_select_interactives(&mut self.game, 0);
-            self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
-            self.game.set_u8(at::BUTTON_B_FRAMES, 0);
-            self.game.set_u8(at::BUTTON_MASK_B_Y, 0);
-            self.game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 0);
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
+            self.game.hero_mut().untouchable = 0;
+            self.game.hero_mut().sword_step = 0;
+            self.game.hero_mut().tool_buttons = 0;
+            self.game.hero_mut().holds_sword_up = 0;
+            self.game.hero_mut().is_held = 1;
             self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 8);
             self.game.set_u8(at::MAIN_MODULE_INDEX, 21);
             self.game.set_u8(at::SUBMODULE_INDEX, 0);
@@ -7034,7 +7023,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let position = usize::from(
             ((self.game.hero().y.wrapping_add(12) & 0x1f8) << 3)
                 | ((self.game.hero().x.wrapping_add(8) & 0x1f8) >> 3)
-                | if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+                | if self.game.hero().layer != 0 {
                     0x1000
                 } else {
                     0
@@ -7074,7 +7063,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         };
         let place = self.game.hero_mut().place_mut(transition & 2 == 0);
         *place = *place & 0xff00 | u16::from(value as u8);
-        self.game.set_u8(at::LINK_VISIBILITY_STATUS, 0);
+        self.game.hero_mut().hidden = 0;
     }
 
     pub fn dungeon_transition_move_link_out_door(&mut self) -> bool {
@@ -7335,12 +7324,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
             }
         }
-        if self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) == 0 {
+        if self.game.hero().is_held == 0 {
             let direction = usize::from(self.game.hero().facing >> 1);
             let mut position =
                 (self.game.hero().y.wrapping_add_signed(Y_OFFSETS[direction]) & 0x1f8) << 3;
             position |= (self.game.hero().x.wrapping_add_signed(X_OFFSETS[direction]) & 0x1f8) >> 3;
-            if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+            if self.game.hero().layer != 0 {
                 position |= 0x1000;
             }
             let mut attribute = self.collision_attribute(TileWordIndex::new(usize::from(position)));
@@ -7355,9 +7344,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     let door_type =
                         self.game.get_u16(at::DOOR_TYPE_AND_SLOT + door * 2) as u8 & 0xfe;
                     if door_type == 0x28 {
-                        if self.game.get_u8(at::LINK_IS_RUNNING) != 0
-                            && self.game.get_u8(at::LINK_DASH_CTR) < 63
-                        {
+                        if self.game.hero().is_running != 0 && self.game.hero().dash_count < 63 {
                             self.game.set_u16(at::DUNG_CUR_DOOR_POS, position);
                             let debris = self.hooks.ancilla_add_door_debris(&mut self.game);
                             if debris >= 0 {
@@ -7442,9 +7429,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 return;
             }
         }
-        if self.game.get_u8(at::BUTTON_MASK_B_Y) & 0x80 == 0
-            || self.game.get_u8(at::BUTTON_B_FRAMES) != 4
-        {
+        if self.game.hero().tool_buttons & 0x80 == 0 || self.game.hero().sword_step != 4 {
             return;
         }
         let mut position = (self
@@ -7850,7 +7835,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.hooks.initialize_tilesets(&mut self.game);
         self.game.set_u8(at::PALETTE_SP6R_INDOORS, 10);
         self.hooks.dungeon_load_palettes(&mut self.game);
-        if self.game.get_u8(at::LINK_IS_BUNNY) | self.game.get_u8(at::LINK_IS_BUNNY_MIRROR) != 0 {
+        if self.game.hero().is_bunny | self.game.hero().looks_like_bunny != 0 {
             self.hooks.load_gear_palettes_bunny(&mut self.game);
         }
         self.game.set_u16(
@@ -7893,9 +7878,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
         self.game.set_u8(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
         self.game.set_u16(at::OVERWORLD_PALETTE_AUX_OR_MAIN, 0);
-        self.game.set_u8(at::LINK_SPEED_MODIFIER, 0);
-        self.game.set_u8(at::BUTTON_MASK_B_Y, 0);
-        self.game.set_u8(at::BUTTON_B_FRAMES, 0);
+        self.game.hero_mut().gait_change = 0;
+        self.game.hero_mut().tool_buttons = 0;
+        self.game.hero_mut().sword_step = 0;
         self.dungeon_reset_torch_background_and_player();
         self.link_check_bunny_status();
         self.reset_then_cache_room_entry_properties();
@@ -8097,7 +8082,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_00_player_control(&mut self) {
         if self.game.get_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE)
-            | self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED)
+            | self.game.hero().is_held
             | self.game.get_u8(at::FLAG_BLOCK_LINK_MENU)
             == 0
         {
@@ -8207,16 +8192,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn dungeon_reset_torch_background_and_player_inner(&mut self) {
         self.hooks
             .ancilla_terminate_select_interactives(&mut self.game, 0);
-        if self.game.get_u8(at::LINK_IS_RUNNING) != 0 && !self.hooks.turn_while_dashing_enabled() {
-            self.game.set_u8(at::LINK_AUXILIARY_STATE, 0);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
+        if self.game.hero().is_running != 0 && !self.hooks.turn_while_dashing_enabled() {
+            self.game.hero_mut().recoil = 0;
+            self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().speed_z = -1;
             self.game.set_u8(at::DUNG_LINE_PTRS_ROW0 + 0x8, 0xff);
-            self.game.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 0);
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            self.game.hero_mut().swing_delay = 0;
+            self.game.hero_mut().gait = 0;
             self.game.set_swim_mode_low(SwimAxis::Vertical, 0);
-            self.game.set_u8(at::LINK_IS_RUNNING, 0);
-            self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
+            self.game.hero_mut().is_running = 0;
+            self.game.hero_mut().action = 0;
         }
     }
 
@@ -8419,16 +8404,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             if timer != 0 {
                 self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
                 if timer == 0x10 {
-                    self.game.set_u8(at::LINK_SPEED_MODIFIER, 2);
+                    self.game.hero_mut().gait_change = 2;
                 }
-                self.game.set_u8(
-                    at::LINK_DIRECTION,
+                self.game.hero_mut().direction =
                     if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
                         4
                     } else {
                         8
-                    },
-                );
+                    };
                 self.hooks.link_handle_velocity(&mut self.game);
                 self.dungeon_handle_camera();
             } else {
@@ -8630,12 +8613,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_0e_13_set_room_and_layer_and_cache(&mut self) {
         let plane = usize::from(self.game.get_u8(at::CUR_STAIRCASE_PLANE));
-        self.game.set_u8(
-            at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-            TELEPORT_PIT_LEVEL1[plane] as u8,
-        );
-        self.game
-            .set_u8(at::LINK_IS_ON_LOWER_LEVEL, TELEPORT_PIT_LEVEL2[plane] as u8);
+        self.game.hero_mut().collision_layer = TELEPORT_PIT_LEVEL1[plane] as u8;
+        self.game.hero_mut().layer = TELEPORT_PIT_LEVEL2[plane] as u8;
         self.game.set_u8(
             at::VISIBLE_LAYERS,
             self.game.get_u8(at::VISIBLE_LAYERS) | 0x10,
@@ -8659,7 +8638,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         ) {
             self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
         }
-        let old_layer = self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL);
+        let old_layer = self.game.hero().layer;
         let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
         self.game.hero_mut().y =
             self.game
@@ -8667,10 +8646,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .y
                 .wrapping_add(if descending { 48 } else { 0xffd0 });
         let plane = usize::from(self.game.get_u8(at::CUR_STAIRCASE_PLANE));
-        self.game
-            .set_u8(at::LINK_IS_ON_LOWER_LEVEL, TELEPORT_PIT_LEVEL2[plane] as u8);
+        self.game.hero_mut().layer = TELEPORT_PIT_LEVEL2[plane] as u8;
         self.spiral_stairs_make_nearby_walls_high_priority_exiting();
-        self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, old_layer);
+        self.game.hero_mut().layer = old_layer;
         self.game.hero_mut().y =
             self.game
                 .hero()
@@ -8718,7 +8696,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.set_u8(at::VISIBLE_LAYERS, main);
         self.game.set_u8(at::BLEND_LAYERS, sub);
-        self.game.set_u8(at::LINK_SPEED_MODIFIER, 1);
+        self.game.hero_mut().gait_change = 1;
         if self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
             self.game.set_u8(
                 at::DUNG_CUR_FLOOR,
@@ -8741,10 +8719,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_08_00_init_stairs(&mut self) {
         self.game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 0);
-        let (timer, sound) = if self.game.get_u8(at::LINK_DIRECTION) & 8 != 0 {
-            self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR, 0);
+        let (timer, sound) = if self.game.hero().direction & 8 != 0 {
+            self.game.hero_mut().collision_layer = 0;
             if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
-                self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 0);
+                self.game.hero_mut().layer = 0;
             }
             (0x38, 23)
         } else {
@@ -8752,7 +8730,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         };
         self.game.set_u8(at::STAIRCASE_VAR1, timer);
         self.game.set_u8(at::SOUND_EFFECT_1, sound);
-        self.game.set_u8(at::LINK_SPEED_MODIFIER, 1);
+        self.game.hero_mut().gait_change = 1;
         self.game.set_u8(
             at::SUBSUBMODULE_INDEX,
             self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
@@ -8763,10 +8741,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::STAIRCASE_VAR1) != 0 {
             return;
         }
-        if self.game.get_u8(at::LINK_DIRECTION) & 4 != 0 {
-            self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR, 1);
+        if self.game.hero().direction & 4 != 0 {
+            self.game.hero_mut().collision_layer = 1;
             if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
-                self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 1);
+                self.game.hero_mut().layer = 1;
             }
         }
         self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
@@ -8776,16 +8754,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_10_00_init_stairs(&mut self) {
-        let (timer, sound) = if self.game.get_u8(at::LINK_DIRECTION) & 4 != 0 {
-            self.game.set_u8(
-                at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-                self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR) ^ 1,
-            );
+        let (timer, sound) = if self.game.hero().direction & 4 != 0 {
+            self.game.hero_mut().collision_layer ^= 1;
             if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
-                self.game.set_u8(
-                    at::LINK_IS_ON_LOWER_LEVEL,
-                    self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) ^ 1,
-                );
+                self.game.hero_mut().layer ^= 1;
             }
             (0x38, 23)
         } else {
@@ -8793,7 +8765,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         };
         self.game.set_u8(at::STAIRCASE_VAR1, timer);
         self.game.set_u8(at::SOUND_EFFECT_1, sound);
-        self.game.set_u8(at::LINK_SPEED_MODIFIER, 1);
+        self.game.hero_mut().gait_change = 1;
         self.game.set_u8(
             at::SUBSUBMODULE_INDEX,
             self.game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
@@ -8804,16 +8776,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::STAIRCASE_VAR1) != 0 {
             return;
         }
-        if self.game.get_u8(at::LINK_DIRECTION) & 8 != 0 {
-            self.game.set_u8(
-                at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-                self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR) ^ 1,
-            );
+        if self.game.hero().direction & 8 != 0 {
+            self.game.hero_mut().collision_layer ^= 1;
             if self.game.get_u16(at::KIND_OF_IN_ROOM_STAIRCASE) as u8 != 2 {
-                self.game.set_u8(
-                    at::LINK_IS_ON_LOWER_LEVEL,
-                    self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) ^ 1,
-                );
+                self.game.hero_mut().layer ^= 1;
             }
         }
         self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
@@ -8827,7 +8793,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if timer != 0 {
             self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
             if timer == 20 {
-                self.game.set_u8(at::LINK_SPEED_MODIFIER, 2);
+                self.game.hero_mut().gait_change = 2;
             }
             self.hooks.link_handle_velocity(&mut self.game);
             self.hooks.apply_links_movement_to_camera(&mut self.game);
@@ -8847,7 +8813,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if timer != 0 {
             self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
             if timer == 20 {
-                self.game.set_u8(at::LINK_SPEED_MODIFIER, 2);
+                self.game.hero_mut().gait_change = 2;
             }
             self.hooks.link_handle_velocity(&mut self.game);
             self.hooks.apply_links_movement_to_camera(&mut self.game);
@@ -8871,7 +8837,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.set_u8(at::VISIBLE_LAYERS, main);
         self.game.set_u8(at::BLEND_LAYERS, sub);
-        self.game.set_u8(at::LINK_SPEED_MODIFIER, 1);
+        self.game.hero_mut().gait_change = 1;
         let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
         self.game.set_u8(
             at::DUNG_CUR_FLOOR,
@@ -8889,18 +8855,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         } else {
             32
         };
-        if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+        if self.game.hero().layer != 0 {
             self.game.hero_mut().y = self.game.hero().y.wrapping_add(direction_adjust);
             changed_layer = true;
         }
         let plane = usize::from(self.game.get_u8(at::CUR_STAIRCASE_PLANE));
-        self.game.set_u8(
-            at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-            TELEPORT_PIT_LEVEL1[plane] as u8,
-        );
-        self.game
-            .set_u8(at::LINK_IS_ON_LOWER_LEVEL, TELEPORT_PIT_LEVEL2[plane] as u8);
-        if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+        self.game.hero_mut().collision_layer = TELEPORT_PIT_LEVEL1[plane] as u8;
+        self.game.hero_mut().layer = TELEPORT_PIT_LEVEL2[plane] as u8;
+        if self.game.hero().layer != 0 {
             self.game.hero_mut().y = self.game.hero().y.wrapping_add(direction_adjust);
             changed_layer = true;
         }
@@ -9247,7 +9209,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .set_u8(at::STAIRCASE_VAR1, staircase.wrapping_sub(1));
         } else {
             self.game.set_u8(at::FOLLOWER_VAR5, 12);
-            self.game.set_u8(at::LINK_VISIBILITY_STATUS, 12);
+            self.game.hero_mut().hidden = 12;
         }
     }
 
@@ -9283,14 +9245,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn module07_0e_00_init_priority_and_screens(&mut self) {
         self.spiral_stairs_make_nearby_walls_high_priority_entering();
-        if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+        if self.game.hero().layer != 0 {
             self.game.set_u8(
                 at::VISIBLE_LAYERS,
                 self.game.get_u8(at::VISIBLE_LAYERS) & 0xf,
             );
             self.game
                 .set_u8(at::BLEND_LAYERS, self.game.get_u8(at::BLEND_LAYERS) | 0x10);
-            self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 3);
+            self.game.hero_mut().layer = 3;
         }
         self.game.set_u8(
             at::SUBSUBMODULE_INDEX,
@@ -9399,14 +9361,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     fn finish_room_edge_plane_change(&mut self) {
         if self.game.get_u8(at::ROOM_TRANSITIONING_FLAGS) & 1 != 0 {
-            self.game.set_u8(
-                at::LINK_IS_ON_LOWER_LEVEL,
-                self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) ^ 1,
-            );
-            self.game.set_u8(
-                at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-                self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-            );
+            self.game.hero_mut().layer ^= 1;
+            self.game.hero_mut().collision_layer = self.game.hero().layer;
         }
         if self.game.get_u8(at::ROOM_TRANSITIONING_FLAGS) & 2 != 0 {
             self.game.set_u16(
@@ -9656,10 +9612,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn dungeon_handle_edge_transition_movement(&mut self, direction: u8) {
         let mask = [3u8, 3, 12, 12][usize::from(direction)];
-        self.game.set_u8(
-            at::LINK_DIRECTION,
-            self.game.get_u8(at::LINK_DIRECTION) & mask,
-        );
+        self.game.hero_mut().direction &= mask;
         match direction {
             0 => self.dungeon_start_inter_room_trans_right(),
             1 => self.dungeon_start_inter_room_trans_left(),
@@ -9711,7 +9664,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn handle_edge_transition_adjust_camera_boundaries(&mut self, transition: u8) {
         self.game
             .set_u8(at::OVERWORLD_SCREEN_TRANSITION, transition);
-        let direction = self.game.get_u8(at::LINK_DIRECTION);
+        let direction = self.game.hero().direction;
         if direction & 3 != 0 {
             let mut index = if direction & 1 != 0 { 0 } else { 2 };
             if self.game.get_u8(at::LINK_QUADRANT_X) != 0 {
@@ -9909,7 +9862,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_11_0a_scroll_camera(&mut self) {
-        self.game.set_u8(at::LINK_VISIBILITY_STATUS, 12);
+        self.game.hero_mut().hidden = 12;
         self.game.set_u8(at::FOLLOWER_VAR5, 12);
         let mut direction = usize::from(self.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION));
         let value = self
@@ -9928,7 +9881,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 .hero()
                 .y
                 .wrapping_add(STAIRCASE_TAB5[direction] as u16);
-            self.game.set_u8(at::LINK_VISIBILITY_STATUS, 0);
+            self.game.hero_mut().hidden = 0;
             self.game.set_u8(at::FOLLOWER_VAR5, 0);
             self.game.set_u8(
                 at::SUBSUBMODULE_INDEX,
@@ -9992,9 +9945,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn module07_11_00_prep_and_reset(&mut self) {
-        if self.game.get_u8(at::LINK_IS_RUNNING) != 0 {
-            self.game.set_u8(at::LINK_IS_RUNNING, 0);
-            self.game.set_u8(at::LINK_SPEED_SETTING, 2);
+        if self.game.hero().is_running != 0 {
+            self.game.hero_mut().is_running = 0;
+            self.game.hero_mut().gait = 2;
         }
         self.game.set_u8(
             at::SOUND_EFFECT_1,
@@ -10028,16 +9981,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if timer != 0 {
             self.game.set_u8(at::STAIRCASE_VAR1, timer.wrapping_sub(1));
             if timer == 16 {
-                self.game.set_u8(at::LINK_SPEED_MODIFIER, 2);
+                self.game.hero_mut().gait_change = 2;
             }
-            self.game.set_u8(
-                at::LINK_DIRECTION,
-                if self.game.get_u8(at::SUBMODULE_INDEX) == 18 {
-                    8
-                } else {
-                    4
-                },
-            );
+            self.game.hero_mut().direction = if self.game.get_u8(at::SUBMODULE_INDEX) == 18 {
+                8
+            } else {
+                4
+            };
             self.hooks.link_handle_velocity(&mut self.game);
         }
         self.hooks
@@ -10417,14 +10367,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     .get_u16(at::DUNG_REPLACEMENT_TILE_STATE + object * 2)
                     .wrapping_add(1),
             );
-            self.game.set_u8(
-                at::LINK_CANT_CHANGE_DIRECTION,
-                self.game.get_u8(at::LINK_CANT_CHANGE_DIRECTION) & !4,
-            );
-            self.game.set_u8(
-                at::BITMASK_OF_DRAGSTATE,
-                self.game.get_u8(at::BITMASK_OF_DRAGSTATE) & !4,
-            );
+            self.game.hero_mut().keeps_facing &= !4;
+            self.game.hero_mut().pushes &= !4;
         }
         let x = u16::from(self.game.get_u8(at::PUSHEDBLOCKS_X_LO + index * 2))
             | (u16::from(self.game.get_u8(at::PUSHEDBLOCKS_X_HI + index * 2)) << 8);
@@ -10464,7 +10408,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             (self.game.hero().x >> 8) as u8,
         );
         let mut direction = 3usize;
-        let mut mask = self.game.get_u8(at::LINK_DIRECTION) & 0xf;
+        let mut mask = self.game.hero().direction & 0xf;
         while mask & 1 == 0 {
             mask >>= 1;
             if direction == 0 {
@@ -10489,25 +10433,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .place(down)
             .wrapping_add(PUSH_BLOCK_E[direction]);
         let r10 = (if direction < 2 { y } else { x }).wrapping_add(PUSH_BLOCK_F[direction]);
-        self.game.set_u8(
-            at::BITMASK_OF_DRAGSTATE,
-            self.game.get_u8(at::BITMASK_OF_DRAGSTATE) & !4,
-        );
+        self.game.hero_mut().pushes &= !4;
         if (r0 >= r4 && r0 < r6) || (r2 >= r4 && r2 < r6) {
             if self.game.hero().facing == self.game.get_u8(at::PUSHEDBLOCK_FACING + index * 2) {
-                self.game.set_u8(
-                    at::BITMASK_OF_DRAGSTATE,
-                    self.game.get_u8(at::BITMASK_OF_DRAGSTATE)
-                        | if self
-                            .game
-                            .get_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + index)
-                            != 0
-                        {
-                            4
-                        } else {
-                            1
-                        },
-                );
+                self.game.hero_mut().pushes = self.game.hero().pushes
+                    | if self
+                        .game
+                        .get_u8(at::INDEX_OF_CHANGABLE_DUNGEON_OBJS + index)
+                        != 0
+                    {
+                        4
+                    } else {
+                        1
+                    };
             }
             let difference = r8.wrapping_sub(r10);
             let collides = if direction & 1 != 0 {
@@ -10564,7 +10502,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let position = usize::from(
             (y << 3)
                 | (x >> 3)
-                | if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+                | if self.game.hero().layer != 0 {
                     0x1000
                 } else {
                     0
@@ -10699,7 +10637,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let position = usize::from(
             ((y & 0x1f8) << 3)
                 | ((x & 0x1f8) >> 3)
-                | if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+                | if self.game.hero().layer != 0 {
                     0x1000
                 } else {
                     0
@@ -10754,10 +10692,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn handle_item_tile_action_dungeon(&mut self, x: u16, y: u16) -> u8 {
-        let hammer = self.game.get_u8(at::LINK_ITEM_IN_HAND) & 2 != 0;
+        let hammer = self.game.hero().item_in_hand & 2 != 0;
         if !hammer
             && (!self.hooks.break_pots_with_sword_enabled()
-                || self.game.get_u8(at::BUTTON_B_FRAMES) == 0
+                || self.game.hero().sword_step == 0
                 || self.game.get_u8(at::LINK_SWORD_TYPE) == 1)
         {
             return 0;
@@ -10765,7 +10703,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let position = usize::from(
             (y & 0x1f8).wrapping_mul(8)
                 + x
-                + if self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) != 0 {
+                + if self.game.hero().layer != 0 {
                     0x1000
                 } else {
                     0
@@ -10901,15 +10839,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.set_u8(at::ANCILLA_TYPE + index, 0);
             }
         }
-        if self.game.get_u8(at::LINK_ANIMATION_STEPS) >= 5 {
-            self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
+        if self.game.hero().pose_step >= 5 {
+            self.game.hero_mut().pose_step = 0;
         }
         self.game.hero_mut().fraction_x = 0;
         self.game.hero_mut().fraction_y = 0;
         self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
-        self.game.set_u8(at::LINK_TIMER_PUSH_GET_TIRED, 28);
+        self.game.hero_mut().push_delay = 28;
         self.game.set_u8(at::COUNTDOWN_TIMER_FOR_STAIRCASES, 32);
-        self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 1);
+        self.game.hero_mut().untouchable = 1;
         let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
         self.hooks
             .ancilla_sfx2_near(&mut self.game, if descending { 0x18 } else { 0x16 });
@@ -10928,7 +10866,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         const X: [i16; 4] = [-28, -28, 24, 24];
         const Y: [i16; 4] = [16, -10, -10, -32];
 
-        self.game.set_u8(at::LINK_VISIBILITY_STATUS, 0);
+        self.game.hero_mut().hidden = 0;
         self.game.set_u8(at::FOLLOWER_VAR5, 0);
         let plane = self.game.get_u8(at::CUR_STAIRCASE_PLANE);
         let shape = self.game.get_u8(at::STAIR_ARRIVAL_PLANE);
@@ -10943,7 +10881,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
         if self.game.get_u8(at::VISIBLE_LAYERS) & 0x10 != 0 {
             if plane == 2 {
-                self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 3);
+                self.game.hero_mut().layer = 3;
                 self.game.set_u8(
                     at::VISIBLE_LAYERS,
                     self.game.get_u8(at::VISIBLE_LAYERS) & 0x0f,
@@ -10974,26 +10912,23 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if self.game.get_u8(at::SOME_ANIMATION_TIMER_STEPS) != 0 {
             return;
         }
-        self.game.set_u8(at::LINK_GIVE_DAMAGE, 0);
-        self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
-        self.game.set_u8(at::LINK_AUXILIARY_STATE, 0);
+        self.game.hero_mut().damage = 0;
+        self.game.hero_mut().knocked_back_for = 0;
+        self.game.hero_mut().recoil = 0;
 
         let descending = self.game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0;
         self.game.hero_mut().speed_y = -2;
-        let timer = self
-            .game
-            .get_u8(at::LINK_TIMER_PUSH_GET_TIRED)
-            .wrapping_sub(1);
-        self.game.set_u8(at::LINK_TIMER_PUSH_GET_TIRED, timer);
+        let timer = self.game.hero().push_delay.wrapping_sub(1);
+        self.game.hero_mut().push_delay = timer;
         if timer & 0x80 != 0 {
-            self.game.set_u8(at::LINK_TIMER_PUSH_GET_TIRED, 0);
+            self.game.hero_mut().push_delay = 0;
             self.game.hero_mut().speed_x = if descending { -2 } else { 2 };
             self.game.hero_mut().speed_y = if descending { 0 } else { -2 };
         }
         self.hooks.link_move_position(&mut self.game);
         self.hooks
             .link_handle_moving_animation_start_with_dash(&mut self.game);
-        if self.game.get_u8(at::LINK_TIMER_PUSH_GET_TIRED) == 0 {
+        if self.game.hero().push_delay == 0 {
             let countdown = self
                 .game
                 .get_u8(at::COUNTDOWN_TIMER_FOR_STAIRCASES)
@@ -11030,10 +10965,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn spiral_stairs_find_landing_spot(&mut self) {
-        self.game.set_u8(at::LINK_GIVE_DAMAGE, 0);
-        self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
-        self.game.set_u8(at::LINK_AUXILIARY_STATE, 0);
-        self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+        self.game.hero_mut().damage = 0;
+        self.game.hero_mut().knocked_back_for = 0;
+        self.game.hero_mut().recoil = 0;
+        self.game.hero_mut().untouchable = 0;
         self.game.set_u16(at::LINK_X_COORD_PREV, self.game.hero().x);
         self.game.set_u16(at::LINK_Y_COORD_PREV, self.game.hero().y);
         let countdown = self
@@ -11087,15 +11022,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn link_check_bunny_status(&mut self) {
-        if self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 2 {
-            let state = if self.game.get_u8(at::LINK_IS_BUNNY_MIRROR) == 0 {
+        if self.game.hero().action == 2 {
+            let state = if self.game.hero().looks_like_bunny == 0 {
                 0
             } else if self.game.hero_keeps_shape() {
                 28
             } else {
                 23
             };
-            self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, state);
+            self.game.hero_mut().action = state;
         }
     }
 
@@ -11163,17 +11098,17 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let palace = self.game.get_u16(at::CUR_PALACE_INDEX_X2) as u8;
         take_keys(&mut self.game, palace);
         self.hooks.hud_rebuild(&mut self.game);
-        self.game.set_u8(at::LINK_THIS_CONTROLS_SPRITE_CEL, 4);
-        self.game.set_u8(at::PLAYER_NEAR_PIT_STATE, 3);
-        self.game.set_u8(at::LINK_VISIBILITY_STATUS, 12);
-        self.game.set_u8(at::LINK_SPEED_MODIFIER, 16);
+        self.game.hero_mut().fall_step = 4;
+        self.game.hero_mut().pit_state = 3;
+        self.game.hero_mut().hidden = 12;
+        self.game.hero_mut().gait_change = 16;
         let relative_y = self
             .game
             .hero()
             .y
             .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)) as u8;
-        self.game.set_u8(at::LINK_STATE_BITS, 0);
-        self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
+        self.game.hero_mut().carries = 0;
+        self.game.hero_mut().lift_state = 0;
         self.game.set_u8(at::SOME_ANIMATION_TIMER, 0);
         self.game.set_u16(
             at::DUNGEON_ROOM_INDEX_PREV,
@@ -11198,10 +11133,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::PALETTE_SP6R_INDOORS, 10);
         self.hooks.dungeon_load_palettes(&mut self.game);
         self.hooks.hud_restore_torch_background(&mut self.game);
-        self.game.set_u8(at::BUTTON_MASK_B_Y, 0);
-        self.game.set_u8(at::BUTTON_B_FRAMES, 0);
+        self.game.hero_mut().tool_buttons = 0;
+        self.game.hero_mut().sword_step = 0;
         self.dungeon_reset_torch_background_and_player();
-        if self.game.get_u8(at::LINK_IS_BUNNY_MIRROR) != 0 {
+        if self.game.hero().looks_like_bunny != 0 {
             self.hooks.load_gear_palettes_bunny(&mut self.game);
         }
         self.game.set_u8(at::RASTER_EFFECTS, 0x80);
@@ -11393,12 +11328,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.set_u8(at::CUR_PALACE_INDEX_X2, entrance.palace);
         self.game
             .set_u8(at::IS_STANDING_IN_DOORWAY, entrance.doorway_orientation);
-        self.game
-            .set_u8(at::LINK_IS_ON_LOWER_LEVEL, entrance.starting_bg >> 4);
-        self.game.set_u8(
-            at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-            entrance.starting_bg & 0xf,
-        );
+        self.game.hero_mut().layer = entrance.starting_bg >> 4;
+        self.game.hero_mut().collision_layer = entrance.starting_bg & 0xf;
         self.game
             .set_u8(at::QUADRANT_FULLSIZE_X, entrance.quadrant1 >> 4);
         self.game
@@ -11427,8 +11358,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         }
         self.game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
         self.game.set_u8(at::PLAYER_CEL_X_OFFSET, 0x80);
-        self.game.set_u8(at::LINK_DIRECTION_MASK_A, 0xf);
-        self.game.set_u8(at::LINK_DIRECTION_MASK_B, 0xf);
+        self.game.hero_mut().open_ways_a = 0xf;
+        self.game.hero_mut().open_ways_b = 0xf;
         self.game.hero_mut().set_z_low(0xff);
         self.game.hero_mut().speed_z = -1;
         let movable = self.hooks.dungeon_movable_init_data().to_vec();
@@ -12274,7 +12205,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u8(at::LINK_DIRECTION, 1);
+        dungeon.game.hero_mut().direction = 1;
         dungeon.game.set_u8(at::LINK_QUADRANT_X, 1);
         dungeon.handle_edge_transition_adjust_camera_boundaries(2);
         assert_eq!(dungeon.game.get_u8(at::OVERWORLD_SCREEN_TRANSITION), 2);
@@ -12286,7 +12217,7 @@ mod tests {
             (383, 385)
         );
 
-        dungeon.game.set_u8(at::LINK_DIRECTION, 8);
+        dungeon.game.hero_mut().direction = 8;
         dungeon.game.set_u8(at::LINK_QUADRANT_Y, 0);
         dungeon.handle_edge_transition_adjust_camera_boundaries(3);
         assert_eq!(

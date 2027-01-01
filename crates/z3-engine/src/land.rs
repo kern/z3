@@ -640,6 +640,17 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
         return;
     }
     let place = visit.arrival.place;
+    let hero = game.hero_mut();
+    hero.tool_buttons = 0;
+    hero.sword_step = 0;
+    hero.keeps_facing = 0;
+    hero.gait = 0;
+    hero.gait_change = 0;
+    hero.layer = 0;
+    hero.collision_layer = 0;
+    hero.hidden = 0;
+    hero.is_held = 0;
+    hero.untouchable = 0;
     for flag in [
         at::PLAYER_IS_INDOORS,
         at::HDR_DUNGEON_DARK_WITH_LANTERN,
@@ -654,17 +665,7 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
         at::DUNG_WANT_LIGHTS_OUT,
         at::DUNG_HDR_COLLISION,
         at::IS_STANDING_IN_DOORWAY,
-        at::BUTTON_MASK_B_Y,
-        at::BUTTON_B_FRAMES,
-        at::LINK_CANT_CHANGE_DIRECTION,
-        at::LINK_SPEED_SETTING,
-        at::LINK_SPEED_MODIFIER,
-        at::LINK_IS_ON_LOWER_LEVEL,
-        at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-        at::LINK_VISIBILITY_STATUS,
         at::DRAW_WATER_RIPPLES_OR_GRASS,
-        at::FLAG_IS_LINK_IMMOBILIZED,
-        at::LINK_DISABLE_SPRITE_DAMAGE,
         at::DEATH_VAR4,
         at::DEATH_VAR5,
     ] {
@@ -1020,7 +1021,7 @@ fn keep_missing_inhabitants(game: &mut Game<'_>) {
 fn remember_firm_ground(game: &mut Game<'_>) {
     const FEET: [(i64, i64); 4] = [(1, 9), (14, 9), (1, 22), (14, 22)];
     if game.get_u8(at::SUBMODULE_INDEX) != 0
-        || game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 0
+        || game.hero().action != 0
         || game.get_u8(at::MAIN_MODULE_INDEX) != 9
     {
         return;

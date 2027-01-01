@@ -572,8 +572,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn add_ancilla(&mut self, kind: u8, limit: u8) -> Option<usize> {
         let k = self.alloc_init(kind, limit)?;
         self.set_kind(k, kind);
-        self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-        self.set_floor2(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+        self.set_floor(k, self.game.hero().layer);
+        self.set_floor2(k, self.game.hero().collision_layer);
         self.set_y_velocity(k, 0);
         self.set_x_velocity(k, 0);
         self.set_object_priority(k, 0);
@@ -1106,9 +1106,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr3(k, 1);
         self.set_y_velocity(k, 0);
         self.set_x_velocity(k, 0);
-        let step = if self.game.get_u8(at::LINK_ITEM_IN_HAND) != 0 {
+        let step = if self.game.hero().item_in_hand != 0 {
             usize::from(self.game.hero().facing >> 1) + 2
-        } else if self.game.get_u8(at::LINK_POSITION_MODE) != 0 {
+        } else if self.game.hero().item_pose != 0 {
             usize::from(u8::from(self.game.hero().facing != 4))
         } else {
             usize::from(kind)
@@ -1155,8 +1155,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
         };
         self.set_kind(k, kind);
-        self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-        self.set_floor2(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+        self.set_floor(k, self.game.hero().layer);
+        self.set_floor2(k, self.game.hero().collision_layer);
         self.set_y_velocity(k, 0);
         self.set_x_velocity(k, 0);
         self.set_object_priority(k, 0);
@@ -1210,7 +1210,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             .rev()
             .find(|&slot| matches!(self.kind(slot), 0 | 0x3c))?;
         self.set_kind(k, 13);
-        self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+        self.set_floor(k, self.game.hero().layer);
         self.set_timer(k, 6);
         Some(k)
     }
@@ -1284,20 +1284,20 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_kind(k, 0x3c);
         self.set_item_to_link(k, 0);
         self.set_timer(k, 4);
-        self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+        self.set_floor(k, self.game.hero().layer);
         let direction = usize::from(self.game.hero().facing >> 1);
         let mut x = 0_i8;
         let mut y = 0_i8;
         let y_mask = A[direction];
         if y_mask == 0 {
-            y = (self.game.get_u8(at::LINK_SPIN_ATTACK_STEP_COUNTER) >> 2) as i8;
+            y = (self.game.hero().spin_step >> 2) as i8;
             if direction == 0 {
                 y = y.wrapping_neg();
             }
         }
         let x_mask = B[direction];
         if x_mask == 0 {
-            x = (self.game.get_u8(at::LINK_SPIN_ATTACK_STEP_COUNTER) >> 2) as i8;
+            x = (self.game.hero().spin_step >> 2) as i8;
             if direction == 2 {
                 x = x.wrapping_neg();
             }
@@ -1441,7 +1441,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let mut offset = INPUT.iter().position(|&value| value == input).unwrap_or(0);
         self.set_arr1(k, ARR1[offset]);
         self.set_arr23(k, (offset * 2) as u8);
-        if self.game.get_u8(at::BUTTON_B_FRAMES) >= 9 {
+        if self.game.hero().sword_step >= 9 {
             self.set_aux_timer(k, self.aux_timer(k).wrapping_add(1));
         } else if speed_index != 0 || joy & 0x0f == 0 {
             offset = usize::from(self.game.hero().facing >> 1);
@@ -1522,12 +1522,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if (health == self.game.amount(Amount::MaxHealth) || health == 0x38)
             && self.game.get_u8(at::IS_DOING_HEART_ANIMATION) == 0
         {
-            if self.game.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0 {
-                self.game.set_u8(at::LINK_SOME_DIRECTION_BITS, 4);
-                self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 4);
-            } else if self.game.get_u8(at::LINK_IS_BUNNY) != 0 {
-                self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 23);
-                self.game.set_u8(at::LINK_IS_BUNNY_MIRROR, 1);
+            if self.game.hero().in_deep_water != 0 {
+                self.game.hero_mut().carried_direction = 4;
+                self.game.hero_mut().action = 4;
+            } else if self.game.hero().is_bunny != 0 {
+                self.game.hero_mut().action = 23;
+                self.game.hero_mut().looks_like_bunny = 1;
                 let features = u32::from_le_bytes(
                     self.game
                         .bytes_at(at::ENHANCED_FEATURES, 4)
@@ -1538,14 +1538,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.runtime.load_gear_palettes_bunny(self.game);
                 }
             } else {
-                self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
+                self.game.hero_mut().action = 0;
             }
-            self.game.set_u8(at::LINK_AUXILIARY_STATE, 0);
+            self.game.hero_mut().recoil = 0;
             self.game.set_u8(at::PLAYER_UNK1, 0);
-            self.game.set_u8(at::LINK_VAR30D, 0);
+            self.game.hero_mut().item_step = 0;
             self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
             self.game.hero_mut().set_z_low(0);
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
+            self.game.hero_mut().knocked_back_for = 0;
             for k in 0..5 {
                 self.clear(k);
             }
@@ -1800,12 +1800,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     pub fn add_bunny_poof(&mut self, kind: u8, limit: u8) -> Option<usize> {
         let k = self.add_ancilla(kind, limit)?;
-        self.game.set_u8(at::LINK_VISIBILITY_STATUS, 0x0c);
+        self.game.hero_mut().hidden = 0x0c;
         self.set_step(k, 0);
         self.game.set_u8(
             at::SOUND_EFFECT_1,
             frame_support::calculate_sfx_pan(self.game, self.game.hero().x)
-                | if self.game.get_u8(at::LINK_IS_BUNNY_MIRROR) == 0 {
+                | if self.game.hero().looks_like_bunny == 0 {
                     0x14
                 } else {
                     0x15
@@ -1820,13 +1820,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn add_cape_poof(&mut self, kind: u8, limit: u8) -> Option<usize> {
         let k = self.add_ancilla(kind, limit)?;
         self.set_step(k, 1);
-        self.game.set_u8(at::LINK_IS_TRANSFORMING, 1);
-        self.game.set_u8(
-            at::LINK_CANT_CHANGE_DIRECTION,
-            self.game.get_u8(at::LINK_CANT_CHANGE_DIRECTION) | 1,
-        );
-        self.game.set_u8(at::LINK_DIRECTION, 0);
-        self.game.set_u8(at::LINK_DIRECTION_LAST, 0);
+        self.game.hero_mut().is_transforming = 1;
+        self.game.hero_mut().keeps_facing |= 1;
+        self.game.hero_mut().direction = 0;
+        self.game.hero_mut().last_direction = 0;
         self.set_item_to_link(k, 0);
         self.set_aux_timer(k, 7);
         self.set_xy(k, self.game.hero().x, self.game.hero().y.wrapping_add(4));
@@ -1834,7 +1831,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn add_bush_poof(&mut self, x: u16, y: u16) -> Option<usize> {
-        if self.game.get_u8(at::LINK_ITEM_IN_HAND) & 0x40 == 0 {
+        if self.game.hero().item_in_hand & 0x40 == 0 {
             return None;
         }
         let k = self.add_ancilla(0x3f, 4)?;
@@ -2032,18 +2029,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return None;
         }
         let k = self.add_ancilla(kind, limit)?;
-        self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-        self.game.set_u8(at::LINK_SPEED_SETTING, 0);
-        self.game.set_u8(
-            at::BUTTON_MASK_B_Y,
-            self.game.get_u8(at::BUTTON_MASK_B_Y) & !0x81,
-        );
-        self.game.set_u8(at::BUTTON_B_FRAMES, 0);
-        self.game.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 0);
-        self.game.set_u8(
-            at::LINK_CANT_CHANGE_DIRECTION,
-            self.game.get_u8(at::LINK_CANT_CHANGE_DIRECTION) & !1,
-        );
+        self.game.hero_mut().action = 0;
+        self.game.hero_mut().gait = 0;
+        self.game.hero_mut().tool_buttons &= !0x81;
+        self.game.hero_mut().sword_step = 0;
+        self.game.hero_mut().swing_delay = 0;
+        self.game.hero_mut().keeps_facing &= !1;
         self.set_state_l(k, 1);
         let features = u32::from_le_bytes(
             self.game
@@ -2159,8 +2150,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_x_velocity(k, X_VEL2[direction] as u8);
                 self.set_y_velocity(k, Y_VEL2[direction] as u8);
             }
-            self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-            self.set_floor2(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+            self.set_floor(k, self.game.hero().layer);
+            self.set_floor2(k, self.game.hero().collision_layer);
         } else if kind == 1 {
             self.set_kind(k, 4);
             self.set_timer(k, 7);
@@ -2240,10 +2231,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         );
         self.set_item_to_link(k, 0);
         self.set_aux_timer(k, 2);
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
-            && self.game.get_u8(at::LINK_IS_IN_DEEP_WATER) == 0
-        {
-            self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 0);
+        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 && self.game.hero().in_deep_water == 0 {
+            self.game.hero_mut().layer = 0;
         }
         self.set_xy(
             k,
@@ -2277,15 +2266,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         self.set_item_to_link(0, 0);
         self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
-        self.game.set_u8(at::LINK_STATE_BITS, 0);
-        self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+        self.game.hero_mut().carries = 0;
+        self.game.hero_mut().keeps_facing = 0;
         self.set_state_k(0, 0);
-        self.set_floor(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-        self.game.set_u8(
-            at::ANCILLA_FLOOR + 0x1,
-            self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL),
-        );
-        self.set_floor2(0, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+        self.set_floor(0, self.game.hero().layer);
+        self.game
+            .set_u8(at::ANCILLA_FLOOR + 0x1, self.game.hero().layer);
+        self.set_floor2(0, self.game.hero().collision_layer);
         self.game.set_u8(at::BLASTWALL_VAR1, 0);
         self.game.set_u8(at::BLASTWALL_VAR6 + 0x1, 0);
         self.game.set_u8(at::BLASTWALL_VAR5 + 0x1, 0);
@@ -2345,12 +2332,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 selected = i as u8;
             } else if self.kind(i) == 0x2c {
                 self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
-                if self.game.get_u8(at::BITMASK_OF_DRAGSTATE) & 0x80 != 0 {
-                    self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 0);
-                    self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+                if self.game.hero().pushes & 0x80 != 0 {
+                    self.game.hero_mut().pushes = 0;
+                    self.game.hero_mut().gait = 0;
                 }
             }
-            if (self.game.get_u8(at::LINK_STATE_BITS) as i8) < 0 {
+            if (self.game.hero().carries as i8) < 0 {
                 if i + 1 != usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
                     self.clear(i);
                 }
@@ -2361,9 +2348,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.clear(i);
             }
         }
-        if self.game.get_u8(at::LINK_POSITION_MODE) & 0x10 != 0 {
-            self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
-            self.game.set_u8(at::LINK_POSITION_MODE, 0);
+        if self.game.hero().item_pose & 0x10 != 0 {
+            self.game.hero_mut().knocked_back_for = 0;
+            self.game.hero_mut().item_pose = 0;
         }
         for address in [
             at::FLUTE_COUNTDOWN,
@@ -2371,26 +2358,17 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             at::ARROW_MARK,
             at::FLAG_FOR_BOOMERANG_IN_PLACE,
             at::IS_ARCHER_OR_SHOVEL_GAME,
-            at::LINK_DISABLE_SPRITE_DAMAGE,
             at::FLUTE_BIRD_INDOORS,
-            at::LINK_ELECTROCUTE_ON_TOUCH,
         ] {
             self.write(address, 0);
         }
-        if self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 19 {
-            self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-            self.game.set_u8(
-                at::BUTTON_MASK_B_Y,
-                self.game.get_u8(at::BUTTON_MASK_B_Y) & !0x40,
-            );
-            self.game.set_u8(
-                at::LINK_CANT_CHANGE_DIRECTION,
-                self.game.get_u8(at::LINK_CANT_CHANGE_DIRECTION) & !1,
-            );
-            self.game.set_u8(
-                at::LINK_POSITION_MODE,
-                self.game.get_u8(at::LINK_POSITION_MODE) & !4,
-            );
+        self.game.hero_mut().untouchable = 0;
+        self.game.hero_mut().electrocuted = 0;
+        if self.game.hero().action == 19 {
+            self.game.hero_mut().action = 0;
+            self.game.hero_mut().tool_buttons &= !0x40;
+            self.game.hero_mut().keeps_facing &= !1;
+            self.game.hero_mut().item_pose &= !4;
             self.game.set_u8(at::RELATED_TO_HOOKSHOT, 0);
         }
         selected
@@ -2431,9 +2409,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.add_exploding_somaria_block(j);
             self.clear(k);
             self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
-            if self.game.get_u8(at::LINK_SPEED_SETTING) == 0x12 {
-                self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 0);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            if self.game.hero().gait == 0x12 {
+                self.game.hero_mut().pushes = 0;
+                self.game.hero_mut().gait = 0;
             }
             return Some(k);
         }
@@ -2529,7 +2507,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_x_velocity(j, X_VEL[direction] as u8);
                 self.set_y_velocity(j, Y_VEL[direction] as u8);
                 self.set_floor(j, self.floor(k));
-                self.set_floor2(j, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+                self.set_floor2(j, self.game.hero().collision_layer);
             }
         }
         self.game.set_u8(at::TMP_COUNTER, 0xff);
@@ -3107,7 +3085,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         };
         self.set_kind(k, 60);
-        self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+        self.set_floor(k, self.game.hero().layer);
         self.set_item_to_link(k, 0);
         self.set_timer(k, 4);
         let random = frame_support::get_random_number(self.game);
@@ -3152,17 +3130,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn boomerang_terminate(&mut self, k: usize) {
         self.clear(k);
         self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 0);
-        if self.game.get_u8(at::LINK_ITEM_IN_HAND) & 0x80 != 0 {
-            self.game.set_u8(at::LINK_ITEM_IN_HAND, 0);
-            self.game.set_u8(
-                at::BUTTON_MASK_B_Y,
-                self.game.get_u8(at::BUTTON_MASK_B_Y) & !0x40,
-            );
-            if self.game.get_u8(at::BUTTON_MASK_B_Y) & 0x80 == 0 {
-                self.game.set_u8(
-                    at::LINK_CANT_CHANGE_DIRECTION,
-                    self.game.get_u8(at::LINK_CANT_CHANGE_DIRECTION) & !1,
-                );
+        if self.game.hero().item_in_hand & 0x80 != 0 {
+            self.game.hero_mut().item_in_hand = 0;
+            self.game.hero_mut().tool_buttons &= !0x40;
+            if self.game.hero().tool_buttons & 0x80 == 0 {
+                self.game.hero_mut().keeps_facing &= !1;
             }
         }
     }
@@ -3183,7 +3155,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const XY: [i8; 8] = [2, -2, 2, 2, -2, 2, -2, -2];
         let (x0, y0) = self.prep_cel_coord(k);
         if self.item_to_link(k) != 0 {
-            let floor = self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL);
+            let floor = self.game.hero().layer;
             self.set_floor(k, floor);
             self.game.set_u16(
                 at::CEL_PRIORITY_VALUE,
@@ -3233,18 +3205,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.sfx2_pan(k, 9);
         }
         if self.aux_timer(k) == 0 {
-            if self.game.get_u8(at::BUTTON_B_FRAMES) < 9
-                && self.game.get_u8(at::PLAYER_HANDLER_TIMER) == 0
-            {
+            if self.game.hero().sword_step < 9 && self.game.hero().action_step == 0 {
                 let features = u32::from_le_bytes(
                     self.game
                         .bytes_at(at::ENHANCED_FEATURES, 4)
                         .try_into()
                         .unwrap(),
                 );
-                if self.game.get_u8(at::LINK_IS_BUNNY_MIRROR) != 0
-                    || self.game.get_u8(at::LINK_AUXILIARY_STATE) != 0
-                    || (self.game.get_u8(at::LINK_ITEM_IN_HAND) == 0 && features & 4096 != 0)
+                if self.game.hero().looks_like_bunny != 0
+                    || self.game.hero().recoil != 0
+                    || (self.game.hero().item_in_hand == 0 && features & 4096 != 0)
                 {
                     self.boomerang_terminate(k);
                     return;
@@ -3451,7 +3421,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_kind(k, 0x3c);
         self.set_item_to_link(k, 0);
         self.set_timer(k, 4);
-        self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+        self.set_floor(k, self.game.hero().layer);
         let random = frame_support::get_random_number(self.game);
         let direction = usize::from(self.direction(source) & 3);
         self.set_xy(
@@ -3931,15 +3901,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_item_to_link(k, frame);
             if frame == 3 {
                 self.clear(k);
-                self.game.set_u8(at::LINK_IS_TRANSFORMING, 0);
-                self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+                self.game.hero_mut().is_transforming = 0;
+                self.game.hero_mut().keeps_facing = 0;
                 if self.step(k) == 0 {
-                    self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
-                    self.game.set_u8(at::LINK_VISIBILITY_STATUS, 0);
+                    self.game.hero_mut().pose_step = 0;
+                    self.game.hero_mut().hidden = 0;
                     let bunny =
                         u8::from(self.game.get_u16(at::OVERWORLD_SCREEN_INDEX) as u8 & 0x40 != 0);
-                    self.game.set_u8(at::LINK_IS_BUNNY, bunny);
-                    self.game.set_u8(at::LINK_IS_BUNNY_MIRROR, bunny);
+                    self.game.hero_mut().is_bunny = bunny;
+                    self.game.hero_mut().looks_like_bunny = bunny;
                     if bunny != 0 {
                         self.runtime.load_gear_palettes_bunny(self.game);
                     } else {
@@ -4592,7 +4562,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.item_to_link(k) == 0 {
             return;
         }
-        let mut pose = self.game.get_u8(at::PLAYER_HANDLER_TIMER);
+        let mut pose = self.game.hero().action_step;
         if pose == 2 {
             let value = self.arr3(k).wrapping_sub(1);
             if (value as i8) < 0 {
@@ -4641,12 +4611,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let mut flags = 2;
         if self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
             if self.game.get_u8(at::CURRENT_ITEM_Y) != 13 {
-                self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+                self.game.hero_mut().untouchable = 0;
                 self.clear(k);
-                self.game.set_u8(at::LINK_GIVE_DAMAGE, 0);
+                self.game.hero_mut().damage = 0;
                 return;
             }
-            self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 1);
+            self.game.hero_mut().untouchable = 1;
             let timer = self.aux_timer(k).wrapping_sub(1);
             self.set_aux_timer(k, timer);
             if timer == 0 {
@@ -4655,9 +4625,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 let remaining = self.game.magic_after(cost);
                 let Some(remaining) = remaining.filter(|_| self.game.amount(Amount::Magic) != 0)
                 else {
-                    self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+                    self.game.hero_mut().untouchable = 0;
                     self.clear(k);
-                    self.game.set_u8(at::LINK_GIVE_DAMAGE, 0);
+                    self.game.hero_mut().damage = 0;
                     return;
                 };
                 let magic_timer = self.state_g(k).wrapping_sub(1);
@@ -4667,9 +4637,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.game.set_amount(Amount::Magic, remaining);
                 }
                 if self.game.get_u8(at::BUTTONS_PRESSED) & 0x40 != 0 {
-                    self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+                    self.game.hero_mut().untouchable = 0;
                     self.clear(k);
-                    self.game.set_u8(at::LINK_GIVE_DAMAGE, 0);
+                    self.game.hero_mut().damage = 0;
                     return;
                 }
             }
@@ -4789,14 +4759,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 if (x as i16) >= 0 && x >= self.game.hero().x {
                     if self.step(k) != 0 {
                         self.set_step(k, 0);
-                        self.game.set_u8(at::LINK_VISIBILITY_STATUS, 0);
+                        self.game.hero_mut().hidden = 0;
                         self.game.set_u8(at::FOLLOWER_VAR5, 0);
-                        self.game.set_u8(at::LINK_POSE_FOR_ITEM, 0);
+                        self.game.hero_mut().receive_pose = 0;
                         self.set_y_velocity(k, 0);
-                        self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
-                        self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+                        self.game.hero_mut().is_held = 0;
+                        self.game.hero_mut().untouchable = 0;
                         self.game.set_u8(at::FLUTE_BIRD_INDOORS, 0);
-                        self.game.set_u8(at::COUNTDOWN_FOR_BLINK, 144);
+                        self.game.hero_mut().blinks_for = 144;
                         let follower = self.game.get_u8(at::FOLLOWER_INDICATOR);
                         let waits = self.game.quest().follower_waits_when_dropped(follower);
                         if !waits || self.game.get_u8(at::FOLLOWER_DROPPED) == 0 {
@@ -4811,14 +4781,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             {
                 let indoors = self.game.get_u8(at::PLAYER_IS_INDOORS) != 0;
                 let blocked_outdoors = !indoors
-                    && (matches!(self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE), 8..=10)
-                        || self.game.get_u8(at::PLAYER_NEAR_PIT_STATE) == 2
-                        || (self.game.get_u8(at::LINK_POSE_FOR_ITEM)
+                    && (matches!(self.game.hero().action, 8..=10)
+                        || self.game.hero().pit_state == 2
+                        || (self.game.hero().receive_pose
                             | self.game.get_u8(at::RELATED_TO_HOOKSHOT)
-                            | self.game.get_u8(at::LINK_FORCE_HOLD_SWORD_UP)
-                            | self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE))
+                            | self.game.hero().holds_sword_up
+                            | self.game.hero().untouchable)
                             != 0
-                        || self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0);
+                        || self.game.hero().carries & 0x80 != 0);
                 if !blocked_outdoors {
                     if !indoors {
                         for slot in (0..=4).rev() {
@@ -4832,25 +4802,25 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                             self.game.set_u8(at::FOLLOWER_VAR5, 0);
                         }
                     }
-                    self.game.set_u8(at::LINK_STATE_BITS, 0);
-                    self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
+                    self.game.hero_mut().carries = 0;
+                    self.game.hero_mut().lift_state = 0;
                     self.game.set_u16(at::BG1_X_OFFSET, 0);
                     self.game.set_u16(at::BG1_Y_OFFSET, 0);
                     self.runtime.link_reset_properties_a(self.game);
-                    self.game.set_u8(at::LINK_IS_IN_DEEP_WATER, 0);
+                    self.game.hero_mut().in_deep_water = 0;
                     self.game.set_u8(at::LINK_NEED_FOR_PULLFORRUPEES_SPRITE, 0);
-                    self.game.set_u8(at::LINK_VISIBILITY_STATUS, 12);
-                    self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-                    self.game.set_u8(at::LINK_POSE_FOR_ITEM, 1);
-                    self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 1);
-                    self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 1);
+                    self.game.hero_mut().hidden = 12;
+                    self.game.hero_mut().action = 0;
+                    self.game.hero_mut().receive_pose = 1;
+                    self.game.hero_mut().is_held = 1;
+                    self.game.hero_mut().untouchable = 1;
                     self.game.set_u8(at::FOLLOWER_VAR5, 1);
                     self.set_step(k, 2);
                     self.game.set_u8(
                         at::FLAG_UNK1,
                         self.game.get_u8(at::FLAG_UNK1).wrapping_add(1),
                     );
-                    self.game.set_u8(at::LINK_GIVE_DAMAGE, 0);
+                    self.game.hero_mut().damage = 0;
                     if indoors {
                         self.game.set_u8(
                             at::FLUTE_BIRD_INDOORS,
@@ -4942,17 +4912,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.game.set_u8(at::SOUND_EFFECT_AMBIENT, after.ambience);
                 self.game.set_u8(at::MUSIC_CONTROL, after.song);
             }
-            self.game.set_u8(
-                at::LINK_PLAYER_HANDLER_STATE,
-                if self.game.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0 {
-                    4
-                } else {
-                    0
-                },
-            );
+            self.game.hero_mut().action = if self.game.hero().in_deep_water != 0 {
+                4
+            } else {
+                0
+            };
             self.game.set_u8(at::LINK_RECEIVEITEM_INDEX, 0);
-            self.game.set_u8(at::LINK_POSE_FOR_ITEM, 0);
-            self.game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+            self.game.hero_mut().receive_pose = 0;
+            self.game.hero_mut().untouchable = 0;
             self.item_receipt_add_rupees(k);
         }
         self.game.set_u8(at::ITEM_RECEIPT_METHOD, 0);
@@ -4971,7 +4938,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 frame_support::ancilla_sfx3_near(self.game, 0x0d);
             }
         } else if item == 0x3e {
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+            self.game.hero_mut().is_held = 0;
             if self.game.amount(Amount::MaxHealth) != self.game.health_limit() {
                 self.game.add_amount(Amount::MaxHealth, 8);
                 self.game.add_amount(Amount::HealthRefill, 8);
@@ -4990,7 +4957,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.runtime.prepare_dungeon_exit_from_boss_fight(self.game);
         }
         if self.step(k) != 2 {
-            self.game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+            self.game.hero_mut().is_held = 0;
         }
     }
 
@@ -5016,7 +4983,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             Finish(bool),
         }
         let mut flow = Flow::Draw;
-        if self.game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED) != 2 {
+        if self.game.hero().is_held != 2 {
             let submodule = self.game.get_u8(at::SUBMODULE_INDEX);
             if submodule != 0 && !matches!(submodule, 43 | 9) {
                 if submodule == 2 {
@@ -5145,13 +5112,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if self.height(k) < 24
                 && self.check_link_collision(k, 2).is_some()
                 && self.game.get_u8(at::RELATED_TO_HOOKSHOT) == 0
-                && self.game.get_u8(at::LINK_AUXILIARY_STATE) == 0
+                && self.game.hero().recoil == 0
             {
                 self.clear(k);
-                if matches!(self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE), 25 | 26) {
+                if matches!(self.game.hero().action, 25 | 26) {
                     self.game.set_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE, 0);
-                    self.game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 0);
-                    self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
+                    self.game.hero_mut().holds_sword_up = 0;
+                    self.game.hero_mut().action = 0;
                 }
                 self.game.set_u8(at::ITEM_RECEIPT_METHOD, 3);
                 self.runtime.receive_item(self.game, item);
@@ -5267,7 +5234,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             for sprite in (0..16).rev() {
                 if self.game.get_u8(at::SPRITE_TYPE + sprite) == props::PLATFORM {
                     self.game.set_u8(at::SPRITE_STATE + sprite, 0);
-                    self.game.set_u8(at::PLAYER_ON_SOMARIA_PLATFORM, 0);
+                    self.game.hero_mut().on_platform = 0;
                 }
             }
             self.game.leave_group(group);
@@ -5294,9 +5261,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     fn somaria_block_fizzle_away(&mut self, k: usize) {
-        if self.game.get_u8(at::LINK_SPEED_SETTING) == 18 {
-            self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 0);
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+        if self.game.hero().gait == 18 {
+            self.game.hero_mut().pushes = 0;
+            self.game.hero_mut().gait = 0;
         }
         self.game.set_u8(at::DUNG_FLAG_SOMARIA_BLOCK_SWITCH, 0);
         self.set_kind(k, 0x2d);
@@ -5308,10 +5275,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_state_r(k, 0);
         if usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1 {
             self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
-            self.game.set_u8(
-                at::LINK_STATE_BITS,
-                self.game.get_u8(at::LINK_STATE_BITS) & 0x80,
-            );
+            self.game.hero_mut().carries &= 0x80;
         }
         self.somaria_block_fizz(k);
     }
@@ -5324,7 +5288,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         ];
         let picked = usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1;
         if picked
-            && self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0
+            && self.game.hero().carries & 0x80 != 0
             && self.state_k(k) != 3
             && self.game.hero().facing == 0
         {
@@ -5339,7 +5303,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             );
         } else if self.game.get_u8(at::SORT_SPRITES_SETTING) != 0
             && self.floor(k) != 0
-            && (self.state_l(k) != 0 || picked && self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0)
+            && (self.state_l(k) != 0 || picked && self.game.hero().carries & 0x80 != 0)
         {
             cel::CelPointers::for_cursor(cel::CelCursor::from_byte_offset(0xd0))
                 .publish_entry_first(self.game);
@@ -5369,8 +5333,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.clear(k);
             if picked {
                 self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
-                if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0 {
-                    self.game.set_u8(at::LINK_STATE_BITS, 0);
+                if self.game.hero().carries & 0x80 != 0 {
+                    self.game.hero_mut().carries = 0;
                 }
             }
         }
@@ -5400,7 +5364,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
                 if self.state_k(k) == 0
-                    && self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0
+                    && self.game.hero().carries & 0x80 == 0
                     && matches!(self.height(k), 0 | 0xff)
                 {
                     if self.game.get_u8(at::DUNG_UNK6) != 0 {
@@ -5449,10 +5413,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.set_state_t(k, 1);
         }
-        if collision
-            && (self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0
-                || self.game.get_u8(at::LINK_PICKING_THROW_STATE) != 0)
-        {
+        if collision && (self.game.hero().carries & 0x80 == 0 || self.game.hero().lift_state != 0) {
             if old_priority == 0 && self.arr4(k) == 0 && self.height(k) != 0 {
                 self.set_arr4(k, 1);
                 let y_speed = if self.direction(k) == 1 { 16 } else { 4 };
@@ -5481,9 +5442,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     self.set_state_l(k, 2);
                 }
             }
-        } else if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0
-            && matches!(self.height(k), 0 | 0xff)
-        {
+        } else if self.game.hero().carries & 0x80 == 0 && matches!(self.height(k), 0 | 0xff) {
             self.set_direction(k, 16);
             let priority = self.object_priority(k);
             self.check_tile_collision(k);
@@ -5536,14 +5495,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             } else if attribute == 0x20
                 || attribute & 0xf0 == 0xb0 && !matches!(attribute, 0xb6 | 0xbc)
             {
-                if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0 {
+                if self.game.hero().carries & 0x80 == 0 {
                     if picked {
                         self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
                     }
                     if self.timer(k) == 0 {
-                        if self.game.get_u8(at::LINK_SPEED_SETTING) == 18 {
-                            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
-                            self.game.set_u8(at::BITMASK_OF_DRAGSTATE, 0);
+                        if self.game.hero().gait == 18 {
+                            self.game.hero_mut().gait = 0;
+                            self.game.hero_mut().pushes = 0;
                         }
                         self.clear(k);
                         return;
@@ -5573,7 +5532,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
         }
         old_priority |= self.object_priority(k);
-        if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0 {
+        if self.game.hero().carries & 0x80 == 0 {
             let timer = self.state_s(k).wrapping_sub(1);
             self.set_state_s(k, timer);
             if timer == 0 {
@@ -5608,7 +5567,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let y = self.get_y(k) & !7 | 4;
         let floor = self.floor(k);
         if let Some(sprite) = self.runtime.spawn_sprite_dynamically(self.game, k, 0xed) {
-            self.game.set_u8(at::PLAYER_ON_SOMARIA_PLATFORM, 0);
+            self.game.hero_mut().on_platform = 0;
             let [x_lo, x_hi] = x.to_le_bytes();
             let [y_lo, y_hi] = y.to_le_bytes();
             self.game.set_u8(at::SPRITE_X_LO + sprite, x_lo);
@@ -5682,21 +5641,18 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         }
         self.bomb_check_sprite_damage(k);
-        if self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE) != 0 {
+        if self.game.hero().untouchable != 0 {
             if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
-                && self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0
+                && self.game.hero().carries & 0x80 != 0
             {
-                self.game.set_u8(
-                    at::LINK_STATE_BITS,
-                    self.game.get_u8(at::LINK_STATE_BITS) & !0x80,
-                );
-                self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+                self.game.hero_mut().carries &= !0x80;
+                self.game.hero_mut().keeps_facing = 0;
             }
             return;
         }
-        if self.game.get_u8(at::LINK_AUXILIARY_STATE) != 0
-            || self.game.get_u8(at::LINK_INCAPACITATED_TIMER) != 0
-            || self.floor(k) != self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL)
+        if self.game.hero().recoil != 0
+            || self.game.hero().knocked_back_for != 0
+            || self.floor(k) != self.game.hero().layer
         {
             return;
         }
@@ -5726,25 +5682,18 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let y = self.get_y(k).wrapping_sub(12);
         let displacement = self.bomb_get_displacement_from_link(k);
         let speed = self.bomb_project_speed_towards_player(k, x, y, SPEED[displacement]);
-        if self.game.get_u8(at::COUNTDOWN_FOR_BLINK) != 0
-            || self.game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 2
-        {
+        if self.game.hero().blinks_for != 0 || self.game.get_u8(at::FLAG_BLOCK_LINK_MENU) == 2 {
             return;
         }
         self.game.hero_mut().speed_x = speed.x.cast_signed();
         self.game.hero_mut().speed_y = speed.y.cast_signed();
         self.game.hero_mut().speed_z = Z_VEL[displacement].cast_signed();
-        self.game
-            .set_u8(at::LINK_ACTUAL_VEL_Z_COPY, Z_VEL[displacement]);
-        self.game
-            .set_u8(at::LINK_INCAPACITATED_TIMER, DELAY[displacement]);
-        self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
-        self.game.set_u8(at::COUNTDOWN_FOR_BLINK, 58);
+        self.game.hero_mut().recoil_speed_z = Z_VEL[displacement];
+        self.game.hero_mut().knocked_back_for = DELAY[displacement];
+        self.game.hero_mut().recoil = 1;
+        self.game.hero_mut().blinks_for = 58;
         if self.game.get_u16(at::DUNG_SAVEGAME_STATE_BITS) & 0x8000 == 0 {
-            self.game.set_u8(
-                at::LINK_GIVE_DAMAGE,
-                DAMAGE[usize::from(self.game.get_u8(at::LINK_ARMOR))],
-            );
+            self.game.hero_mut().damage = DAMAGE[usize::from(self.game.get_u8(at::LINK_ARMOR))];
         }
     }
 
@@ -5767,9 +5716,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     fn latch_carried_position(&mut self, k: usize) {
         const Y: [i8; 6] = [-2, -1, 0, -2, -1, 0];
-        self.game.set_u8(at::LINK_SPEED_SETTING, 12);
-        self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-        self.set_floor2(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR));
+        self.game.hero_mut().gait = 12;
+        self.set_floor(k, self.game.hero().layer);
+        self.set_floor2(k, self.game.hero().collision_layer);
         let mut z = self.game.hero().z;
         if z == 0xffff {
             z = 0;
@@ -5782,9 +5731,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 .y
                 .wrapping_sub(z)
                 .wrapping_add(18)
-                .wrapping_add(
-                    i16::from(Y[usize::from(self.game.get_u8(at::LINK_ANIMATION_STEPS))]) as u16,
-                ),
+                .wrapping_add(i16::from(Y[usize::from(self.game.hero().pose_step)]) as u16),
         );
     }
 
@@ -5800,8 +5747,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     fn clear_pickup_item_and_check(&mut self, k: usize) {
         self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
         if self.item_to_link(k) != 0
-            || self.game.get_u8(at::LINK_STATE_BITS) != 0
-            || self.floor(k) != self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL)
+            || self.game.hero().carries != 0
+            || self.floor(k) != self.game.hero().layer
         {
             return;
         }
@@ -5851,7 +5798,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_state_k(k, 0);
             }
             self.set_state_r(k, 0);
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            self.game.hero_mut().gait = 0;
             return;
         }
         if self.state_l(k) == 0 {
@@ -5862,10 +5809,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) != k + 1 {
                 return;
             }
-            if (self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE) == 0
-                && self.game.get_u8(at::LINK_INCAPACITATED_TIMER) != 0)
+            if (self.game.hero().untouchable == 0 && self.game.hero().knocked_back_for != 0)
                 || self.game.get_u8(at::FLUTE_BIRD_INDOORS) != 0
-                || self.game.get_u8(at::LINK_AUXILIARY_STATE) == 1
+                || self.game.hero().recoil == 1
             {
                 self.set_state_r(k, 1);
                 self.set_z_velocity(k, 0);
@@ -5874,12 +5820,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.handle_lift_logic(k);
                 return;
             }
-            if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0 {
+            if self.game.hero().carries & 0x80 == 0 {
                 self.clear_pickup_item_and_check(k);
                 return;
             }
             let mut phase = usize::from(self.state_k(k));
-            if self.game.get_u8(at::LINK_PICKING_THROW_STATE) != 2
+            if self.game.hero().lift_state != 2
                 && self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP) != 0
                 && phase != 3
             {
@@ -5903,7 +5849,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if phase != 3 {
                 return;
             }
-            if self.game.get_u8(at::LINK_PICKING_THROW_STATE) != 2
+            if self.game.hero().lift_state != 2
                 && (self.game.get_u8(at::SUBMODULE_INDEX) != 0
                     || (self.game.get_u8(at::BUTTONS_PRESSED_2)
                         | self.game.get_u8(at::BUTTONS_PRESSED))
@@ -5913,22 +5859,19 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 if self.item_to_link(k) != 0 {
                     return;
                 }
-                if self.game.get_u8(at::PLAYER_NEAR_PIT_STATE) >= 2 {
-                    self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+                if self.game.hero().pit_state >= 2 {
+                    self.game.hero_mut().gait = 0;
                     if usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) == k + 1 {
                         self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
                         self.clear(k);
                     }
                     return;
                 }
-                if (self.game.get_u8(at::LINK_IS_IN_DEEP_WATER)
-                    | self.game.get_u8(at::LINK_IS_BUNNY_MIRROR))
-                    == 0
-                {
+                if (self.game.hero().in_deep_water | self.game.hero().looks_like_bunny) == 0 {
                     self.latch_carried_position(k);
                     return;
                 }
-                self.game.set_u8(at::LINK_STATE_BITS, 0);
+                self.game.hero_mut().carries = 0;
             }
             const Y_VEL: [i8; 4] = [-32, 32, 0, 0];
             const X_VEL: [i8; 4] = [0, 0, -32, 32];
@@ -5937,7 +5880,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_z_velocity(k, 24);
             self.set_y_velocity(k, Y_VEL[direction] as u8);
             self.set_x_velocity(k, X_VEL[direction] as u8);
-            self.game.set_u8(at::LINK_PICKING_THROW_STATE, 2);
+            self.game.hero_mut().lift_state = 2;
             self.set_state_l(k, 1);
             self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
             self.set_arr4(k, 0);
@@ -5975,7 +5918,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_height(k, 0);
                 self.set_state_l(k, 0);
                 self.set_arr4(k, 0);
-                self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+                self.game.hero_mut().gait = 0;
                 self.set_y_velocity(k, 0);
                 self.set_x_velocity(k, 0);
                 self.set_z_velocity(k, 0);
@@ -6062,7 +6005,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             shadow = 2;
         }
         if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
-            && self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0
+            && self.game.hero().carries & 0x80 != 0
         {
             return None;
         }
@@ -6095,7 +6038,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if self.state_l(k) == 0
                 && (self.game.character_rules(0).huge
                     || k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)))
-                && (self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0
+                && (self.game.hero().carries & 0x80 == 0
                     || self.state_k(k) != 3 && self.game.hero().facing == 0)
             {
                 self.runtime.allocate_cel_region(
@@ -6111,7 +6054,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 && self.floor(k) != 0
                 && (self.state_l(k) != 0
                     || k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
-                        && self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0)
+                        && self.game.hero().carries & 0x80 != 0)
             {
                 cel::CelPointers::for_cursor(cel::CelCursor::from_byte_offset(0xd0))
                     .publish_entry_first(self.game);
@@ -6168,10 +6111,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.set_state_t(k, 1);
         }
-        if collision
-            && (self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0
-                || self.game.get_u8(at::LINK_PICKING_THROW_STATE) != 0)
-        {
+        if collision && (self.game.hero().carries & 0x80 == 0 || self.game.hero().lift_state != 0) {
             if old_priority == 0 && self.arr4(k) == 0 {
                 self.set_arr4(k, 1);
                 let y_speed = if self.direction(k) == 1 { 16 } else { 4 };
@@ -6201,7 +6141,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 }
             }
         } else if !(k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP))
-            && self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0)
+            && self.game.hero().carries & 0x80 != 0)
             && matches!(self.height(k), 0 | 0xff)
         {
             self.set_direction(k, 16);
@@ -6253,7 +6193,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             } else if attribute == 0x20
                 || attribute & 0xf0 == 0xb0 && !matches!(attribute, 0xb6 | 0xbc)
             {
-                if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 == 0 {
+                if self.game.hero().carries & 0x80 == 0 {
                     if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
                         self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
                     }
@@ -6292,9 +6232,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.sfx2_pan(k, 0x0c);
                 if k + 1 == usize::from(self.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP)) {
                     self.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 0);
-                    if self.game.get_u8(at::LINK_STATE_BITS) & 0x80 != 0 {
-                        self.game.set_u8(at::LINK_STATE_BITS, 0);
-                        self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+                    if self.game.hero().carries & 0x80 != 0 {
+                        self.game.hero_mut().carries = 0;
+                        self.game.hero_mut().keeps_facing = 0;
                     }
                 }
             }
@@ -6379,7 +6319,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         for k in (5..=10).rev() {
             if self.kind(k) == 0 {
                 self.set_kind(k, 0x32);
-                self.set_floor(k, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
+                self.set_floor(k, self.game.hero().layer);
                 self.game.set_u8(at::BLASTWALL_VAR12 + k, 16);
                 let j = usize::from(self.game.get_u8(at::FRAME_COUNTER) & 15);
                 self.set_y_velocity(k, XY[j * 2] as u8);
@@ -6520,9 +6460,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_x_velocity(k, velocity);
                 if velocity < 232 {
                     self.clear(k);
-                    if (self.game.get_u8(at::LINK_IS_BUNNY_MIRROR) != 0
-                        || self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 4)
-                        && self.game.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0
+                    if (self.game.hero().looks_like_bunny != 0 || self.game.hero().action == 4)
+                        && self.game.hero().in_deep_water != 0
                     {
                         self.runtime.check_ability_to_swim(self.game);
                     }
@@ -6920,7 +6859,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.set_u8(at::MEDALLION_STARTED, 0);
         self.game.set_u8(at::STATE_FOR_SPIN_ATTACK, 0);
         self.game.set_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK, 0);
-        self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+        self.game.hero_mut().keeps_facing = 0;
         self.game.set_u8(at::FLAG_UNK1, 0);
         if let Some(entrance) = self
             .game
@@ -6931,19 +6870,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
-        if self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 25 {
-            self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-            self.game.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 0);
-            self.game.set_u8(
-                at::BUTTON_MASK_B_Y,
-                if self.game.get_u8(at::BUTTON_B_FRAMES) != 0 {
-                    self.game.get_u8(at::BUTTONS_HELD) & 0x80
-                } else {
-                    0
-                },
-            );
+        if self.game.hero().action != 25 {
+            self.game.hero_mut().action = 0;
+            self.game.hero_mut().swing_delay = 0;
+            self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
+                self.game.get_u8(at::BUTTONS_HELD) & 0x80
+            } else {
+                0
+            };
         }
-        self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+        self.game.hero_mut().gait = 0;
         self.game.set_u8(at::MEDALLION_MARK, 0);
         self.runtime.load_actual_gear_palettes(self.game);
         self.runtime.palette_restore_bg_and_hud(self.game);
@@ -7408,21 +7344,18 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.set_u8(at::MEDALLION_STARTED, 0);
             self.game.set_u8(at::STATE_FOR_SPIN_ATTACK, 0);
             self.game.set_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK, 0);
-            self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
+            self.game.hero_mut().keeps_facing = 0;
             self.game.set_u8(at::FLAG_UNK1, 0);
-            if self.game.get_u8(at::LINK_PLAYER_HANDLER_STATE) != 26 {
-                self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-                self.game.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 0);
-                self.game.set_u8(
-                    at::BUTTON_MASK_B_Y,
-                    if self.game.get_u8(at::BUTTON_B_FRAMES) != 0 {
-                        self.game.get_u8(at::BUTTONS_HELD) & 0x80
-                    } else {
-                        0
-                    },
-                );
+            if self.game.hero().action != 26 {
+                self.game.hero_mut().action = 0;
+                self.game.hero_mut().swing_delay = 0;
+                self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
+                    self.game.get_u8(at::BUTTONS_HELD) & 0x80
+                } else {
+                    0
+                };
             }
-            self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+            self.game.hero_mut().gait = 0;
             self.game.set_u8(at::MEDALLION_MARK, 0);
         }
         let timer = self.game.get_u8(at::BOMBOS_VAR3).wrapping_sub(1);
@@ -7619,13 +7552,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.medallion_check_sprite_damage(k);
         self.runtime.prepare_apply_rumble_to_sprites(self.game);
         self.clear(k);
-        self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
+        self.game.hero_mut().action = 0;
         self.game.set_u8(at::LOAD_CHR_HALFSLOT_EVEN_ODD, 1);
         self.game.set_u8(at::MEDALLION_STARTED, 0);
         self.game.set_u8(at::STATE_FOR_SPIN_ATTACK, 0);
         self.game.set_u8(at::STEP_COUNTER_FOR_SPIN_ATTACK, 0);
-        self.game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
-        self.game.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 0);
+        self.game.hero_mut().keeps_facing = 0;
+        self.game.hero_mut().swing_delay = 0;
         self.game.set_u8(at::FLAG_UNK1, 0);
         self.game.set_u16(at::BG1_X_OFFSET, 0);
         self.game.set_u16(at::BG1_Y_OFFSET, 0);
@@ -7638,15 +7571,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
             self.game.set_u8(at::SEQUENCE_COUNTER, 0);
         }
-        self.game.set_u8(
-            at::BUTTON_MASK_B_Y,
-            if self.game.get_u8(at::BUTTON_B_FRAMES) != 0 {
-                self.game.get_u8(at::BUTTONS_HELD) & 0x80
-            } else {
-                0
-            },
-        );
-        self.game.set_u8(at::LINK_SPEED_SETTING, 0);
+        self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
+            self.game.get_u8(at::BUTTONS_HELD) & 0x80
+        } else {
+            0
+        };
+        self.game.hero_mut().gait = 0;
         self.game.set_u8(at::MEDALLION_MARK, 0);
     }
 
@@ -8756,12 +8686,12 @@ mod tests {
             ctx.game.hero_mut().x = 0x100;
             ctx.game.hero_mut().y = 0x200;
             ctx.game.set_u8(at::PLAYER_IS_INDOORS, 1);
-            ctx.game.set_u8(at::LINK_IS_IN_DEEP_WATER, 0);
-            ctx.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 1);
+            ctx.game.hero_mut().in_deep_water = 0;
+            ctx.game.hero_mut().layer = 1;
             assert!(!ctx.add_splash(0x17, 4));
             assert_eq!(ctx.get_x(4), 0xf5);
             assert_eq!(ctx.get_y(4), 0x208);
-            assert_eq!(ctx.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL), 0);
+            assert_eq!(ctx.game.hero().layer, 0);
         });
     }
 
@@ -8870,8 +8800,8 @@ mod tests {
             );
             ctx.game.set_u8(at::ANCILLA_ITEM_TO_LINK, 1);
             ctx.game.set_u8(at::ANCILLA_Y_VEL, 232);
-            ctx.game.set_u8(at::LINK_IS_BUNNY_MIRROR, 1);
-            ctx.game.set_u8(at::LINK_IS_IN_DEEP_WATER, 1);
+            ctx.game.hero_mut().looks_like_bunny = 1;
+            ctx.game.hero_mut().in_deep_water = 1;
             ctx.jump_splash(0);
             assert_eq!(ctx.kind(0), 0);
             assert_eq!(ctx.runtime.swim_checks, 1);
@@ -9084,8 +9014,8 @@ mod tests {
                 0x2c,
             );
             ctx.game.set_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP, 4);
-            ctx.game.set_u8(at::LINK_SPEED_SETTING, 0x12);
-            ctx.game.set_u8(at::BITMASK_OF_DRAGSTATE, 0xff);
+            ctx.game.hero_mut().gait = 0x12;
+            ctx.game.hero_mut().pushes = 0xff;
 
             let new_slot = ctx.ancilla_add_somaria_block(0x2c, 1).unwrap();
 
@@ -9093,8 +9023,8 @@ mod tests {
             assert_eq!(ctx.kind(3), 0x2e);
             assert_eq!(ctx.kind(4), 0);
             assert_eq!(ctx.game.get_u8(at::FLAG_IS_ANCILLA_TO_PICK_UP), 0);
-            assert_eq!(ctx.game.get_u8(at::LINK_SPEED_SETTING), 0);
-            assert_eq!(ctx.game.get_u8(at::BITMASK_OF_DRAGSTATE), 0);
+            assert_eq!(ctx.game.hero().gait, 0);
+            assert_eq!(ctx.game.hero().pushes, 0);
         });
     }
 

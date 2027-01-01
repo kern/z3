@@ -449,7 +449,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.external(EndingCall::CallForDuckIndoors);
                 self.external(EndingCall::SaveDungeonKeys);
                 self.inc8(at::OVERWORLD_MAP_STATE);
-                self.inc8(at::FLAG_IS_LINK_IMMOBILIZED);
+                self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);
             }
             1 => {
                 self.external(EndingCall::DungeonHandleLayerEffect);
@@ -510,7 +510,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         match self.game.get_u8(at::SUBSUBMODULE_INDEX) {
             0 => {
                 self.external(EndingCall::LinkResetPropertiesA);
-                self.game.set_u8(at::LINK_LAST_DIRECTION_MOVED_TOWARDS, 0);
+                self.game.hero_mut().moves_towards = 0;
                 self.game.set_u8(at::MUSIC_CONTROL, 0xf1);
                 self.external(EndingCall::ResetTransitionPropsAndAdvanceResetInterface)
             }
@@ -553,19 +553,19 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.set_u8(at::FRONT_SCROLL_X + 1, 1);
                 self.game.hero_mut().set_y_low(236);
                 self.game.hero_mut().set_x_low(120);
-                self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 2);
+                self.game.hero_mut().layer = 2;
                 self.game.set_u8(at::MUSIC_CONTROL, 32);
                 self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
                 self.game.set_u8(at::SUBMODULE_INDEX, 0)
             }
             5 => {
-                self.game.set_u8(at::LINK_DIRECTION, 8);
-                self.game.set_u8(at::LINK_DIRECTION_LAST, 8);
+                self.game.hero_mut().direction = 8;
+                self.game.hero_mut().last_direction = 8;
                 self.game.hero_mut().facing = 0;
                 if self.game.hero().y_low() < 192 {
-                    self.game.set_u8(at::LINK_DIRECTION, 0);
-                    self.game.set_u8(at::LINK_DIRECTION_LAST, 0);
-                    self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
+                    self.game.hero_mut().direction = 0;
+                    self.game.hero_mut().last_direction = 0;
+                    self.game.hero_mut().pose_step = 0;
                     self.inc8(at::SUBSUBMODULE_INDEX);
                 }
             }
@@ -594,8 +594,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 if self.game.get_u8(at::SUBSUBMODULE_INDEX) == 11 {
                     self.game.set_u8(at::MUSIC_CONTROL, 33);
                     self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
-                    self.game.set_u8(at::LINK_DIRECTION, 0);
-                    self.game.set_u8(at::LINK_DIRECTION_LAST, 0);
+                    self.game.hero_mut().direction = 0;
+                    self.game.hero_mut().last_direction = 0;
                     self.inc8(at::SUBMODULE_INDEX);
                 }
             }
@@ -612,8 +612,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.advance_polyhedral();
                 self.external(EndingCall::TriforceRoomLinkApproachTriforce);
                 if self.game.get_u8(at::SUBSUBMODULE_INDEX) == 12 {
-                    self.game.set_u8(at::LINK_DIRECTION, 0);
-                    self.game.set_u8(at::LINK_DIRECTION_LAST, 0)
+                    self.game.hero_mut().direction = 0;
+                    self.game.hero_mut().last_direction = 0
                 }
             }
             12 => {

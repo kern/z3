@@ -476,7 +476,7 @@ pub fn module09_overworld(
 
 pub fn module09_player_control(game: &mut Game<'_>, hooks: &mut impl PlayerControlHooks) {
     let controls_blocked = game.get_u8(at::FLAG_CUSTOM_SPELL_ANIM_ACTIVE)
-        | game.get_u8(at::FLAG_IS_LINK_IMMOBILIZED)
+        | game.hero().is_held
         | game.get_u8(at::FLAG_BLOCK_LINK_MENU)
         | game.get_u8(at::TRIGGER_SPECIAL_ENTRANCE);
     if controls_blocked == 0 {
@@ -542,7 +542,7 @@ pub fn handle_transitions(
     let bound = game.get_u16(at::OVERWORLD_RIGHT_BOTTOM_BOUND_FOR_SCROLL);
     let mut transition = None;
     if game.hero().step_y != 0 {
-        let direction = game.get_u8(at::LINK_DIRECTION) & 12;
+        let direction = game.hero().direction & 12;
         let offset = game
             .hero()
             .y
@@ -554,7 +554,7 @@ pub fn handle_transitions(
         }
     }
     if game.hero().step_x != 0 {
-        let direction = game.get_u8(at::LINK_DIRECTION) & 3;
+        let direction = game.hero().direction & 3;
         let offset = game
             .hero()
             .x
@@ -665,7 +665,7 @@ pub fn overworld_func18(
     mut enter_special_area: impl FnMut(&mut Game<'_>),
     mut load_overlays: impl FnMut(&mut Game<'_>),
 ) {
-    game.set_u8(at::LINK_MAYBE_SWIM_FASTER, 0);
+    game.hero_mut().swim_stroke = 0;
     let main_module = game.get_u8(at::MAIN_MODULE_INDEX);
     let submodule = game.get_u8(at::SUBMODULE_INDEX);
     enter_special_area(game);
@@ -1128,8 +1128,8 @@ pub fn load_overworld_from_special_overworld(
     game.set_u8(at::QUADRANT_FULLSIZE_Y, 2);
     game.set_u8(at::PLAYER_CEL_X_OFFSET, 0x80);
     game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
-    game.set_u8(at::LINK_DIRECTION_MASK_A, 0x0f);
-    game.set_u8(at::LINK_DIRECTION_MASK_B, 0x0f);
+    game.hero_mut().open_ways_a = 0x0f;
+    game.hero_mut().open_ways_b = 0x0f;
     game.hero_mut().set_z_low(0xff);
     game.hero_mut().speed_z = -1;
     reset_swimming_state(game);
@@ -1161,8 +1161,8 @@ pub fn load_new_screen_properties(
     game.set_u8(at::QUADRANT_FULLSIZE_Y, 2);
     game.set_u8(at::PLAYER_CEL_X_OFFSET, 0x80);
     game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
-    game.set_u8(at::LINK_DIRECTION_MASK_A, 0x0f);
-    game.set_u8(at::LINK_DIRECTION_MASK_B, 0x0f);
+    game.hero_mut().open_ways_a = 0x0f;
+    game.hero_mut().open_ways_b = 0x0f;
     game.hero_mut().set_z_low(0xff);
     game.hero_mut().speed_z = -1;
 }
@@ -1239,8 +1239,8 @@ pub fn load_overlays(
 ) {
     initialize_sprite_slots(game);
     reload_overworld_sprites(game);
-    game.set_u8(at::LINK_STATE_BITS, 0);
-    game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
+    game.hero_mut().carries = 0;
+    game.hero_mut().lift_state = 0;
     game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
     load_overlays_inner(game);
 }
@@ -1441,13 +1441,14 @@ pub fn open_spotlight_next(
             game.set_u8(at::SOUND_EFFECT_2, 21);
         }
     }
+    let hero = game.hero_mut();
+    hero.holds_sword_up = 0;
     for address in [
         at::SCENERY_WINDOW,
         at::TEXT_WINDOW,
         at::SPRITE_WINDOW,
         at::WINDOWED_VISIBLE_LAYERS,
         at::WINDOWED_BLEND_LAYERS,
-        at::LINK_FORCE_HOLD_SWORD_UP,
     ] {
         game.set_u8(address, 0);
     }
@@ -1519,7 +1520,7 @@ pub fn module0f_spotlight_close(
         {
             game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 1);
         }
-        game.set_u8(at::LINK_SPEED_SETTING, 6);
+        game.hero_mut().gait = 6;
         handle_velocity(game);
         game.hero_mut().step_x = 0;
         game.hero_mut().step_y = 0;
@@ -1533,8 +1534,8 @@ pub fn module0f_spotlight_close(
         usize::from(game.hero().facing >> 1)
     };
     let direction = [8u8, 4, 2, 1][direction_index];
-    game.set_u8(at::LINK_DIRECTION, direction);
-    game.set_u8(at::LINK_DIRECTION_LAST, direction);
+    game.hero_mut().direction = direction;
+    game.hero_mut().last_direction = direction;
     handle_moving_animation(game);
     link_cel_main(game);
 }
@@ -1684,7 +1685,7 @@ pub fn walk_from_exit_facing_down(
     assets: &impl OverworldAssets,
     mut handle_moving_animation: impl FnMut(&mut Game<'_>),
 ) {
-    game.set_u8(at::LINK_DIRECTION_LAST, 4);
+    game.hero_mut().last_direction = 4;
     handle_moving_animation(game);
     game.hero_mut().y = game.hero().y.wrapping_add(1);
     let countdown = game.get_u8(at::OW_COUNTDOWN_TRANSITION).wrapping_sub(1);
@@ -1803,7 +1804,7 @@ pub fn update_map_32x32(game: &mut Game<'_>, assets: &impl OverworldAssets) {
 }
 
 pub fn take_damage_from_pit(game: &mut Game<'_>) {
-    game.set_u8(at::LINK_VISIBILITY_STATUS, 12);
+    game.hero_mut().hidden = 12;
     game.set_u8(
         at::SUBMODULE_INDEX,
         if game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
@@ -1822,13 +1823,13 @@ pub fn take_damage_from_pit(game: &mut Game<'_>) {
 }
 
 pub fn force_nonbunny_status(game: &mut Game<'_>) {
-    game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 0);
-    game.set_u16(at::LINK_TIMER_TEMPBUNNY, 0);
-    game.set_u8(at::LINK_NEED_FOR_POOF_FOR_TRANSFORM, 0);
-    game.set_u8(at::LINK_IS_BUNNY, 0);
-    game.set_u8(at::LINK_IS_BUNNY_MIRROR, 0);
+    game.hero_mut().action = 0;
+    game.hero_mut().bunny_for = 0;
+    game.hero_mut().wants_poof = 0;
+    game.hero_mut().is_bunny = 0;
+    game.hero_mut().looks_like_bunny = 0;
     if game.get_u8(at::ENHANCED_FEATURES) & 4 != 0 {
-        game.set_u8(at::LINK_IS_RUNNING, 0);
+        game.hero_mut().is_running = 0;
     }
 }
 
@@ -1917,23 +1918,23 @@ pub fn pre_overworld_load_properties(
         game.set_u8(at::FOLLOWER_INDICATOR, 0);
     }
     game.set_u8(at::IS_STANDING_IN_DOORWAY, 0);
-    game.set_u8(at::BUTTON_MASK_B_Y, 0);
-    game.set_u8(at::BUTTON_B_FRAMES, 0);
-    game.set_u8(at::LINK_CANT_CHANGE_DIRECTION, 0);
-    game.set_u8(at::LINK_SPEED_SETTING, 0);
+    game.hero_mut().tool_buttons = 0;
+    game.hero_mut().sword_step = 0;
+    game.hero_mut().keeps_facing = 0;
+    game.hero_mut().gait = 0;
     game.set_u8(at::DRAW_WATER_RIPPLES_OR_GRASS, 0);
     hooks.reset_torch_background_and_player(game);
     if !game.hero_keeps_shape() && game.world_state().world != 0 {
-        game.set_u8(at::LINK_IS_BUNNY, 1);
-        game.set_u8(at::LINK_IS_BUNNY_MIRROR, 1);
-        game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 23);
+        game.hero_mut().is_bunny = 1;
+        game.hero_mut().looks_like_bunny = 1;
+        game.hero_mut().action = 23;
         hooks.load_bunny_palettes(game);
     }
     game.set_u8(at::LAYER_MODE, 9);
     game.set_u8(at::DUNG_WANT_LIGHTS_OUT, 0);
     game.set_u8(at::DUNG_HDR_COLLISION, 0);
-    game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 0);
-    game.set_u8(at::LINK_IS_ON_LOWER_LEVEL_MIRROR, 0);
+    game.hero_mut().layer = 0;
+    game.hero_mut().collision_layer = 0;
     game.set_u8(
         at::SUBMODULE_INDEX,
         game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
@@ -2004,14 +2005,8 @@ pub fn recover_position_after_drowning(
         );
     }
     game.hero_mut().facing = game.get_u8(at::LINK_DIRECTION_FACING_CACHED);
-    game.set_u8(
-        at::LINK_IS_ON_LOWER_LEVEL,
-        game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 1),
-    );
-    game.set_u8(
-        at::LINK_IS_ON_LOWER_LEVEL_MIRROR,
-        game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 2),
-    );
+    game.hero_mut().layer = game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 1);
+    game.hero_mut().collision_layer = game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 2);
     game.set_u8(
         at::IS_STANDING_IN_DOORWAY,
         game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 3),
@@ -2020,10 +2015,10 @@ pub fn recover_position_after_drowning(
         at::DUNG_CUR_FLOOR,
         game.get_u8(at::LINK_DIRECTION_FACING_CACHED + 4),
     );
-    game.set_u8(at::LINK_VISIBILITY_STATUS, 0);
-    game.set_u8(at::COUNTDOWN_FOR_BLINK, 0x90);
+    game.hero_mut().hidden = 0;
+    game.hero_mut().blinks_for = 0x90;
     cache_quadrant_visits(game);
-    game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
+    game.hero_mut().untouchable = 0;
     reset_link_state(game);
     game.set_u8(at::FOLLOWER_VAR5, 0);
     initialize_follower(game);
@@ -2041,7 +2036,7 @@ pub fn recover_position_after_drowning(
         );
         game.set_u8(at::MAIN_MODULE_INDEX, 18);
         game.set_u8(at::SUBMODULE_INDEX, 1);
-        game.set_u8(at::COUNTDOWN_FOR_BLINK, 0);
+        game.hero_mut().blinks_for = 0;
     }
 }
 
@@ -2050,11 +2045,11 @@ pub fn reset_ancilla_and_cutscene(
     mut terminate_select_interactives: impl FnMut(&mut Game<'_>, u8),
 ) {
     terminate_select_interactives(game, 0);
-    game.set_u8(at::LINK_DISABLE_SPRITE_DAMAGE, 0);
-    game.set_u8(at::BUTTON_B_FRAMES, 0);
-    game.set_u8(at::BUTTON_MASK_B_Y, 0);
-    game.set_u8(at::LINK_FORCE_HOLD_SWORD_UP, 0);
-    game.set_u8(at::FLAG_IS_LINK_IMMOBILIZED, 0);
+    game.hero_mut().untouchable = 0;
+    game.hero_mut().sword_step = 0;
+    game.hero_mut().tool_buttons = 0;
+    game.hero_mut().holds_sword_up = 0;
+    game.hero_mut().is_held = 0;
 }
 
 #[must_use]
@@ -2366,7 +2361,7 @@ pub fn check_special_switch_area(game: &mut Game<'_>, assets: &impl OverworldAss
         game.set_u16(at::DUNGEON_ROOM_INDEX, passage.area);
         game.set_u8(at::OVERWORLD_SCREEN_TRANS_DIR_BITS, direction);
         game.set_u8(at::OVERWORLD_SCREEN_TRANS_DIR_BITS2, direction);
-        game.set_u8(at::LINK_DIRECTION, direction);
+        game.hero_mut().direction = direction;
         let direction_enum = u16::from(dir_to_enum(direction));
         game.set_u16(at::TRANSITION_DIRECTION, direction_enum);
         game.set_u16(at::OVERWORLD_SCREEN_TRANSITION, direction_enum);
@@ -2385,7 +2380,7 @@ pub fn scroll_and_check_for_special_overworld_exit(
     let map8 = get_map16_of_link_mult8(game, assets)[0] & 0x1ff;
     let screen = game.get_u16(at::OVERWORLD_SCREEN_INDEX);
     if let Some(direction) = game.quest().hidden_area_exit(screen, map8) {
-        game.set_u8(at::LINK_DIRECTION, direction);
+        game.hero_mut().direction = direction;
         let transition = u16::from(dir_to_enum(direction));
         game.set_u8(at::TRANSITION_DIRECTION, transition as u8);
         game.set_u16(at::OVERWORLD_SCREEN_TRANSITION, transition);
@@ -2472,7 +2467,7 @@ pub fn use_entrance(
     };
     let entrance = assets.entrance_ids()[index];
     let blocked = game.get_u8(at::FOLLOWER_DROPPED) == 0
-        && (game.get_u8(at::LINK_POSE_FOR_ITEM) == 1
+        && (game.hero().receive_pose == 1
             || !can_enter_with_tagalong(game, i32::from(entrance) - 1));
     if blocked {
         if game.get_u16(at::BIG_KEY_DOOR_MESSAGE_TRIGGERED) == 0 {
@@ -2485,8 +2480,8 @@ pub fn use_entrance(
         }
     } else {
         game.set_u8(at::WHICH_ENTRANCE, entrance);
-        game.set_u8(at::LINK_AUXILIARY_STATE, 0);
-        game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
+        game.hero_mut().recoil = 0;
+        game.hero_mut().knocked_back_for = 0;
         game.set_u8(at::MAIN_MODULE_INDEX, 15);
         game.set_u8(at::SAVED_MODULE_FOR_MENU, 6);
         game.set_u8(at::SUBMODULE_INDEX, 0);
@@ -2536,7 +2531,7 @@ pub fn tool_and_tile_interaction(
             & game.get_u16(at::OVERWORLD_OFFSET_MASK_X),
     );
     let attribute = OVERWORLD_MAP16.read_at_byte(game, TileByteOffset::new(usize::from(position)));
-    let item = game.get_u8(at::LINK_ITEM_IN_HAND);
+    let item = game.hero().item_in_hand;
 
     let replacement = if item & 2 != 0 {
         if attribute == 0x21b {
@@ -2556,7 +2551,7 @@ pub fn tool_and_tile_interaction(
             0x34 | 0x71 | 0x35 | 0x10d | 0x10f | 0xe1 | 0xe2 | 0xda | 0xf8 | 0x10e
         )
     {
-        if game.get_u8(at::LINK_POSITION_MODE) != 1 {
+        if game.hero().item_pose != 1 {
             return attribute;
         }
         if game
@@ -2567,7 +2562,7 @@ pub fn tool_and_tile_interaction(
         }
         Some(0xdc9)
     } else if item & 0x40 == 0 && attribute == 0x37e {
-        if game.get_u8(at::LINK_POSITION_MODE) == 1 {
+        if game.hero().item_pose == 1 {
             return attribute;
         }
         game.set_u16(at::SCRATCH_B, x.wrapping_mul(8).wrapping_sub(8));
@@ -2576,7 +2571,7 @@ pub fn tool_and_tile_interaction(
         Some(0xdc5)
     } else if matches!(attribute, 0x36 | 0x72a) {
         let interaction = if attribute == 0x36 { 2 } else { 4 };
-        if game.get_u8(at::LINK_POSITION_MODE) != 1 {
+        if game.hero().item_pose != 1 {
             game.set_u16(at::SCRATCH_B, (x & !1).wrapping_mul(8));
             game.set_u16(at::SCRATCH_C, y & !0xf);
             game.set_u16(at::INDEX_OF_INTERACTING_TILE, interaction);
@@ -2797,7 +2792,7 @@ pub fn scroll_to_land(
             at::SUBSUBMODULE_INDEX,
             game.get_u8(at::SUBSUBMODULE_INDEX).wrapping_add(1),
         );
-        game.set_u8(at::LINK_INCAPACITATED_TIMER, 0);
+        game.hero_mut().knocked_back_for = 0;
         game.set_u8(at::SET_WHEN_DAMAGING_ENEMIES, 0);
     }
     operate_camera_scroll(game);
@@ -4133,7 +4128,7 @@ pub fn module09_mirror_warp(
             let song = game.quest().song_for(Moment::ChangingWorlds);
             game.set_u8(at::MUSIC_CONTROL, song);
             game.set_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE, 8);
-            game.set_u8(at::COUNTDOWN_FOR_BLINK, 0x90);
+            game.hero_mut().blinks_for = 0x90;
             initialize_raster(game);
             let world = game.world_state().world ^ 0x40;
             game.world_state_mut().world = world;
@@ -4229,7 +4224,7 @@ pub fn mirror_warp_load_sprites_and_colors(
     mut reset_torch_background_and_player: impl FnMut(&mut Game<'_>),
     mut initialize_mirror_portal: impl FnMut(&mut Game<'_>),
 ) {
-    game.set_u8(at::COUNTDOWN_FOR_BLINK, 0x90);
+    game.hero_mut().blinks_for = 0x90;
     let source_offset = game.get_u16(at::MAP16_LOAD_SRC_OFF);
     let destination_offset = game.get_u16(at::MAP16_LOAD_DST_OFF);
     let variable = game.get_u16(at::MAP16_LOAD_VAR2);
@@ -4271,7 +4266,7 @@ pub fn mirror_warp_load_sprites_and_colors(
     reload_overworld_sprites(game);
     reset_link_items(game);
     reset_torch_background_and_player(game);
-    game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 20);
+    game.hero_mut().action = 20;
     if game.get_u16(at::OVERWORLD_SCREEN_INDEX) & 0x40 == 0 {
         initialize_mirror_portal(game);
     }
@@ -4610,7 +4605,7 @@ pub fn reveal_secret(game: &mut Game<'_>, assets: &impl OverworldAssets, positio
 }
 
 pub fn adjust_secret_for_powder(game: &mut Game<'_>) {
-    if game.get_u8(at::LINK_ITEM_IN_HAND) & 0x40 != 0 {
+    if game.hero().item_in_hand & 0x40 != 0 {
         game.set_u16(at::DUNG_SECRETS_UNK1, 4);
     }
 }
@@ -5801,7 +5796,7 @@ mod tests {
         scroll_to_land(&mut game, |_| {}, |_| {});
         assert_eq!(game.hero().x, 9);
         assert_eq!(game.get_u8(at::SUBSUBMODULE_INDEX), 1);
-        assert_eq!(game.get_u8(at::LINK_INCAPACITATED_TIMER), 0);
+        assert_eq!(game.hero().knocked_back_for, 0);
         assert_eq!(game.get_u8(at::SET_WHEN_DAMAGING_ENEMIES), 0);
     }
 
@@ -6225,7 +6220,7 @@ mod tests {
         game.set_u16(at::DUNG_SECRETS_UNK1, 0x1234);
         adjust_secret_for_powder(&mut game);
         assert_eq!(game.get_u16(at::DUNG_SECRETS_UNK1), 0x1234);
-        game.set_u8(at::LINK_ITEM_IN_HAND, 0x40);
+        game.hero_mut().item_in_hand = 0x40;
         adjust_secret_for_powder(&mut game);
         assert_eq!(game.get_u16(at::DUNG_SECRETS_UNK1), 4);
     }
@@ -6244,13 +6239,13 @@ mod tests {
         game.set_u8(at::SOUND_EFFECT_2, 0);
         game.set_u8(at::SAVE_OW_EVENT_INFO + 2, 2);
         game.set_u8(at::ENHANCED_FEATURES + 1, 0x10);
-        game.set_u8(at::LINK_ITEM_IN_HAND, 0x40);
+        game.hero_mut().item_in_hand = 0x40;
         assert_eq!(reveal_secret(&mut game, &data, 0x1234), 0x212);
         assert_eq!(game.get_u8(at::DUNG_SECRETS_UNK1), 4);
         assert_eq!(game.get_u8(at::SOUND_EFFECT_2), 0x1b);
 
         data.secrets[2] = 5;
-        game.set_u8(at::LINK_ITEM_IN_HAND, 0);
+        game.hero_mut().item_in_hand = 0;
         assert_eq!(reveal_secret(&mut game, &data, 0x1234), 0);
         assert_eq!(game.get_u8(at::DUNG_SECRETS_UNK1), 5);
     }
@@ -6331,7 +6326,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.set_u8(at::LINK_HEALTH_CURRENT, 4);
         take_damage_from_pit(&mut game);
-        assert_eq!(game.get_u8(at::LINK_VISIBILITY_STATUS), 12);
+        assert_eq!(game.hero().hidden, 12);
         assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 42);
         assert_eq!(game.get_u8(at::LINK_HEALTH_CURRENT), 0);
         game.set_u8(at::PLAYER_IS_INDOORS, 1);
@@ -6341,14 +6336,14 @@ mod tests {
         assert_eq!(game.get_u8(at::LINK_HEALTH_CURRENT), 0x18);
 
         game.set_u8(at::LINK_ITEM_MOON_PEARL, 1);
-        game.set_u8(at::LINK_IS_BUNNY, 1);
-        game.set_u8(at::LINK_IS_BUNNY_MIRROR, 1);
-        game.set_u8(at::LINK_IS_RUNNING, 1);
+        game.hero_mut().is_bunny = 1;
+        game.hero_mut().looks_like_bunny = 1;
+        game.hero_mut().is_running = 1;
         game.set_u8(at::ENHANCED_FEATURES, 4);
         adjust_link_bunny_status(&mut game);
-        assert_eq!(game.get_u8(at::LINK_IS_BUNNY), 0);
-        assert_eq!(game.get_u8(at::LINK_IS_BUNNY_MIRROR), 0);
-        assert_eq!(game.get_u8(at::LINK_IS_RUNNING), 0);
+        assert_eq!(game.hero().is_bunny, 0);
+        assert_eq!(game.hero().looks_like_bunny, 0);
+        assert_eq!(game.hero().is_running, 0);
     }
 
     #[test]
@@ -6405,7 +6400,7 @@ mod tests {
         assert_eq!(game.get_u8(at::SAVED_MODULE_FOR_MENU), 9);
         assert_eq!(game.get_u8(at::MAIN_MODULE_INDEX), 18);
         assert_eq!(game.get_u8(at::SUBMODULE_INDEX), 1);
-        assert_eq!(game.get_u8(at::COUNTDOWN_FOR_BLINK), 0);
+        assert_eq!(game.hero().blinks_for, 0);
     }
 
     #[test]
