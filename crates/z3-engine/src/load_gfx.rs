@@ -678,7 +678,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
     }
 
     pub fn iris_spotlight_calculate_circle_value(&self, radius: u8) -> u16 {
-        let spotlight_radius = self.memory.get_u16(at::SPOTLIGHT_VAR1) as u8;
+        let spotlight_radius = self.memory.window().radius as u8;
         let index = (Self::original_divide(u16::from(radius) << 8, spotlight_radius) >> 1) as u8;
         let curve = SPOTLIGHT_CIRCLE[usize::from(index)];
         let scaled = ((u16::from(curve) * u16::from(spotlight_radius)) >> 8) as u8;
@@ -686,7 +686,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
         if curve == 0 {
             return 0xff;
         }
-        let center = self.memory.get_u16(at::SPOTLIGHT_VAR3);
+        let center = self.memory.window().x;
         let left = center.wrapping_sub(spread);
         let left = if (left as i16) < 0 { 0 } else { left.min(255) };
         let right = center.wrapping_add(spread).min(255);

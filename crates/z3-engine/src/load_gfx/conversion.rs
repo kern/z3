@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn paired_expansion_preserves_stride_and_a_single_snapshot_across_both_halves() {
-        for destination in [0x1800, 0x1010] {
+        for destination in [0x1_5000, 0x1010] {
             let mut actual =
                 GameState::from_image(&std::array::from_fn(|index| (index % 0x2400 * 29) as u8));
             let mut expected = actual.to_image();

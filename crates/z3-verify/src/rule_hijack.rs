@@ -357,7 +357,7 @@ impl<'a> Wanted<'a> {
 /// The schedule C would use for the next frame.
 #[must_use]
 pub fn schedule(player: &Player<'_>) -> u8 {
-    if player.native.memory.get_u8(at::POLYHEDRAL_ACTIVE) != 0 {
+    if player.native.memory.solid().is_shown != 0 {
         3
     } else {
         1

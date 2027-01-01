@@ -150,8 +150,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
     pub fn fade(&mut self) {
         self.runtime.intro_handle_all_triforce_animations(self.game);
-        self.game.set_u8(at::INTRO_DID_RUN_STEP, 0);
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
+        self.game.solid_mut().is_due = 0;
+        self.game.solid_mut().is_shown = 0;
         self.runtime.intro_periodic_sword_and_intro_flash(self.game);
         if self.game.display().brightness != 0 {
             at::count_down(&mut self.game.display_mut().brightness);
@@ -159,8 +159,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         }
         self.runtime.force_blank(self.game);
         self.game.display_mut().split_line_flag = 255;
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
-        self.game.set_u8(at::POLYHEDRAL_CHANGED, 0);
+        self.game.solid_mut().is_shown = 0;
+        self.game.solid_mut().has_changed = 0;
         self.inc8(at::ATTRACT_STATE);
     }
     pub fn init_graphics(&mut self) {

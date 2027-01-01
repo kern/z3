@@ -49,7 +49,7 @@ macro_rules! numbers {
     )*};
 }
 
-numbers! { u8 i8 u16 }
+numbers! { u8 i8 u16 i16 }
 
 impl<T: Bytes, const N: usize> Bytes for [T; N] {
     fn byte(&self, offset: usize) -> u8 {
@@ -63,7 +63,7 @@ impl<T: Bytes, const N: usize> Bytes for [T; N] {
 
 /// Pairs each field of a struct with its place in saved states.
 macro_rules! stored {
-    ($owner:ident, $name:literal; $($place:ident: $field:ident, $kind:ty;)*) => {
+    ($owner:ident, $name:literal; $($place:ident: $($field:ident).+ $([$index:literal])?, $kind:ty;)*) => {
         impl $crate::fields::store::Stored for $owner {
             fn name(&self) -> &'static str {
                 $name
@@ -78,13 +78,13 @@ macro_rules! stored {
 
             fn byte(&self, place: usize, offset: usize) -> u8 {
                 const FIELDS: &[fn(&$owner) -> &dyn $crate::fields::store::Bytes] =
-                    &[$(|owner| &owner.$field,)*];
+                    &[$(|owner| &owner.$($field).+ $([$index])?,)*];
                 FIELDS[place](self).byte(offset)
             }
 
             fn set_byte(&mut self, place: usize, offset: usize, value: u8) {
                 const FIELDS: &[fn(&mut $owner) -> &mut dyn $crate::fields::store::Bytes] =
-                    &[$(|owner| &mut owner.$field,)*];
+                    &[$(|owner| &mut owner.$($field).+ $([$index])?,)*];
                 FIELDS[place](self).set_byte(offset, value);
             }
         }

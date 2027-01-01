@@ -168,14 +168,14 @@ pub fn finish_turn(
         do_updates(game, screen, assets)?;
         read_buttons(game, buttons);
     }
-    if game.get_u8(at::POLYHEDRAL_ACTIVE) != 0 {
+    if game.solid().is_shown != 0 {
         publish_solids(game, screen)?;
-        let stack = if game.get_u16(at::POLYHEDRAL_RESUME_POINT) != 0x1f31 {
+        let stack = if game.solid().resume_point != 0x1f31 {
             0x1f31
         } else {
             0x1f2
         };
-        game.set_u16(at::POLYHEDRAL_RESUME_POINT, stack);
+        game.solid_mut().resume_point = stack;
     }
     screen.show(&View::of(game));
     Ok(())
@@ -500,9 +500,9 @@ pub fn apply_stripes(screen: &mut dyn Screen, data: &[u8]) -> Result<(), Publish
 }
 
 pub fn publish_solids(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
-    if game.get_u8(at::POLYHEDRAL_CHANGED) != 0 {
+    if game.solid().has_changed != 0 {
         copy_buffer(game, screen, 0x5800, at::POLYHEDRAL_BUFFER, 0x800)?;
-        game.set_u8(at::POLYHEDRAL_CHANGED, 0);
+        game.solid_mut().has_changed = 0;
     }
     Ok(())
 }

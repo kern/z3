@@ -1165,8 +1165,8 @@ pub fn spotlight_configure_table_and_control(
     mut open_spotlight_next: impl FnMut(&mut Game<'_>),
 ) {
     configure_table(game);
-    game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
-    game.set_u8(at::POLYHEDRAL_CHANGED, 0);
+    game.solid_mut().is_shown = 0;
+    game.solid_mut().has_changed = 0;
     if game.scene().step != 0 {
         return;
     }
@@ -1247,8 +1247,8 @@ pub fn dungeon_prep_exit_with_spotlight(
     mut hud_floor_indicator: impl FnMut(&mut Game<'_>),
     mut iris_spotlight_close: impl FnMut(&mut Game<'_>),
 ) {
-    game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
-    game.set_u8(at::POLYHEDRAL_CHANGED, 0);
+    game.solid_mut().is_shown = 0;
+    game.solid_mut().has_changed = 0;
     if game.scene().indoors == 0 {
         terminate_waterfall_splashes(game);
         game.set_u16(at::OVERWORLD_AREA_INDEX_EXIT + 8, game.hero().y);

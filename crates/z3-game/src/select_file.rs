@@ -168,8 +168,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
 
     pub fn initialize_file_select(&mut self) {
         self.runtime.force_blank(self.game);
-        self.game.set_u8(at::POLYHEDRAL_ACTIVE, 0);
-        self.game.set_u8(at::POLYHEDRAL_CHANGED, 0);
+        self.game.solid_mut().is_shown = 0;
+        self.game.solid_mut().has_changed = 0;
         self.game.sounds_mut().song = 11;
         self.game.scene_mut().step = 1;
         self.game.look_mut().palette_target = 0x200;

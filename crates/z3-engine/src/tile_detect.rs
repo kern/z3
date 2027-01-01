@@ -438,7 +438,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
         0x58..=0x5d => {
             game.ground_mut().misc |= bits;
             game.ground_mut().number = u16::from(tile);
-            let loc = game.get_u16(at::DUNG_CHEST_LOCATIONS + usize::from(tile - 0x58) * 2);
+            let loc = game.room().chest_places[usize::from(tile - 0x58)];
             if loc >= 0x8000 {
                 or16(game, at::WORK + 14, bits);
                 game.ground_mut().lock_or_grave |= (bits << 4) as u8;
