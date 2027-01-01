@@ -1323,7 +1323,7 @@ mod tests {
             assert_eq!(ctx.game.sprite(6).state(), 0);
             assert_eq!(ctx.game.shared::<TowerSeal>().time, 240);
             assert_eq!(
-                ctx.game.shared::<TowerSeal>().angles,
+                ctx.game.shared::<TowerSeal>().angles[..6],
                 [0, 10, 22, 32, 42, 54]
             );
             assert_eq!(ctx.get_x(k), 0x1234);

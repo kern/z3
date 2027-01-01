@@ -14,8 +14,10 @@ impl GameState {
     pub fn shared<T: Stored + Default>(&self) -> T {
         let mut data = T::default();
         for (index, place) in data.places().iter().enumerate() {
+            // A scene may lay one thing over several of the named places.
+            let field = place.field.unbounded();
             for offset in 0..place.length {
-                data.set_byte(index, offset, self.get_u8(place.field + offset));
+                data.set_byte(index, offset, self.get_u8(field + offset));
             }
         }
         data
@@ -26,10 +28,12 @@ impl GameState {
         let mut data: T = self.shared();
         let result = change(&mut data);
         for (index, place) in data.places().iter().enumerate() {
+            // A scene may lay one thing over several of the named places.
+            let field = place.field.unbounded();
             for offset in 0..place.length {
                 let byte = data.byte(index, offset);
-                if self.get_u8(place.field + offset) != byte {
-                    self.set_u8(place.field + offset, byte);
+                if self.get_u8(field + offset) != byte {
+                    self.set_u8(field + offset, byte);
                 }
             }
         }

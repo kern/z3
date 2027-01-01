@@ -43,7 +43,8 @@ stored! { Weathervane, "weathervane";
 /// The crystals that break the seal of the tower, and their sparkles.
 #[derive(Clone, Debug, Default)]
 pub struct TowerSeal {
-    pub angles: [u8; 6],
+    /// The original gives only the first six a place to start from.
+    pub angles: [u8; 7],
     pub radius: u8,
     pub x: u16,
     pub y: u16,
@@ -63,7 +64,7 @@ pub struct TowerSeal {
 }
 
 stored! { TowerSeal, "tower seal";
-    EFFECT_SCRATCH_B: angles, [u8; 6];
+    EFFECT_SCRATCH_B: angles, [u8; 7];
     EFFECT_SCRATCH_B + 0x08: radius, u8;
     EFFECT_SCRATCH_B + 0x0e: x, u16;
     EFFECT_SCRATCH_B + 0x10: y, u16;

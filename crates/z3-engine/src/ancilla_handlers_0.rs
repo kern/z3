@@ -5,7 +5,7 @@
 
 use super::{Ancilla, AncillaHitBox, AncillaRuntime, PFLAGS, ProjectSpeed};
 use crate::characters::{PowderEffect, props};
-use crate::fields::{self as at};
+use crate::fields::{self as at, Field};
 use crate::numbers::Amount;
 use crate::quest::{Celebration, Spell};
 use crate::shared::{Earthquake, Firestorm, Lightning, Ring, WallBlast};
@@ -6205,14 +6205,37 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 let j = usize::from(self.game.scene().frame & 15);
                 self.set_y_velocity(k, XY[j * 2] as u8);
                 self.set_x_velocity(k, XY[j * 2 + 1] as u8);
-                self.set_xy(
-                    k,
-                    self.game.shared::<WallBlast>().x[source_offset].wrapping_add(16),
-                    self.game.shared::<WallBlast>().y[source_offset].wrapping_add(8),
-                );
+                let (x, y) = self.blast_place(source_offset);
+                self.set_xy(k, x.wrapping_add(16), y.wrapping_add(8));
                 return;
             }
         }
+    }
+
+    /// A wall blast has two groups of four, which [`WallBlast`] holds. The group
+    /// is the slot of an effect, though, and the original goes past them.
+    fn blast_frame(&self, group: usize) -> u8 {
+        self.game.get_u8(at::BLASTWALL_VAR5.unbounded() + group)
+    }
+
+    fn set_blast_frame(&mut self, group: usize, frame: u8) {
+        let place = at::BLASTWALL_VAR5.unbounded() + group;
+        self.game.set_u8(place, frame);
+    }
+
+    fn blast_delay(&self, group: usize) -> u8 {
+        self.game.get_u8(at::BLASTWALL_VAR6.unbounded() + group)
+    }
+
+    fn set_blast_delay(&mut self, group: usize, delay: u8) {
+        let place = at::BLASTWALL_VAR6.unbounded() + group;
+        self.game.set_u8(place, delay);
+    }
+
+    /// Where a blast is, across and down.
+    fn blast_place(&self, blast: usize) -> (u16, u16) {
+        let side = |first: Field| self.game.get_u16(first.unbounded() + blast * 2);
+        (side(at::BLASTWALL_VAR11), side(at::BLASTWALL_VAR10))
     }
 
     fn draw_blast_wall_blast(&mut self, k: usize, x: u16, y: u16) {
@@ -6228,7 +6251,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             },
             0x18,
         );
-        let state = usize::from(self.game.shared::<WallBlast>().frames[k]);
+        let state = usize::from(self.blast_frame(k));
         self.draw_explosion(
             self.current_cel_index(),
             usize::from(DRAW_FRAME[state]) * 6,
@@ -6245,54 +6268,45 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn blast_wall_explosion(&mut self, mut k: usize) {
         const SFX_PAN: [u8; 8] = [0x80, 0x80, 0x80, 0, 0, 0x40, 0x40, 0x40];
         if self.game.scene().step == 0 {
-            if self.game.shared::<WallBlast>().frames[k] != 0 {
-                let delay = self.game.shared::<WallBlast>().delays[k].wrapping_sub(1);
-                self.game
-                    .put(|blast: &mut WallBlast| &mut blast.delays[k], delay);
+            if self.blast_frame(k) != 0 {
+                let delay = self.blast_delay(k).wrapping_sub(1);
+                self.set_blast_delay(k, delay);
                 if delay == 0 {
-                    let state = self.game.shared::<WallBlast>().frames[k].wrapping_add(1);
-                    self.game
-                        .put(|blast: &mut WallBlast| &mut blast.frames[k], state);
+                    let state = self.blast_frame(k).wrapping_add(1);
+                    self.set_blast_frame(k, state);
                     if state != 0 && state < 9 {
                         self.add_blast_wall_fireball(k * 4);
                     }
                     if state == 11 {
-                        self.game
-                            .put(|blast: &mut WallBlast| &mut blast.frames[k], 0);
-                        self.game
-                            .put(|blast: &mut WallBlast| &mut blast.delays[k], 0);
+                        self.set_blast_frame(k, 0);
+                        self.set_blast_delay(k, 0);
                     } else {
-                        self.game
-                            .put(|blast: &mut WallBlast| &mut blast.delays[k], 3);
+                        self.set_blast_delay(k, 3);
                     }
                 }
             } else {
                 k ^= 1;
-                if self.game.shared::<WallBlast>().frames[k] == 6
-                    && self.game.shared::<WallBlast>().delays[k] == 2
+                if self.blast_frame(k) == 6
+                    && self.blast_delay(k) == 2
                     && self.item_to_link(0).wrapping_add(1) < 7
                 {
                     self.set_item_to_link(0, self.item_to_link(0).wrapping_add(1));
-                    self.game
-                        .put(|blast: &mut WallBlast| &mut blast.frames[k], 1);
-                    self.game
-                        .put(|blast: &mut WallBlast| &mut blast.delays[k], 3);
+                    self.set_blast_frame(k, 1);
+                    self.set_blast_delay(k, 3);
                     for i in (0..4).rev() {
                         let vertical = (self.game.shared::<WallBlast>().direction as u8) < 4;
                         let delta = if i & 2 != 0 { -13_i16 } else { 13 };
                         let j = k * 4 + i;
-                        let side: fn(&mut WallBlast) -> &mut [u16; 8] = if vertical {
-                            |blast| &mut blast.x
+                        let side = if vertical {
+                            at::BLASTWALL_VAR11
                         } else {
-                            |blast| &mut blast.y
+                            at::BLASTWALL_VAR10
                         };
-                        let place = side(&mut self.game.shared())[j];
-                        self.game.put(
-                            |blast| &mut side(blast)[j],
-                            place.wrapping_add_signed(delta),
-                        );
-                        let x = self.game.shared::<WallBlast>().x[j]
-                            .wrapping_sub(self.game.camera().back_x);
+                        let side = side.unbounded() + j * 2;
+                        let moved = self.game.get_u16(side).wrapping_add_signed(delta);
+                        self.game.set_u16(side, moved);
+                        let (x, _) = self.blast_place(j);
+                        let x = x.wrapping_sub(self.game.camera().back_x);
                         if x < 256 {
                             self.game.sounds_mut().effect_a = SFX_PAN[usize::from(x >> 5)] | 0x0c;
                         }
@@ -6301,24 +6315,18 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
         }
         let active = usize::from(self.state_k(0));
-        if self.game.shared::<WallBlast>().frames[active] != 0 {
+        if self.blast_frame(active) != 0 {
             let mut i = if active == 1 { 7 } else { 3 };
             loop {
-                self.draw_blast_wall_blast(
-                    active,
-                    self.game.shared::<WallBlast>().x[i],
-                    self.game.shared::<WallBlast>().y[i],
-                );
+                let (x, y) = self.blast_place(i);
+                self.draw_blast_wall_blast(active, x, y);
                 i = i.wrapping_sub(1);
                 if i & 3 == 3 {
                     break;
                 }
             }
         }
-        if self.item_to_link(0) == 6
-            && self.game.shared::<WallBlast>().frames[0] == 0
-            && self.game.shared::<WallBlast>().frames[1] == 0
-        {
+        if self.item_to_link(0) == 6 && self.blast_frame(0) == 0 && self.blast_frame(1) == 0 {
             self.clear(0);
             self.clear(1);
             self.game.hero_mut().casts_spell = 0;
