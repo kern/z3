@@ -13,6 +13,7 @@ use crate::{
     sprite::{DrawMultipleData, PrepCelCoordsRet, SpriteSpawnInfo},
 };
 use z3_engine::hero::Hero;
+use z3_engine::maps::Maps;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
 use z3_kit::natives::minigames;
@@ -3544,12 +3545,8 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if timer == 0 {
             self.game.set_sprite_scratch_a(slot, 1);
         }
-        self.game
-            .set_sprite_x_low(slot, self.game.get_u8(at::BIRD_TRAVEL_X_LO + 15));
-        self.game
-            .set_sprite_x_high(slot, self.game.get_u8(at::BIRD_TRAVEL_X_HI + 15));
-        let y = u16::from(self.game.get_u8(at::BIRD_TRAVEL_Y_LO + 15))
-            | (u16::from(self.game.get_u8(at::BIRD_TRAVEL_Y_HI + 15)) << 8);
+        let (x, y) = self.game.maps().mark(Maps::PORTAL);
+        self.set_sprite_x(slot, x);
         self.set_sprite_y(slot, y.wrapping_add(8));
     }
 

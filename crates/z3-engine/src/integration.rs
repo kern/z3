@@ -1356,8 +1356,8 @@ impl<S: GameServices> GameLoop<'_, '_, '_, S> {
 pub fn setup_world_map_registers(game: &mut Game<'_>) {
     game.camera_mut().front_x = 0x80;
     game.camera_mut().front_y = 0xc8;
-    game.set_u16(at::MAP_TILT_CENTER_Y, 0x1c9);
-    game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
+    game.maps_mut().center_y = 0x1c9;
+    game.maps_mut().center_x = 0x100;
     let display = game.display_mut();
     display.scenery_window = 0;
     display.text_window = 0;
@@ -1365,26 +1365,26 @@ pub fn setup_world_map_registers(game: &mut Game<'_>) {
     display.windowed_visible_layers = 0;
     display.windowed_blend_layers = 0;
     if game.scene().module != 20 && game.scene().step != 10 {
-        game.set_u8(at::MAP_ZOOM_STEP, 4);
-        game.set_u8(at::MAP_ZOOM_TIMER, 12);
-        game.set_u8(at::OVERWORLD_MAP_FLAGS, 1);
+        game.maps_mut().zoom_step = 4;
+        game.maps_mut().zoom_timer = 12;
+        game.maps_mut().zoom = 1;
         let y = ((game.returns().from_special_area.y >> 4).wrapping_sub(0x48)) & !1;
         game.camera_mut().front_y = y;
-        game.set_u16(at::MAP_TILT_CENTER_Y, y.wrapping_add(0x100));
+        game.maps_mut().center_y = y.wrapping_add(0x100);
         let x = (game.returns().from_special_area.x >> 4).wrapping_sub(0x80) as i16;
         let scaled = ((5 * x.unsigned_abs()) >> 1) as i16;
         game.camera_mut().front_x =
             (if x < 0 { -scaled } else { scaled } as u16).wrapping_add(0x80) & !1;
     } else if game.scene().module != 20 {
-        game.set_u8(at::MAP_ZOOM_STEP, 4);
-        game.set_u8(at::MAP_ZOOM_TIMER, 33);
-        game.set_u8(at::OVERWORLD_MAP_FLAGS, 0);
+        game.maps_mut().zoom_step = 4;
+        game.maps_mut().zoom_timer = 33;
+        game.maps_mut().zoom = 0;
     }
     game.display_mut().raster_effects = 0xc0;
 }
 
 pub fn setup_world_map_tilt(game: &Game<'_>, screen: &mut dyn Screen) {
-    let far = game.scene().step == 10 || game.get_u8(at::OVERWORLD_MAP_FLAGS) == 0;
+    let far = game.scene().step == 10 || game.maps().zoom == 0;
     screen.set_line_effect(if game.quest().is_prologue(game.scene().module) {
         LineEffect::MapTilting
     } else if far {

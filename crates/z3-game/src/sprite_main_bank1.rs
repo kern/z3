@@ -6242,7 +6242,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     self.game.pack_mut().magic_savings = 1;
                     self.runtime.hud_refresh_icon(self.game);
                 } else if d == 0x10 {
-                    self.game.set_u8(at::INTRO_TIMES_PAL_FLASH, 0x10);
+                    self.game.look_mut().flashes = 0x10;
                 }
             }
             4 => {

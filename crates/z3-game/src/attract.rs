@@ -261,11 +261,11 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.display_mut().layer_mode = 7;
         self.runtime
             .world_map_load_light_world_map(self.screen, self.game);
-        self.game.set_u16(at::MAP_TILT_CENTER_Y, 0xed);
-        self.game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
+        self.game.maps_mut().center_y = 0xed;
+        self.game.maps_mut().center_x = 0x100;
         self.game.camera_mut().shown_front_x = 0x80;
         self.game.camera_mut().shown_front_y = 0xc0;
-        self.game.set_u8(at::MAP_ZOOM_TIMER, 255);
+        self.game.maps_mut().zoom_timer = 255;
         self.control_map_zoom();
         self.game.set_u8(at::ATTRACT_VAR10, 1);
         self.inc8(at::ATTRACT_STATE);
@@ -417,9 +417,9 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         camera.shown_front_y = 0;
         camera.shown_back_x = 0;
         camera.shown_back_y = 0;
-        for a in [at::MAP_TILT_CENTER_Y, at::MAP_TILT_CENTER_X] {
-            self.game.set_u16(a, 0);
-        }
+        let maps = self.game.maps_mut();
+        maps.center_y = 0;
+        maps.center_x = 0;
         self.game.sounds_mut().song = 0xf1;
         self.game.set_u8(at::ATTRACT_SEQUENCE, 0);
         self.game.scene_mut().module = 0;
@@ -596,7 +596,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             self.inc8(at::ATTRACT_VAR5);
         } else {
             if self.game.get_u8(at::ATTRACT_VAR21) == 6 {
-                self.game.set_u8(at::INTRO_TIMES_PAL_FLASH, 0x90);
+                self.game.look_mut().flashes = 0x90;
                 self.game.sounds_mut().effect_b = 0x2b;
             }
             // Preserve the duplicated nested condition from the C source. The
@@ -698,13 +698,13 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         }
     }
     pub fn dramatize_world_map(&mut self) {
-        if self.game.get_u8(at::MAP_ZOOM_TIMER) != 0 {
-            if self.game.get_u8(at::MAP_ZOOM_TIMER) < 15 {
+        if self.game.maps().zoom_timer != 0 {
+            if self.game.maps().zoom_timer < 15 {
                 at::count_down(&mut self.game.display_mut().brightness);
             }
             if self.dec8(at::ATTRACT_VAR10) == 0 {
                 self.game.set_u8(at::ATTRACT_VAR10, 1);
-                self.dec8(at::MAP_ZOOM_TIMER);
+                at::count_down(&mut self.game.maps_mut().zoom_timer);
                 self.control_map_zoom();
             }
         } else {
@@ -838,7 +838,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         if self.game.get_u8(at::ATTRACT_VAR17) != 255 {
             self.inc8(at::ATTRACT_VAR17);
         }
-        if self.game.get_u8(at::INTRO_TIMES_PAL_FLASH) & 4 != 0 {
+        if self.game.look().flashes & 4 != 0 {
             self.game.sounds_mut().effect_b = 0x2b;
         }
         match self.game.get_u8(at::ATTRACT_VAR5) {
@@ -910,9 +910,9 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         camera.shown_front_x = 0;
         camera.shown_front_y = 0;
         camera.text_y = 0;
-        for a in [at::MAP_TILT_CENTER_Y, at::MAP_TILT_CENTER_X] {
-            self.game.set_u16(a, 0);
-        }
+        let maps = self.game.maps_mut();
+        maps.center_y = 0;
+        maps.center_x = 0;
         self.runtime
             .fade_music_and_reset_save_file_mirror(self.game);
     }
@@ -929,7 +929,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         }
     }
     pub fn control_map_zoom(&mut self) {
-        let z = u32::from(self.game.get_u8(at::MAP_ZOOM_TIMER));
+        let z = u32::from(self.game.maps().zoom_timer);
         for (i, &v) in MAP_MODE_ZOOMS1.iter().enumerate() {
             self.game
                 .set_u16(at::RASTER_LINES + i * 2, ((u32::from(v) * z) >> 8) as u16);
@@ -1251,7 +1251,7 @@ mod tests {
     #[test]
     fn zoom_uses_exact_fixed_point_product() {
         with_attract(|a| {
-            a.game.set_u8(at::MAP_ZOOM_TIMER, 255);
+            a.game.maps_mut().zoom_timer = 255;
             a.control_map_zoom();
             assert_eq!(a.game.get_u16(at::RASTER_LINES), 373);
             assert_eq!(a.game.get_u16(at::RASTER_LINES + 478), 256);

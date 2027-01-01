@@ -2305,11 +2305,10 @@ pub fn flute_menu_load_transport(
     mut load_bird_travel_position: impl FnMut(&mut Game<'_>, u8),
 ) {
     game.room_mut().remembered_tiles_end = 0;
-    let position = game.get_u8(at::BIRDTRAVEL_VAR1);
-    game.set_u16(
-        at::BIRDTRAVEL_VAR1,
-        game.get_u16(at::BIRDTRAVEL_VAR1).wrapping_shl(1),
-    );
+    let position = game.maps().mark_step[0];
+    let [low, high, ..] = &mut game.maps_mut().mark_step;
+    let doubled = u16::from_le_bytes([*low, *high]).wrapping_shl(1);
+    [*low, *high] = doubled.to_le_bytes();
     load_bird_travel_position(game, position);
 }
 
@@ -5045,13 +5044,13 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.room_mut().remembered_tiles_end = 12;
-        game.set_u16(at::BIRDTRAVEL_VAR1, 0x8123);
+        game.maps_mut().mark_step[..2].copy_from_slice(&[0x23, 0x81]);
         let mut observed = None;
         flute_menu_load_transport(&mut game, |state, position| {
-            observed = Some((position, state.get_u16(at::BIRDTRAVEL_VAR1)));
+            observed = Some((position, state.maps().mark_step[..2].to_vec()));
         });
         assert_eq!(game.room().remembered_tiles_end, 0);
-        assert_eq!(observed, Some((0x23, 0x0246)));
+        assert_eq!(observed, Some((0x23, vec![0x46, 0x02])));
     }
 
     #[test]

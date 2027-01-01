@@ -1576,11 +1576,11 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn handle_screen_flash(&mut self) {
-        let count = self.memory.get_u8(at::INTRO_TIMES_PAL_FLASH);
+        let count = self.memory.look().flashes;
         if count == 0 || self.memory.scene().step != 0 {
             return;
         }
-        self.memory.set_u8(at::INTRO_TIMES_PAL_FLASH, count - 1);
+        self.memory.look_mut().flashes = count - 1;
         if count == 1 {
             self.palette_restore_bg_and_hud();
             return;

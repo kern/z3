@@ -9,6 +9,7 @@ use crate::fields::{self as at, Field};
 use crate::game_state::GameState;
 use crate::groups::FILLED_SLOTS;
 use crate::hero::Hero;
+use crate::maps::Maps;
 use crate::numbers::Amount;
 use crate::sound::{SoundPort, SoundRequest};
 #[cfg(test)]
@@ -1045,17 +1046,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let mut info = SpriteSpawnInfo::default();
         let spawned = self.sprite_spawn_dynamically(0xff, props::PORTAL, &mut info);
         let slot = if spawned < 0 { 0 } else { spawned as usize };
-        self.sprite_set_x(
-            slot,
-            u16::from(self.arr(at::BIRD_TRAVEL_X_LO, 15))
-                | u16::from(self.arr(at::BIRD_TRAVEL_X_HI, 15)) << 8,
-        );
-        self.sprite_set_y(
-            slot,
-            (u16::from(self.arr(at::BIRD_TRAVEL_Y_LO, 15))
-                | u16::from(self.arr(at::BIRD_TRAVEL_Y_HI, 15)) << 8)
-                .wrapping_add(8),
-        );
+        let (x, y) = self.game.maps().mark(Maps::PORTAL);
+        self.sprite_set_x(slot, x);
+        self.sprite_set_y(slot, y.wrapping_add(8));
         self.game.set_sprite_floor(slot, 0);
         self.game.set_sprite_ignore_projectile(slot, 1);
     }
@@ -1434,7 +1427,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn throwable_scenery_transmute_if_valid(&mut self, slot: usize) {
         if self.game.sprite(slot).kind() == props::SCENERY {
-            self.game.set_u8(at::REPULSESPARK_TIMER, 0);
+            self.game.spark_mut().step = 0;
             self.throwable_scenery_transmute_to_debris(slot);
         }
     }
@@ -4622,20 +4615,15 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.sprite_func15(slot, damage_type);
         if damage_type != 0 && damage_type != 7
             || self.game.sprite(slot).damage() != 0
-            || self.game.get_u8(at::REPULSESPARK_TIMER) != 0
+            || self.game.spark().step != 0
         {
             return;
         }
-        self.game.set_u8(at::REPULSESPARK_TIMER, 5);
+        self.game.spark_mut().step = 5;
         let ancilla = usize::from(self.game.cast().temporary);
-        self.game.set_u8(
-            at::REPULSESPARK_X_LO,
-            self.game.ancilla(ancilla).x_low().wrapping_add(4),
-        );
-        self.game
-            .set_u8(at::REPULSESPARK_Y_LO, self.game.ancilla(ancilla).y_low());
-        self.game
-            .set_u8(at::REPULSESPARK_FLOOR_STATUS, self.game.hero().layer);
+        self.game.spark_mut().x = self.game.ancilla(ancilla).x_low().wrapping_add(4);
+        self.game.spark_mut().y = self.game.ancilla(ancilla).y_low();
+        self.game.spark_mut().layer = self.game.hero().layer;
         self.game.sounds_mut().effect_a = 0;
         self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 5);
     }
@@ -4743,19 +4731,18 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn link_place_weapon_tink(&mut self) {
-        if self.game.get_u8(at::REPULSESPARK_TIMER) != 0 {
+        if self.game.spark().step != 0 {
             return;
         }
-        self.game.set_u8(at::REPULSESPARK_TIMER, 5);
+        self.game.spark_mut().step = 5;
         let x = u16::from(self.game.hero().x as u8)
             + u16::from(self.game.hero().sword_x.cast_unsigned());
-        self.game.set_u8(at::REPULSESPARK_X_LO, x as u8);
+        self.game.spark_mut().x = x as u8;
         let y = u16::from(self.game.hero().y as u8)
             + u16::from(self.game.hero().sword_y.cast_unsigned())
             + (x >> 8);
-        self.game.set_u8(at::REPULSESPARK_Y_LO, y as u8);
-        self.game
-            .set_u8(at::REPULSESPARK_FLOOR_STATUS, self.game.hero().layer);
+        self.game.spark_mut().y = y as u8;
+        self.game.spark_mut().layer = self.game.hero().layer;
         let sound = self.hooks.link_calculate_sfx_pan(&self.game) | 5;
         self.game.sounds_mut().effect_a = sound;
     }
@@ -4770,19 +4757,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if x & !0xff != 0 || y & !0xff != 0 {
             return;
         }
-        self.game
-            .set_u8(at::REPULSESPARK_X_LO, self.game.sprite(slot).x_low());
-        self.game
-            .set_u8(at::REPULSESPARK_Y_LO, self.game.sprite(slot).y_low());
-        self.game.set_u8(at::REPULSESPARK_TIMER, 5);
-        self.game.set_u8(
-            at::REPULSESPARK_FLOOR_STATUS,
-            self.game.sprite(slot).floor(),
-        );
+        self.game.spark_mut().x = self.game.sprite(slot).x_low();
+        self.game.spark_mut().y = self.game.sprite(slot).y_low();
+        self.game.spark_mut().step = 5;
+        self.game.spark_mut().layer = self.game.sprite(slot).floor();
     }
 
     pub fn sprite_place_weapon_tink(&mut self, slot: usize) {
-        if self.game.get_u8(at::REPULSESPARK_TIMER) == 0 {
+        if self.game.spark().step == 0 {
             self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 5);
             self.sprite_place_rupulse_spark_2(slot);
         }

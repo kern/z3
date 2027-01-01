@@ -17,6 +17,18 @@ pub struct Dialogue {
     pub tile: u16,
     pub speed: u8,
     pub speed_left: u8,
+    /// Whether the next letter starts a line.
+    pub starts_line: u16,
+    /// The line that is written, counted in twos.
+    pub line: u16,
+    /// The next letter, among those of all lines.
+    pub letter: u16,
+    /// Where the line begins in the picture of the text.
+    pub line_start: u16,
+    /// Where the box begins on the screen.
+    pub box_corner: u16,
+    /// The row of the box that is drawn.
+    pub box_row: u16,
 }
 
 stored! { Dialogue, "dialogue";
@@ -30,4 +42,10 @@ stored! { Dialogue, "dialogue";
     TEXT_TILEMAP_CUR: tile, u16;
     VWF_LINE_SPEED: speed, u8;
     VWF_LINE_SPEED_CUR: speed_left, u8;
+    VWF_FLAG_NEXT_LINE: starts_line, u16;
+    VWF_CURLINE: line, u16;
+    VWF_VAR1: letter, u16;
+    VWF_LINE_PTR: line_start, u16;
+    TEXT_MSGBOX_TOPLEFT: box_corner, u16;
+    TEXT_MSGBOX_TOPLEFT_COPY: box_row, u16;
 }

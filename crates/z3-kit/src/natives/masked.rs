@@ -3,7 +3,6 @@
 use super::Mind;
 use super::orbit::swing;
 use super::places::Places;
-use z3_engine::fields as at;
 use z3_engine::hero::Hero;
 use z3_engine::sprite::{Sprite, SpriteHitBox, SpriteHooks};
 
@@ -231,10 +230,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.hero_mut().speed_y = y.cast_signed();
         self.game.hero_mut().speed_x = x.cast_signed();
         self.game.hero_mut().knocked_back_for = 8;
-        if self.game.get_u8(at::REPULSESPARK_TIMER) == 0 {
-            self.game.set_u8(at::REPULSESPARK_X_LO, y);
-            self.game.set_u8(at::REPULSESPARK_Y_LO, x);
-            self.game.set_u8(at::REPULSESPARK_TIMER, 5);
+        if self.game.spark().step == 0 {
+            self.game.spark_mut().x = y;
+            self.game.spark_mut().y = x;
+            self.game.spark_mut().step = 5;
         }
         self.sfx2(k, 5);
     }
