@@ -1312,7 +1312,7 @@ impl<F> z3_engine::publish::SoundPlayer for SoundAdapter<'_, F>
 where
     F: FnMut(u8) -> Option<PcmTrack>,
 {
-    fn keeps_song(&self, track: u8, current: u8) -> bool {
+    fn keeps_song(&self, _game: &z3_engine::game::Game<'_>, track: u8, current: u8) -> bool {
         let (state, actual_track) = if let Some(opuz) = &self.runtime.opuz {
             (opuz.state, opuz.resume.actual_track)
         } else {
@@ -2057,7 +2057,9 @@ mod tests {
             entrance: 0,
             load_pcm_track: |_| None,
         };
-        assert!(adapter.keeps_song(5, 5));
+        let mut memory = GameState::default();
+        let game = z3_engine::game::Game::new(&mut memory);
+        assert!(adapter.keeps_song(&game, 5, 5));
         assert_eq!(adapter.ambient_heard(), 0x77);
         adapter.play(SoundPort::EffectsB, 0x66);
         assert_eq!(adapter.runtime.queue.current()[3], 0x66);

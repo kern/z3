@@ -372,6 +372,7 @@ impl Memory {
 
     /// Reports code that bypassed a domain by writing its old bytes. Those are
     /// taken from the domain, so a comparison could miss it.
+    #[cfg(any(test, feature = "layout"))]
     pub fn check_vacated<'a>(
         &self,
         owners: impl IntoIterator<Item = &'a dyn Stored>,

@@ -23,8 +23,7 @@ console, had leaked into the engine, and what stands there now.
 Dependencies point one way: quest → kit → player → engine. A quest is a
 small composition of those: what a second quest could use belongs in the engine,
 as a rule with a neutral default, or in `z3-kit`. `z3-mapping` and then
-`z3-console` sit beside the player on top of the engine. Only the original adventure's older
-window program `z3` and the comparison with C use it, with `z3-snes` and `z3-opus`.
+`z3-console` sit beside the player on top of the engine. Only the comparison with C uses it, with `z3-snes` and `z3-opus`.
 `cargo tree -p z3-quests` shows none of the four.
 
 ## What the engine says instead of hardware
@@ -320,8 +319,8 @@ from them sounds alike but is not compared with C.
   most eight dots a turn.
 - Lands are outdoors only. Rooms keep the original's size and kinds of tile.
 - Some fields keep C's unexplained names (`..._VAR3`, `..._UNK1`).
-- Settings, snapshots, shaders and MSU music of the original adventure are only in
-  its older program `z3`, which runs on `z3-console`.
+- Snapshots of the new quests last until the program ends. Only the original's state
+  is known to fit in a file as a whole.
 
 ## Playing and making quests
 
@@ -413,7 +412,7 @@ and the asset file. It never touches the `saves` folder of the person who runs i
 
 | Check | What it shows |
 | --- | --- |
-| `check_recordings` | All 13 recordings, whole, three times: in the original's size; wide, where `z3-play`, which has no part of the console, must give the same state, picture and sound, and larger pictures must agree with it; and with the state saved, compared and loaded again every 500 frames. Each frame's memory, picture, sound and sound chip equal C's. Turtle Rock's entrance is excepted in the larger pictures while it opens, as the original fades it in on another layer |
+| `check_recordings` | All 13 recordings, whole, three times: in the original's size; wide, where `z3-play`, which has no part of the console, must give the same state, picture and sound, and larger pictures must agree with it; and with the state saved, compared and loaded again every 500 frames. `z3-play` too goes on from a snapshot of its own that often. Each frame's memory, picture, sound and sound chip equal C's. Turtle Rock's entrance is excepted in the larger pictures while it opens, as the original fades it in on another layer |
 | `test-recording-sweeps.sh` | Not part of `test-parity.sh`: the same recordings against a running C, slower, with every detail of a difference |
 | `check_rules` | Every row of every rule table the original quest answers matters and equals C's: in play where a wrong row makes play go wrong, otherwise by asking C's own table |
 | `check_scenes` | Every character, effect, controller, garnish, hero state, item, room rule, room step and land step acts as in C from random moments, for 48 turns with random buttons |

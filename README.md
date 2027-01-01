@@ -95,36 +95,27 @@ cargo run --release -- original
 ```
 
 There, A uses the item, S shows the map, Q and W are L and R, Return is Start and right
-Shift is Select. Its first start takes over games saved by `z3`, if you start it in the
-same folder.
+Shift is Select. If it has no saved games yet, it takes those the C version left in
+`saves/sram.dat` in the folder you start it in.
 
-The older program `z3` still has settings, snapshots, shaders and MSU music, which are
-on their way to `z3-play`:
+In every quest, Shift and F1 to F10 remember this very moment and F1 to F10 go back to
+it, Tab runs faster, and Ctrl+R starts again. The original keeps such snapshots in files.
 
-```sh
-cargo run --release -p z3-native --bin z3
-```
-
-Arrows walk, X is A, Z is B, S is X, A is Y, C and V are L and R, Enter is Start and right
-Shift is Select. F1 to F10 load a snapshot and Shift with them saves one.
-
-It needs no settings file. To change the keys, or switch on wide screen, shaders,
-MSU music or small improvements, put what you want to differ into `z3.toml` in this
-folder:
+To change the keys, the size of the picture or the volume, or to switch on small
+improvements, shaders or an orchestral soundtrack (MSU files in PCM), put what you want
+to differ into `~/.z3-play/settings.toml`:
 
 ```toml
-[general]
-extended_aspect_ratio = "16:9"
+[picture]
+size = "256x224"
 
-[features]
+[original]
 item_switch_lr = true
 ```
 
-[All settings](crates/z3-core/src/settings.toml) are listed with their defaults; `z3 --print-settings`
-shows them too.
-
-For shaders, set `output_method = "wgpu"` and name one in `shader`. There is an example, and how
-to write your own, in [`crates/z3-sdl/shaders`](crates/z3-sdl/shaders/README.md).
+[All settings](crates/z3-window/src/settings.toml) are listed with their defaults;
+`z3-play --print-settings` shows them too. There is an example of a shader, and how to
+write your own, in [`crates/z3-sdl/shaders`](crates/z3-sdl/shaders/README.md).
 
 ## How it fits together
 
@@ -150,7 +141,6 @@ flowchart LR
 | `z3-quests`, `z3-demo` | The example quests |
 | `z3-window` | The program `z3-play`: every quest in a window, the original too |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
-| `z3-native` | The original adventure's window program, `z3` |
 | `z3-mapping` | Where the original kept each of the engine's fields. Only the console and the comparison use it |
 | `z3-synth` | Plays songs and effects from notes and instruments |
 | `z3-console`, `z3-snes` | The console: its memory, picture chip and processor |

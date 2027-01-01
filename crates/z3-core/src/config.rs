@@ -5,15 +5,13 @@
 //! resolver callback, which preserves the C key encoding and
 //! duplicate/precedence rules exactly.
 //!
-//! Settings are written in TOML, on top of the defaults in `settings.toml`. A
-//! `.ini` file of the C version is still read when it is asked for.
+//! `z3-play` has settings of its own, and of this only the numbers of the
+//! optional improvements.
 
 use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-
-use toml::{Table, Value};
 
 use crate::util::{
     next_delim, next_line_strip_comments, next_possibly_quoted_string,
@@ -861,106 +859,19 @@ impl ConfigState {
     }
 }
 
-/// All settings with their defaults, as a file to change.
-pub const DEFAULT_SETTINGS: &str = include_str!("settings.toml");
-
-/// The file with a player's own settings.
-pub const SETTINGS_FILE: &str = "z3.toml";
-
-impl ConfigState {
-    /// Takes the default settings, with those in `text` in their place.
-    ///
-    /// # Errors
-    /// Returns what is wrong if `text` is not TOML.
-    ///
-    /// # Panics
-    /// Panics if the defaults are not TOML, which a test rules out.
-    pub fn parse_toml<R>(
-        &mut self,
-        path: &Path,
-        text: &str,
-        resolve_key: &mut R,
-    ) -> Result<Vec<ConfigWarning>, toml::de::Error>
-    where
-        R: FnMut(&str) -> Option<i32>,
-    {
-        let own: Table = text.parse()?;
-        let mut settings: Table = DEFAULT_SETTINGS.parse().expect("valid defaults");
-        let mut warnings = Vec::new();
-        for (section, values) in own {
-            match (settings.get_mut(&section), values) {
-                (Some(Value::Table(defaults)), Value::Table(values)) => defaults.extend(values),
-                _ => warnings.push(warning(path, 0, format!("there is no section [{section}]"))),
-            }
-        }
-        for (section, values) in &settings {
-            let number = [
-                "keys", "graphics", "sound", "general", "features", "gamepad",
-            ]
-            .iter()
-            .position(|name| name == section);
-            let (Some(number), Some(values)) = (number, values.as_table()) else {
-                continue;
-            };
-            for (key, value) in values {
-                let known = setting_text(value).is_some_and(|value| {
-                    self.handle(number as u8, &key.replace('_', ""), &value, resolve_key)
-                });
-                if !known {
-                    let message = format!("can't use '{key}' in [{section}]");
-                    warnings.push(warning(path, 0, message));
-                }
-            }
-        }
-        Ok(warnings)
-    }
-}
-
-/// A setting as the C version's file spells it.
-fn setting_text(value: &Value) -> Option<String> {
-    match value {
-        Value::Boolean(on) => Some(u8::from(*on).to_string()),
-        Value::Integer(number) => Some(number.to_string()),
-        Value::String(text) => Some(text.clone()),
-        Value::Array(values) => {
-            let texts: Option<Vec<_>> = values.iter().map(setting_text).collect();
-            Some(texts?.join(","))
-        }
-        _ => None,
-    }
-}
-
-/// Reads the settings file at `path`, or else `z3.toml` if there is one. A
-/// `.ini` file of the C version stands alone, without the defaults.
-pub fn parse_config_file<R>(
-    path: Option<&Path>,
-    mut resolve_key: R,
-) -> (ConfigState, Vec<ConfigWarning>)
+/// Reads a settings file of the C version.
+pub fn parse_config_file<R>(path: &Path, mut resolve_key: R) -> (ConfigState, Vec<ConfigWarning>)
 where
     R: FnMut(&str) -> Option<i32>,
 {
     let mut state = ConfigState::default();
     let mut warnings = Vec::new();
-    let selected = path.unwrap_or(Path::new(SETTINGS_FILE));
-    let text = fs::read_to_string(selected).unwrap_or_else(|error| {
-        if path.is_some() || error.kind() != io::ErrorKind::NotFound {
-            warnings.push(warning(selected, 0, format!("unable to read: {error}")));
-        }
+    let text = fs::read_to_string(path).unwrap_or_else(|error| {
+        warnings.push(warning(path, 0, format!("unable to read: {error}")));
         String::new()
     });
-    if selected.extension().is_some_and(|kind| kind == "ini") {
-        let mut loader = |path: &Path| fs::read_to_string(path);
-        warnings.extend(state.parse_text(selected, &text, &mut resolve_key, &mut loader));
-    } else {
-        let mut parse = |text| state.parse_toml(selected, text, &mut resolve_key);
-        match parse(&text) {
-            Ok(found) => warnings.extend(found),
-            Err(error) => {
-                warnings.push(warning(selected, 0, format!("using defaults: {error}")));
-                parse("").expect("no settings are valid");
-            }
-        }
-    }
+    let mut loader = |path: &Path| fs::read_to_string(path);
+    warnings.extend(state.parse_text(path, &text, &mut resolve_key, &mut loader));
     state.register_defaults();
     (state, warnings)
 }
@@ -1250,53 +1161,14 @@ mod tests {
     }
     static KEYS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-    /// The C version's file says what the game is meant to be like at first.
     #[test]
-    fn default_settings_are_those_of_the_c_version() {
-        let mut ours = ConfigState::default();
-        let warnings = ours.parse_toml(Path::new("z3.toml"), "", &mut keys);
-        assert_eq!(warnings, Ok(Vec::new()));
-        let mut original = ConfigState::default();
+    fn the_c_version_s_own_file_is_understood() {
+        let mut state = ConfigState::default();
         let text = include_str!("../../../c/zelda3.ini");
         let mut loader = |_: &Path| -> io::Result<String> { unreachable!() };
-        let warnings = original.parse_text(Path::new("zelda3.ini"), text, &mut keys, &mut loader);
+        let warnings = state.parse_text(Path::new("zelda3.ini"), text, &mut keys, &mut loader);
         assert_eq!(warnings, []);
-        assert_eq!(ours.config, original.config);
-        assert_eq!(ours.configured_key_groups, original.configured_key_groups);
-        for key in 0..=u16::MAX {
-            assert_eq!(ours.keyboard.find(key), original.keyboard.find(key));
-        }
-        assert_eq!(ours.gamepad, original.gamepad);
-    }
-
-    #[test]
-    fn own_settings_replace_only_what_they_name() {
-        let mut state = ConfigState::default();
-        let text = "[graphics]\nwindow_scale = 5\nsharpness = 2\n\
-            [general]\nextended_aspect_ratio = \"16:9\"\n\
-            [keys]\nturbo = \"q\"\n[music]\nloud = true\n";
-        let warnings = state
-            .parse_toml(Path::new("z3.toml"), text, &mut keys)
-            .expect("TOML");
-        let messages: Vec<_> = warnings.iter().map(|found| &found.message[..]).collect();
-        assert_eq!(
-            messages,
-            [
-                "there is no section [music]",
-                "can't use 'sharpness' in [graphics]"
-            ]
-        );
-        assert_eq!(state.config.window_scale, 5);
-        assert_ne!(state.config.extended_aspect_ratio, 0);
         assert!(state.config.enable_audio);
-        let code = |name| remap_sdl_keycode(keys(name).expect("a number"));
-        assert_eq!(state.keyboard.find(code("q")), 123);
-        assert_eq!(state.keyboard.find(code("Tab")), 0);
-        assert!(
-            state
-                .parse_toml(Path::new("z3.toml"), "[", &mut keys)
-                .is_err()
-        );
     }
 
     #[test]

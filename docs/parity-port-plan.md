@@ -180,16 +180,11 @@ source examples, not ROM-derived assets.
 
 ## Native Rust executable
 
-The SDL2 host is the `z3` binary in `z3-native`. It uses the system SDL2 library
-and accepts the same default ROM name as the C host, plus explicit paths for
-repeatable validation:
+`z3-play`, in `z3-window`, plays the original and every other quest. It has nothing
+of the console; `check_recordings` compares its memory, pictures, sound and
+snapshots with C. `--frames N` ends it after N turns, for runs without a screen:
 
 ```sh
-cargo run --release -p z3-native --bin z3 -- \
-  --config scripts/parity.toml \
-  "/path/to/Legend of Zelda, The - A Link to the Past (USA).sfc"
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+  cargo run --release -- original --frames 600 --saves "$(mktemp -d)"
 ```
-
-`--frames N` exits after exactly N emulated frames and is intended for automated
-headless smoke tests. For example, set `SDL_VIDEODRIVER=dummy` and
-`SDL_AUDIODRIVER=dummy` while using the software-renderer parity configuration.

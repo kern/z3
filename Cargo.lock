@@ -1344,9 +1344,6 @@ dependencies = [
 [[package]]
 name = "z3-core"
 version = "0.1.0"
-dependencies = [
- "toml",
-]
 
 [[package]]
 name = "z3-demo"
@@ -1393,17 +1390,6 @@ version = "0.1.0"
 dependencies = [
  "z3-core",
  "z3-engine",
-]
-
-[[package]]
-name = "z3-native"
-version = "0.1.0"
-dependencies = [
- "z3-console",
- "z3-core",
- "z3-game",
- "z3-sdl",
- "z3-snes",
 ]
 
 [[package]]
@@ -1470,6 +1456,8 @@ dependencies = [
 name = "z3-window"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "toml",
  "z3-core",
  "z3-engine",
  "z3-game",

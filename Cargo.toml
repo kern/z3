@@ -8,7 +8,6 @@ members = [
   "crates/z3-game",
   "crates/z3-opus",
   "crates/z3-sdl",
-  "crates/z3-native",
   "crates/z3-console",
   "crates/z3-play",
   "crates/z3-quests",

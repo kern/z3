@@ -174,12 +174,56 @@ impl Notes {
     }
 }
 
+/// Recordings in place of a synthesizer's songs, such as an orchestra's.
+#[derive(Clone)]
+pub struct Replacements {
+    /// Which recording a song has in an area and behind an entrance. Zero is
+    /// none.
+    pub choose: fn(song: u8, area: u8, entrance: u16) -> u8,
+    pub load: Arc<dyn Fn(u8) -> Option<Recording> + Send + Sync>,
+    pub loudness: f32,
+    /// What the last song was replaced with, or zero.
+    playing: u8,
+}
+
+impl std::fmt::Debug for Replacements {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Replacements, playing {}", self.playing)
+    }
+}
+
+impl Replacements {
+    #[must_use]
+    pub fn new(
+        choose: fn(u8, u8, u16) -> u8,
+        load: impl Fn(u8) -> Option<Recording> + Send + Sync + 'static,
+        loudness: f32,
+    ) -> Self {
+        Self {
+            choose,
+            load: Arc::new(load),
+            loudness,
+            playing: 0,
+        }
+    }
+
+    fn chosen(&self, game: &Game<'_>, song: u8) -> u8 {
+        let area = game.area();
+        (self.choose)(song, area.region as u8, u16::from(area.entrance as u8))
+    }
+}
+
+/// How far a replacement has played, to go on from there.
+pub(crate) type Progress = (u8, f64, [f32; 2]);
+
 /// Mixes everything that sounds.
 #[derive(Clone, Debug, Default)]
 pub struct Mixer {
     pub book: SoundBook,
     /// Plays the songs and effects that the game asks for, in place of the book.
     pub notes: Option<Notes>,
+    /// Used only with notes.
+    pub replacements: Option<Replacements>,
     voices: Vec<Voice>,
     song: Option<Voice>,
     loudness: f32,
@@ -234,13 +278,73 @@ impl Mixer {
 
     #[must_use]
     pub fn is_song_playing(&self) -> bool {
+        if self.replaced() != 0 {
+            return self.song.is_some();
+        }
         let notes = self.notes.as_ref();
         self.song.is_some() || notes.is_some_and(|notes| notes.synth.heard(Line::Song) != 0)
     }
 
     /// Whether no recording sounds or is meant to.
     pub(crate) fn plays_only_notes(&self) -> bool {
-        self.notes.is_some() && self.song.is_none() && self.voices.is_empty()
+        let has_song = self.song.is_some() && self.replaced() == 0;
+        self.notes.is_some() && !has_song && self.voices.is_empty()
+    }
+
+    fn replaced(&self) -> u8 {
+        self.replacements.as_ref().map_or(0, |songs| songs.playing)
+    }
+
+    pub(crate) fn progress(&self) -> Progress {
+        let position = self.song.as_ref().map_or(f64::MAX, |song| song.position);
+        let loudness = [self.loudness, self.wanted_loudness];
+        (self.replaced(), position, loudness)
+    }
+
+    /// Goes on with a replacement. Without its file there is silence until the
+    /// next song.
+    pub(crate) fn go_on(&mut self, (number, position, loudness): Progress) {
+        self.song = None;
+        self.voices.clear();
+        let Some(songs) = &mut self.replacements else {
+            return;
+        };
+        songs.playing = number;
+        if number == 0 || position == f64::MAX {
+            return;
+        }
+        let recording = (songs.load)(number).map(Arc::new);
+        self.start_song(recording);
+        if let Some(song) = &mut self.song {
+            song.position = position;
+        }
+        [self.loudness, self.wanted_loudness] = loudness;
+    }
+
+    /// Plays a recording in place of a song, if there is one. Returns what to
+    /// ask the synthesizer for.
+    fn replace(&mut self, game: &Game<'_>, song: u8) -> u8 {
+        const SILENCE: u8 = 0xf0;
+        let Some(songs) = &mut self.replacements else {
+            return song;
+        };
+        match song {
+            FADE_OUT => self.wanted_loudness = 0.0,
+            HALF => self.wanted_loudness = 0.25,
+            FULL => self.wanted_loudness = 1.0,
+            SILENCE.. => {}
+            _ => {
+                let number = songs.chosen(game, song);
+                let found = if number == 0 {
+                    None
+                } else {
+                    (songs.load)(number)
+                };
+                songs.playing = if found.is_some() { number } else { 0 };
+                self.start_song(found.map(Arc::new));
+            }
+        }
+        if self.replaced() == 0 { song } else { SILENCE }
     }
 
     /// What was asked for until now belongs to one turn.
@@ -258,13 +362,17 @@ impl Mixer {
         assert!(channels > 0 && rate > 0);
         output.fill(0.0);
         let step = FADE / rate as f32;
+        let own = self
+            .replacements
+            .as_ref()
+            .map_or(1.0, |songs| songs.loudness);
         for moment in output.chunks_exact_mut(channels) {
             if let Some(notes) = &mut self.notes {
                 notes.play(moment, rate);
             }
             self.loudness += (self.wanted_loudness - self.loudness).clamp(-step, step);
             if let Some(song) = &mut self.song
-                && !song.play(moment, self.loudness, rate)
+                && !song.play(moment, self.loudness * own, rate)
             {
                 self.song = None;
             }
@@ -318,14 +426,31 @@ impl SoundOutput for Mixer {
     }
 
     fn soundtrack(&self) -> Soundtrack {
-        Soundtrack::default()
+        let songs = self.replacements.as_ref();
+        let songs = songs.filter(|songs| songs.playing != 0);
+        Soundtrack {
+            recording: songs.map(|songs| z3_engine::sound::Recording {
+                playing: songs.playing,
+                choose: songs.choose,
+            }),
+        }
     }
 }
 
 impl SoundPlayer for Mixer {
-    fn play_song(&mut self, _game: &mut Game<'_>, song: u8) {
-        if let Some(notes) = &mut self.notes {
-            notes.synth.ask(Line::Song, song);
+    fn keeps_song(&self, game: &Game<'_>, song: u8, current: u8) -> bool {
+        match &self.replacements {
+            Some(songs) if songs.playing != 0 => songs.chosen(game, song) == songs.playing,
+            _ => song == current,
+        }
+    }
+
+    fn play_song(&mut self, game: &mut Game<'_>, song: u8) {
+        if self.notes.is_some() {
+            let song = self.replace(game, song);
+            if let Some(notes) = &mut self.notes {
+                notes.synth.ask(Line::Song, song);
+            }
             return;
         }
         match song {

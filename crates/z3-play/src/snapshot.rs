@@ -157,6 +157,15 @@ impl Player {
         let words = words.iter().flat_map(|word| word.to_le_bytes());
         add(&mut bytes, &words.collect::<Vec<_>>());
         add(&mut bytes, &notes.synth.snapshot());
+        let (number, position, [loudness, wanted]) = self.mixer.progress();
+        let mut song = vec![number];
+        song.extend(position.to_le_bytes());
+        song.extend(
+            [loudness, wanted]
+                .iter()
+                .flat_map(|part| part.to_le_bytes()),
+        );
+        add(&mut bytes, &song);
         Some(bytes)
     }
 
@@ -177,12 +186,25 @@ impl Player {
         let words: Vec<_> = words.iter().map(|&word| u16::from_le_bytes(word)).collect();
         let (canvas, lines, lines_state) = picture_of(&words)?;
         let synth = Synth::from_snapshot(parts.next()?)?;
+        let &[number, ref song @ ..] = parts.next()? else {
+            return None;
+        };
+        let (position, loudness) = song.split_first_chunk()?;
+        let (&[loudness, wanted], []) = loudness.as_chunks() else {
+            return None;
+        };
+        let progress = (
+            number,
+            f64::from_le_bytes(*position),
+            [loudness, wanted].map(f32::from_le_bytes),
+        );
         if !self.state.restore(state) {
             return None;
         }
         self.canvas = canvas;
         (self.painter.lines, self.painter.state) = (lines, lines_state);
         self.mixer.notes = Some(Notes::new(synth));
+        self.mixer.go_on(progress);
         Some(())
     }
 }
