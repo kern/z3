@@ -5,6 +5,7 @@
 //! are exposed through [`DungeonHooks`].
 
 use crate::camera::Camera;
+use crate::cel;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::game_state::GameState;
@@ -16,6 +17,7 @@ use crate::stairs::StairKind;
 use crate::swim_state::SwimAxis;
 use crate::tile_map::{DUNGEON_BG1, DUNGEON_BG2, DungeonAttributes, TileWordIndex, Tiles};
 use z3_core::artwork::*;
+use z3_core::c_types::CelEnt;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DungeonEntrance {
@@ -8827,15 +8829,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let y = y.wrapping_sub(self.game.camera().back_y.wrapping_add(1));
         let x = x.wrapping_sub(self.game.camera().back_x);
         if self.game.movables().fall_step < 3 {
-            let cel = at::CEL_BUF.numbered(crate::cel::FIRST_ENTRY, cel);
-            self.w8(cel, x as u8);
-            self.w8(cel + 1, y as u8);
-            self.w8(cel + 2, 12);
-            self.w8(cel + 3, 0x20);
-            self.w8(
-                at::BYTEWISE_EXTENDED_CEL.numbered(crate::cel::FIRST_EXTENDED, ext),
-                2,
-            );
+            let block = CelEnt {
+                x: x as u8,
+                y: y as u8,
+                charnum: 12,
+                flags: 0x20,
+            };
+            cel::change(&mut self.game, cel::index_of(cel), |entry| *entry = block);
+            let size = cel::current_size_index(&self.game);
+            cel::set_size(&mut self.game, size, 2);
         }
     }
 

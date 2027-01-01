@@ -117,11 +117,6 @@ fn write_low(screen: &mut dyn Screen, word_addr: usize, src: &[u8]) -> Result<()
     .apply(screen.pictures_mut())
 }
 
-fn read_words<const N: usize>(game: &Game<'_>, address: Field) -> [u16; N] {
-    let (pairs, _) = game.bytes_at(address, N * 2).as_chunks::<2>();
-    core::array::from_fn(|index| u16::from_le_bytes(pairs[index]))
-}
-
 const MISC_BUG_FIXES: u32 = 4096;
 
 /// Starts, changes and stops what is heard, as the game asked this turn.
@@ -261,7 +256,7 @@ pub fn do_updates(
     game.display_mut().colors_changed = 0;
     let groups = game.memory().other_groups().iter();
     let others = groups.map(|group| group.picture_words()).collect();
-    let first = read_words(game, at::CEL_BUF);
+    let first = game.cels().shown_words();
     screen.set_cels(&first, others);
     if game.memory().reach().is_some() {
         screen.place_cels(game.memory().cel_spots(&first));

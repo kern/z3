@@ -2921,8 +2921,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     }
 
     fn helmasaur_correct_cel_entries(&mut self, k: usize, last: usize, size: u8) {
-        let cel_ptr = crate::cel::current_entry(self.game);
-        let ext_ptr = crate::cel::current_size(self.game);
+        let first = crate::cel::current_index(self.game);
+        let first_size = crate::cel::current_size_index(self.game);
         let sprite_x =
             u16::from_le_bytes([self.game.sprite(k).x_low(), self.game.sprite(k).x_high()]);
         let sprite_y =
@@ -2930,18 +2930,14 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         let scroll_x = sprite_x.wrapping_sub(self.game.camera().back_x) as u8;
         let scroll_y = sprite_y.wrapping_sub(self.game.camera().back_y) as u8;
         for offset in 0..=last {
-            let addr = cel_ptr + offset * 4;
-            let x = sprite_x
-                .wrapping_add((self.game.get_u8(addr).wrapping_sub(scroll_x) as i8) as i16 as u16);
-            let y = sprite_y.wrapping_add(
-                (self.game.get_u8(addr + 1).wrapping_sub(scroll_y) as i8) as i16 as u16,
-            );
-            self.game.set_u8(
-                ext_ptr + offset,
-                size.wrapping_add(u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100)),
-            );
+            let piece = crate::cel::read(self.game, first + offset);
+            let x = sprite_x.wrapping_add((piece.x.wrapping_sub(scroll_x) as i8) as i16 as u16);
+            let y = sprite_y.wrapping_add((piece.y.wrapping_sub(scroll_y) as i8) as i16 as u16);
+            let size =
+                size.wrapping_add(u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100));
+            crate::cel::set_size(self.game, first_size + offset, size);
             if y.wrapping_add(0x10).wrapping_sub(self.game.camera().back_y) >= 0x100 {
-                self.game.set_u8(addr + 1, 0xf0);
+                crate::cel::change(self.game, first + offset, |piece| piece.y = 0xf0);
             }
         }
     }
@@ -2950,7 +2946,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.mind().tail_bends(k);
         let start = self.game.boss_helmasaur_next_tail();
         let cel_ptr = self.game.drawing().cursor;
-        let first_size = crate::cel::current_size(self.game);
+        let first_size = crate::cel::current_size_index(self.game);
         for i in start..16 {
             let entry = crate::cel::index_of(cel_ptr) + usize::from(i - start);
             crate::cel::set_plain(
@@ -2978,21 +2974,15 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         let scroll_y = sprite_y.wrapping_sub(self.game.camera().back_y) as u8;
         for offset in 0..=16usize {
             let entry = crate::cel::index_of(cel_ptr) + offset;
-            let cel_addr = at::CEL_BUF + entry * 4;
-            let x = sprite_x.wrapping_add(
-                (self.game.get_u8(cel_addr).wrapping_sub(scroll_x) as i8) as i16 as u16,
-            );
-            let y = sprite_y.wrapping_add(
-                (self.game.get_u8(cel_addr + 1).wrapping_sub(scroll_y) as i8) as i16 as u16,
-            );
-            let ext_addr = first_size + offset;
+            let piece = crate::cel::read(self.game, entry);
+            let x = sprite_x.wrapping_add((piece.x.wrapping_sub(scroll_x) as i8) as i16 as u16);
+            let y = sprite_y.wrapping_add((piece.y.wrapping_sub(scroll_y) as i8) as i16 as u16);
             let ext = 2u8;
-            self.game.set_u8(
-                ext_addr,
-                ext.wrapping_add(u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100)),
-            );
+            let size =
+                ext.wrapping_add(u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100));
+            crate::cel::set_size(self.game, first_size + offset, size);
             if y.wrapping_add(0x10).wrapping_sub(self.game.camera().back_y) >= 0x100 {
-                self.game.set_u8(cel_addr + 1, 0xf0);
+                crate::cel::change(self.game, entry, |piece| piece.y = 0xf0);
             }
         }
         self.game.cast_mut().counter = 16;
@@ -3724,10 +3714,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 let mut cel = crate::cel::read(self.game, index);
                 let x = sprite_x.wrapping_add((cel.x.wrapping_sub(scroll_x) as i8) as i16 as u16);
                 let y = sprite_y.wrapping_add((cel.y.wrapping_sub(scroll_y) as i8) as i16 as u16);
-                self.game.set_u8(
-                    at::BYTEWISE_EXTENDED_CEL + 0x7c + entry,
-                    2 + u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100),
-                );
+                let size = 2 + u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100);
+                crate::cel::set_size(self.game, index, size);
                 if y.wrapping_add(0x10).wrapping_sub(self.game.camera().back_y) >= 0x100 {
                     cel.y = 0xf0;
                     crate::cel::write(self.game, index, cel);

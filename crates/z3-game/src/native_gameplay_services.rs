@@ -872,8 +872,8 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     fn hide_cel_piece_if_small(&mut self, game: &mut Game<'_>, piece: usize) {
         let base = crate::cel::current_index(game);
         let entry = base + piece;
-        if game.get_u8(at::BYTEWISE_EXTENDED_CEL + entry) & 2 == 0 {
-            game.set_u8(at::CEL_BUF + entry * 4 + 1, 0xf0);
+        if crate::cel::size(game, entry) & 2 == 0 {
+            crate::cel::change(game, entry, |piece| piece.y = 0xf0);
         }
     }
 

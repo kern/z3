@@ -1,5 +1,6 @@
 //! Safe access to the C port's memory-backed cel staging buffers.
 
+use crate::fields::store::Bytes;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use z3_core::c_types::CelEnt;
@@ -106,7 +107,7 @@ impl CelPointers {
     /// validation. Allocating does not itself require a valid entry cursor.
     #[must_use]
     pub fn current_cursor(game: &Game<'_>) -> CelCursor {
-        let offset = current_entry(game).offset_from(at::CEL_BUF);
+        let offset = usize::from(game.drawing().cursor.saturating_sub(FIRST_ENTRY));
         assert!(offset < CEL_ENTRY_COUNT * 4);
         assert_eq!(offset & 3, 0);
         CelCursor::from_byte_offset(offset)
@@ -316,30 +317,29 @@ impl CelCursor {
     /// Some callers deliberately use bits beyond the hardware's two-bit
     /// format. Preserve the staging value until the existing packing step.
     pub fn set_extended(self, game: &mut Game<'_>, value: u8) {
-        game.set_u8(at::BYTEWISE_EXTENDED_CEL + self.index, value);
+        set_size(game, self.index, value);
     }
 
     /// Stores two adjacent extended bytes in the original low/high order.
     /// This deliberately retains the historical adjacent-byte write, even at
     /// the last entry, rather than truncating it to the cel list's bounds.
     pub fn set_extended_pair(self, game: &mut Game<'_>, value: u16) {
-        game.set_u16(at::BYTEWISE_EXTENDED_CEL + self.index, value);
+        let [size, next] = value.to_le_bytes();
+        set_size(game, self.index, size);
+        set_size(game, self.index + 1, next);
     }
 }
 
 /// Index of the entry the next picture is drawn to.
 #[must_use]
 pub fn current_index(game: &Game<'_>) -> usize {
-    current_entry(game).offset_from(at::CEL_BUF) / 4
+    index_of(game.drawing().cursor)
 }
 
 /// The entry a stored drawing position refers to.
 #[must_use]
 pub fn index_of(position: u16) -> usize {
-    at::CEL_BUF
-        .numbered(FIRST_ENTRY, position)
-        .offset_from(at::CEL_BUF)
-        / 4
+    usize::from(position.saturating_sub(FIRST_ENTRY)) / 4
 }
 
 /// Moves drawing to an entry. The size byte's position is kept separately and
@@ -352,41 +352,64 @@ pub fn set_current_size_index(game: &mut Game<'_>, index: usize) {
     game.drawing_mut().size_cursor = extended_number(index);
 }
 
-/// First byte of the entry the next picture is drawn to.
+/// Where the size of the next picture goes.
 #[must_use]
-pub fn current_entry(game: &Game<'_>) -> Field {
-    at::CEL_BUF.numbered(FIRST_ENTRY, game.drawing().cursor)
+pub fn current_size_index(game: &Game<'_>) -> usize {
+    usize::from(game.drawing().size_cursor.saturating_sub(FIRST_EXTENDED))
 }
 
-/// Size byte of the entry the next picture is drawn to.
-#[must_use]
-pub fn current_size(game: &Game<'_>) -> Field {
-    at::BYTEWISE_EXTENDED_CEL.numbered(FIRST_EXTENDED, game.drawing().size_cursor)
+/// What the original finds behind the end of the list.
+fn beyond(index: usize) -> Field {
+    at::CEL_BUF.unbounded() + index * 4
 }
 
 #[must_use]
 pub fn read(game: &Game<'_>, index: usize) -> CelEnt {
+    if let Some(entry) = game.cels().entries.0.get(index) {
+        return *entry;
+    }
     assert!(index < CEL_ENTRY_COUNT + MOST_PIECES_LOST);
-    let address = at::CEL_BUF + index * 4;
-    CelEnt {
-        x: game.get_u8(address),
-        y: game.get_u8(address + 1),
-        charnum: game.get_u8(address + 2),
-        flags: game.get_u8(address + 3),
+    let mut entry = CelEnt::default();
+    for offset in 0..4 {
+        entry.set_byte(offset, game.get_u8(beyond(index) + offset));
+    }
+    entry
+}
+
+/// Changes a picture without a note of its exact place.
+pub fn change(game: &mut Game<'_>, index: usize, change: impl FnOnce(&mut CelEnt)) {
+    if let Some(entry) = game.cels_mut().entries.0.get_mut(index) {
+        return change(entry);
+    }
+    // A picture of several pieces may start at the very end of a full list. Its
+    // last pieces are then lost, in memory that is made anew every turn.
+    let mut entry = read(game, index);
+    change(&mut entry);
+    for offset in 0..4 {
+        game.set_u8(beyond(index) + offset, entry.byte(offset));
     }
 }
 
 #[track_caller]
 pub fn write(game: &mut Game<'_>, index: usize, entry: CelEnt) {
-    // A picture of several pieces may start at the very end of a full list. Its
-    // last pieces are then lost, in memory that is made anew every turn.
-    assert!(index < CEL_ENTRY_COUNT + MOST_PIECES_LOST);
-    let address = at::CEL_BUF + index * 4;
-    game.set_u8(address, entry.x);
-    game.set_u8(address + 1, entry.y);
-    game.set_u8(address + 2, entry.charnum);
-    game.set_u8(address + 3, entry.flags);
+    change(game, index, |old| *old = entry);
     game.note_cel(index);
+}
+
+/// Whether a picture is large (2) and beyond the left edge (1).
+#[must_use]
+pub fn size(game: &Game<'_>, index: usize) -> u8 {
+    match game.cels().sizes.0.get(index) {
+        Some(&size) => size,
+        None => game.get_u8(at::BYTEWISE_EXTENDED_CEL.unbounded() + index),
+    }
+}
+
+pub fn set_size(game: &mut Game<'_>, index: usize, size: u8) {
+    match game.cels_mut().sizes.0.get_mut(index) {
+        Some(place) => *place = size,
+        None => game.set_u8(at::BYTEWISE_EXTENDED_CEL.unbounded() + index, size),
+    }
 }
 
 #[track_caller]
@@ -414,10 +437,7 @@ pub fn set_helper0(
             flags,
         },
     );
-    game.set_u8(
-        at::BYTEWISE_EXTENDED_CEL + index,
-        big | ((x >> 8) as u8 & 1),
-    );
+    set_size(game, index, big | ((x >> 8) as u8 & 1));
     game.note_exact_cel(index, x, y);
 }
 
@@ -441,10 +461,7 @@ pub fn set_helper1(
             flags,
         },
     );
-    game.set_u8(
-        at::BYTEWISE_EXTENDED_CEL + index,
-        big | ((x >> 8) as u8 & 1),
-    );
+    set_size(game, index, big | ((x >> 8) as u8 & 1));
 }
 
 #[track_caller]
@@ -459,14 +476,12 @@ pub fn set_plain(game: &mut Game<'_>, index: usize, x: u8, y: u8, charnum: u8, f
             flags,
         },
     );
-    game.set_u8(at::BYTEWISE_EXTENDED_CEL + index, big);
+    set_size(game, index, big);
 }
 
 /// Moves every sprite off the screen before a new turn.
 pub fn clear_sprite_list(game: &mut Game<'_>) {
-    for index in 0..CEL_ENTRY_COUNT {
-        game.set_u8(at::CEL_BUF + index * 4 + 1, 0xf0);
-    }
+    game.cels_mut().hide_all();
     game.bytes_mut().cel_places.clear();
     game.bytes_mut().hide_group_pictures();
 }
@@ -699,7 +714,7 @@ mod tests {
                 flags: 0x31
             }
         );
-        assert_eq!(game.get_u8(at::BYTEWISE_EXTENDED_CEL + 3), 3);
+        assert_eq!(size(&game, 3), 3);
         set_helper0(&mut game, 4, 0, 0xf0, 0, 0, 0);
         assert_eq!(read(&game, 4).y, 0xf0);
     }

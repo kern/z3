@@ -16,6 +16,7 @@ pub mod camera;
 pub mod canvas;
 pub mod cast;
 pub mod cel;
+pub mod cels;
 pub mod characters;
 pub mod colors;
 pub mod companion;

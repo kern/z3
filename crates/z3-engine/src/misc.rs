@@ -831,12 +831,12 @@ mod tests {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
         for (i, v) in [1, 2, 3, 0].into_iter().enumerate() {
-            r.set_u8(at::BYTEWISE_EXTENDED_CEL + i, v);
+            r.cels_mut().sizes.0[i] = v;
         }
         r.motion_mut().tiles_delay = 1;
         r.motion_mut().trinket_delay = 1;
         refresh_prepare_sprites(&mut r);
-        assert_eq!(r.get_u8(at::EXTENDED_CEL), 0x39);
+        assert_eq!(r.cels().packed_sizes[0], 0x39);
         assert_eq!(r.motion().head[0], 0x8080);
         assert_eq!(r.motion().head[1], 0x8280);
         assert_eq!(r.motion().tiles_offset, 0x400);

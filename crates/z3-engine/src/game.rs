@@ -5,6 +5,7 @@ use crate::area::Area;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
 use crate::cast::Cast;
+use crate::cels::Cels;
 use crate::colors::Colors;
 use crate::companion::Companion;
 use crate::dialogue::Dialogue;
@@ -349,6 +350,15 @@ impl<'a> Game<'a> {
 
     pub fn motion_mut(&mut self) -> &mut Motion {
         self.bytes.motion_mut()
+    }
+
+    #[must_use]
+    pub fn cels(&self) -> &Cels {
+        self.bytes.cels()
+    }
+
+    pub fn cels_mut(&mut self) -> &mut Cels {
+        self.bytes.cels_mut()
     }
 
     #[must_use]

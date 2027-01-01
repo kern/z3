@@ -1,7 +1,6 @@
 //! Helpers shared by all gameplay code: random numbers, sound panning, message
 //! start and the per-frame sprite upload.
 
-use crate::fields as at;
 use crate::game::Game;
 use crate::sound::{SoundPort, SoundRequest};
 
@@ -159,13 +158,7 @@ const fn halves(upper: u16, apart: u16) -> [u16; 2] {
 }
 
 pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
-    for i in 0..32 {
-        let mut v = 0;
-        for j in 0..4 {
-            v |= r.get_u8(at::BYTEWISE_EXTENDED_CEL + 4 * i + j) << (2 * j);
-        }
-        r.set_u8(at::EXTENDED_CEL + i, v);
-    }
+    r.cels_mut().pack_sizes();
     r.motion_mut().head = halves(
         LINK_TRANSFER_SOURCES1[usize::from(r.drawing().hero_picture >> 1)],
         0x200,

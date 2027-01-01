@@ -1477,13 +1477,13 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         let subtype = self.game.sprite(slot).subtype2().wrapping_add(1);
         self.game.set_sprite_subtype2(slot, subtype);
         let flags = FLAGS[usize::from(subtype >> 2 & 1)];
-        let cel_address = crate::cel::current_entry(self.game);
+        let index = crate::cel::current_index(self.game);
         let screen_x = self
             .game
             .sprite(slot)
             .x_low()
             .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
-        self.game.set_u8(cel_address, screen_x);
+        crate::cel::change(self.game, index, |piece| piece.x = screen_x);
         if screen_x.wrapping_add(32) < 64 {
             self.game.set_sprite_state(slot, 0);
             return;
@@ -1493,16 +1493,17 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             .sprite(slot)
             .y_low()
             .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
-        self.game.set_u8(cel_address + 1, screen_y);
+        crate::cel::change(self.game, index, |piece| piece.y = screen_y);
         if screen_y.wrapping_add(16) < 32 {
             self.game.set_sprite_state(slot, 0);
             return;
         }
         let graphics = usize::from(self.game.sprite(slot).graphics());
-        self.game.set_u8(cel_address + 2, CHARACTER[graphics]);
-        self.game.set_u8(cel_address + 3, flags);
-        let cel_index = cel_address.offset_from(at::CEL_BUF) / 4;
-        self.game.set_u8(at::BYTEWISE_EXTENDED_CEL + cel_index, 2);
+        crate::cel::change(self.game, index, |piece| {
+            piece.charnum = CHARACTER[graphics];
+            piece.flags = flags;
+        });
+        crate::cel::set_size(self.game, index, 2);
         Mind::new(self.game, self.runtime).splitting_fireball(
             slot,
             &mut |mind, slot| {
@@ -3327,7 +3328,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             };
             cel.flags = FLAGS[angle] | sprite_flags;
             crate::cel::write(self.game, index, cel);
-            self.game.set_u8(at::BYTEWISE_EXTENDED_CEL + index, 2);
+            crate::cel::set_size(self.game, index, 2);
             cel_index += if reverse { -1 } else { 1 };
         }
         for entry in 0..=usize::from(segment_count) {
@@ -3349,7 +3350,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             cel.charnum = 0x6c;
             cel.flags = 0x34;
             crate::cel::write(self.game, index, cel);
-            self.game.set_u8(at::BYTEWISE_EXTENDED_CEL + index, 2);
+            crate::cel::set_size(self.game, index, 2);
         }
         let state = self.game.sprite(slot).ai_state();
         if state == 1 {
