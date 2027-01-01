@@ -3,7 +3,6 @@
 use z3_core::SAVE_FILE_SIZE;
 use z3_engine::assets::RuntimeAssets;
 use z3_engine::canvas::Canvas;
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::integration::GameServices;
@@ -168,10 +167,10 @@ impl Player {
             self.blocks_of = Some(world);
         }
         let mut game = Game::new(&mut self.state);
-        game.set_u8(at::MUSIC_PLAYING, u8::from(self.mixer.is_song_playing()));
-        if game.get_u16(at::ANIMATED_TILE_DATA_SRC) != 0 {
-            game.set_u8(at::BUGS_FIXED, game.get_u8(at::BUGS_FIXED).max(1));
-            game.set_u32(at::ENHANCED_FEATURES, self.features);
+        game.settings_mut().song_is_playing = u8::from(self.mixer.is_song_playing());
+        if game.motion().tiles != 0 {
+            game.settings_mut().bugs_fixed = game.settings().bugs_fixed.max(1);
+            game.settings_mut().features = self.features;
         }
         let schedule = Schedule::next(&mut game);
         let buttons = possible_buttons(buttons);

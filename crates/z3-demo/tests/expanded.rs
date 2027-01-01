@@ -290,7 +290,7 @@ fn the_hero_uses_and_sees_large_amounts() {
     }
     .rebuild();
     let line = |y: usize| -> String {
-        let tiles = (8..27).map(|x| state.get_u16(at::HUD_TILE_INDICES_BUFFER + (y * 32 + x) * 2));
+        let tiles = (8..27).map(|x| state.status().tiles[y * 32 + x]);
         let digits = tiles
             .filter_map(|tile| u32::from(tile & 0xff).checked_sub(0x90))
             .filter_map(|digit| char::from_digit(digit, 10));

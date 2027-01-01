@@ -508,14 +508,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.set_aux_timer(k, 7);
         self.game.companion_mut().waits = 1;
         let history = usize::from(self.game.companion().step);
-        let x = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_X_LO + history),
-            self.game.get_u8(at::FOLLOWER_X_HI + history),
-        ]);
-        let y = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_Y_LO + history),
-            self.game.get_u8(at::FOLLOWER_Y_HI + history),
-        ]);
+        let (x, y) = self.game.trail_place(history);
         self.set_xy(k, x, y.wrapping_add(4));
         Some(k)
     }
@@ -592,9 +585,9 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         }
         self.move_x(k);
         self.move_z(k);
-        self.game.set_u8(
-            at::FLAG_TRAVEL_BIRD,
+        at::put_low(
             TRANSFER[usize::from(self.state_k(k)) + 1],
+            &mut self.game.motion_mut().bird_picture,
         );
         let (x, y) = self.prep_cel_coord(k);
         let index = self.current_cel_index();
@@ -956,7 +949,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                     break;
                 }
                 let position = POSITION[j];
-                self.game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, position);
+                self.game.area_mut().changed_place = position;
                 self.game.room_mut().door_counter = u16::from(COUNTER[j]);
                 if COUNTER[j] == 0x58 {
                     self.game.sounds_mut().effect_b =
@@ -968,8 +961,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         frame_support::link_calculate_sfx_pan(self.game) | 0x1b;
                 }
                 let debris = position.wrapping_sub(0x80);
-                self.game.set_u8(at::DOOR_DEBRIS_Y + k, debris as u8);
-                self.game.set_u8(at::DOOR_DEBRIS_X + k, (debris >> 8) as u8);
+                self.game.doors_mut().set_grave(k, debris);
                 self.runtime.overworld_do_map_update_32x32_b(self.game);
                 if self.game.sounds().effect_b & 0x3f != 0x1b {
                     self.game.sounds_mut().effect_a =
@@ -977,7 +969,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 }
                 let y = Y1[j];
                 self.game.hero_mut().pushes = 4;
-                self.game.set_u8(at::LINK_SOMETHING_WITH_HOOKSHOT, 1);
+                self.game.hero_mut().moves_grave = 1;
                 let lifted_y = y.wrapping_sub(18);
                 self.set_state_a(k, lifted_y as u8);
                 self.set_state_b(k, (lifted_y >> 8) as u8);
@@ -1259,7 +1251,7 @@ mod tests {
             ctx.game.hero_mut().x = 0x8f1;
             ctx.game.hero_mut().y = 0x540;
             let k = ctx.add_gravestone(0x24, 4).unwrap();
-            assert_eq!(ctx.game.get_u16(at::BIG_ROCK_STARTING_ADDRESS), 0x99e);
+            assert_eq!(ctx.game.area().changed_place, 0x99e);
             assert_eq!(ctx.game.room().door_counter, 0x30);
             assert_eq!(ctx.get_x(k), 0x8f0);
             assert_eq!(ctx.get_y(k), 0x52e);

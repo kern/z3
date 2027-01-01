@@ -20,6 +20,9 @@ pub struct Drawing {
     pub shield_picture: u8,
     pub item_picture: u8,
     pub shadow_priority: u16,
+    /// Where each region of the picture list goes on.
+    pub region_ends: [u16; 6],
+    pub region_turns: [u16; 6],
 }
 
 stored! { Drawing, "drawing";
@@ -33,4 +36,6 @@ stored! { Drawing, "drawing";
     LINK_TRANSFER_VAR4: shield_picture, u8;
     LINK_TRANSFER_VAR5: item_picture, u8;
     CEL_PRIORITY_VALUE_2: shadow_priority, u16;
+    CEL_REGION_BASE: region_ends, [u16; 6];
+    CEL_ALLOC_ARR1: region_turns, [u16; 6];
 }

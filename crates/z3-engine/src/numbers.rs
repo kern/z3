@@ -291,7 +291,7 @@ impl GameState {
     #[must_use]
     pub fn money_limit(&self) -> i64 {
         self.limits().map_or_else(
-            || MONEY[usize::from(self.get_u32(at::ENHANCED_FEATURES) & CARRY_MORE_MONEY != 0)],
+            || MONEY[usize::from(self.settings().features & CARRY_MORE_MONEY != 0)],
             |limits| limits.money,
         )
     }

@@ -1288,10 +1288,6 @@ pub const CHARACTER_COPIES: [Place; 3] = [
 /// Where each character came from takes two bytes a slot outdoors. These are
 /// the ones that the characters have no room for.
 pub const FAR_ORIGINS: Place = Place::area(LAYOUTS + 0x59b, 0x10);
-/// Who was defeated in each room. Outdoors this is the area's list instead,
-/// which all groups share.
-pub const DEFEATED_LISTS: Place = Place::area(STORIES + 0x1f80, 0x280);
-pub const CEL_REGIONS: Place = Place::area(BUFFERS + 0x8, 0x18);
 
 /// The part of the state that a saved game keeps.
 pub const SAVE_BLOCK_SIZE: usize = 0x500;

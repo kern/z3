@@ -53,7 +53,7 @@ pub fn movement_y(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: 
     let mask = game.room().tile_mask;
     let x = game.hero().x;
     let y_pos = game.hero().y.wrapping_add(Y[direction]);
-    game.set_u16(at::TILEDETECT_WHICH_Y_POS, y_pos);
+    game.ground_mut().probes[0] = y_pos;
     let y = y_pos & mask;
     let x0 = (x.wrapping_add(X0[direction]) & mask) >> 3;
     let x1 = (x.wrapping_add(X1[direction]) & mask) >> 3;
@@ -77,8 +77,8 @@ pub fn movement_x(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: 
     let y0 = y.wrapping_add(Y0[direction]) & mask;
     let y1 = y.wrapping_add(Y1[direction]);
     let y2 = y.wrapping_add(Y2[direction]);
-    game.set_u16(at::TILEDETECT_WHICH_Y_POS, y1);
-    game.set_u16(at::TILEDETECT_WHICH_Y_POS + 2, y2);
+    game.ground_mut().probes[0] = y1;
+    game.ground_mut().probes[1] = y2;
     execute(game, hooks, x, y0, 1);
     execute(game, hooks, x, y1 & mask, 2);
     execute(game, hooks, x, y2 & mask, 4);
@@ -258,6 +258,7 @@ pub fn sword_swing_deep_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHook
     execute(game, hooks, x1, y1, 2);
 }
 
+/// Forgets what the hero stands on and touches, before it is looked up again.
 pub fn reset_state(game: &mut Game<'_>) {
     game.set_u16(at::WORK + 12, 0);
     game.set_u16(at::WORK + 14, 0);
@@ -266,6 +267,11 @@ pub fn reset_state(game: &mut Game<'_>) {
         diagonal_side: ground.diagonal_side,
         kind: ground.kind,
         number: ground.number,
+        secret: ground.secret,
+        nearby: ground.nearby,
+        nearby_right: ground.nearby_right,
+        pushed_against: ground.pushed_against,
+        probes: ground.probes,
         ..Ground::default()
     };
 }
@@ -285,14 +291,14 @@ pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16
     } else {
         (overworld_tile_attribute(game, hooks, x, y), 0)
     };
-    if game.get_u8(at::CHEATWALKTHROUGHWALLS) != 0 {
+    if game.hero().walks_through_walls != 0 {
         tile = 0;
     }
     execute_inner(game, tile, offset, bits, indoors);
 }
 
 pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16, indoors: bool) {
-    if game.get_u8(at::CHEATWALKTHROUGHWALLS) != 0 {
+    if game.hero().walks_through_walls != 0 {
         tile = 0;
     }
     match tile {
@@ -427,7 +433,7 @@ pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16
                 game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
             }
             game.ground_mut().readable |= bits;
-            game.set_u8(at::INTERACTING_WITH_LIFTABLE_TILE_X2, (i * 2) as u8);
+            game.hero_mut().found_lift_kind = (i * 2) as u8;
             or16(game, at::WORK + 14, bits);
             game.ground_mut().misc |= bits;
         }
@@ -621,8 +627,8 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         let hooks = Hooks { map8: 0, attr: 1 };
         game.scene_mut().indoors = 1;
-        game.set_u8(at::DUNG_BG2_ATTR_TABLE, 0x08);
-        game.set_u8(at::DUNG_BG2_ATTR_TABLE + 0x1000, 0x09);
+        game.tiles_mut().kinds[0] = 0x08;
+        game.tiles_mut().kinds[0x1000] = 0x09;
         game.hero_mut().layer = 1;
         execute(&mut game, &hooks, 0, 0, 1);
         assert_eq!(game.hero().tile_below, 0x09);

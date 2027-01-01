@@ -1,7 +1,7 @@
 //! Production cross-module service composition for the native runtime.
 
 use crate::dungeon::DungeonHooks;
-use crate::fields::{self as at, Field};
+use crate::fields::{self as at};
 use crate::game::Game;
 use crate::game_state::GameState;
 use crate::hud::{Hud, HudRenderOp, HudRuntime};
@@ -338,7 +338,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
 
     fn world_map_exit(&mut self, game: &mut Game<'_>) {
         game.look_mut().palette_target = 0;
-        game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
+        game.look_mut().map_mark = 0;
         self.with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
         game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
         at::put_low(0, &mut game.room_mut().object_width);
@@ -455,7 +455,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             .with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
         overworld::overworld_set_fixed_col_and_scroll(game);
         game.look_mut().palette_target = 0;
-        game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
+        game.look_mut().map_mark = 0;
         game.area_mut().load_step = game.area().load_step.wrapping_add(1);
         at::put_low(0, &mut game.room_mut().object_width);
         overworld::overworld_load_overlays2(game, assets);
@@ -609,7 +609,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             game.companion_mut().kind = 0;
         }
         let health = crate::messaging::health_after_death(game);
-        game.set_u8(at::DEATH_VAR4, health.min(0xff) as u8);
+        at::put_low(health.min(0xff) as u8, &mut game.scene_mut().quits);
         game.set_amount(Amount::Health, health);
         let palace = game.room().dungeon.to_le_bytes()[0];
         if palace != 0xff {
@@ -622,7 +622,10 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         {
             game.history_mut().recent_deaths = game.history().recent_deaths.wrapping_add(1);
         }
-        game.set_u8(at::DEATH_VAR5, game.get_u8(at::DEATH_VAR5).wrapping_add(1));
+        at::put_low(
+            game.scene().continues.to_le_bytes()[0].wrapping_add(1),
+            &mut game.scene_mut().continues,
+        );
         let messages: [&[u8]; 0] = [];
         let dictionary: [&[u8]; 0] = [];
         let assets = MessagingAssets {
@@ -642,7 +645,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                     .follower_restarts_outside(game.companion().kind)
                     && palace != 0xff
                 {
-                    game.set_u8(at::DEATH_VAR4, 0);
+                    at::put_low(0, &mut game.scene_mut().quits);
                 } else {
                     game.sounds_mut().next_song = 0;
                     game.scene_mut().indoors = 0;
@@ -668,7 +671,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
                 let slot = u16::from_le_bytes([save_file[0x1ffe], save_file[0x1fff]]);
                 let offset = usize::from((slot >> 1).wrapping_sub(1)) * 0x500;
                 game.set_u16(at::WORK, offset as u16);
-                game.set_u8(at::DEATH_VAR5, 0);
+                at::put_low(0, &mut game.scene_mut().continues);
                 Messaging {
                     game,
                     save_file,
@@ -691,8 +694,8 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             game.scene_mut().indoors = 0;
             game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
             Q::return_to_title(self, game);
-            game.set_u8(at::DEATH_VAR4, 0);
-            game.set_u8(at::DEATH_VAR5, 0);
+            at::put_low(0, &mut game.scene_mut().quits);
+            at::put_low(0, &mut game.scene_mut().continues);
             game.sounds_mut().next_song = 0;
             let camera = game.camera_mut();
             camera.front_x = 0;
@@ -707,7 +710,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             camera.shown_front_y = 0;
             camera.shown_back_y = 0;
             game.bytes_mut().clear_save_block();
-            game.set_u8(at::FLAG_WHICH_MUSIC_TYPE, 0);
+            game.room_mut().has_boss_music = 0;
             crate::misc::load_overworld_songs(game, self);
         }
     }
@@ -732,10 +735,10 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         game: &mut Game<'_>,
         object: u8,
         tiles: &[u16],
-        address: Field,
+        first_tile: usize,
         position: u16,
     ) {
-        Q::draw_scene_object(self, game, object, tiles, address, position);
+        Q::draw_scene_object(self, game, object, tiles, first_tile, position);
     }
     fn run_scene_layer_effect(&mut self, game: &mut Game<'_>, effect: u8) {
         Q::run_layer_effect(self, game, effect);
@@ -795,7 +798,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             0, 0, 4, 8, 12, 8, 12, 0, 4, 0, 8, 4, 12, 4, 12, 0, 8, 16, 20, 24, 28, 24, 28, 16, 20,
             16, 24, 20, 28, 20, 28, 16, 24, 96, 104,
         ];
-        let dst = ADDRS[usize::from(game.get_u8(at::PENDING_PICTURE_TARGET))] << 8;
+        let dst = ADDRS[usize::from(game.display().picture_target.to_le_bytes()[0])] << 8;
         for (i, bytes) in game.edits().screen()[..0x800]
             .as_chunks::<2>()
             .0
@@ -1322,7 +1325,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
     }
 
     fn did_press_button_for_map(&self, game: &Game<'_>) -> bool {
-        if game.get_u8(at::HUD_CUR_ITEM_X) != 0 {
+        if game.status().item_x != 0 {
             game.buttons().pressed & 0x20 != 0
         } else {
             game.buttons().pressed_more & 0x40 != 0

@@ -11,6 +11,7 @@ use crate::game::Game;
 use crate::inventory_receipt::{InventoryAccess, InventoryTarget, ReceiptItem, new_item};
 use crate::quest::Celebration;
 use crate::sound::{SoundPort, SoundRequest};
+use crate::tile_map::{DUNGEON_BG2, TileWordIndex};
 
 pub const RECEIVE_ITEM_TAB1: [u8; 76] = [
     0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 2, 0, 2, 2, 0, 2, 2, 2, 2, 2, 2, 2,
@@ -181,10 +182,10 @@ pub fn dungeon_prep_overlay_transfer_watergate(
         let values = [
             (r8 & 0x40) << 4 | (r8 & 0x303f) >> 1 | (r8 & 0xf80) >> 2,
             r6,
-            r.get_u16(at::DUNG_BG2 + x * 2),
-            r.get_u16(at::DUNG_BG2 + (x + if r6 & 1 == 0 { 1 } else { 64 }) * 2),
-            r.get_u16(at::DUNG_BG2 + (x + if r6 & 1 == 0 { 2 } else { 128 }) * 2),
-            r.get_u16(at::DUNG_BG2 + (x + if r6 & 1 == 0 { 3 } else { 192 }) * 2),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x)),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x + if r6 & 1 == 0 { 1 } else { 64 })),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x + if r6 & 1 == 0 { 2 } else { 128 })),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x + if r6 & 1 == 0 { 3 } else { 192 })),
         ];
         for (i, value) in values.into_iter().enumerate() {
             r.edits_mut().set_strip_word((dst + i) * 2, value);
@@ -210,10 +211,8 @@ pub fn room_draw_adjust_torch_lighting_change<H: MiscHooks>(
     let src = src_ptr(y);
     let x = usize::from(x >> 1);
     for (off, si) in [(0, 0), (64, 1), (1, 2), (65, 3)] {
-        r.set_u16(
-            at::DUNG_BG2 + (x + off) * 2,
-            hooks.predefined_tile_word(src + si),
-        );
+        let tile = hooks.predefined_tile_word(src + si);
+        DUNGEON_BG2.write(r, TileWordIndex::new(x + off), tile);
     }
     dungeon_prep_overlay_transfer_next_prep(r, 0, r8);
 }
@@ -296,15 +295,13 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::EnableForceBlank);
     r.area_mut().load_step = 0;
     r.room_mut().has_rails = 0;
-    for a in [
-        at::FOLLOWER_MARK,
-        at::DRAW_STATE,
-        at::FOLLOWER_VAR5,
-        at::LIFT_BLOCKED,
-        at::FLUTE_BIRD_INDOORS,
-    ] {
-        r.set_u8(a, 0);
-    }
+    let companion = r.companion_mut();
+    companion.mark = 0;
+    companion.picture = 0;
+    companion.waits = 0;
+    let hero = r.hero_mut();
+    hero.cannot_lift = 0;
+    hero.bird_came_indoors = 0;
     for call in [
         MiscCall::EraseTileMaps,
         MiscCall::LoadDefaultGraphics,
@@ -318,9 +315,9 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::LinkInitialize);
     hooks.call(r, MiscCall::LoadFollowerGraphics);
     for i in 0..4 {
-        r.set_u8(at::SPRITE_GFX_SUBSET_0 + i, 70);
+        r.look_mut().character_packs[i] = 70;
     }
-    r.set_u16(at::FOLLOWER_MESSAGE_TIMER, 0x200);
+    r.companion_mut().speaks_in = 0x200;
     r.display_mut().split_line = 48;
     if r.world_state().world != 0 {
         if r.scene().indoors != 0 {
@@ -334,14 +331,15 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
         ] {
             hooks.call(r, call);
         }
-        r.set_u8(at::DEATH_VAR5, 0);
+        at::put_low(0, &mut r.scene_mut().continues);
         r.room_mut().number = r.quest().second_world_room();
         r.scene_mut().module = 8;
         r.scene_mut().step = 0;
         r.scene_mut().substep = 0;
-        r.set_u8(at::DEATH_VAR4, 0);
+        at::put_low(0, &mut r.scene_mut().quits);
     } else {
-        let died = r.get_u8(at::DEATH_VAR5) != 0 && r.get_u8(at::DEATH_VAR4) == 0;
+        let died =
+            r.scene().continues.to_le_bytes()[0] != 0 && r.scene().quits.to_le_bytes()[0] == 0;
         let question = r.quest().start_choice_message(r.memory());
         let Some(question) = question.filter(|_| r.display().mosaic_level == 0 && !died) else {
             load_dungeon_room_rebuild_hud(r, hooks);
@@ -709,7 +707,7 @@ pub fn wallmaster_send_player_to_last_entrance<H: MiscHooks>(r: &mut Game<'_>, h
     ] {
         hooks.call(r, call);
     }
-    r.set_u8(at::DEATH_VAR4, 0);
+    at::put_low(0, &mut r.scene_mut().quits);
     r.scene_mut().module = 17;
     r.scene_mut().step = 0;
     r.display_mut().pending_map_stripes = 0;
@@ -813,7 +811,7 @@ mod tests {
     fn rng_matches_wrapping_lfsr_step() {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
-        r.set_u8(at::RANDOM_STATE, 0xfe);
+        r.scene_mut().random = 0xfe;
         r.scene_mut().frame = 3;
         assert_eq!(get_random_number(&mut r), 0);
         r.scene_mut().frame = 0;
@@ -837,16 +835,16 @@ mod tests {
         for (i, v) in [1, 2, 3, 0].into_iter().enumerate() {
             r.set_u8(at::BYTEWISE_EXTENDED_CEL + i, v);
         }
-        r.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 1);
-        r.set_u16(at::SECOND_TILE_ANIMATION_TIMER, 1);
+        r.motion_mut().tiles_delay = 1;
+        r.motion_mut().trinket_delay = 1;
         refresh_prepare_sprites(&mut r);
         assert_eq!(r.get_u8(at::EXTENDED_CEL), 0x39);
-        assert_eq!(r.get_u16(at::TRANSFER_SOURCE_ADDR_3), 0x8080);
-        assert_eq!(r.get_u16(at::TRANSFER_SOURCE_ADDR_0), 0x8280);
-        assert_eq!(r.get_u16(at::TILE_ANIMATION_OFFSET), 0x400);
-        assert_eq!(r.get_u16(at::ANIMATED_TILE_DATA_SRC), 0xaa80);
-        assert_eq!(r.get_u16(at::SECOND_TILE_ANIMATION_TIMER), 4);
-        assert_eq!(r.get_u16(at::TRANSFER_SOURCE_ADDR_9), 0xb2a0);
+        assert_eq!(r.motion().head[0], 0x8080);
+        assert_eq!(r.motion().head[1], 0x8280);
+        assert_eq!(r.motion().tiles_offset, 0x400);
+        assert_eq!(r.motion().tiles, 0xaa80);
+        assert_eq!(r.motion().trinket_delay, 4);
+        assert_eq!(r.motion().trinket[0], 0xb2a0);
     }
 
     #[test]
@@ -854,7 +852,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
         for i in 0..256 {
-            r.set_u16(at::DUNG_BG2 + i * 2, i as u16);
+            r.tiles_mut().words[i] = i as u16;
         }
         assert_eq!(
             dungeon_prep_overlay_transfer_watergate(&mut r, 0, 0, 0x880, 1),

@@ -115,7 +115,7 @@ pub fn entrance_music_track(state: u8, enabled: u8, entrance: u16, original_trac
 
 #[must_use]
 pub fn read_apui00(memory: &GameState) -> u8 {
-    memory.get_u8(at::MUSIC_PLAYING)
+    memory.settings().song_is_playing
 }
 
 #[must_use]
@@ -1855,7 +1855,7 @@ mod tests {
         assert_eq!(runtime.queue.current()[0], 0xf0);
         assert_eq!(runtime.read_apu(7), runtime.player.port_to_snes[3]);
         let mut memory = GameState::default();
-        memory.set_u8(at::MUSIC_PLAYING, 0x5a);
+        memory.settings_mut().song_is_playing = 0x5a;
         assert_eq!(read_apui00(&memory), 0x5a);
 
         let error = runtime

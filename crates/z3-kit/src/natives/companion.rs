@@ -6,16 +6,12 @@
 
 use z3_engine::ancilla::Ancilla;
 use z3_engine::bodies::Facing;
-use z3_engine::fields as at;
 use z3_engine::game::Game;
-use z3_engine::position::SplitCoordinate;
 use z3_engine::scenes::QuestScenes;
 
 use crate::stage::Host;
 
 const FLAGS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
-const HISTORY_X: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_X_LO, at::FOLLOWER_X_HI);
-const HISTORY_Y: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_Y_LO, at::FOLLOWER_Y_HI);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ProjectSpeed {
@@ -102,20 +98,19 @@ pub fn can_listen(r: &Game<'_>) -> bool {
 pub fn begins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &H) {
     let y = r.hero().y;
     let x = r.hero().x;
-    HISTORY_Y.set_pixels(r, 0, y);
-    HISTORY_X.set_pixels(r, 0, x);
-    r.set_u8(
-        at::FOLLOWER_LAYERBITS,
+    r.set_trail_place(0, x, y);
+    r.set_trail_look(
+        0,
         FLAGS[usize::from(r.hero().layer)] >> 2 | r.hero().facing >> 1,
     );
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
+    r.companion_mut().rejoins_in = 64;
     let hero = r.hero_mut();
     hero.gait = 0;
     let companion = r.companion_mut();
     companion.step = 0;
     companion.newest_step = 0;
     companion.is_pulled = 0;
-    r.set_u8(at::FOLLOWER_VAR4, 0);
+    r.companion_mut().trail_mark = 0;
     if hooks.enhanced_features0() & 4 != 0 {
         r.hero_mut().action = 0;
         r.hero_mut().is_running = 0;
@@ -125,15 +120,12 @@ pub fn begins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &H) {
 /// Lays a trail from where the companion is to the hero.
 pub fn comes_closer<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H) {
     loop {
-        let j = usize::from(r.get_u8(at::FOLLOWER_VAR1));
-        for (dst, src) in [
-            (at::ANCILLA_Y_LO, at::FOLLOWER_Y_LO),
-            (at::ANCILLA_Y_HI, at::FOLLOWER_Y_HI),
-            (at::ANCILLA_X_LO, at::FOLLOWER_X_LO),
-            (at::ANCILLA_X_HI, at::FOLLOWER_X_HI),
-        ] {
-            r.set_u8(dst + 9, r.get_u8(src + j));
-        }
+        let (x, y) = r.trail_place(usize::from(r.companion().newest_step));
+        let ([x_low, x_high], [y_low, y_high]) = (x.to_le_bytes(), y.to_le_bytes());
+        r.set_ancilla_x_low(9, x_low);
+        r.set_ancilla_x_high(9, x_high);
+        r.set_ancilla_y_low(9, y_low);
+        r.set_ancilla_y_high(9, y_high);
         let speed = hooks.project_speed_towards_player(r, 9, 24);
         r.set_ancilla_x_velocity(9, speed.x);
         r.set_ancilla_y_velocity(9, speed.y);
@@ -144,34 +136,26 @@ pub fn comes_closer<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H) {
         if ad(x, r.hero().x) < 2 && ad(y, r.hero().y) < 2 {
             return;
         }
-        let k = r.get_u8(at::FOLLOWER_VAR1).wrapping_add(1);
-        r.set_u8(at::FOLLOWER_VAR1, k);
+        let k = r.companion().newest_step.wrapping_add(1);
+        r.companion_mut().newest_step = k;
         if k == 18 {
             return;
         }
         let k = usize::from(k);
-        HISTORY_Y.set_pixels(r, k, y);
-        HISTORY_X.set_pixels(r, k, x);
-        r.set_u8(
-            at::FOLLOWER_LAYERBITS + k,
-            FLAGS[usize::from(r.hero().layer)] >> 2 | 1,
-        );
+        r.set_trail_place(k, x, y);
+        r.set_trail_look(k, FLAGS[usize::from(r.hero().layer)] >> 2 | 1);
     }
 }
 
 /// A character goes with the hero from now on. The quest puts it away and says
 /// who follows.
 pub fn joins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
-    r.set_u8(at::FOLLOWER_VAR5, 0);
+    r.companion_mut().waits = 0;
     let y = r.sprite(k).y().wrapping_sub(6);
     let x = r.sprite(k).x().wrapping_add(1);
-    HISTORY_Y.set_pixels(r, 0, y);
-    HISTORY_X.set_pixels(r, 0, x);
-    r.set_u8(
-        at::FOLLOWER_LAYERBITS,
-        FLAGS[usize::from(r.hero().layer)] >> 2 | 1,
-    );
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
+    r.set_trail_place(0, x, y);
+    r.set_trail_look(0, FLAGS[usize::from(r.hero().layer)] >> 2 | 1);
+    r.companion_mut().rejoins_in = 64;
     let hero = r.hero_mut();
     hero.gait = 0;
     let companion = r.companion_mut();
@@ -180,21 +164,21 @@ pub fn joins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H, k: usize) {
     companion.is_pulled = 0;
     companion.waits = 0;
     companion.was_left = 0;
-    r.set_u8(at::FOLLOWER_VAR4, 0);
+    r.companion_mut().trail_mark = 0;
     comes_closer(r, hooks);
 }
 
 /// Whether a companion who waits is still apart from the hero.
 #[must_use]
 pub fn is_apart(r: &mut Game<'_>) -> bool {
-    let t = r.get_u8(at::TIMER_FOLLOWER_REACQUIRE).wrapping_sub(1);
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, t);
+    let t = r.companion().rejoins_in.wrapping_sub(1);
+    r.companion_mut().rejoins_in = t;
     if (t as i8) >= 0 {
         return true;
     }
-    r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 0);
-    let y = r.get_u16(at::SAVED_FOLLOWER_Y);
-    let x = r.get_u16(at::SAVED_FOLLOWER_X);
+    r.companion_mut().rejoins_in = 0;
+    let y = r.companion().left_y;
+    let x = r.companion().left_x;
     y.wrapping_sub(1) >= r.hero().y
         || y.wrapping_add(19) < r.hero().y
         || x.wrapping_sub(1) >= r.hero().x
@@ -203,30 +187,29 @@ pub fn is_apart(r: &mut Game<'_>) -> bool {
 
 /// Leaves the companion where they are.
 pub fn waits(r: &mut Game<'_>) {
-    let k = usize::from(r.get_u8(at::FOLLOWER_VAR2));
-    r.set_u16(at::SAVED_FOLLOWER_Y, HISTORY_Y.pixels(r, k));
-    r.set_u16(at::SAVED_FOLLOWER_X, HISTORY_X.pixels(r, k));
-    r.set_u8(at::SAVED_FOLLOWER_FLOOR, r.hero().layer);
-    r.set_u8(at::SAVED_FOLLOWER_INDOORS, r.scene().indoors);
-    r.set_u8(at::FOLLOWER_DROPPED, 128)
+    let k = usize::from(r.companion().step);
+    r.companion_mut().left_y = r.trail_place(k).1;
+    r.companion_mut().left_x = r.trail_place(k).0;
+    r.companion_mut().left_on_floor = r.hero().layer;
+    r.companion_mut().left_indoors = r.scene().indoors;
+    r.companion_mut().was_left = 128
 }
 
 /// Notes the step that the hero takes, for the companion to take it later.
 pub fn notes_step(r: &mut Game<'_>) {
     if walks_along(r) && (r.hero().step_x | r.hero().step_y) != 0 {
-        let mut k = r.get_u8(at::FOLLOWER_VAR1).wrapping_add(1);
+        let mut k = r.companion().newest_step.wrapping_add(1);
         if k == 20 {
             k = 0
         }
-        r.set_u8(at::FOLLOWER_VAR1, k);
+        r.companion_mut().newest_step = k;
         let mut z = r.hero().z_low();
         if z >= 0xf0 {
             z = 0
         }
         let i = usize::from(k);
-        r.set_u8(at::FOLLOWER_Z + i, z);
-        HISTORY_Y.set_pixels(r, i, r.hero().y.wrapping_sub(u16::from(z)));
-        HISTORY_X.set_pixels(r, i, r.hero().x);
+        r.set_trail_height(i, z);
+        r.set_trail_place(i, r.hero().x, r.hero().y.wrapping_sub(u16::from(z)));
         let mut l = r.hero().facing >> 1 | FLAGS[usize::from(r.hero().layer)] >> 2;
         if r.hero().action == 4 {
             l |= 0x20
@@ -239,7 +222,7 @@ pub fn notes_step(r: &mut Game<'_>) {
                 l |= if q == 1 { 0x80 } else { 0x40 }
             }
         }
-        r.set_u8(at::FOLLOWER_LAYERBITS + i, l)
+        r.set_trail_look(i, l)
     }
 }
 
@@ -249,47 +232,46 @@ pub fn follows(r: &mut Game<'_>) {
     // only happens once they are far enough behind.
     let mut check_lag = false;
     let mut advance = false;
-    if r.get_u8(at::FOLLOWER_VAR3) == 0 {
+    if r.companion().is_pulled == 0 {
         if r.hero().action == 19 && r.hero().is_on_hookshot != 0 {
-            r.set_u8(at::FOLLOWER_VAR3, 1);
+            r.companion_mut().is_pulled = 1;
             check_lag = true;
         }
     } else if r.hero().action == 19 {
         check_lag = true;
-    } else if r.get_u8(at::FOLLOWER_VAR7) != r.get_u8(at::FOLLOWER_VAR2) {
+    } else if r.companion().pulled_to != r.companion().step {
         advance = true;
     } else {
-        r.set_u8(at::FOLLOWER_VAR3, 0);
+        r.companion_mut().is_pulled = 0;
     }
-    let k = usize::from(r.get_u8(at::FOLLOWER_VAR2));
-    if !check_lag && !advance && r.get_i8(at::FOLLOWER_Z + k) > 0 {
-        if r.get_u8(at::FOLLOWER_VAR1) != r.get_u8(at::FOLLOWER_VAR2) {
+    let k = usize::from(r.companion().step);
+    if !check_lag && !advance && r.trail_height(k).cast_signed() > 0 {
+        if r.companion().newest_step != r.companion().step {
             advance = true;
         } else {
-            r.set_u8(at::FOLLOWER_Z + k, 0);
-            HISTORY_Y.set_pixels(r, k, r.hero().y);
-            HISTORY_X.set_pixels(r, k, r.hero().x);
+            r.set_trail_height(k, 0);
+            r.set_trail_place(k, r.hero().x, r.hero().y);
         }
     }
     if advance
         || ((check_lag || (r.hero().step_x | r.hero().step_y) != 0)
-            && history_minus(r.get_u8(at::FOLLOWER_VAR1), 15) == r.get_u8(at::FOLLOWER_VAR2))
+            && history_minus(r.companion().newest_step, 15) == r.companion().step)
     {
-        r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
+        r.companion_mut().step = next_history(r.companion().step);
     }
 }
 
 /// The same for someone slow, who comes closer when the hero stands still.
 pub fn follows_slowly(r: &mut Game<'_>) {
     if r.hero().step_x | r.hero().step_y != 0 {
-        if history_minus(r.get_u8(at::FOLLOWER_VAR1), 20) == r.get_u8(at::FOLLOWER_VAR2) {
-            r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
+        if history_minus(r.companion().newest_step, 20) == r.companion().step {
+            r.companion_mut().step = next_history(r.companion().step);
         }
     } else if r.scene().frame & 3 == 0
-        && r.get_u8(at::FOLLOWER_VAR1) != r.get_u8(at::FOLLOWER_VAR2)
-        && history_minus(r.get_u8(at::FOLLOWER_VAR1), 9) != r.get_u8(at::FOLLOWER_VAR2)
+        && r.companion().newest_step != r.companion().step
+        && history_minus(r.companion().newest_step, 9) != r.companion().step
     {
-        r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
+        r.companion_mut().step = next_history(r.companion().step);
     }
 }
 
@@ -320,31 +302,30 @@ impl Step {
 /// The last of the hero's steps that was noted.
 #[must_use]
 pub fn last_step(r: &Game<'_>) -> (u16, u16) {
-    let k = usize::from(r.get_u8(at::FOLLOWER_VAR1));
-    (HISTORY_X.pixels(r, k), HISTORY_Y.pixels(r, k))
+    let k = usize::from(r.companion().newest_step);
+    r.trail_place(k)
 }
 
 /// The step that the companion takes now.
 #[must_use]
 pub fn step(r: &Game<'_>) -> Step {
-    let raw_k = r.get_u8(at::FOLLOWER_VAR2);
+    let raw_k = r.companion().step;
     // Like the original, a negative step counts for the depth but not for
     // the place.
     let priority_k = usize::from(raw_k);
     let k = if (raw_k as i8) < 0 { 0 } else { priority_k };
-    let priority = if r.get_u8(at::FOLLOWER_Z + priority_k) != 0 && r.scene().indoors == 0 {
+    let priority = if r.trail_height(priority_k) != 0 && r.scene().indoors == 0 {
         0x20
     } else if r.scene().step == 14 {
         FLAGS[usize::from(r.hero().layer)]
     } else {
-        (r.get_u8(at::FOLLOWER_LAYERBITS + priority_k) & 0xc) << 2
+        (r.trail_look(priority_k) & 0xc) << 2
     };
-    let x = HISTORY_X.pixels(r, k);
-    let y = HISTORY_Y.pixels(r, k);
+    let (x, y) = r.trail_place(k);
     Step {
         x,
         y,
-        look: r.get_u8(at::FOLLOWER_LAYERBITS + k),
+        look: r.trail_look(k),
         depth: priority,
     }
 }

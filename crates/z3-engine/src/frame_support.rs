@@ -1,7 +1,7 @@
 //! Helpers shared by all gameplay code: random numbers, sound panning, message
 //! start and the per-frame sprite upload.
 
-use crate::fields::{self as at, Field};
+use crate::fields as at;
 use crate::game::Game;
 use crate::sound::{SoundPort, SoundRequest};
 
@@ -100,9 +100,9 @@ pub const fn src_ptr(src: u16) -> usize {
 
 #[must_use]
 pub fn get_random_number(r: &mut Game<'_>) -> u8 {
-    let mut t = r.get_u8(at::RANDOM_STATE).wrapping_add(r.scene().frame);
+    let mut t = r.scene().random.wrapping_add(r.scene().frame);
     t = if t & 1 != 0 { t >> 1 } else { (t >> 1) ^ 0xb8 };
-    r.set_u8(at::RANDOM_STATE, t);
+    r.scene_mut().random = t;
     t
 }
 
@@ -128,7 +128,7 @@ pub fn calculate_sfx_pan_arbitrary(r: &Game<'_>, a: u8) -> u8 {
 }
 
 fn play_sfx_set_pan(r: &mut Game<'_>, a: u8) -> u8 {
-    r.set_u8(at::SFX_LATCH, a);
+    r.sounds_mut().latch = a;
     a | link_calculate_sfx_pan(r)
 }
 
@@ -145,12 +145,17 @@ pub fn ancilla_sfx3_near(r: &mut Game<'_>, a: u8) {
 
 pub fn main_show_text_message(r: &mut Game<'_>) {
     if r.scene().module != 14 {
-        r.set_u8(at::MENU_BLINK, 0);
+        r.status_mut().blink = 0;
         r.dialogue_mut().step = 0;
         r.scene_mut().step = 2;
         r.scene_mut().interrupted = r.scene().module;
         r.scene_mut().module = 14;
     }
+}
+
+/// The upper and the lower half of a picture, which lies `apart` from it.
+const fn halves(upper: u16, apart: u16) -> [u16; 2] {
+    [upper, upper.wrapping_add(apart)]
 }
 
 pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
@@ -161,36 +166,18 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
         }
         r.set_u8(at::EXTENDED_CEL + i, v);
     }
-    let set_pair = |r: &mut Game<'_>, a: Field, b: Field, value: u16, delta: u16| {
-        r.set_u16(a, value);
-        r.set_u16(b, value.wrapping_add(delta));
-    };
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_3,
-        at::TRANSFER_SOURCE_ADDR_0,
+    r.motion_mut().head = halves(
         LINK_TRANSFER_SOURCES1[usize::from(r.drawing().hero_picture >> 1)],
         0x200,
     );
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_4,
-        at::TRANSFER_SOURCE_ADDR_1,
+    r.motion_mut().body = halves(
         LINK_TRANSFER_SOURCES2[usize::from(r.drawing().hero_picture >> 1)],
         0x200,
     );
-    r.set_u16(
-        at::TRANSFER_SOURCE_ADDR_5,
-        LINK_TRANSFER_SOURCES3[usize::from(r.get_u16(at::LINK_TRANSFER_VAR1) >> 1)],
-    );
-    r.set_u16(
-        at::TRANSFER_SOURCE_ADDR_2,
-        LINK_TRANSFER_SOURCES3[usize::from(r.get_u16(at::LINK_TRANSFER_VAR2) >> 1)],
-    );
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_6,
-        at::TRANSFER_SOURCE_ADDR_11,
+    r.motion_mut().hands[0] = LINK_TRANSFER_SOURCES3[usize::from(r.hero().first_item_picture >> 1)];
+    r.motion_mut().hands[1] =
+        LINK_TRANSFER_SOURCES3[usize::from(r.hero().second_item_picture >> 1)];
+    r.motion_mut().sword = halves(
         LINK_TRANSFER_SOURCES4[usize::from(r.drawing().sword_picture >> 1)],
         0x180,
     );
@@ -199,90 +186,48 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
     } else {
         LINK_TRANSFER_SOURCES5[usize::from(r.drawing().shield_picture >> 1)]
     };
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_7,
-        at::TRANSFER_SOURCE_ADDR_12,
-        d7,
-        0xc0,
-    );
+    r.motion_mut().shield = halves(d7, 0xc0);
     let v5 = r.drawing().item_picture;
     let d8 = LINK_TRANSFER_SOURCES6[usize::from(v5)];
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_8,
-        at::TRANSFER_SOURCE_ADDR_13,
-        d8,
-        LINK_TRANSFER_SOURCES7[usize::from((v5 & 0xf8) >> 3)],
-    );
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_10,
-        at::TRANSFER_SOURCE_ADDR_15,
-        LINK_TRANSFER_SOURCES8[usize::from(r.get_u8(at::PUSHEDBLOCKS_SOME_INDEX) & 3)],
+    r.motion_mut().item = halves(d8, LINK_TRANSFER_SOURCES7[usize::from((v5 & 0xf8) >> 3)]);
+    r.motion_mut().pushed_block = halves(
+        LINK_TRANSFER_SOURCES8[usize::from(r.movables().fall_step & 3)],
         0x100,
     );
 
-    let bg_count = r.get_u16(at::BG_TILE_ANIMATION_COUNTDOWN).wrapping_sub(1);
-    r.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, bg_count);
+    let bg_count = r.motion().tiles_delay.wrapping_sub(1);
+    r.motion_mut().tiles_delay = bg_count;
     if bg_count == 0 {
         let overlay = r.area().overlay as u8;
-        r.set_u16(
-            at::BG_TILE_ANIMATION_COUNTDOWN,
-            if matches!(overlay, 0xb5 | 0xbc) {
-                0x17
-            } else {
-                9
-            },
-        );
-        let mut t = r.get_u16(at::TILE_ANIMATION_OFFSET).wrapping_add(0x400);
+        r.motion_mut().tiles_delay = if matches!(overlay, 0xb5 | 0xbc) {
+            0x17
+        } else {
+            9
+        };
+        let mut t = r.motion().tiles_offset.wrapping_add(0x400);
         if t == 0xc00 {
             t = 0;
         }
-        r.set_u16(at::TILE_ANIMATION_OFFSET, t);
-        r.set_u16(at::ANIMATED_TILE_DATA_SRC, 0xa680u16.wrapping_add(t));
+        r.motion_mut().tiles_offset = t;
+        r.motion_mut().tiles = 0xa680u16.wrapping_add(t);
     }
-    let transfer_count = r.get_u16(at::SECOND_TILE_ANIMATION_TIMER).wrapping_sub(1);
-    r.set_u16(at::SECOND_TILE_ANIMATION_TIMER, transfer_count);
+    let transfer_count = r.motion().trinket_delay.wrapping_sub(1);
+    r.motion_mut().trinket_delay = transfer_count;
     if transfer_count == 0 {
-        let mut t = r.get_u16(at::SECOND_TILE_ANIMATION_STEP).wrapping_add(2);
+        let mut t = r.motion().trinket_step.wrapping_add(2);
         if t == 12 {
             t = 0;
         }
-        r.set_u16(at::SECOND_TILE_ANIMATION_STEP, t);
+        r.motion_mut().trinket_step = t;
         let i = usize::from(t >> 1);
-        r.set_u16(at::SECOND_TILE_ANIMATION_TIMER, LINK_TRANSFER_CTRS0[i]);
+        r.motion_mut().trinket_delay = LINK_TRANSFER_CTRS0[i];
         let d9 = LINK_TRANSFER_SOURCES9[i].wrapping_add(0xb280);
-        set_pair(
-            r,
-            at::TRANSFER_SOURCE_ADDR_9,
-            at::TRANSFER_SOURCE_ADDR_14,
-            d9,
-            0x60,
-        );
+        r.motion_mut().trinket = halves(d9, 0x60);
     }
-    let d16 = 0xb940u16.wrapping_add(r.get_u16(at::TRANSFER_VAR6).wrapping_mul(2));
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_16,
-        at::TRANSFER_SOURCE_ADDR_18,
-        d16,
-        0x200,
-    );
-    let d17 = 0xb940u16.wrapping_add(r.get_u16(at::TRANSFER_VAR7).wrapping_mul(2));
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_17,
-        at::TRANSFER_SOURCE_ADDR_19,
-        d17,
-        0x200,
-    );
-    let d20 = 0xb540u16.wrapping_add(r.get_u16(at::FLAG_TRAVEL_BIRD).wrapping_mul(2));
-    set_pair(
-        r,
-        at::TRANSFER_SOURCE_ADDR_20,
-        at::TRANSFER_SOURCE_ADDR_21,
-        d20,
-        0x200,
-    );
+    let d16 = 0xb940u16.wrapping_add(r.motion().companion_picture.wrapping_mul(2));
+    r.motion_mut().companion = halves(d16, 0x200);
+    let d17 = 0xb940u16.wrapping_add(r.motion().companion_picture_below.wrapping_mul(2));
+    r.motion_mut().companion_below = halves(d17, 0x200);
+    let d20 = 0xb540u16.wrapping_add(r.motion().bird_picture.wrapping_mul(2));
+    r.motion_mut().bird = halves(d20, 0x200);
 }

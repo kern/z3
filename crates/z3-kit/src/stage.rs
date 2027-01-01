@@ -505,15 +505,16 @@ fn hero_tile_source<'a>(
     number: i64,
 ) -> Option<(&'a Image, usize, usize)> {
     const TILE: usize = 32;
+    let motion = game.motion();
     let (source, start, sheet) = match number {
-        0x00..=0x01 => (at::TRANSFER_SOURCE_ADDR_3, 0x00, &hero.poses),
-        0x02..=0x03 => (at::TRANSFER_SOURCE_ADDR_4, 0x02, &hero.poses),
-        0x04 => (at::TRANSFER_SOURCE_ADDR_5, 0x04, &hero.poses),
-        0x10..=0x11 => (at::TRANSFER_SOURCE_ADDR_0, 0x10, &hero.poses),
-        0x12..=0x13 => (at::TRANSFER_SOURCE_ADDR_1, 0x12, &hero.poses),
-        0x14 => (at::TRANSFER_SOURCE_ADDR_2, 0x14, &hero.poses),
-        0x05..=0x06 => (at::TRANSFER_SOURCE_ADDR_6, 0x05, &hero.sword),
-        0x15..=0x16 => (at::TRANSFER_SOURCE_ADDR_11, 0x15, &hero.sword),
+        0x00..=0x01 => (motion.head[0], 0x00, &hero.poses),
+        0x02..=0x03 => (motion.body[0], 0x02, &hero.poses),
+        0x04 => (motion.hands[0], 0x04, &hero.poses),
+        0x10..=0x11 => (motion.head[1], 0x10, &hero.poses),
+        0x12..=0x13 => (motion.body[1], 0x12, &hero.poses),
+        0x14 => (motion.hands[1], 0x14, &hero.poses),
+        0x05..=0x06 => (motion.sword[0], 0x05, &hero.sword),
+        0x15..=0x16 => (motion.sword[1], 0x15, &hero.sword),
         // Shadows, ripples and grass around the feet.
         0x20.. => {
             let number = number as usize;
@@ -523,7 +524,7 @@ fn hero_tile_source<'a>(
         _ => return None,
     };
     let bank = if start & 15 == 5 { 0x9000 } else { 0x8000 };
-    let source = usize::from(game.get_u16(source).checked_sub(bank)?);
+    let source = usize::from(source.checked_sub(bank)?);
     let tile = source / TILE + (number - start) as usize;
     let columns = sheet.width() / 8;
     let (column, row) = (tile % columns, tile / columns);

@@ -26,6 +26,22 @@ pub struct Area {
     pub puzzle_progress: u16,
     pub has_changed: u8,
     pub last_world: u8,
+    /// The tile of the door that is open.
+    pub open_door: u16,
+    /// Where a large change is drawn, and the door to close in the highest bit.
+    pub changed_place: u16,
+    pub transition_direction: u16,
+    /// Where the hero left for a special area.
+    pub special_x: u16,
+    pub special_y: u16,
+    pub overlay_step: u8,
+    pub touched_tile: u16,
+    pub was_big: u8,
+    /// The area below the hero, times 2.
+    pub under_hero: u16,
+    /// How far the hero can go before the next area.
+    pub size: u16,
+    pub entrance: u16,
 }
 
 stored! { Area, "area";
@@ -46,4 +62,15 @@ stored! { Area, "area";
     AREA_PUZZLE_PROGRESS: puzzle_progress, u16;
     FLAG_OVERWORLD_AREA_DID_CHANGE: has_changed, u8;
     LAST_LIGHT_VS_DARK_WORLD: last_world, u8;
+    OW_ENTRANCE_VALUE: open_door, u16;
+    BIG_ROCK_STARTING_ADDRESS: changed_place, u16;
+    TRANSITION_DIRECTION: transition_direction, u16;
+    AREA_LINK_X: special_x, u16;
+    AREA_LINK_Y: special_y, u16;
+    MOVE_OVERLAY_CTR: overlay_step, u8;
+    INTERACTING_TILE_POSITION: touched_tile, u16;
+    OVERWORLD_AREA_IS_BIG_BACKUP: was_big, u8;
+    CURRENT_AREA_OF_PLAYER: under_hero, u16;
+    OVERWORLD_RIGHT_BOTTOM_BOUND_FOR_SCROLL: size, u16;
+    WHICH_ENTRANCE: entrance, u16;
 }

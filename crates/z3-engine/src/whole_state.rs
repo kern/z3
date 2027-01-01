@@ -95,6 +95,23 @@ mod tests {
     }
 
     #[test]
+    fn nothing_has_two_owners() {
+        let state = GameState::default();
+        let mut owned = Vec::new();
+        for owner in state.owners() {
+            for place in owner.places() {
+                owned.push((place.field.position(), place.length, owner.name()));
+            }
+        }
+        owned.sort_unstable();
+        let shared: Vec<_> = owned
+            .windows(2)
+            .filter(|pair| pair[0].0 + pair[0].1 > pair[1].0)
+            .collect();
+        assert!(shared.is_empty(), "{shared:x?}");
+    }
+
+    #[test]
     fn everything_stored_round_trips_exactly() {
         for seed in [0, 0x5a, 0xff] {
             let bytes = patterned(seed);

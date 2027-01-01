@@ -1327,12 +1327,12 @@ impl<S: GameServices> GameLoop<'_, '_, '_, S> {
         // What the game believes is playing, which a recording may have set,
         // not what the sound output reports.
         self.services
-            .set_audio_port0(game.get_u8(at::MUSIC_PLAYING));
+            .set_audio_port0(game.settings().song_is_playing);
         self.services.set_soundtrack(
             self.audio.soundtrack(),
             game.sounds().playing,
             game.area().region as u8,
-            u16::from(game.get_u8(at::WHICH_ENTRANCE)),
+            u16::from(game.area().entrance.to_le_bytes()[0]),
         );
         {
             let mut runner = IntegratedGame {

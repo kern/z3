@@ -116,6 +116,36 @@ pub struct Room {
     pub trap_is_sprung: u8,
     /// Which part of a place counts for finding its tile.
     pub tile_mask: u16,
+    pub wall_size: u8,
+    /// Where the tiles that replace a moving wall go.
+    pub wall_target: u16,
+    pub wall_mark: u16,
+    pub door_switch_is_down: u16,
+    /// Always 0.
+    pub never_set: u16,
+    pub first_tag_again: u8,
+    pub water_gate_step: u8,
+    pub water_gate: u16,
+    pub water_basin: u16,
+    /// Makes a quadrant wide or tall, whatever the layout says.
+    pub is_wide_anyway: u8,
+    pub is_tall_anyway: u8,
+    pub previous_back_layer: u8,
+    pub number_times_3: u16,
+    /// What a block on a switch does to the trapdoors.
+    pub trapdoors_after_push: u16,
+    pub skips_tags: u8,
+    pub stairs_row: u8,
+    pub arrives_in_front: u8,
+    pub opening_door: u16,
+    pub load_mark: u16,
+    pub has_boss_music: u8,
+    /// How many chests or shots of a game of chance are left.
+    pub chances: u8,
+    pub maiden_timer: u8,
+    pub star_switches: [u16; 8],
+    /// How many torches are lit in the last fight.
+    pub final_torches: u8,
 }
 
 stored! { Room, "room";
@@ -207,4 +237,28 @@ stored! { Room, "room";
     ROOM_ITEM_NUMBER: item_number, u8;
     TRAP_TRIGGERED: trap_is_sprung, u8;
     TILEMAP_LOCATION_CALC_MASK: tile_mask, u16;
+    MOVING_WALL_VAR2: wall_size, u8;
+    MOVING_WALL_VAR1: wall_target, u16;
+    MOVING_WALL_MARK: wall_mark, u16;
+    DUNG_DOOR_SWITCH_TRIGGERED: door_switch_is_down, u16;
+    DUNG_UNK5: never_set, u16;
+    DUNG_HDR_COLLISION_2_MIRROR_PADDING: first_tag_again, u8;
+    WATERGATE_VAR1: water_gate_step, u8;
+    WATERGATE_POS: water_gate, u16;
+    REPLACED_TILE_TARGET: water_basin, u16;
+    DUNG_UNK2: is_wide_anyway, u8;
+    DUNG_UNK2 + 1: is_tall_anyway, u8;
+    DUNG_BG2_PROPERTIES_BACKUP: previous_back_layer, u8;
+    DUNG_INDEX_X3: number_times_3, u16;
+    RELATED_TO_TRAPDOORS_SOMEHOW: trapdoors_after_push, u16;
+    FLAG_SKIP_CALL_TAG_ROUTINES: skips_tags, u8;
+    WHICH_STAIRCASE_INDEX_PADDING: stairs_row, u8;
+    STAIR_ARRIVAL_PLANE: arrives_in_front, u8;
+    DUNG_WHICH_KEY_X2: opening_door, u16;
+    ROOM_LOAD_MARK: load_mark, u16;
+    FLAG_WHICH_MUSIC_TYPE: has_boss_music, u8;
+    MINIGAME_CREDITS: chances, u8;
+    CRYSTAL_DECODE_TIMER: maiden_timer, u8;
+    STAR_SHAPED_SWITCHES_TILE: star_switches, [u16; 8];
+    LIT_TORCH_COUNT: final_torches, u8;
 }

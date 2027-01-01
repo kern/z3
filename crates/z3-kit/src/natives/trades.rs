@@ -2,7 +2,6 @@
 //! one forges, and one comes out of the water for it.
 
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::SpriteHooks;
 
@@ -290,11 +289,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_graphics(slot, 0);
                 }
                 let price = says.prices[usize::from(self.game.sprite(slot).scratch_a() >> 1)];
-                self.game.set_u8(
-                    at::DIALOGUE_NUMBER,
-                    (price / 10) as u8 | ((price % 10) as u8) << 4,
-                );
-                self.game.set_u8(at::DIALOGUE_NUMBER + 1, 0);
+                self.game.dialogue_mut().digits[0] = (price / 10) as u8 | ((price % 10) as u8) << 4;
+                self.game.dialogue_mut().digits[1] = 0;
                 self.show_message(says.names_price);
                 let state = self.game.sprite(slot).ai_state();
                 self.game.set_sprite_ai_state(slot, state.wrapping_add(1));

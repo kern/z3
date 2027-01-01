@@ -151,7 +151,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 t = -t;
             }
             let base = (self.game.sprite(k).scratch_d().wrapping_sub(2) * 8) as usize;
-            let q = self.game.get_u8(at::BLIND_MAIDEN_STATE);
+            let q = self.game.cast().maiden_step;
             let idx = (q >> 3 & 7) as usize + (q >> 2 & 1) as usize + base;
             self.game
                 .set_sprite_head_direction(k, H[idx].wrapping_add_signed(t) & 15);
@@ -242,8 +242,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_subtype(k, 1);
                 } else {
                     self.game.set_sprite_subpixel_z(k, 0);
-                    let defeated = self.game.get_u8(at::SPRITE_LIMIT_INSTANCE).wrapping_add(1);
-                    self.game.set_u8(at::SPRITE_LIMIT_INSTANCE, defeated);
+                    let defeated = self.game.cast().limited.wrapping_add(1);
+                    self.game.cast_mut().limited = defeated;
                     if defeated == 3 {
                         self.kill_friends();
                         self.game.set_sprite_state(k, 4);
@@ -287,10 +287,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.hood_bumps(k);
             return;
         }
-        self.game.set_u8(
-            at::BLIND_MAIDEN_STATE,
-            self.game.get_u8(at::BLIND_MAIDEN_STATE).wrapping_add(1),
-        );
+        self.game.cast_mut().maiden_step = self.game.cast().maiden_step.wrapping_add(1);
         if self.game.sprite(k).stunned() == 0 {
             if self.game.sprite(k).ai_state() != 0 {
                 self.game.set_sprite_aux1_delay(k, 16);
@@ -308,8 +305,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             .set_sprite_y_high(k, (self.game.hero().y >> 8) as u8);
         match self.game.sprite(k).scratch_c() {
             0 => {
-                self.game.set_u8(at::TRANSFER_VAR6, 0);
-                self.game.set_u8(at::TRANSFER_VAR7, 0xa0);
+                at::put_low(0, &mut self.game.motion_mut().companion_picture);
+                at::put_low(0xa0, &mut self.game.motion_mut().companion_picture_below);
                 let d = self.game.sprite(k).aux2_delay();
                 if d == 0 {
                     self.game.set_sprite_scratch_c(k, 1);

@@ -35,6 +35,7 @@ use crate::lists::Lists;
 use crate::look::Look;
 use crate::maps::Maps;
 use crate::menu::Menu;
+use crate::motion::Motion;
 use crate::movables::Movables;
 use crate::numbers::LargeAmounts;
 use crate::outdoors::Outdoors;
@@ -42,16 +43,20 @@ use crate::overlord_state::Controllers;
 use crate::pack::Pack;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
+use crate::residents::Residents;
 use crate::returns::Returns;
 use crate::room::Room;
 use crate::saves::Saves;
 use crate::scene::Scene;
+use crate::settings::Settings;
 use crate::solid::Solid;
 use crate::sounds::Sounds;
 use crate::spark::Spark;
 use crate::sprite_state::Characters;
 use crate::stairs::Stairs;
+use crate::status::Status;
 use crate::strip::Strip;
+use crate::tile_map::Tiles;
 use crate::window::Window;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
@@ -93,6 +98,11 @@ pub struct GameState {
     pub(crate) history: History,
     pub(crate) outdoors: Outdoors,
     pub(crate) lists: Lists,
+    pub(crate) tiles: Tiles,
+    pub(crate) motion: Motion,
+    pub(crate) residents: Residents,
+    pub(crate) settings: Settings,
+    pub(crate) status: Status,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -149,6 +159,11 @@ impl PartialEq for GameState {
             && self.history == other.history
             && self.outdoors == other.outdoors
             && self.lists == other.lists
+            && self.tiles == other.tiles
+            && self.motion == other.motion
+            && self.residents == other.residents
+            && self.settings == other.settings
+            && self.status == other.status
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -224,6 +239,11 @@ impl GameState {
             history: History::default(),
             outdoors: Outdoors::default(),
             lists: Lists::default(),
+            tiles: Tiles::default(),
+            motion: Motion::default(),
+            residents: Residents::default(),
+            settings: Settings::default(),
+            status: Status::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -286,7 +306,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 36] = [
+        let owners: [&dyn Stored; 41] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -321,6 +341,11 @@ impl GameState {
             &self.history,
             &self.outdoors,
             &self.lists,
+            &self.tiles,
+            &self.motion,
+            &self.residents,
+            &self.settings,
+            &self.status,
             &self.garnish,
             &self.world,
         ];
@@ -328,7 +353,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 36] = [
+        let owners: [&mut dyn Stored; 41] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -363,6 +388,11 @@ impl GameState {
             &mut self.history,
             &mut self.outdoors,
             &mut self.lists,
+            &mut self.tiles,
+            &mut self.motion,
+            &mut self.residents,
+            &mut self.settings,
+            &mut self.status,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -619,6 +649,51 @@ impl GameState {
 
     pub fn lists_mut(&mut self) -> &mut Lists {
         &mut self.lists
+    }
+
+    #[must_use]
+    pub fn tiles(&self) -> &Tiles {
+        &self.tiles
+    }
+
+    pub fn tiles_mut(&mut self) -> &mut Tiles {
+        &mut self.tiles
+    }
+
+    #[must_use]
+    pub fn motion(&self) -> &Motion {
+        &self.motion
+    }
+
+    pub fn motion_mut(&mut self) -> &mut Motion {
+        &mut self.motion
+    }
+
+    #[must_use]
+    pub fn residents(&self) -> &Residents {
+        &self.residents
+    }
+
+    pub fn residents_mut(&mut self) -> &mut Residents {
+        &mut self.residents
+    }
+
+    #[must_use]
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn settings_mut(&mut self) -> &mut Settings {
+        &mut self.settings
+    }
+
+    #[must_use]
+    pub fn status(&self) -> &Status {
+        &self.status
+    }
+
+    pub fn status_mut(&mut self) -> &mut Status {
+        &mut self.status
     }
 
     #[must_use]

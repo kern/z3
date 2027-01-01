@@ -636,15 +636,11 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     let hero = game.hero_mut();
     hero.in_doorway = 0;
     hero.wades_in = 0;
-    for flag in [
-        at::PLAYER_IS_INDOORS,
-        at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
-        at::DUNG_UNK6,
-        at::DEATH_VAR4,
-        at::DEATH_VAR5,
-    ] {
-        game.set_u8(flag, 0);
-    }
+    game.scene_mut().indoors = 0;
+    game.look_mut().tint_change = 0;
+    game.room_mut().has_rails = 0;
+    at::put_low(0, &mut game.scene_mut().quits);
+    at::put_low(0, &mut game.scene_mut().continues);
     let camera = game.camera_mut();
     camera.shake_x = 0;
     camera.shake_y = 0;
@@ -665,7 +661,7 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     hooks.reload_overworld_sprites(game);
     hooks.reset_torch_background_and_player(game);
     // The quest's land says who lives there, not the list of area 0.
-    game.bytes_at_mut(at::SPRITE_WHERE_IN_ROOM, 0x1000).fill(0);
+    game.residents_mut().forget_places();
     game.cast_mut().region_x = 0;
     game.cast_mut().region_y = 0;
     game.cast_mut().region_width = 0xffff;

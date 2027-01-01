@@ -36,6 +36,9 @@ pub struct Display {
     pub pending_map_target: u8,
     pub split_line: u8,
     pub split_line_flag: u8,
+    pub picture_target: u16,
+    pub map_source: u16,
+    pub mosaic_falls: u8,
 }
 
 stored! { Display, "display";
@@ -65,4 +68,7 @@ stored! { Display, "display";
     PENDING_MAP_TARGET: pending_map_target, u8;
     SPLIT_LINE: split_line, u8;
     SPLIT_LINE_FLAG: split_line_flag, u8;
+    PENDING_PICTURE_TARGET: picture_target, u16;
+    PENDING_MAP_SOURCE: map_source, u16;
+    MOSAIC_INC_OR_DEC: mosaic_falls, u8;
 }

@@ -150,19 +150,19 @@ impl NativeRuntime {
         let input = possible_buttons(input);
         self.recorder.record(input);
         let music_playing = u8::from(self.audio.is_music_playing());
-        if music_playing != game.get_u8(at::MUSIC_PLAYING) {
-            game.set_u8(at::MUSIC_PLAYING, music_playing);
+        if music_playing != game.settings().song_is_playing {
+            game.settings_mut().song_is_playing = music_playing;
             self.recorder
                 .record_patch(at::MUSIC_PLAYING.address() as u32, &[music_playing]);
         }
-        if game.get_u16(at::ANIMATED_TILE_DATA_SRC) != 0 {
-            if game.get_u8(at::BUGS_FIXED) < 1 {
-                game.set_u8(at::BUGS_FIXED, 1);
+        if game.motion().tiles != 0 {
+            if game.settings().bugs_fixed < 1 {
+                game.settings_mut().bugs_fixed = 1;
                 self.recorder
                     .record_patch(at::BUGS_FIXED.address() as u32, &[1]);
             }
-            if game.get_u32(at::ENHANCED_FEATURES) != self.wanted_features {
-                game.set_u32(at::ENHANCED_FEATURES, self.wanted_features);
+            if game.settings().features != self.wanted_features {
+                game.settings_mut().features = self.wanted_features;
                 self.recorder.record_patch(
                     at::ENHANCED_FEATURES.address() as u32,
                     &self.wanted_features.to_le_bytes(),
@@ -274,7 +274,7 @@ impl NativeRuntime {
         self.audio.restore_music_after_load(false);
         if let Some(path_prefix) = self.audio.msu_path_prefix.clone() {
             let area = self.memory.area().region.to_le_bytes()[0];
-            let entrance = u16::from(self.memory.get_u8(at::WHICH_ENTRANCE));
+            let entrance = u16::from(self.memory.area().entrance.to_le_bytes()[0]);
             let _ = self.audio.restore_msu_from_memory_from_files(
                 &self.memory,
                 area,
@@ -591,7 +591,7 @@ pub fn apply_patch_command(
         }
         'o' => patch.patch(game, at::LINK_NUM_KEYS, 1),
         'E' => {
-            let value = game.get_u8(at::CHEATWALKTHROUGHWALLS) ^ 1;
+            let value = game.hero().walks_through_walls ^ 1;
             patch.patch(game, at::CHEATWALKTHROUGHWALLS, value);
         }
         _ => {}
@@ -608,7 +608,7 @@ mod tests {
     impl TurnSteps for Hooks {
         fn initialize(&mut self, game: &mut Game<'_>) {
             self.0.push("init");
-            game.set_u16(at::ANIMATED_TILE_DATA_SRC, 1);
+            game.motion_mut().tiles = 1;
         }
         fn turn_solids(&mut self, _: &mut Game<'_>) {
             self.0.push("poly");
@@ -695,8 +695,8 @@ mod tests {
         game.solid_mut().resume_point = 0x1234;
         let schedule = |game, solids| Schedule { game, solids };
         assert_eq!(Schedule::next(&mut game), schedule(false, true));
-        game.set_u8(at::BUGS_FIXED, 1);
-        game.set_u8(at::CRYSTAL_ROTATE_COUNTER, 250);
+        game.settings_mut().bugs_fixed = 1;
+        game.solid_mut().time = 250;
         game.display_mut().split_line = 10;
         let both = Schedule::next(&mut game);
         assert_eq!(both, schedule(true, true));
@@ -743,9 +743,9 @@ mod tests {
         );
         assert_eq!(game.pack().money, 0x0054);
         apply_patch_command(&mut game, &mut recorder, 'E', &[]);
-        assert_eq!(game.get_u8(at::CHEATWALKTHROUGHWALLS), 1);
+        assert_eq!(game.hero().walks_through_walls, 1);
         apply_patch_command(&mut game, &mut recorder, 'E', &[]);
-        assert_eq!(game.get_u8(at::CHEATWALKTHROUGHWALLS), 0);
+        assert_eq!(game.hero().walks_through_walls, 0);
     }
 
     #[test]

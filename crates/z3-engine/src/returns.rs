@@ -190,7 +190,7 @@ impl Game<'_> {
             follow_x: camera.follow_x_low,
             bounds: camera.bounds_y,
             targets: camera.targets,
-            theme: self.get_u8(at::AUX_TILE_THEME),
+            theme: self.look().area_theme,
             main_tiles: look.main_tiles,
             more_tiles: look.more_tiles,
             characters: look.characters,
@@ -216,7 +216,7 @@ impl Game<'_> {
         camera.bounds_y = way.bounds;
         camera.targets = way.targets;
         camera.since_strip = way.since_strip;
-        self.set_u8(at::AUX_TILE_THEME, way.theme);
+        self.look_mut().area_theme = way.theme;
         let look = self.look_mut();
         look.main_tiles = way.main_tiles;
         look.more_tiles = way.more_tiles;

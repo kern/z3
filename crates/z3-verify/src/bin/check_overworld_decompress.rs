@@ -279,10 +279,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         entrance_positions: Vec::new(),
         entrance_ids: Vec::new(),
     };
-    let mut map_source = vec![0u8; 0x2000];
+    let mut map_source = vec![0; 0x1000];
     for tile in 0..32u16 {
-        map_source[usize::from(tile) * 2..usize::from(tile) * 2 + 2]
-            .copy_from_slice(&tile.to_le_bytes());
+        map_source[usize::from(tile)] = tile;
     }
     wram = z3_game::new_memory();
     let mut ram = Game::new(&mut wram);

@@ -659,7 +659,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game
                 .set_sprite_graphics(k, [16, 10][self.game.sprite(k).scratch_d() as usize]);
         }
-        let room = self.game.get_u8(at::CURRENT_DUNGEON_ROOM);
+        let room = self.game.room().final_torches;
         if room == 2 && room != self.game.sprite(k).room() {
             self.game.set_sprite_aux1_delay(k, 64);
         }
@@ -689,7 +689,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         if (self.game.sprite(k).graphics() as i8) < 0
             || (self.game.sprite(k).ai_state() != 19
                 && self.game.sprite(k).aux4_delay() == 0
-                && self.game.get_u8(at::CURRENT_DUNGEON_ROOM) == 0)
+                && self.game.room().final_torches == 0)
         {
             self.runtime.prep_cel_or_double_ret(self.game, k);
             return;
@@ -779,7 +779,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
 
     pub fn sprite_prep_swamola_initialize_segments(&mut self, k: usize) {
         const BUGGY: [usize; 6] = [0x1c, 0xa9, 0x03, 0x9d, 0x90, 0x0d];
-        let mut j = if self.game.get_u32(at::ENHANCED_FEATURES) & 4096 != 0 {
+        let mut j = if self.game.settings().features & 4096 != 0 {
             k * 32
         } else {
             BUGGY[k]
@@ -902,7 +902,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.game.set_sprite_scratch_d(k, 2);
             self.game.set_sprite_head_direction(k, 4);
             self.game.set_sprite_graphics(k, 7);
-            self.game.set_u8(at::BLIND_MAIDEN_STATE, 0);
+            self.game.cast_mut().maiden_step = 0;
         } else {
             self.game.set_sprite_state(k, 0);
         }
@@ -1492,8 +1492,11 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         if self.game.sprite(k).subtype2() != 2 {
             let j =
                 (self.game.sprite(k).scratch_d() * 4 + self.game.sprite(k).graphics() * 2) as usize;
-            self.game.set_u8(at::TRANSFER_VAR6, TRANSFER[j]);
-            self.game.set_u8(at::TRANSFER_VAR7, TRANSFER[j + 1]);
+            at::put_low(TRANSFER[j], &mut self.game.motion_mut().companion_picture);
+            at::put_low(
+                TRANSFER[j + 1],
+                &mut self.game.motion_mut().companion_picture_below,
+            );
             self.runtime
                 .draw_multiple_player_deferred(self.game, k, &D1[j..j + 2]);
         } else {

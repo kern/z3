@@ -114,14 +114,14 @@ impl QuestScenes for OriginalScenes {
         game: &mut Game<'_>,
         object: u8,
         tiles: &[u16],
-        address: at::Field,
+        first_tile: usize,
         position: u16,
     ) {
         let mut dungeon = crate::dungeon::Dungeon::new(game.bytes_mut(), host);
         match object {
             0x2d => dungeon.load_subtype3_agahnim_altar(position),
             0x2e => dungeon.room_draw_agahnims_windows(usize::from(position)),
-            0x3c => dungeon.load_sanctuary_wall(tiles, address, position),
+            0x3c => dungeon.load_sanctuary_wall(tiles, first_tile, position),
             0x54 => dungeon.room_draw_fortune_teller_room(usize::from(position)),
             _ => unreachable!("room object {object:#x} is not a scene"),
         }

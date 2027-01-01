@@ -16,6 +16,12 @@ pub struct Scene {
     /// Counts turns and starts again after 255.
     pub frame: u8,
     pub indoors: u8,
+    /// How often the game went on after a death.
+    pub continues: u16,
+    /// Not 0 if the hero left the game by saving, rather than by dying.
+    pub quits: u16,
+    pub random: u8,
+    pub floor_sign_timer: u16,
 }
 
 stored! { Scene, "scene";
@@ -26,4 +32,8 @@ stored! { Scene, "scene";
     TURN_FINISHED: turn_finished, u8;
     FRAME_COUNTER: frame, u8;
     PLAYER_IS_INDOORS: indoors, u8;
+    DEATH_VAR5: continues, u16;
+    DEATH_VAR4: quits, u16;
+    RANDOM_STATE: random, u8;
+    HUD_FLOOR_CHANGED_TIMER: floor_sign_timer, u16;
 }

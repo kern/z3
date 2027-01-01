@@ -21,17 +21,22 @@ use crate::lists::Lists;
 use crate::look::Look;
 use crate::maps::Maps;
 use crate::menu::Menu;
+use crate::motion::Motion;
 use crate::movables::Movables;
 use crate::outdoors::Outdoors;
 use crate::pack::Pack;
+use crate::residents::Residents;
 use crate::returns::Returns;
 use crate::room::Room;
 use crate::scene::Scene;
+use crate::settings::Settings;
 use crate::solid::Solid;
 use crate::sounds::Sounds;
 use crate::spark::Spark;
 use crate::stairs::Stairs;
+use crate::status::Status;
 use crate::strip::Strip;
+use crate::tile_map::Tiles;
 use crate::window::Window;
 
 pub struct Game<'a> {
@@ -325,6 +330,51 @@ impl<'a> Game<'a> {
 
     pub fn lists_mut(&mut self) -> &mut Lists {
         self.bytes.lists_mut()
+    }
+
+    #[must_use]
+    pub fn tiles(&self) -> &Tiles {
+        self.bytes.tiles()
+    }
+
+    pub fn tiles_mut(&mut self) -> &mut Tiles {
+        self.bytes.tiles_mut()
+    }
+
+    #[must_use]
+    pub fn motion(&self) -> &Motion {
+        self.bytes.motion()
+    }
+
+    pub fn motion_mut(&mut self) -> &mut Motion {
+        self.bytes.motion_mut()
+    }
+
+    #[must_use]
+    pub fn residents(&self) -> &Residents {
+        self.bytes.residents()
+    }
+
+    pub fn residents_mut(&mut self) -> &mut Residents {
+        self.bytes.residents_mut()
+    }
+
+    #[must_use]
+    pub fn settings(&self) -> &Settings {
+        self.bytes.settings()
+    }
+
+    pub fn settings_mut(&mut self) -> &mut Settings {
+        self.bytes.settings_mut()
+    }
+
+    #[must_use]
+    pub fn status(&self) -> &Status {
+        self.bytes.status()
+    }
+
+    pub fn status_mut(&mut self) -> &mut Status {
+        self.bytes.status_mut()
     }
 
     #[must_use]

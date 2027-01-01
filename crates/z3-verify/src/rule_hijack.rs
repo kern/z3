@@ -12,7 +12,6 @@ use std::sync::{Arc, Mutex};
 
 use z3_console::runtime::NativeRuntime;
 use z3_core::CanonicalState;
-use z3_engine::fields as at;
 use z3_game::messaging::MessagingAssets;
 
 use crate::c_oracle::COracle;
@@ -186,7 +185,7 @@ fn play_once(
     native.load_snes_state(snapshot).expect("own snapshot");
     native.ppu.extra_left_right = 0;
     native.wanted_features = features;
-    native.memory.set_u32(at::ENHANCED_FEATURES, features);
+    native.memory.settings_mut().features = features;
     apply(&mut native.memory, changes);
     let mut player = Player::new(native, assets);
     player.services.enhanced_features0 = features;

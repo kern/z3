@@ -2,7 +2,6 @@
 //! and one lets the hero carry more for money.
 
 use super::Mind;
-use z3_engine::fields as at;
 use z3_engine::numbers::Amount;
 use z3_engine::sprite::SpriteHooks;
 
@@ -228,10 +227,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         (self.game.pack().bomb_upgrades | self.game.pack().arrow_upgrades) != 0,
                     ) * 2;
                     self.game.set_sprite_graphics(k, i as u8);
-                    self.game
-                        .set_u8(at::DIALOGUE_NUMBER, in_tens(says.prices[i]));
-                    self.game
-                        .set_u8(at::DIALOGUE_NUMBER + 0x1, in_tens(says.prices[i + 1]));
+                    self.game.dialogue_mut().digits[0] = in_tens(says.prices[i]);
+                    self.game.dialogue_mut().digits[0x1] = in_tens(says.prices[i + 1]);
                     self.show_message(says.how_much);
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.hero_mut().is_held = 1;
@@ -241,8 +238,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             2 => {
                 let i = usize::from(self.game.sprite(k).graphics() + self.game.dialogue().choice);
-                self.game
-                    .set_u8(at::DIALOGUE_NUMBER + 0x1, in_tens(says.prices[i]));
+                self.game.dialogue_mut().digits[0x1] = in_tens(says.prices[i]);
                 if self.game.amount(Amount::Money) < i64::from(says.prices[i]) {
                     self.leaves_water(k, says.no);
                 } else {
@@ -263,7 +259,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.pack_mut().pond_money = t - 100;
                     self.game.set_sprite_ai_state(k, 5);
                 } else {
-                    self.game.set_u8(at::DIALOGUE_NUMBER, in_tens(t));
+                    self.game.dialogue_mut().digits[0] = in_tens(t);
                     self.game.set_sprite_ai_state(k, 4);
                 }
             }
@@ -325,7 +321,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     } else {
                         pack.arrow_refill = value;
                     }
-                    self.game.set_u8(at::DIALOGUE_NUMBER, value);
+                    self.game.dialogue_mut().digits[0] = value;
                     self.show_message(if bomb { says.bombs } else { says.arrows });
                 } else {
                     self.game.add_amount(Amount::Money, 100);

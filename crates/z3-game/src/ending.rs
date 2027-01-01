@@ -318,7 +318,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         at::put_low(0x5b, &mut self.game.area_mut().number);
         let bg = self.runtime.get_overworld_bg_palette(0x5b);
         self.runtime.overworld_load_palettes(self.game, bg, 0x13);
-        self.game.set_u8(at::OVERWORLD_PALETTE_AUX2_BP5TO7_HI, 3);
+        self.game.look_mut().lower_colors = 3;
         self.external(EndingCall::PaletteLoadOwbg2);
         self.external(EndingCall::OverworldCopyPalettesToCache);
         self.external(EndingCall::OverworldLoadOverlays2);
@@ -331,7 +331,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::EnableForceBlank);
         self.external(EndingCall::EraseTileMapsNormal);
         let k = (self.game.scene().step >> 1) as usize;
-        self.game.set_u16(at::WHICH_ENTRANCE, ENDING_TAB1[k]);
+        self.game.area_mut().entrance = ENDING_TAB1[k];
         self.external(EndingCall::DungeonLoadEntrance);
         self.game.room_mut().lit_torches = 0;
         self.game.room_mut().needs_lamp = 0;
@@ -374,9 +374,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
 
     pub fn module1a_credits(&mut self) {
-        self.game.set_u16(at::CEL_REGION_BASE, 0x30);
-        self.game.set_u16(at::CEL_REGION_BASE + 0x2, 0x1d0);
-        self.game.set_u16(at::CEL_REGION_BASE + 0x4, 0);
+        self.game.drawing_mut().region_ends[0] = 0x30;
+        self.game.drawing_mut().region_ends[1] = 0x1d0;
+        self.game.drawing_mut().region_ends[2] = 0;
         match self.game.scene().step {
             0 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 24 | 26 | 28 | 30 => {
                 self.credits_load_next_scene_overworld()
@@ -770,10 +770,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::InitializeTilesets);
         self.runtime
             .decompress_animated_dungeon_tiles(self.game, 0x5d);
-        self.game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
+        self.game.motion_mut().tiles_delay = 2;
         at::put_low(0, &mut self.game.area_mut().number);
         self.game.look_mut().room_colors = 0;
-        self.game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
+        self.game.look_mut().last_colors = 0;
         self.game.set_u16(at::SEQUENCE_COUNTER, 0);
         self.game.set_u16(at::SEQUENCE_TIMER, 0);
         self.game.look_mut().direction = 2;
@@ -845,7 +845,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.clear_hero_working_state();
         self.game.bytes_mut().clear_save_block();
         self.game.scene_mut().module = 1;
-        self.game.set_u8(at::DEATH_VAR4, 1);
+        at::put_low(1, &mut self.game.scene_mut().quits);
         self.game.scene_mut().step = 0;
     }
     pub fn intro_initialize_triforce_poly_thread(&mut self) {
@@ -1686,9 +1686,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.credits_sprite_draw_preexisting_sprite_draw(1, 16)
             }
             2 => {
-                self.game.set_u8(
-                    at::FLAG_TRAVEL_BIRD,
+                at::put_low(
                     [0x20, 0x40][(frame >> 2 & 1) as usize],
+                    &mut self.game.motion_mut().bird_picture,
                 );
                 let k = 6;
                 let j = (self.game.sprite(k).velocity_x() >> 7) as usize;
@@ -2193,7 +2193,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             .wrapping_sub(0x2000);
             self.game.camera_mut().front_y_fraction = t as u16;
             self.game.camera_mut().front_y =
-                ((t >> 16) as u16).wrapping_add(self.game.get_u16(at::CAMERA_STEP));
+                ((t >> 16) as u16).wrapping_add(self.game.camera().last_steps());
             self.game.camera_mut().front_x = self.game.camera().back_x
         } else if oi == 0x97 || oi == 0x9d {
             for (a, s) in [
@@ -2241,14 +2241,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_u16(w, n2);
         self.game.set_u16(other, 0u16.wrapping_sub(n2));
         let rv = vel as i16 as u16;
-        self.game.set_u16(
-            if vertical {
-                at::CAMERA_STEP
-            } else {
-                at::CAMERA_STEP + 0x1
-            },
-            rv,
-        );
+        if vertical {
+            self.game.camera_mut().last_step = rv.to_le_bytes();
+        } else {
+            crate::overworld::note_step_across(self.game, rv);
+        }
         let oi = self.game.area().overlay.to_le_bytes()[0];
         if oi == 0x97 || oi == 0x9d {
             return;
@@ -2996,7 +2993,7 @@ mod tests {
             runtime: &mut rt,
         }
         .credits_load_scene_dungeon();
-        assert_eq!(game.get_u16(at::WHICH_ENTRANCE), ENDING_TAB1[1]);
+        assert_eq!(game.area().entrance, ENDING_TAB1[1]);
         assert_eq!(game.get_u16(at::LINK_TRANSFER_VAR2 + 0x2), 0x1234);
     }
     #[test]
@@ -3037,7 +3034,7 @@ mod tests {
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(game.get_u8(at::FLAG_TRAVEL_BIRD), 0x20);
+        assert_eq!(game.motion().bird_picture.to_le_bytes()[0], 0x20);
         assert_eq!(game.ancilla(0).floor2(), 0);
     }
     #[test]
@@ -3187,6 +3184,7 @@ mod tests {
         let expected = Solid {
             is_shown: 0xaa,
             resume_point: 0x1f31,
+            time: 0xaa,
             ..Solid::default()
         };
         assert_eq!(*game.solid(), expected);

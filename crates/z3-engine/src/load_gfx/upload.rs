@@ -115,9 +115,9 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         let sprites = SPRITE_TILESETS[usize::from(self.memory.look().characters)];
         for (i, selected) in sprites.into_iter().enumerate() {
             if selected != 0 {
-                self.memory.set_u8(at::SPRITE_GFX_SUBSET_0 + i, selected);
+                self.memory.look_mut().character_packs[i] = selected;
             }
-            let pack = usize::from(self.memory.get_u8(at::SPRITE_GFX_SUBSET_0 + i));
+            let pack = usize::from(self.memory.look().character_packs[i]);
             self.load_sprite_graphics(
                 0x5000 + i * 0x400,
                 pack,
@@ -127,10 +127,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         let main = MAIN_TILESETS[usize::from(self.memory.look().main_tiles)];
         let aux = AUX_TILESETS[usize::from(self.memory.look().more_tiles)];
         for i in 0..4 {
-            self.memory.set_u8(
-                at::AUX_BG_SUBSET_0 + i,
-                if aux[i] != 0 { aux[i] } else { main[i + 3] },
-            );
+            self.memory.look_mut().tile_packs[i] = if aux[i] != 0 { aux[i] } else { main[i + 3] };
         }
         for (canvas, pack, slot, temp) in [
             (0x2000, main[0], 7, at::UNPACKED_PICTURES),
@@ -138,25 +135,25 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
             (0x2800, main[2], 5, at::UNPACKED_PICTURES),
             (
                 0x2c00,
-                self.memory.get_u8(at::AUX_BG_SUBSET_0),
+                self.memory.look().tile_packs[0],
                 4,
                 at::BACKGROUND_PICTURES,
             ),
             (
                 0x3000,
-                self.memory.get_u8(at::AUX_BG_SUBSET_1),
+                self.memory.look().tile_packs[1],
                 3,
                 at::BACKGROUND_PICTURES + 0x600,
             ),
             (
                 0x3400,
-                self.memory.get_u8(at::AUX_BG_SUBSET_2),
+                self.memory.look().tile_packs[2],
                 2,
                 at::BACKGROUND_PICTURES + 0xc00,
             ),
             (
                 0x3800,
-                self.memory.get_u8(at::AUX_BG_SUBSET_3),
+                self.memory.look().tile_packs[3],
                 1,
                 at::BACKGROUND_PICTURES + 0x1200,
             ),

@@ -481,7 +481,7 @@ pub fn alter_weathervane(
     mut update_map_32x32: impl FnMut(&mut Game<'_>),
 ) {
     game.room_mut().door_counter = 0x68;
-    game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0xc3e);
+    game.area_mut().changed_place = 0xc3e;
     update_map_32x32(game);
     draw_map16_persist(game, assets, 0xc42, 0xe21);
     draw_map16_persist(game, assets, 0xcc2, 0xe25);
@@ -932,9 +932,9 @@ mod tests {
         assert_eq!(game.scene().substep, 1);
         assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
         assert_eq!(game.history().screens[0x5e], 0x20);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x1e6), 0xe31);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x2ea), 0xe27);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x26a), 0xe26);
+        assert_eq!(game.tiles().words[0xf3], 0xe31);
+        assert_eq!(game.tiles().words[0x175], 0xe27);
+        assert_eq!(game.tiles().words[0x135], 0xe26);
         assert_eq!(game.sounds().effect_a, 12);
         assert_eq!(game.sounds().effect_b, 7);
         assert_eq!(game.display().pending_map_stripes, 1);
@@ -949,7 +949,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.scene_mut().step = 47;
         overworld_func2f(&mut game, &data);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x720), 0x212);
+        assert_eq!(game.tiles().words[0x390], 0x212);
         assert_eq!(game.get_u16(at::Field::original(0xf800)), 0x720);
         assert_eq!(game.get_u16(at::Field::original(0xfa00)), 0x212);
         assert_eq!(game.get_u16(at::Field::original(0x4ac)), 2);

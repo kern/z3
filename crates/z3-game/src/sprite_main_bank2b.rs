@@ -661,7 +661,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                     2 => {
                         self.game.set_sprite_head_direction(k, 0);
                         self.game.set_sprite_scratch_d(k, 0);
-                        let j = self.game.get_u8(at::CHARACTER_SET_STATE) as usize;
+                        let j = self.game.cast().controller as usize;
                         let x = u16::from_le_bytes([
                             self.game.controller_x_low(j),
                             self.game.controller_x_high(j),
@@ -1306,8 +1306,14 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let d = self.game.sprite(k).scratch_d();
         if d < 8 {
             let j = d as usize * 2 + self.game.sprite(k).graphics() as usize;
-            self.game.set_u8(at::TRANSFER_VAR6, TRANSFER[j * 2]);
-            self.game.set_u8(at::TRANSFER_VAR7, TRANSFER[j * 2 + 1]);
+            at::put_low(
+                TRANSFER[j * 2],
+                &mut self.game.motion_mut().companion_picture,
+            );
+            at::put_low(
+                TRANSFER[j * 2 + 1],
+                &mut self.game.motion_mut().companion_picture_below,
+            );
             self.runtime
                 .draw_multiple(self.game, k, &A[j * 2..j * 2 + 2]);
         } else {
@@ -1364,10 +1370,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             .set_sprite_signed_field(k, SpriteField::VelocityX, xx);
         self.game
             .set_sprite_signed_field(k, SpriteField::VelocityY, yy);
-        self.game.set_u8(
-            at::FOLLOWER_EVENT_FLAGS,
-            self.game.get_u8(at::FOLLOWER_EVENT_FLAGS) & !3,
-        );
+        self.game.companion_mut().said &= !3;
         let ax = xv.unsigned_abs();
         let ay = yv.unsigned_abs();
         self.game.set_sprite_scratch_d(
@@ -1413,17 +1416,11 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             1 => {
                 if self.mind().hears_yes() && self.shop_item_handle_cost(10) {
                     self.runtime.show_message(self.game, 0x11f);
-                    self.game.set_u8(
-                        at::FOLLOWER_EVENT_FLAGS,
-                        self.game.get_u8(at::FOLLOWER_EVENT_FLAGS) | 3,
-                    );
+                    self.game.companion_mut().said |= 3;
                     self.game.set_sprite_state(k, 0);
                 } else {
                     self.runtime.show_message(self.game, 0x120);
-                    self.game.set_u8(
-                        at::FOLLOWER_EVENT_FLAGS,
-                        self.game.get_u8(at::FOLLOWER_EVENT_FLAGS) & !3,
-                    );
+                    self.game.companion_mut().said &= !3;
                     self.game.companion_mut().kind = 0;
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.hero_mut().is_held = self.game.hero().is_held.wrapping_add(1);
@@ -1600,19 +1597,12 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let Some((j, _, _, _)) = self.runtime.spawn_dynamic(self.game, k, 0xad) else {
             return;
         };
-        let d = self.game.get_u8(at::FOLLOWER_LAYERBITS + k) & 3;
+        let d = self.game.trail_look(k) & 3;
         self.game.set_sprite_scratch_d(j, d);
         self.game.set_sprite_head_direction(j, d);
-        let y = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_Y_LO + k),
-            self.game.get_u8(at::FOLLOWER_Y_HI + k),
-        ])
-        .wrapping_add(2);
-        let x = u16::from_le_bytes([
-            self.game.get_u8(at::FOLLOWER_X_LO + k),
-            self.game.get_u8(at::FOLLOWER_X_HI + k),
-        ])
-        .wrapping_add(2);
+        let (x, y) = self.game.trail_place(k);
+        let y = y.wrapping_add(2);
+        let x = x.wrapping_add(2);
         self.set_sprite_y(j, y);
         self.set_sprite_x(j, x);
         self.game.set_sprite_floor(j, self.game.hero().layer);
@@ -3378,7 +3368,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         );
     }
     pub fn sprite_88_mothula(&mut self, k: usize) {
-        if self.game.get_u32(at::ENHANCED_FEATURES) & 4096 != 0 {
+        if self.game.settings().features & 4096 != 0 {
             self.runtime.set_enemy_damage(self.game, 0x884, 1);
             self.runtime.set_enemy_damage(self.game, 0x885, 1)
         }
