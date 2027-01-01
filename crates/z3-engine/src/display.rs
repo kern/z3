@@ -1,6 +1,6 @@
 //! How the picture is put together.
 
-use crate::fields::store::stored;
+use crate::fields::store::{Row, stored};
 
 /// Layers, blending and what of the picture has to be drawn again.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -39,6 +39,10 @@ pub struct Display {
     pub picture_target: u16,
     pub map_source: u16,
     pub mosaic_falls: u8,
+    /// What changes from line to line: how far the picture is to the side, or the two ends of an opening.
+    pub lines: Row<u16, 240>,
+    /// The opening when it was last shaped. Nothing reads it.
+    pub lines_before: Row<u16, 224>,
 }
 
 stored! { Display, "display";
@@ -71,4 +75,15 @@ stored! { Display, "display";
     PENDING_PICTURE_TARGET: picture_target, u16;
     PENDING_MAP_SOURCE: map_source, u16;
     MOSAIC_INC_OR_DEC: mosaic_falls, u8;
+    RASTER_LINES: lines, [u16; 240];
+    RASTER_LINES_SPARE: lines_before, [u16; 224];
+}
+
+impl Display {
+    /// Changes one line of the picture, unless it is above or below.
+    pub fn set_line(&mut self, line: u16, value: u16) {
+        if let Some(place) = self.lines.0.get_mut(usize::from(line)) {
+            *place = value;
+        }
+    }
 }

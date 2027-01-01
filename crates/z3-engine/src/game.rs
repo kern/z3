@@ -29,6 +29,7 @@ use crate::residents::Residents;
 use crate::returns::Returns;
 use crate::room::Room;
 use crate::scene::Scene;
+use crate::sequence::Sequence;
 use crate::settings::Settings;
 use crate::solid::Solid;
 use crate::sounds::Sounds;
@@ -375,6 +376,15 @@ impl<'a> Game<'a> {
 
     pub fn status_mut(&mut self) -> &mut Status {
         self.bytes.status_mut()
+    }
+
+    #[must_use]
+    pub fn sequence(&self) -> &Sequence {
+        self.bytes.sequence()
+    }
+
+    pub fn sequence_mut(&mut self) -> &mut Sequence {
+        self.bytes.sequence_mut()
     }
 
     #[must_use]

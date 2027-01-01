@@ -394,7 +394,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         quest.on_screen_change(game.bytes_mut());
         let services = std::cell::RefCell::new(self);
         let assets = services.borrow().assets;
-        if game.get_u8(at::SEQUENCE_COUNTER) & 0x40 == 0 {
+        if game.sequence().counter.to_le_bytes()[0] & 0x40 == 0 {
             overworld::flute_menu_load_transport(game, |game, position| {
                 overworld::load_bird_travel_position(
                     game,
@@ -500,7 +500,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         game.display_mut().windowed_visible_layers = game.display().visible_layers;
         game.display_mut().windowed_blend_layers = game.display().blend_layers;
         game.display_mut().raster_effects = 0x80;
-        game.bytes_at_mut(at::RASTER_LINES, 240 * 2).fill(0);
+        game.display_mut().lines.0.fill(0);
     }
 
     fn dungeon_map_prepare_graphics(&mut self, game: &mut Game<'_>) {
@@ -909,7 +909,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         self.assets.words(10)
     }
     fn dungeon_tile_attribute(&self, game: &Game<'_>, tile: usize) -> u8 {
-        game.get_u8(at::ATTRIBUTES_FOR_TILE + tile)
+        game.room().tile_kinds[tile]
     }
 
     fn dungeon_room_door_info(&self, room: usize) -> &[u16] {

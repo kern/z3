@@ -2,7 +2,6 @@
 
 use z3_engine::artwork::{Depth, Origin, Placed};
 use z3_engine::canvas::Canvas;
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::land::{TILE_SIZE, TileLook};
@@ -165,7 +164,7 @@ fn split_text(game: &mut Game<'_>, line: usize, state: &mut LineState) {
     const ONCE: u8 = 0x80;
     let split = game.display().split_line_flag;
     if line == SPLIT && split != 0 {
-        state.scroll[TEXT] = (game.get_u16(at::SCENE_MARK_A), 0);
+        state.scroll[TEXT] = (game.camera().text_x_below, 0);
         if split & ONCE != 0 {
             game.display_mut().split_line_flag = 0;
         }

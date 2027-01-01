@@ -494,8 +494,8 @@ pub fn draw_ppu_frame(
                 i32::from(MAP_MODE_ZOOMS2[223]),
             ),
             0x0a_bddd => (
-                i32::from(game.get_u16(at::RASTER_LINES)),
-                i32::from(game.get_u16(at::RASTER_LINES + 223 * 2)),
+                i32::from(game.display().lines[0]),
+                i32::from(game.display().lines[223]),
             ),
             _ => (0, 0),
         };
@@ -507,7 +507,7 @@ pub fn draw_ppu_frame(
 
     for line in 0..=height {
         if line == 128 && game.display().split_line_flag != 0 {
-            let scroll = game.get_u16(at::SCENE_MARK_A);
+            let scroll = game.camera().text_x_below;
             ppu.write(0x11, scroll as u8);
             ppu.write(0x11, (scroll >> 8) as u8);
             ppu.write(0x12, 0);
@@ -801,7 +801,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.display_mut().split_line_flag = 0x80;
-        game.set_u16(at::SCENE_MARK_A, 0x1234);
+        game.camera_mut().text_x_below = 0x1234;
         let mut dma = Dma::new();
         let mut ppu = Ppu::new();
         let mut nmitimen = Vec::new();

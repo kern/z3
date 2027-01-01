@@ -71,6 +71,8 @@ pub struct Pack {
     pub abilities: u8,
     /// 1 halves what magic costs, 2 quarters it.
     pub magic_savings: u8,
+    /// The keys left in each dungeon.
+    pub dungeon_keys: [u8; 14],
 }
 
 stored! {
@@ -125,4 +127,5 @@ stored! {
     LINK_NUM_ARROWS: arrows, u8;
     LINK_ABILITY_FLAGS: abilities, u8;
     LINK_MAGIC_CONSUMPTION: magic_savings, u8;
+    LINK_KEYS_EARNED_PER_DUNGEON: dungeon_keys, [u8; 14];
 }

@@ -1,6 +1,6 @@
 //! The room that the hero is in.
 
-use crate::fields::store::stored;
+use crate::fields::store::{Row, stored};
 
 /// What a room is like, and what has changed in it. The ends are where the next entry of a list goes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -146,6 +146,10 @@ pub struct Room {
     pub star_switches: [u16; 8],
     /// How many torches are lit in the last fight.
     pub final_torches: u8,
+    /// The tiles that come out from behind a moving wall.
+    pub behind_wall: Row<u16, 64>,
+    /// How each picture of a tile behaves.
+    pub tile_kinds: Row<u8, 512>,
 }
 
 stored! { Room, "room";
@@ -261,4 +265,6 @@ stored! { Room, "room";
     CRYSTAL_DECODE_TIMER: maiden_timer, u8;
     STAR_SHAPED_SWITCHES_TILE: star_switches, [u16; 8];
     LIT_TORCH_COUNT: final_torches, u8;
+    MOVING_WALL_ARR1: behind_wall, [u16; 64];
+    ATTRIBUTES_FOR_TILE: tile_kinds, [u8; 512];
 }

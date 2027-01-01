@@ -46,9 +46,8 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         if high {
             // C's `Do3To4High` uses this memory range as an eight-word
             // temporary, so the final converted tile remains observable.
-            self.memory
-                .bytes_at_mut(at::DUNG_LINE_PTRS_ROW0, 16)
-                .copy_from_slice(&high_plane_scratch(source));
+            let scratch = high_plane_scratch(source);
+            self.memory.sequence_mut().overwrite(&scratch);
         }
     }
 
@@ -65,9 +64,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         );
         if high {
             let scratch = high_plane_scratch(input);
-            self.memory
-                .bytes_at_mut(at::DUNG_LINE_PTRS_ROW0, 16)
-                .copy_from_slice(&scratch);
+            self.memory.sequence_mut().overwrite(&scratch);
         }
     }
 

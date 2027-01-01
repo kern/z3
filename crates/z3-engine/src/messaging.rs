@@ -1593,8 +1593,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.death_func1();
     }
     pub fn game_over_delay_before_iris(&mut self) {
-        let n = self.game.get_u8(at::SEQUENCE_COUNTER).wrapping_sub(1);
-        self.game.set_u8(at::SEQUENCE_COUNTER, n);
+        let n = self.game.sequence().counter.to_le_bytes()[0].wrapping_sub(1);
+        at::put_low(n, &mut self.game.sequence_mut().counter);
         if n != 0 {
             return;
         }
@@ -1608,15 +1608,15 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.runtime.death_step(self.game, 3)
     }
     pub fn game_over_splat_and_fade(&mut self) {
-        let n = self.game.get_u8(at::SEQUENCE_COUNTER);
+        let n = self.game.sequence().counter.to_le_bytes()[0];
         if n != 0 {
-            self.game.set_u8(at::SEQUENCE_COUNTER, n - 1);
+            at::put_low(n - 1, &mut self.game.sequence_mut().counter);
             return;
         }
         self.runtime.death_step(self.game, 5);
     }
     pub fn death_load_game_over_gfx(&mut self) {
-        self.game.set_u8(at::SEQUENCE_COUNTER, 12);
+        at::put_low(12, &mut self.game.sequence_mut().counter);
         self.runtime.death_step(self.game, 6);
         self.game.scene_mut().step = 7;
         self.death_player_swoon();
@@ -1629,7 +1629,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.render_text();
         self.game.scene_mut().step = sub.wrapping_add(1);
         self.game.scene_mut().module = main;
-        self.game.set_u8(at::SEQUENCE_COUNTER, 2);
+        at::put_low(2, &mut self.game.sequence_mut().counter);
         let song = self.game.quest().song_for(crate::quest::Moment::GameOver);
         self.game.sounds_mut().song = song;
     }
@@ -1764,7 +1764,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
 
     pub fn game_over_save_or_continue(&mut self) {
-        let mut timer = self.game.get_u8(at::SEQUENCE_COUNTER);
+        let mut timer = self.game.sequence().counter.to_le_bytes()[0];
         if self.game.buttons().pressed & 0x20 != 0 {
             self.game.scene_mut().substep = (self.game.scene().substep + 1) % 3;
         } else {
@@ -1784,7 +1784,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 }
             }
         }
-        self.game.set_u8(at::SEQUENCE_COUNTER, timer);
+        at::put_low(timer, &mut self.game.sequence_mut().counter);
     }
 
     pub fn overworld_map(&mut self) {
@@ -1979,7 +1979,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             2 => self.runtime.world_map_load_sprite_gfx(self.game),
             3 => self.world_map_brighten(),
             4 => {
-                self.game.set_u8(at::SEQUENCE_COUNTER, 0x10);
+                at::put_low(0x10, &mut self.game.sequence_mut().counter);
                 self.game.area_mut().load_step = 5
             }
             5 => self.flute_handle_selection(),
@@ -2000,13 +2000,13 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn flute_handle_selection(&mut self) {
         const BIRD_CHAR: [u8; 8] = [0x7f, 0x79, 0x6c, 0x6d, 0x6e, 0x6f, 0x7c, 0x7d];
-        let timer = self.game.get_u8(at::SEQUENCE_COUNTER);
+        let timer = self.game.sequence().counter.to_le_bytes()[0];
         if timer == 0 && (self.game.buttons().held_more | self.game.buttons().held) & 0xc0 != 0 {
             self.game.area_mut().load_step = 6;
             return;
         }
         if timer != 0 {
-            self.game.set_u8(at::SEQUENCE_COUNTER, timer - 1)
+            at::put_low(timer - 1, &mut self.game.sequence_mut().counter)
         }
         let mut choice = self.game.maps().mark_step[0];
         if self.game.buttons().pressed & 10 != 0 {
@@ -2190,9 +2190,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.display_mut().windowed_visible_layers = self.game.display().visible_layers;
         self.game.display_mut().windowed_blend_layers = self.game.get_u8(at::VISIBLE_LAYERS + 1);
         self.game.display_mut().raster_effects = 0x80;
-        for i in 0..240 {
-            self.game.set_u16(at::RASTER_LINES + i * 2, 0);
-        }
+        self.game.display_mut().lines.0.fill(0);
     }
     pub fn prayer_initialize_iris_raster(&mut self) {
         self.clean_up_and_prep_prayer_raster();
@@ -2275,20 +2273,14 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let high = if right < 256 { right as u8 } else { 255 };
             let packed = u16::from(high) << 8 | u16::from(low);
             let packed = if packed == 0xffff { 0xff } else { packed };
-            if k < 240 {
-                self.game
-                    .set_u16(at::RASTER_LINES + usize::from(k) * 2, packed);
-            }
+            self.game.display_mut().set_line(k, packed);
             if (lower as i16) < 0 || (r4 >= lower && r4 < upper) {
                 // C promotes BYTE(spotlight_var4) to int before subtracting 2.
                 // At the first line, 1 - 2 is -1, not u8::MAX.
                 let mirror = r14
                     .wrapping_add(u16::from(shape_line as u8))
                     .wrapping_sub(2);
-                if mirror < 240 {
-                    self.game
-                        .set_u16(at::RASTER_LINES + usize::from(mirror) * 2, packed);
-                }
+                self.game.display_mut().set_line(mirror, packed);
                 shape_line = shape_line.wrapping_add(1);
             }
             r4 = r4.wrapping_add(1);
@@ -2379,7 +2371,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.look_mut().countdown = 0;
         self.game.look_mut().direction = 0;
         self.game.returns_mut().covered.blend = self.game.get_u16(at::BLEND_CONTROL);
-        self.game.set_u8(at::SEQUENCE_COUNTER, 32);
+        at::put_low(32, &mut self.game.sequence_mut().counter);
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
         at::put_low(0, &mut self.game.scene_mut().floor_sign_timer);

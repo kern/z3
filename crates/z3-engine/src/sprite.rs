@@ -4197,8 +4197,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.hero_mut().speed_x = projected.x.cast_signed();
         self.game.hero_mut().speed_y = projected.y.cast_signed();
         self.game.hero_mut().speed_z = (velocity >> 1).cast_signed();
-        self.game
-            .set_u8(at::DUNG_LINE_PTRS_ROW0 + 0x8, velocity >> 1);
+        self.game.sequence_mut().thrown_up = velocity >> 1;
         self.game.hero_mut().z = 0;
     }
 

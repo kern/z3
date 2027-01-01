@@ -1562,7 +1562,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                         .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
                     self.game.area_mut().special_entrance = 1;
                     self.game.scene_mut().substep = 0;
-                    self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+                    at::put_low(0, &mut self.game.sequence_mut().counter);
                     self.game.set_sprite_scratch_d(k, 0);
                     self.game.hero_mut().is_held = 0;
                 }

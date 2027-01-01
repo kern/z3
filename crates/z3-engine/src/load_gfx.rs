@@ -893,9 +893,8 @@ fn convert_3_to_4(dst: &mut [u8], src: &[u8], count: usize, high: bool, _canvas:
 }
 
 fn leave_default_graphics_scratch(memory: &mut GameState, source: &[u8]) {
-    memory
-        .bytes_at_mut(at::DUNG_LINE_PTRS_ROW0, 16)
-        .copy_from_slice(&high_plane_scratch(source));
+    let scratch = high_plane_scratch(source);
+    memory.sequence_mut().overwrite(&scratch);
 }
 
 #[cfg(test)]

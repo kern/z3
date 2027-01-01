@@ -6692,7 +6692,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.game.area_mut().special_entrance = entrance;
             self.game.scene_mut().substep = 0;
-            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().counter);
         }
         if self.game.hero().action != 25 {
             self.game.hero_mut().action = 0;
@@ -7385,7 +7385,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.game.area_mut().special_entrance = entrance;
             self.game.scene_mut().substep = 0;
-            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().counter);
         }
         self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
             self.game.buttons().held & 0x80

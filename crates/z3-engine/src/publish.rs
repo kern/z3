@@ -338,8 +338,12 @@ pub fn dispatch_update(
         4 => arbitrary(game, screen, 0, 0, 0x80),
         5 => {
             let dst = usize::from(game.display().picture_target);
-            copy_column(game, screen, dst, at::MOVING_WALL_ARR1, 0x40)?;
-            copy_column(game, screen, dst + 0x800, at::MOVING_WALL_ARR1 + 0x40, 0x40)
+            let (near, far) = game.room().behind_wall.0.split_at(32);
+            let bytes = |tiles: &[u16]| -> Vec<u8> {
+                tiles.iter().flat_map(|tile| tile.to_le_bytes()).collect()
+            };
+            write_vertical(screen, dst, &bytes(near))?;
+            write_vertical(screen, dst + 0x800, &bytes(far))
         }
         7 => light_map(screen, assets.light_overworld_tilemap),
         8 => {
@@ -396,15 +400,6 @@ fn copy_tiles(
     let tiles = game.tiles().words[tiles].iter();
     let bytes: Vec<u8> = tiles.flat_map(|tile| tile.to_le_bytes()).collect();
     write_bytes(screen, dst, &bytes)
-}
-fn copy_column(
-    game: &Game<'_>,
-    screen: &mut dyn Screen,
-    dst: usize,
-    src: Field,
-    len: usize,
-) -> Result<(), PublishError> {
-    write_vertical(screen, dst, game.bytes_at(src, len))
 }
 fn copy_and_enable(
     game: &mut Game<'_>,

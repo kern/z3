@@ -846,9 +846,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             }
             self.hooks.reset_text_pictures();
             self.memory.display_mut().raster_effects = 0;
-            for i in 0..240 {
-                self.write16(at::RASTER_LINES + i * 2, 0x778);
-            }
+            self.memory.display_mut().lines.0.fill(0x778);
             self.memory.display_mut().raster_effects = 0xc0;
         }
         at::count(&mut self.memory.display_mut().colors_changed);
@@ -1652,9 +1650,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn iris_spotlight_reset_table(&mut self) {
-        for i in 0..240 {
-            self.write16(at::RASTER_LINES + i * 2, 0xff00);
-        }
+        self.memory.display_mut().lines.0.fill(0xff00);
     }
 
     pub fn iris_spotlight_close(&mut self) {
@@ -1714,23 +1710,20 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 }
                 value = self.iris_spotlight_calculate_circle_value(r);
             }
-            if upper < 240 {
-                self.write16(at::RASTER_LINES + usize::from(upper) * 2, value);
-            }
-            if lower < 240 {
-                self.write16(at::RASTER_LINES + usize::from(lower) * 2, value);
-            }
+            self.memory.display_mut().set_line(upper, value);
+            self.memory.display_mut().set_line(lower, value);
             if upper == center_y {
                 break;
             }
             upper = upper.wrapping_add(1);
             lower = lower.wrapping_sub(1);
         }
-        for i in 224..240 {
-            self.write16(at::RASTER_LINES + i * 2, 0);
-        }
-        self.memory
-            .copy_field(at::RASTER_LINES, 448, at::RASTER_LINES_SPARE);
+        let display = self.memory.display_mut();
+        display.lines.0[224..].fill(0);
+        display
+            .lines_before
+            .0
+            .copy_from_slice(&display.lines.0[..224]);
         let mode = usize::from(self.memory.window().phase.to_le_bytes()[0] >> 1);
         self.memory.window_mut().radius = self
             .memory
@@ -1799,12 +1792,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                     } else {
                         window
                     };
-                if upper < 240 {
-                    self.write16(
-                        at::RASTER_LINES + usize::from(upper) * 2,
-                        if value == 0xffff { 0xff } else { value },
-                    );
-                }
+                let value = if value == 0xffff { 0xff } else { value };
+                self.memory.display_mut().set_line(upper, value);
             }
             let value = if lower >= self.memory.window().bottom {
                 0xff
@@ -1814,12 +1803,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
                 }
                 window
             };
-            if lower < 240 {
-                self.write16(
-                    at::RASTER_LINES + usize::from(lower) * 2,
-                    if value == 0xffff { 0xff } else { value },
-                );
-            }
+            let value = if value == 0xffff { 0xff } else { value };
+            self.memory.display_mut().set_line(lower, value);
             let done = center_y == upper;
             lower = lower.wrapping_sub(1);
             upper = upper.wrapping_add(1);
@@ -1845,7 +1830,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let mut line = 0usize;
         let upper = usize::from(self.memory.window().bottom);
         loop {
-            self.write16(at::RASTER_LINES + line * 2, 0xff00);
+            self.memory.display_mut().set_line(line as u16, 0xff00);
             line += 1;
             if line == upper {
                 break;
@@ -1862,16 +1847,14 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             ^ 1;
         loop {
             if line >= usize::from(end) {
-                self.write16(at::RASTER_LINES + line * 2, 0xff);
+                self.memory.display_mut().set_line(line as u16, 0xff);
             } else {
                 let mut mapped = (line as u16).wrapping_mul(2);
                 while mapped >= 480 {
                     mapped = mapped.wrapping_mul(2);
                 }
-                self.write16(
-                    at::RASTER_LINES + usize::from(mapped >> 1) * 2,
-                    if window == 0xffff { 0xff } else { window },
-                );
+                let window = if window == 0xffff { 0xff } else { window };
+                self.memory.display_mut().set_line(mapped >> 1, window);
             }
             line += 1;
             if line >= 225 {

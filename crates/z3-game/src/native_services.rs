@@ -241,8 +241,8 @@ impl AttractRuntime for NativeGameServices<'_> {
         at::put_low(0, &mut game.area_mut().number);
         game.look_mut().room_colors = 0;
         game.look_mut().last_colors = 0;
-        game.set_u16(at::SEQUENCE_COUNTER, 0);
-        game.set_u16(at::SEQUENCE_TIMER, 0);
+        game.sequence_mut().counter = 0;
+        game.sequence_mut().timer = 0;
         game.look_mut().direction = 2;
         game.look_mut().countdown = 31;
         game.look_mut().target = 0;

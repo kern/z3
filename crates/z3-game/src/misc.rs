@@ -71,9 +71,7 @@ fn kill_agahnim_func4<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
 }
 fn kill_agahnim_func5<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::LineEffect(crate::screen::LineEffect::Iris));
-    for i in 0..240 {
-        r.set_u16(at::RASTER_LINES + i * 2, 0xff00);
-    }
+    r.display_mut().lines.0.fill(0xff00);
     r.look_mut().countdown = 0;
     r.look_mut().direction = 0;
     r.dialogue_mut().number = 0x35;

@@ -181,6 +181,25 @@ pub const fn put_low(low: u8, number: &mut u16) {
     *number = *number & 0xff00 | low as u16;
 }
 
+/// Changes the high half of a number.
+pub const fn put_high(high: u8, number: &mut u16) {
+    *number = *number & 0xff | (high as u16) << 8;
+}
+
+/// Counts the low half of a number up, and gives the new one.
+pub const fn count_low(number: &mut u16) -> u8 {
+    let [low, high] = number.to_le_bytes();
+    *number = u16::from_le_bytes([low.wrapping_add(1), high]);
+    low.wrapping_add(1)
+}
+
+/// Counts the low half of a number down, and gives the new one.
+pub const fn count_low_down(number: &mut u16) -> u8 {
+    let [low, high] = number.to_le_bytes();
+    *number = u16::from_le_bytes([low.wrapping_sub(1), high]);
+    low.wrapping_sub(1)
+}
+
 /// Counts a number down, over from 0 to 255, and gives the new one.
 pub const fn count_down(number: &mut u8) -> u8 {
     *number = number.wrapping_sub(1);

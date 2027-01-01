@@ -48,6 +48,7 @@ use crate::returns::Returns;
 use crate::room::Room;
 use crate::saves::Saves;
 use crate::scene::Scene;
+use crate::sequence::Sequence;
 use crate::settings::Settings;
 use crate::solid::Solid;
 use crate::sounds::Sounds;
@@ -103,6 +104,7 @@ pub struct GameState {
     pub(crate) residents: Residents,
     pub(crate) settings: Settings,
     pub(crate) status: Status,
+    pub(crate) sequence: Sequence,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -164,6 +166,7 @@ impl PartialEq for GameState {
             && self.residents == other.residents
             && self.settings == other.settings
             && self.status == other.status
+            && self.sequence == other.sequence
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -244,6 +247,7 @@ impl GameState {
             residents: Residents::default(),
             settings: Settings::default(),
             status: Status::default(),
+            sequence: Sequence::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -306,7 +310,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 41] = [
+        let owners: [&dyn Stored; 42] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -346,6 +350,7 @@ impl GameState {
             &self.residents,
             &self.settings,
             &self.status,
+            &self.sequence,
             &self.garnish,
             &self.world,
         ];
@@ -353,7 +358,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 41] = [
+        let owners: [&mut dyn Stored; 42] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -393,6 +398,7 @@ impl GameState {
             &mut self.residents,
             &mut self.settings,
             &mut self.status,
+            &mut self.sequence,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -694,6 +700,15 @@ impl GameState {
 
     pub fn status_mut(&mut self) -> &mut Status {
         &mut self.status
+    }
+
+    #[must_use]
+    pub fn sequence(&self) -> &Sequence {
+        &self.sequence
+    }
+
+    pub fn sequence_mut(&mut self) -> &mut Sequence {
+        &mut self.sequence
     }
 
     #[must_use]

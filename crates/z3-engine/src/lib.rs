@@ -76,6 +76,7 @@ pub mod saves;
 pub mod scene;
 pub mod scenes;
 pub mod screen;
+pub mod sequence;
 pub mod settings;
 pub mod solid;
 pub mod sound;

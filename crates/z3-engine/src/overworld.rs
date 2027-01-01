@@ -3386,18 +3386,16 @@ pub fn initialize_mirror_raster(game: &mut Game<'_>, mut line_effect: impl FnMut
     game.stairs_mut().places = [0, 21, 8, 8];
     line_effect(LineEffect::Ripple);
     let horizontal_scroll = game.camera().back_x;
-    for scanline in 0..240 {
-        game.set_u16(at::RASTER_LINES + scanline * 2, horizontal_scroll);
-    }
+    game.display_mut().lines.0.fill(horizontal_scroll);
     game.display_mut().raster_effects = 0xc0;
 }
 
 fn shift_mirror_raster_table(game: &mut Game<'_>) {
     let mut y = 232usize;
     loop {
-        let value = game.get_u16(at::RASTER_LINES + (y - 8) * 2);
+        let value = game.display().lines[y - 8];
         for offset in [0, 2, 4, 6] {
-            game.set_u16(at::RASTER_LINES + (y + offset) * 2, value);
+            game.display_mut().lines[y + offset] = value;
         }
         y -= 8;
         if y == 0 {
@@ -3425,7 +3423,7 @@ pub fn mirror_warp_build_waving_raster_table(
     ripple.keep(game);
     let value = game.camera().back_x.wrapping_add(offset as u16);
     for index in [0, 2, 4, 6] {
-        game.set_u16(at::RASTER_LINES + index * 2, value);
+        game.display_mut().lines[index] = value;
     }
 }
 
@@ -3441,9 +3439,7 @@ pub fn mirror_warp_build_dewaving_raster_table(
     shift_mirror_raster_table(game);
     let value = [0xc0usize, 0xc8, 0xd0, 0xd8]
         .into_iter()
-        .fold(0, |value, index| {
-            value | game.get_u16(at::RASTER_LINES + index * 2)
-        });
+        .fold(0, |value, index| value | game.display().lines[index]);
     if value != game.camera().back_x {
         return;
     }
@@ -4937,8 +4933,8 @@ mod tests {
         assert_eq!(game.room().star_switches[3].cast_signed(), -0x40);
         assert_eq!(game.room().star_switches[4], 0x40);
         assert_eq!(game.stairs().places, [0, 21, 8, 8]);
-        assert_eq!(game.get_u16(at::RASTER_LINES), 0x778);
-        assert_eq!(game.get_u16(at::RASTER_LINES + 239 * 2), 0x778);
+        assert_eq!(game.display().lines[0], 0x778);
+        assert_eq!(game.display().lines[239], 0x778);
         assert_eq!(setup, Some(LineEffect::Ripple));
     }
 
@@ -4947,7 +4943,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         for index in 0..240 {
-            game.set_u16(at::RASTER_LINES + index * 2, index as u16);
+            game.display_mut().lines[index] = index as u16;
         }
         game.camera_mut().back_x = 0x778;
         game.room_mut().star_switches[1] = (-0x200i16) as u16;
@@ -4955,13 +4951,11 @@ mod tests {
         let mut animation_calls = 0;
         mirror_warp_build_waving_raster_table(&mut game, |_| animation_calls += 1);
         assert_eq!(animation_calls, 1);
-        assert_eq!(game.get_u16(at::RASTER_LINES + 232 * 2), 224);
-        assert_eq!(game.get_u16(at::RASTER_LINES), 0x777);
-        assert_eq!(game.get_u16(at::RASTER_LINES + 2 * 2), 0x777);
+        assert_eq!(game.display().lines[232], 224);
+        assert_eq!(game.display().lines[0], 0x777);
+        assert_eq!(game.display().lines[2], 0x777);
 
-        for index in 0..240 {
-            game.set_u16(at::RASTER_LINES + index * 2, 0x778);
-        }
+        game.display_mut().lines.0.fill(0x778);
         game.camera_mut().back_y = 0x456;
         game.display_mut().raster_effects = 0xc0;
         let mut fixed_calls = 0;

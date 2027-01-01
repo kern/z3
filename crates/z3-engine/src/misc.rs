@@ -270,12 +270,10 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
 }
 
 pub fn init_load_default_tile_attr(r: &mut Game<'_>) {
-    for (i, &v) in DUNGEON_DEFAULT_ATTR[..0x140].iter().enumerate() {
-        r.set_u8(at::ATTRIBUTES_FOR_TILE + i, v);
-    }
-    for (i, &v) in DUNGEON_DEFAULT_ATTR[0x140..].iter().enumerate() {
-        r.set_u8(at::ATTRIBUTES_FOR_TILE + 0x1c0 + i, v);
-    }
+    let kinds = &mut r.room_mut().tile_kinds.0;
+    let (first, last) = DUNGEON_DEFAULT_ATTR.split_at(0x140);
+    kinds[..0x140].copy_from_slice(first);
+    kinds[0x1c0..][..last.len()].copy_from_slice(last);
 }
 
 pub fn load_dungeon_room_rebuild_hud<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
@@ -902,18 +900,9 @@ mod tests {
         let mut bytes = GameState::filled(0xaa);
         let mut r = Game::new(&mut bytes);
         init_load_default_tile_attr(&mut r);
-        assert_eq!(
-            r.bytes_at(at::ATTRIBUTES_FOR_TILE, 0x140),
-            &DUNGEON_DEFAULT_ATTR[..0x140]
-        );
-        assert!(
-            r.bytes_at(at::ATTRIBUTES_FOR_TILE + 0x140, 0x80)
-                .iter()
-                .all(|&v| v == 0xaa)
-        );
-        assert_eq!(
-            r.bytes_at(at::ATTRIBUTES_FOR_TILE + 0x1c0, 64),
-            &DUNGEON_DEFAULT_ATTR[0x140..]
-        );
+        let kinds = &r.room().tile_kinds.0;
+        assert_eq!(kinds[..0x140], DUNGEON_DEFAULT_ATTR[..0x140]);
+        assert_eq!(kinds[0x140..0x1c0], [0xaa; 0x80]);
+        assert_eq!(kinds[0x1c0..], DUNGEON_DEFAULT_ATTR[0x140..]);
     }
 }
