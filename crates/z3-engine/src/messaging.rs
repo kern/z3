@@ -472,17 +472,16 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                     self.game.scene().step,
                     self.game.dialogue().render_step,
                     self.game.dialogue().read_position,
-                    self.game.get_u8(
-                        at::MESSAGING_TEXT_BUFFER + usize::from(self.game.dialogue().read_position)
-                    )
+                    self.game.picture_store().text()
+                        [usize::from(self.game.dialogue().read_position)]
                 );
             }
             let p = usize::from(self.game.dialogue().read_position);
-            let a = self.game.get_u8(at::MESSAGING_TEXT_BUFFER + p);
+            let a = self.game.picture_store().text()[p];
             let c = decode_command(
                 self.assets.dialogue_flags,
                 a,
-                self.game.get_u8(at::MESSAGING_TEXT_BUFFER + p + 1),
+                self.game.picture_store().text()[p + 1],
             );
             let mut restart = false;
             match c.command() {
@@ -705,14 +704,14 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         loop {
             for i in (0..0x7e0).step_by(16) {
                 for j in 0..7 {
-                    let v = self.game.get_u16(at::TILE_STAGING + i + (j + 1) * 2);
-                    self.game.set_u16(at::TILE_STAGING + i + j * 2, v)
+                    let v = self.game.picture_store().tile(i + (j + 1) * 2);
+                    self.game.picture_store_mut().set_tile(i + j * 2, v)
                 }
-                let v = self.game.get_u16(at::TILE_STAGING + i + 168 * 2);
-                self.game.set_u16(at::TILE_STAGING + i + 14, v)
+                let v = self.game.picture_store().tile(i + 168 * 2);
+                self.game.picture_store_mut().set_tile(i + 14, v)
             }
             for i in (0x34f..=0x3ef).step_by(8) {
-                self.game.set_u16(at::TILE_STAGING + i * 2, 0)
+                self.game.picture_store_mut().set_tile(i * 2, 0)
             }
             let v = self.game.dialogue().scrolled.wrapping_add(1);
             self.game.dialogue_mut().scrolled = v;
@@ -780,24 +779,18 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             let mut left = width;
             loop {
                 let mask = VWF_MASKS[y];
-                let p0 = self.game.get_u8(at::TILE_STAGING + x);
-                let p1 = self.game.get_u8(at::TILE_STAGING + x + 1);
-                self.game.set_u8(
-                    at::TILE_STAGING + x,
-                    if bits & 0x0080 != 0 {
-                        p0 ^ mask
-                    } else {
-                        p0 & !mask
-                    },
-                );
-                self.game.set_u8(
-                    at::TILE_STAGING + x + 1,
-                    if bits & 0x8000 != 0 {
-                        p1 ^ mask
-                    } else {
-                        p1 & !mask
-                    },
-                );
+                let p0 = self.game.picture_store().prepared[x];
+                let p1 = self.game.picture_store().prepared[x + 1];
+                self.game.picture_store_mut().prepared[x] = if bits & 0x0080 != 0 {
+                    p0 ^ mask
+                } else {
+                    p0 & !mask
+                };
+                self.game.picture_store_mut().prepared[x + 1] = if bits & 0x8000 != 0 {
+                    p1 ^ mask
+                } else {
+                    p1 & !mask
+                };
                 bits = (bits & !0x8080) << 1;
                 left -= 1;
                 y += 1;
@@ -807,7 +800,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             }
             x += 16;
             if bits != 0 {
-                self.game.set_u16(at::TILE_STAGING + x, bits)
+                self.game.picture_store_mut().set_tile(x, bits)
             }
         }
     }
@@ -831,7 +824,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.set_default_window_position();
         self.game.dialogue_mut().tile = 0x3980;
         self.load_character_buffer();
-        self.game.bytes_at_mut(at::TILE_STAGING, 0x7e0).fill(0);
+        self.game.picture_store_mut().prepared[..0x7e0].fill(0);
         self.game.display_mut().pending_picture_job = 2;
         self.game.display_mut().hold_updates = 2;
     }
@@ -867,8 +860,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 Self::filter_player_name_character((a as u8 & 15) | ((a >> 1) as u8 & 0xf0));
             // C writes all six name bytes into memory before rewinding the
             // destination pointer past trailing padding characters.
-            self.game
-                .set_u8(at::MESSAGING_TEXT_BUFFER + start + i, character);
+            self.game.picture_store_mut().text_mut()[start + i] = character;
             dst.push(character);
         }
         while dst.last() == Some(&0x59) {
@@ -915,9 +907,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             i += usize::from(cmd.multibyte());
         }
         out.push(0x7f);
-        self.game
-            .bytes_at_mut(at::MESSAGING_TEXT_BUFFER, out.len())
-            .copy_from_slice(&out);
+        self.game.picture_store_mut().text_mut()[..out.len()].copy_from_slice(&out);
         self.game.dialogue_mut().read_position = 0;
     }
     pub fn draw_border_initialize(&mut self) {
@@ -1192,11 +1182,17 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 room_flags,
                 self.game.pack().maps & mask != 0,
             );
-            let address = at::TILE_STAGING + offset * 2;
-            self.game.set_u16(address, tiles[0]);
-            self.game.set_u16(address + 2, tiles[1]);
-            self.game.set_u16(address + 0x40, tiles[2]);
-            self.game.set_u16(address + 0x42, tiles[3]);
+            let address = offset * 2;
+            self.game.picture_store_mut().set_tile(address, tiles[0]);
+            self.game
+                .picture_store_mut()
+                .set_tile(address + 2, tiles[1]);
+            self.game
+                .picture_store_mut()
+                .set_tile(address + 0x40, tiles[2]);
+            self.game
+                .picture_store_mut()
+                .set_tile(address + 0x42, tiles[3]);
             offset += 2;
         }
     }
@@ -1303,20 +1299,23 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         for i in 0..4 {
             let p = usize::from((DUNG_TAB10[i] + pd) & 0xfff);
             self.game
-                .set_u16(at::TILE_STAGING + p, DUNG_TAB11[i] & mask);
+                .picture_store_mut()
+                .set_tile(p, DUNG_TAB11[i] & mask);
         }
         for i in 0..2 {
             for j in (0..20).step_by(2) {
                 let p = usize::from((DUNG_TAB12[i] + pd + j) & 0xfff);
                 self.game
-                    .set_u16(at::TILE_STAGING + p, DUNG_TAB13[i] & mask);
+                    .picture_store_mut()
+                    .set_tile(p, DUNG_TAB13[i] & mask);
             }
         }
         for i in 0..2 {
             for j in (0..0x280).step_by(0x40) {
                 let p = usize::from((DUNG_TAB14[i] + pd + j) & 0xfff);
                 self.game
-                    .set_u16(at::TILE_STAGING + p, DUNG_TAB15[i] & mask);
+                    .picture_store_mut()
+                    .set_tile(p, DUNG_TAB15[i] & mask);
             }
         }
     }
@@ -1324,8 +1323,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let mut p = 0xdeu16;
         loop {
             let q = usize::from((p + pd) & 0xfff);
-            self.game.set_u16(at::TILE_STAGING + q, 0xf00);
-            self.game.set_u16(at::TILE_STAGING + q + 2, 0xf00);
+            self.game.picture_store_mut().set_tile(q, 0xf00);
+            self.game.picture_store_mut().set_tile(q + 2, 0xf00);
             p += 0x40;
             if p == 0x39e {
                 break;
@@ -1343,8 +1342,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         } else {
             0x1f1d
         };
-        self.game.set_u16(at::TILE_STAGING + q, a & mask);
-        self.game.set_u16(at::TILE_STAGING + q + 2, b & mask);
+        self.game.picture_store_mut().set_tile(q, a & mask);
+        self.game.picture_store_mut().set_tile(q + 2, b & mask);
     }
     #[must_use]
     pub fn dungeon_room_quadrants(yv: u8, room_flags: u8, has_map: bool) -> [u16; 4] {
@@ -1399,7 +1398,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.display_mut().blend_control = 2;
         self.game.display_mut().blend_mode = 0x20;
         for i in 0..2048 {
-            self.game.set_u16(at::TILE_STAGING + i * 2, 0x300);
+            self.game.picture_store_mut().set_tile(i * 2, 0x300);
         }
         self.game.sounds_mut().effect_b = 16;
         self.game.sounds_mut().song = 0xf2;
@@ -2950,9 +2949,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             if index == 359 {
                 pointer = 0x0edf40;
             }
-            let destination = at::DIALOGUE_OFFSETS + index * 3;
-            self.game.set_u16(destination, pointer as u16);
-            self.game.set_u8(destination + 2, (pointer >> 16) as u8);
+            let [low, high, bank, _] = pointer.to_le_bytes();
+            self.game.dialogue_mut().places[index] = [low, high, bank];
             pointer = pointer.wrapping_add(
                 self.assets
                     .messages
@@ -3094,7 +3092,7 @@ mod tests {
             m.choose_three();
             assert_eq!(m.game.dialogue().choice, 2);
             assert_eq!(m.game.dialogue().number, 8);
-            assert_eq!(m.game.bytes_at(at::MESSAGING_TEXT_BUFFER, 2), b"C\x7f");
+            assert_eq!(m.game.picture_store().text()[..2], *b"C\x7f");
             assert_eq!(m.game.sounds().effect_b, 32);
         });
     }
@@ -3131,10 +3129,10 @@ mod tests {
             runtime: &mut rt,
         };
         m.vwf_render_single(0);
-        assert_eq!(m.game.get_u8(at::TILE_STAGING), 1);
-        assert_eq!(m.game.get_u8(at::TILE_STAGING + 1), 1);
+        assert_eq!(m.game.picture_store().prepared[0], 1);
+        assert_eq!(m.game.picture_store().prepared[1], 1);
         assert_eq!(m.game.dialogue().letter_ends[1], 15);
-        assert_eq!(m.game.get_u8(at::TILE_STAGING + 0x150), 1);
+        assert_eq!(m.game.picture_store().prepared[0x150], 1);
     }
 
     #[test]

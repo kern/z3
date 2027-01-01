@@ -42,6 +42,7 @@ use crate::numbers::LargeAmounts;
 use crate::outdoors::Outdoors;
 use crate::overlord_state::Controllers;
 use crate::pack::Pack;
+use crate::picture_store::PictureStore;
 use crate::quest::{ActiveQuest, Quest, QuestState};
 use crate::reach::{Places, Reach, Spot};
 use crate::residents::Residents;
@@ -102,6 +103,7 @@ pub struct GameState {
     pub(crate) lists: Lists,
     pub(crate) tiles: Tiles,
     pub(crate) motion: Motion,
+    pub(crate) picture_store: PictureStore,
     pub(crate) cels: Cels,
     pub(crate) residents: Residents,
     pub(crate) settings: Settings,
@@ -165,6 +167,7 @@ impl PartialEq for GameState {
             && self.lists == other.lists
             && self.tiles == other.tiles
             && self.motion == other.motion
+            && self.picture_store == other.picture_store
             && self.cels == other.cels
             && self.residents == other.residents
             && self.settings == other.settings
@@ -247,6 +250,7 @@ impl GameState {
             lists: Lists::default(),
             tiles: Tiles::default(),
             motion: Motion::default(),
+            picture_store: PictureStore::default(),
             cels: Cels::default(),
             residents: Residents::default(),
             settings: Settings::default(),
@@ -314,7 +318,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 43] = [
+        let owners: [&dyn Stored; 44] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -351,6 +355,7 @@ impl GameState {
             &self.lists,
             &self.tiles,
             &self.motion,
+            &self.picture_store,
             &self.cels,
             &self.residents,
             &self.settings,
@@ -363,7 +368,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 43] = [
+        let owners: [&mut dyn Stored; 44] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -400,6 +405,7 @@ impl GameState {
             &mut self.lists,
             &mut self.tiles,
             &mut self.motion,
+            &mut self.picture_store,
             &mut self.cels,
             &mut self.residents,
             &mut self.settings,
@@ -679,6 +685,15 @@ impl GameState {
 
     pub fn motion_mut(&mut self) -> &mut Motion {
         &mut self.motion
+    }
+
+    #[must_use]
+    pub fn picture_store(&self) -> &PictureStore {
+        &self.picture_store
+    }
+
+    pub fn picture_store_mut(&mut self) -> &mut PictureStore {
+        &mut self.picture_store
     }
 
     #[must_use]

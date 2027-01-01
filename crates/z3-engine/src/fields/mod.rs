@@ -103,32 +103,6 @@ impl GameState {
         self.buffer_mut(Place::new(place, length))
     }
 
-    /// A buffer whose length only its contents tell.
-    #[must_use]
-    pub fn bytes_from(&self, place: Field) -> &[u8] {
-        self.unowned().bytes_from(place)
-    }
-
-    pub fn bytes_from_mut(&mut self, place: Field) -> &mut [u8] {
-        self.unowned_mut().bytes_from_mut(place)
-    }
-
-    /// Runs `operation` on a destination and a source buffer. If they overlap
-    /// it is given a copy of the source.
-    pub(crate) fn with_buffers<T>(
-        &mut self,
-        (source, source_length): (Field, usize),
-        (destination, destination_length): (Field, usize),
-        operation: impl FnOnce(&mut [u8], &[u8]) -> T,
-    ) -> T {
-        let source = Place::new(source, source_length);
-        let destination = Place::new(destination, destination_length);
-        self.check_buffer(source);
-        self.check_buffer(destination);
-        self.unowned_mut()
-            .with_buffers(source, destination, operation)
-    }
-
     /// The part a saved game keeps, including state the engine owns.
     pub fn save_block(&self) -> [u8; SAVE_BLOCK_SIZE] {
         let mut block = [0; SAVE_BLOCK_SIZE];

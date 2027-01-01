@@ -1,6 +1,6 @@
 //! What the rules of all characters share.
 
-use crate::fields::store::stored;
+use crate::fields::store::{Row, stored};
 
 /// Whose turn it is, and what holds for everyone.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -54,6 +54,15 @@ pub struct Cast {
     pub prize_places: [u8; 16],
     /// What is below each character on the upper layer.
     pub upper_tile_kinds: [u8; 16],
+    /// How each kind is hurt by each of 16 blows.
+    pub damage_classes: Row<[u8; 16], 256>,
+}
+
+impl Cast {
+    /// Changes how a kind is hurt by a blow, `place` being 16 per kind.
+    pub fn set_damage_class(&mut self, place: usize, class: u8) {
+        self.damage_classes[place / 16][place % 16] = class;
+    }
 }
 
 stored! { Cast, "cast";
@@ -97,4 +106,5 @@ stored! { Cast, "cast";
     ANCILLA_ALLOC_ROTATE: next_effect, u8;
     PRIZES_ARR1: prize_places, [u8; 16];
     LOADING_KIND: upper_tile_kinds, [u8; 16];
+    ENEMY_DAMAGE_DATA: damage_classes, [[u8; 16]; 256];
 }

@@ -8668,9 +8668,7 @@ mod tests {
             ctx.set_x_velocity(2, 0x44);
             ctx.game.set_u8(at::QUAKE_ARR2 + 0x3, 40);
             ctx.game.set_u8(at::ETHER_VAR1, 10);
-            ctx.game
-                .bytes_at_mut(at::ENEMY_DAMAGE_DATA + 0x42c, 8)
-                .fill(0xa5);
+            ctx.game.cast_mut().damage_classes.fill([0xa5; 16]);
             for i in 0..8 {
                 ctx.game.set_u8(at::QUAKE_ARR1 + i, 0x3f - i as u8);
             }
@@ -8680,10 +8678,7 @@ mod tests {
                 &[0, 63, 62, 61, 60, 59, 58, 57]
             );
             assert_eq!(ctx.x_velocity(2), 0x44);
-            assert_eq!(
-                ctx.game.bytes_at(at::ENEMY_DAMAGE_DATA + 0x42c, 8),
-                &[0xa5; 8]
-            );
+            assert_eq!(ctx.game.cast().damage_classes.0, [[0xa5; 16]; 256]);
         });
     }
 

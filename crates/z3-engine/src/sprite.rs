@@ -4560,11 +4560,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         let damage_type = self.game.cast().damage_kind;
-        let enemy_class = self.game.get_u8(
-            at::ENEMY_DAMAGE_DATA
-                + usize::from(self.game.sprite(slot).kind()) * 16
-                + usize::from(damage_type),
-        );
+        let enemy_class = self.game.cast().damage_classes
+            [usize::from(self.game.sprite(slot).kind())][usize::from(damage_type)];
         let damage = ENEMY_DAMAGES[(usize::from(damage_type) * 8) | usize::from(enemy_class)];
         self.sprite_give_damage(slot, damage, hit_timer);
     }

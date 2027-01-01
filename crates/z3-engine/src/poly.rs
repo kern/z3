@@ -1,6 +1,6 @@
 //! Polyhedral renderer port from `c/src/poly.c`.
 
-use crate::fields::{self as at, Field};
+use crate::fields::{self as at};
 use crate::game::Game;
 use crate::solid::{Edge, Solid};
 
@@ -279,7 +279,7 @@ pub fn set_color_mask(solid: &mut Solid, color: u8) {
 }
 
 pub fn empty_bitmap_buffer(game: &mut Game<'_>) {
-    game.bytes_at_mut(at::POLYHEDRAL_BUFFER, 0x800).fill(0);
+    game.solid_mut().picture.fill(0);
 }
 
 pub fn draw_face(game: &mut Game<'_>) {
@@ -356,14 +356,14 @@ pub fn fill_line(game: &mut Game<'_>) {
     let tmp2 = ((game.solid().left.fraction >> 8) & 0x38) as u8;
     game.solid_mut().left_column = tmp2;
     let right_offset = i16::from(((game.solid().right.fraction >> 8) & 0x38) as u8);
-    let mut ptr = at::POLYHEDRAL_BUFFER.numbered(FIRST_PIXEL, game.solid().line)
-        + usize::from(right_offset as u16) * 4;
+    let mut ptr = usize::from(game.solid().line.wrapping_sub(FIRST_PIXEL)) / 2
+        + usize::from(right_offset as u16) * 2;
     let delta = right_offset - i16::from(tmp2);
     if delta == 0 {
         let mask = left & right;
         game.solid_mut().work_2 = mask;
         masked_write(game, ptr, color_low, mask);
-        masked_write(game, ptr + 16, color_high, mask);
+        masked_write(game, ptr + 8, color_high, mask);
         return;
     }
     if delta < 0 {
@@ -371,26 +371,27 @@ pub fn fill_line(game: &mut Game<'_>) {
     }
     let mut n = delta >> 3;
     masked_write(game, ptr, color_low, right);
-    masked_write(game, ptr + 16, color_high, right);
-    ptr = ptr - 32;
+    masked_write(game, ptr + 8, color_high, right);
+    ptr = ptr.wrapping_sub(16);
     loop {
         n -= 1;
         if n == 0 {
             break;
         }
-        game.set_u16(ptr, game.solid().color_low);
-        game.set_u16(ptr + 16, game.solid().color_high);
-        ptr = ptr - 32;
+        masked_write(game, ptr, color_low, 0xffff);
+        masked_write(game, ptr + 8, color_high, 0xffff);
+        ptr = ptr.wrapping_sub(16);
     }
     masked_write(game, ptr, color_low, left);
-    masked_write(game, ptr + 16, color_high, left);
+    masked_write(game, ptr + 8, color_high, left);
     game.solid_mut().work_2 = left;
     game.solid_mut().full_columns = 0;
 }
 
-fn masked_write(game: &mut Game<'_>, address: Field, color: u16, mask: u16) {
-    let old = game.get_u16(address);
-    game.set_u16(address, old ^ ((old ^ color) & mask));
+fn masked_write(game: &mut Game<'_>, place: usize, color: u16, mask: u16) {
+    if let Some(dots) = game.solid_mut().picture.get_mut(place) {
+        *dots ^= (*dots ^ color) & mask;
+    }
 }
 
 /// Both return whether the face is complete.
@@ -477,12 +478,12 @@ mod tests {
         game.solid_mut().color_low = 0xffff;
         game.solid_mut().color_high = 0x00ff;
         fill_line(&mut game);
-        assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER), 0x7f7f);
-        assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER + 0x20), 0xffff);
-        assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER + 0x40), 0xe0e0);
-        assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER + 0x10), 0x007f);
-        assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER + 0x30), 0x00ff);
-        assert_eq!(game.get_u16(at::POLYHEDRAL_BUFFER + 0x50), 0x00e0);
+        assert_eq!(game.solid().picture[0], 0x7f7f);
+        assert_eq!(game.solid().picture[16], 0xffff);
+        assert_eq!(game.solid().picture[32], 0xe0e0);
+        assert_eq!(game.solid().picture[8], 0x007f);
+        assert_eq!(game.solid().picture[24], 0x00ff);
+        assert_eq!(game.solid().picture[40], 0x00e0);
     }
 
     #[test]
@@ -497,18 +498,14 @@ mod tests {
         game.solid_mut().y = 64;
         run_frame(&mut game);
         let signature = game
-            .bytes_at(at::POLYHEDRAL_BUFFER, 0x800)
+            .solid()
+            .picture
             .iter()
-            .fold((0usize, 0u32), |(count, sum), &byte| {
+            .flat_map(|dots| dots.to_le_bytes())
+            .fold((0usize, 0u32), |(count, sum), byte| {
                 (count + usize::from(byte != 0), sum + u32::from(byte))
             });
         assert_eq!(signature, (240, 56_648));
-        assert!(
-            game.bytes_at(at::POLYHEDRAL_BUFFER, 0x800)
-                .iter()
-                .any(|&byte| byte != 0)
-        );
-        assert!(game.bytes_at(at::POLYHEDRAL_BUFFER, 0x800).contains(&0));
         assert_eq!(game.solid().faces_left, 0);
         assert_eq!(game.solid().xs, [64, 64, 64, 44, 64, 84]);
     }

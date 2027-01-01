@@ -1,6 +1,5 @@
 use super::orbit::{ring, swing};
 use super::{Mind, SERPENT_AIMS};
-use z3_engine::fields as at;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
 
@@ -20,7 +19,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .set_sprite_signed_field(k, SpriteField::VelocityX, 0);
             self.game
                 .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
-            self.game.set_u8(at::ENEMY_DAMAGE_DATA + weak_spot, 2);
+            self.game.cast_mut().set_damage_class(weak_spot, 2);
         }
         if self.return_if_recoiling(k) {
             return;
@@ -71,7 +70,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             2 => {
-                self.game.set_u8(at::ENEMY_DAMAGE_DATA + weak_spot, 0);
+                self.game.cast_mut().set_damage_class(weak_spot, 0);
                 self.check_damage_to_and_from_link(k);
                 let d = self.game.sprite(k).main_delay();
                 if d == 0 {

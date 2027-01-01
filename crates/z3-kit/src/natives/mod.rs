@@ -196,7 +196,7 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
 
     /// Changes how much a kind loses by a kind of blow.
     pub fn set_enemy_damage(&mut self, place: usize, class: u8) {
-        self.game.set_u8(at::ENEMY_DAMAGE_DATA + place, class);
+        self.game.cast_mut().set_damage_class(place, class);
     }
 
     /// One of 16 ways of a movement.

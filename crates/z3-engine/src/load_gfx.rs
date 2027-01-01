@@ -7,13 +7,13 @@ mod conversion;
 mod cpu;
 mod upload;
 
-use crate::fields::{self as at, Field};
 use crate::game_state::GameState;
 pub use cpu::GraphicsCpu;
 pub use upload::GraphicsUpload;
 use z3_core::artwork::*;
 
-use conversion::{convert_words, expand_pair_in_memory, high_plane_scratch, planar_buffer};
+pub(crate) use conversion::expand_pair;
+use conversion::{convert_words, high_plane_scratch};
 
 use z3_core::assets::{AssetFile, packed_array_entry};
 
@@ -175,11 +175,11 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
 
     pub fn load_item_animation_gfx_one(
         &mut self,
-        destination: Field,
+        destination: usize,
         count: usize,
         table_index: usize,
         from_temp: bool,
-    ) -> Field {
+    ) -> usize {
         self.cpu()
             .load_item_animation_gfx_one(destination, count, table_index, from_temp)
     }
@@ -237,20 +237,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
         decompress(dst, self.assets.background(gfx))
     }
 
-    pub fn decomp_spr_to_memory(&mut self, offset: Field, gfx: usize) -> usize {
-        self.cpu().decomp_spr_to_memory(offset, gfx)
-    }
-
-    pub fn decomp_bg_to_memory(&mut self, offset: Field, gfx: usize) -> usize {
-        self.cpu().decomp_bg_to_memory(offset, gfx)
-    }
-
     pub fn animate_mirror_warp_decompress_new_tile_sets(&mut self) {
         self.cpu().animate_mirror_warp_decompress_new_tile_sets()
     }
 
-    pub fn gfx_load_sprites_inner(&mut self, destination: Field) {
-        self.cpu().gfx_load_sprites_inner(destination)
+    pub fn gfx_load_sprites_inner(&mut self) {
+        self.cpu().gfx_load_sprites_inner()
     }
 
     pub fn load_trans_aux_gfx(&mut self) {
@@ -273,9 +265,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
         self.cpu().animate_mirror_warp()
     }
 
-    pub fn load_sprite_graphics(&mut self, canvas_offset: usize, pack: usize, temp: Field) {
+    pub fn load_sprite_graphics(&mut self, canvas_offset: usize, pack: usize, kept: Option<usize>) {
         self.upload()
-            .load_sprite_graphics(canvas_offset, pack, temp)
+            .load_sprite_graphics(canvas_offset, pack, kept)
     }
 
     pub fn load_background_graphics(
@@ -283,10 +275,10 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
         canvas_offset: usize,
         pack: usize,
         slot: usize,
-        temp: Field,
+        kept: Option<usize>,
     ) {
         self.upload()
-            .load_background_graphics(canvas_offset, pack, slot, temp)
+            .load_background_graphics(canvas_offset, pack, slot, kept)
     }
 
     pub fn load_common_sprites(&mut self) {
@@ -827,24 +819,20 @@ fn decomp_and_upload_2bpp<A: GfxAssets>(
     offset: usize,
     pack: usize,
 ) {
-    decode_sprite(memory.bytes_from_mut(at::UNPACKED_PICTURES), assets, pack);
-    for (target, bytes) in canvas[offset..offset + 1024].iter_mut().zip(
-        memory
-            .bytes_at(at::UNPACKED_PICTURES, 0x800)
-            .as_chunks::<2>()
-            .0
-            .iter(),
-    ) {
-        *target = u16::from_le_bytes([bytes[0], bytes[1]]);
+    let unpacked = &mut memory.picture_store_mut().unpacked.0;
+    decode_sprite(unpacked, assets, pack);
+    let (words, _) = unpacked.as_chunks::<2>();
+    for (target, word) in canvas[offset..offset + 1024].iter_mut().zip(words) {
+        *target = u16::from_le_bytes(*word);
     }
 }
 
 pub fn do_3_to_4_high_16(dst: &mut [u8], src: &[u8], count: usize) {
-    convert_3_to_4(dst, src, count, true, false);
+    convert_3_to_4(dst, src, count, true);
 }
 
 pub fn do_3_to_4_low_16(dst: &mut [u8], src: &[u8], count: usize) {
-    convert_3_to_4(dst, src, count, false, false);
+    convert_3_to_4(dst, src, count, false);
 }
 
 pub fn do_3_to_4_high(canvas: &mut [u16], src: &[u8]) {
@@ -876,7 +864,7 @@ pub fn expand_3_to_4_high(dst: &mut [u8], src: &[u8], base_offset: usize, count:
     }
 }
 
-fn convert_3_to_4(dst: &mut [u8], src: &[u8], count: usize, high: bool, _canvas: bool) {
+pub(crate) fn convert_3_to_4(dst: &mut [u8], src: &[u8], count: usize, high: bool) {
     for tile in 0..count {
         let input = tile * 24;
         let output = tile * 32;

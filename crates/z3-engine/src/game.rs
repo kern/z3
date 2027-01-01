@@ -26,6 +26,7 @@ use crate::motion::Motion;
 use crate::movables::Movables;
 use crate::outdoors::Outdoors;
 use crate::pack::Pack;
+use crate::picture_store::PictureStore;
 use crate::residents::Residents;
 use crate::returns::Returns;
 use crate::room::Room;
@@ -350,6 +351,15 @@ impl<'a> Game<'a> {
 
     pub fn motion_mut(&mut self) -> &mut Motion {
         self.bytes.motion_mut()
+    }
+
+    #[must_use]
+    pub fn picture_store(&self) -> &PictureStore {
+        self.bytes.picture_store()
+    }
+
+    pub fn picture_store_mut(&mut self) -> &mut PictureStore {
+        self.bytes.picture_store_mut()
     }
 
     #[must_use]

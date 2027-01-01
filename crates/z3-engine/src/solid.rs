@@ -1,6 +1,6 @@
 //! The solid shapes that turn in the intro and at the end.
 
-use crate::fields::store::stored;
+use crate::fields::store::{Row, stored};
 
 /// A shape of flat faces, and the picture that is drawn of it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -61,6 +61,8 @@ pub struct Solid {
     pub right: Edge,
     /// Turns are shared between the game and the solids by this.
     pub time: u8,
+    /// What is drawn, in the format that is shown.
+    pub picture: Row<u16, 0x400>,
 }
 
 /// The side of a face that is being filled.
@@ -136,4 +138,5 @@ stored! { Solid, "solid";
     POLY_X1_FRAC: right.fraction, u16;
     POLY_X1_STEP: right.step, u16;
     CRYSTAL_ROTATE_COUNTER: time, u8;
+    POLYHEDRAL_BUFFER: picture, [u16; 0x400];
 }

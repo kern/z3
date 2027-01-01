@@ -1478,7 +1478,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         crate::tagalong::sprite_become_follower(game, self, k);
     }
     fn set_enemy_damage(&mut self, game: &mut Game<'_>, index: usize, value: u8) {
-        game.set_u8(at::ENEMY_DAMAGE_DATA + index, value);
+        game.cast_mut().set_damage_class(index, value);
     }
     fn update_common_tile(&mut self, game: &mut Game<'_>, x: u16, y: u16, tile: u8) {
         with_dungeon(self, game, |dungeon| {

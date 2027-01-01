@@ -61,6 +61,7 @@ pub mod outdoors;
 pub mod overlord_state;
 pub mod overworld;
 pub mod pack;
+pub mod picture_store;
 pub mod player;
 pub mod player_cel;
 pub mod poly;
