@@ -408,7 +408,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
     fn add_ganons_tower_cutscene(&mut self) -> Option<usize> {
         if ((self.game.hero().carries & 0x80) | self.game.hero().recoil) != 0
             || self.game.pack().crystals & 0x7f != 0x7f
-            || self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x43) & 0x20 != 0
+            || self.game.history().has_changed(0x43)
         {
             return None;
         }
@@ -963,10 +963,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         frame_support::link_calculate_sfx_pan(self.game) | 0x1b;
                 } else if COUNTER[j] == 0x38 {
                     let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
-                    self.game.set_u8(
-                        at::SAVE_OW_EVENT_INFO + screen,
-                        self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
-                    );
+                    self.game.history_mut().change(screen);
                     self.game.sounds_mut().effect_b =
                         frame_support::link_calculate_sfx_pan(self.game) | 0x1b;
                 }

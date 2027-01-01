@@ -49,10 +49,7 @@ pub fn animate_entrance_palace_of_darkness(game: &mut Game<'_>, assets: &impl Ov
     entrance_advance_and_boom(game);
     let updates: &[(u16, u16)] = match state {
         0 => {
-            game.set_u8(
-                at::SAVE_OW_EVENT_INFO + 0x5e,
-                game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5e) | 0x20,
-            );
+            game.history_mut().change(0x5e);
             &[
                 (0x1e6, 0xe31),
                 (0x2ea, 0xe30),
@@ -87,10 +84,7 @@ pub fn animate_entrance_skull_woods(game: &mut Game<'_>, assets: &impl Overworld
     let updates: &[(u16, u16)] = match state {
         0 => {
             let screen = usize::from(game.area().number.to_le_bytes()[0]);
-            game.set_u8(
-                at::SAVE_OW_EVENT_INFO + screen,
-                game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
-            );
+            game.history_mut().change(screen);
             &[(0x409 * 2, 0xe06), (0x40a * 2, 0xe06)]
         }
         1 => &[
@@ -176,10 +170,7 @@ pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl Overworld
         }
         entrance_advance_and_boom(game);
         let screen = usize::from(game.area().number.to_le_bytes()[0]);
-        game.set_u8(
-            at::SAVE_OW_EVENT_INFO + screen,
-            game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
-        );
+        game.history_mut().change(screen);
         draw_misery_mire_rows(game, assets, 0xe48, 0);
         return;
     }
@@ -214,10 +205,7 @@ pub fn animate_entrance_turtle_rock(
         0..=3 => {
             if state == 0 {
                 let screen = usize::from(game.area().number);
-                game.set_u8(
-                    at::SAVE_OW_EVENT_INFO + screen,
-                    game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
-                );
+                game.history_mut().change(screen);
                 approach_fixed_color(game, 0);
             }
             game.edits_mut().set_word(0, 0x10 + u16::from(state) * 4);
@@ -320,10 +308,7 @@ pub fn animate_entrance_ganons_tower(
     match state {
         0 | 1 => {
             let screen = usize::from(game.area().number.to_le_bytes()[0]);
-            game.set_u8(
-                at::SAVE_OW_EVENT_INFO + screen,
-                game.get_u8(at::SAVE_OW_EVENT_INFO + screen) | 0x20,
-            );
+            game.history_mut().change(screen);
             entrance_flash(game);
         }
         2 => {
@@ -500,10 +485,7 @@ pub fn alter_weathervane(
     update_map_32x32(game);
     draw_map16_persist(game, assets, 0xc42, 0xe21);
     draw_map16_persist(game, assets, 0xcc2, 0xe25);
-    game.set_u8(
-        at::SAVE_OW_EVENT_INFO + 0x18,
-        game.get_u8(at::SAVE_OW_EVENT_INFO + 0x18) | 0x20,
-    );
+    game.history_mut().change(0x18);
     game.display_mut().pending_map_stripes = 1;
 }
 
@@ -518,10 +500,7 @@ pub fn open_gargoyles_domain(game: &mut Game<'_>, assets: &impl OverworldAssets)
     ] {
         draw_map16_persist(game, assets, position, value);
     }
-    game.set_u8(
-        at::SAVE_OW_EVENT_INFO + 0x58,
-        game.get_u8(at::SAVE_OW_EVENT_INFO + 0x58) | 0x20,
-    );
+    game.history_mut().change(0x58);
     game.sounds_mut().effect_b = 0x1b;
     game.display_mut().pending_map_stripes = 1;
 }
@@ -542,10 +521,7 @@ pub fn create_pyramid_hole(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     }
     let sounds = game.sounds_mut();
     (sounds.ambient, sounds.effect_a) = (0x15, 0x35);
-    game.set_u8(
-        at::SAVE_OW_EVENT_INFO + 0x5b,
-        game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5b) | 0x20,
-    );
+    game.history_mut().change(0x5b);
     game.sounds_mut().effect_b = 3;
     game.display_mut().pending_map_stripes = 1;
 }
@@ -851,7 +827,7 @@ mod tests {
             |_, _, _| panic!("unexpected subtractive restore"),
         );
         assert_eq!(fixed_color, Some(0));
-        assert_eq!(game.get_u8(at::SAVE_OW_EVENT_INFO + 7), 0x20);
+        assert_eq!(game.history().screens[7], 0x20);
         assert_eq!(game.camera().shake_x, 0xffff);
         assert_eq!(game.camera().shake_y, 1);
         assert_eq!(game.edits().word(0), 0x10);
@@ -955,7 +931,7 @@ mod tests {
         animate_entrance_palace_of_darkness(&mut game, &data);
         assert_eq!(game.scene().substep, 1);
         assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
-        assert_eq!(game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5e), 0x20);
+        assert_eq!(game.history().screens[0x5e], 0x20);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x1e6), 0xe31);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x2ea), 0xe27);
         assert_eq!(game.get_u16(at::DUNG_BG2 + 0x26a), 0xe26);

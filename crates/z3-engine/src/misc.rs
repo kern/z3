@@ -249,7 +249,7 @@ pub fn dungeon_light_torch<H: MiscHooks>(r: &mut Game<'_>, hooks: &H) {
     // This branch is unreachable for the two timer values selected above, but
     // is retained because it is present in the C routine.
     if timer == 0 {
-        r.set_u16(at::DUNG_TORCH_DATA + opos * 2, tilemap);
+        r.lists_mut().set_torch(opos, tilemap);
     }
     let x = tilemap & 0x3fff;
     room_draw_adjust_torch_lighting_change(r, hooks, x, 0xeca, x);

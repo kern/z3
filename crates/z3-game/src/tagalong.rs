@@ -356,11 +356,7 @@ pub fn handle_trigger<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
         if info.message == 0xffff {
             if info.bit & 3 == 0 {
                 kiki_revert_to_sprite(r, hooks, st);
-            } else if r
-                .get_u8(at::SAVE_OW_EVENT_INFO + usize::from(r.area().number.to_le_bytes()[0]))
-                & 1
-                == 0
-            {
+            } else if r.history().screens[usize::from(r.area().number.to_le_bytes()[0])] & 1 == 0 {
                 kiki_spawn_handler_a(r, hooks, st);
             }
             return;
@@ -628,7 +624,7 @@ pub fn basic_mover<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H) {
     }
     if r.companion().kind == 6
         && r.room().number == 0xac
-        && r.get_u16(at::SAVE_DUNG_INFO + 101 * 2) & 0x100 != 0
+        && r.history().rooms[101] & 0x100 != 0
         && check_blind_trigger(r)
     {
         let k = usize::from(r.companion().step);

@@ -910,7 +910,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn sprite_prep_kiki(&mut self, k: usize) {
         self.sprite_prep_ignore_projectiles(k);
         let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
-        if self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) & 0x20 != 0 {
+        if self.game.history().has_changed(screen) {
             self.game.set_sprite_state(k, 0);
         }
     }
@@ -1132,7 +1132,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn sprite_prep_agahnims_barrier(&mut self, k: usize) {
         let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
-        if self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) & 0x40 != 0 {
+        if self.game.history().prize_is_taken(screen) {
             self.game.set_sprite_graphics(k, 4);
         }
         self.sprite_prep_move_down_8px_right_8px(k);
@@ -1188,7 +1188,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_prep_thieves_town_grate(&mut self, k: usize) {
-        if self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x58) & 0x20 != 0 {
+        if self.game.history().has_changed(0x58) {
             self.game.set_sprite_state(k, 0);
         }
         self.sprite_prep_rupee_pull(k);
@@ -1746,7 +1746,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_prep_blind_maiden(&mut self, k: usize) {
-        if self.game.get_u16(at::SAVE_DUNG_INFO + 0xac * 2) & 0x800 == 0 {
+        if self.game.history().rooms[0xac] & 0x800 == 0 {
             self.sprite_prep_ignore_projectiles(k);
             if self.game.companion().kind != 6 {
                 self.game.companion_mut().kind = 6;
@@ -5904,7 +5904,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 (self.game.story().side_events & 0x10 == 0, 9),
                 (self.game.story().side_events & 0x20 == 0, 10),
                 (self.game.pack().cape == 0, 11),
-                (self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x5b) & 2 == 0, 12),
+                (
+                    self.game.history().screens[0x5b] & crate::history::History::WALL_BOMBED == 0,
+                    12,
+                ),
                 (self.game.pack().sword < 4, 13),
                 (true, 14),
                 (true, 15),
@@ -6279,7 +6282,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             return;
         }
         let screen = usize::from(self.game.area().number.to_le_bytes()[0]);
-        let has_prize = self.game.get_u8(at::SAVE_OW_EVENT_INFO + screen) & 0x40 != 0;
+        let has_prize = self.game.history().prize_is_taken(screen);
         self.mind()
             .race_goal(k, [0xd0, 0xcb, 0xcd, 0xce, 0xcf], 16, has_prize);
     }
@@ -6370,9 +6373,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.runtime.hobo_draw(self.game, k);
         self.mind().sleeper(k, 0xd7, &mut |mind, _| {
             let screen = usize::from(mind.game.area().number.to_le_bytes()[0]);
-            let events = mind.game.get_u8(at::SAVE_OW_EVENT_INFO + screen);
-            mind.game
-                .set_u8(at::SAVE_OW_EVENT_INFO + screen, events | 0x20);
+            mind.game.history_mut().change(screen);
             mind.gives(0x16);
             mind.game.story_mut().side_events |= 1;
         });
@@ -6703,10 +6704,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 self.game.set_sprite_head_direction(k, direction);
                 if self.game.companion().kind == 1 {
                     self.game.story_mut().events = self.game.story().events | 4;
-                    self.game.set_u8(
-                        at::SAVE_OW_EVENT_INFO + 0x1b,
-                        self.game.get_u8(at::SAVE_OW_EVENT_INFO + 0x1b) | 0x20,
-                    );
+                    self.game.history_mut().change(0x1b);
                     self.game.set_sprite_main_delay(k, 170);
                     1
                 } else {

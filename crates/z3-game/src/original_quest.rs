@@ -8,6 +8,7 @@ use crate::characters::{CharacterRules, HiddenFind, OverlordStart, PowderEffect}
 use crate::fields as at;
 use crate::game::Game;
 use crate::game_state::GameState;
+use crate::history::History;
 use crate::quest::{
     ApparitionPalette, ApproachSong, BossExit, BossExitSequence, Celebration, ChestGame,
     Destination, Drift, DungeonFacts, EmberColors, Embers, FloorChange, FollowerArtwork, Haze,
@@ -237,8 +238,7 @@ impl Quest for OriginalQuest {
                     KEEP_FADED_SONG
                 } else if from_house && progress < 2 {
                     3
-                } else if from_house
-                    || memory.get_u8(at::SAVEGAME_HAS_MASTER_SWORD_FLAGS) & 0x40 != 0
+                } else if from_house || memory.history().prize_is_taken(History::FIRST_SPECIAL_AREA)
                 {
                     2
                 } else {
@@ -362,17 +362,16 @@ impl Quest for OriginalQuest {
     }
     fn light_falls_from_above(&self, memory: &GameState) -> bool {
         const ATTIC: usize = 101;
-        memory.get_u8(at::SAVE_DUNG_INFO + ATTIC * 2 + 1) & 1 != 0
+        memory.history().rooms[ATTIC] & 0x100 != 0
     }
     fn secret_needs_bomb_follower(&self, screen: usize) -> bool {
         screen == 0x5b
     }
     fn rain_falls_on(&self, memory: &GameState, screen: u8) -> bool {
-        (screen == 0x70 || self.is_raining(memory))
-            && memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x70) & 0x20 == 0
+        (screen == 0x70 || self.is_raining(memory)) && !memory.history().has_changed(0x70)
     }
     fn overlay(&self, memory: &GameState, screen: u16, room: u16) -> Overlay {
-        let area_events = memory.get_u8(at::SAVEGAME_HAS_MASTER_SWORD_FLAGS);
+        let area_events = memory.history().screens[History::FIRST_SPECIAL_AREA];
         let fog_lifted = area_events & 0x40 != 0;
         let shown = if screen >= 0x80 {
             match room {
@@ -392,7 +391,7 @@ impl Quest for OriginalQuest {
             match screen {
                 3 | 5 | 7 => 0x95,
                 0x43 | 0x45 | 0x47 => 0x9c,
-                0x70 if memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x70) & 0x20 == 0 => 0x9f,
+                0x70 if !memory.history().has_changed(0x70) => 0x9f,
                 // The C assignment in the preceding test leaves 0x9c behind
                 // even when none of its screen tests match.
                 0x70 => 0x9c,
@@ -450,10 +449,7 @@ impl Quest for OriginalQuest {
     }
     fn on_boss_changed_worlds(&self, memory: &mut GameState) {
         memory.story_mut().progress = 3;
-        memory.set_u8(
-            at::SAVE_OW_EVENT_INFO + 0x2,
-            memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x2) | 0x20,
-        );
+        memory.history_mut().change(0x2);
     }
     fn follower_resumes_at_starting_point(&self, follower: u8) -> bool {
         follower == 4
@@ -537,9 +533,7 @@ impl Quest for OriginalQuest {
     }
     fn embers(&self, memory: &GameState, screen: u8) -> Option<Embers> {
         match screen {
-            0x43 | 0x45 if memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x43) & 0x20 != 0 => {
-                Some(Embers::Out)
-            }
+            0x43 | 0x45 if memory.history().has_changed(0x43) => Some(Embers::Out),
             0x43 | 0x45 => Some(Embers::Pulsing),
             0x47 => Some(Embers::Steady),
             _ => None,
@@ -648,36 +642,15 @@ impl Quest for OriginalQuest {
     }
     fn on_screen_change(&self, memory: &mut GameState) {
         // The dam and the drained pool behind it fill up again.
-        memory.set_u8(
-            at::SAVE_OW_EVENT_INFO + 0x3b,
-            memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x3b) & !0x20,
-        );
-        memory.set_u8(
-            at::SAVE_OW_EVENT_INFO + 0x7b,
-            memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x7b) & !0x20,
-        );
-        memory.set_u8(
-            at::SAVE_DUNG_INFO + 267 * 2,
-            memory.get_u8(at::SAVE_DUNG_INFO + 267 * 2) & !0x80,
-        );
-        memory.set_u8(
-            at::SAVE_DUNG_INFO + 40 * 2 + 1,
-            memory.get_u8(at::SAVE_DUNG_INFO + 40 * 2 + 1) & !1,
-        );
+        memory.history_mut().change_back(0x3b);
+        memory.history_mut().change_back(0x7b);
+        memory.history_mut().rooms[267] &= !0x80;
+        memory.history_mut().rooms[40] &= !0x100;
     }
     fn on_dam_opened(&self, memory: &mut GameState) {
-        memory.set_u8(
-            at::SAVE_OW_EVENT_INFO + 0x3b,
-            memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x3b) | 0x20,
-        );
-        memory.set_u8(
-            at::SAVE_OW_EVENT_INFO + 0x7b,
-            memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x7b) | 0x20,
-        );
-        memory.set_u8(
-            at::SAVE_DUNG_INFO + 40 * 2 + 1,
-            memory.get_u8(at::SAVE_DUNG_INFO + 40 * 2 + 1) | 1,
-        );
+        memory.history_mut().change(0x3b);
+        memory.history_mut().change(0x7b);
+        memory.history_mut().rooms[40] |= 0x100;
     }
     fn song_when_mist_clears(&self, screen: u8) -> Option<u8> {
         (screen < 0x80).then_some(if screen & 0x3f != 0 { 2 } else { 5 })
@@ -741,7 +714,7 @@ impl Quest for OriginalQuest {
     }
     fn map_icon(&self, memory: &GameState, icon: usize, second_world: bool) -> Option<MapIcon> {
         let marker = usize::from(memory.story().map_marker);
-        let hole_is_open = memory.get_u8(at::SAVE_OW_EVENT_INFO + 0x5b) & 0x20 != 0;
+        let hole_is_open = memory.history().has_changed(0x5b);
         if hole_is_open || (marker >= 6) != second_world || marker >= 9 {
             return None;
         }
@@ -836,7 +809,7 @@ impl Quest for OriginalQuest {
         };
         let distance = |from: u16, to: u16| from.wrapping_sub(to).cast_signed().unsigned_abs();
         (memory.area().number.to_le_bytes()[0] == screen
-            && memory.get_u8(at::SAVE_OW_EVENT_INFO + usize::from(screen)) & 0x20 == 0
+            && !memory.history().has_changed(usize::from(screen))
             && distance(memory.hero().y.wrapping_add(12), y) < reach
             && distance(memory.hero().x.wrapping_add(8), x) < 16)
             .then_some(scene)
@@ -985,7 +958,7 @@ impl Quest for OriginalQuest {
 pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
     match game.area().number {
         7 => {
-            if game.get_u8(at::SAVE_OW_EVENT_INFO + 7) & 0x20 != 0 {
+            if game.history().has_changed(7) {
                 return false;
             }
             let progress = game.area().puzzle_progress;
@@ -1002,8 +975,7 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
                 if progress == 6 {
                     let sounds = game.sounds_mut();
                     (sounds.effect_a, sounds.effect_b) = (0x0, 0x1b);
-                    let event = game.get_u8(at::SAVE_OW_EVENT_INFO + 7) | 0x20;
-                    game.set_u8(at::SAVE_OW_EVENT_INFO + 7, event);
+                    game.history_mut().change(7);
                     game.scene_mut().step = 47;
                 }
             } else {
@@ -1016,8 +988,7 @@ pub fn handle_peg_puzzles(game: &mut Game<'_>, position: u16) -> bool {
             let progress = game.area().puzzle_progress.wrapping_add(1);
             game.area_mut().puzzle_progress = progress;
             if progress == 22 {
-                let event = game.get_u8(at::SAVE_OW_EVENT_INFO + 0x62) | 0x20;
-                game.set_u8(at::SAVE_OW_EVENT_INFO + 0x62, event);
+                game.history_mut().change(0x62);
                 game.sounds_mut().effect_b = 27;
                 game.room_mut().door_counter = 0x50;
                 game.set_u16(at::BIG_ROCK_STARTING_ADDRESS, 0xd20);
