@@ -119,8 +119,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 {
                     self.set_sprite_x(spawned, info.r0_x);
                     self.set_sprite_y(spawned, info.r2_y.wrapping_sub(80));
-                    self.game.set_u8(at::MUSIC_CONTROL, 0x1b);
-                    self.game.set_u8(at::LAST_MUSIC_CONTROL, 0);
+                    self.game.sounds_mut().song = 0x1b;
+                    self.game.sounds_mut().last_sent = 0;
                     self.game.set_sprite_scratch_b(spawned, 1);
                     does(self, slot, Pond::Darkens);
                     self.game.set_sprite_scratch_e(slot, spawned as u8);
@@ -129,7 +129,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             4 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+                if self.game.scene().frame & 7 == 0 {
                     does(self, slot, Pond::Fades);
                     if self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) == 0 {
                         self.show_message(says.is_yours);
@@ -159,7 +159,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_ai_state(slot, 8);
             }
             8 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+                if self.game.scene().frame & 7 == 0 {
                     does(self, slot, Pond::Fades);
                     match self.game.get_u8(at::PALETTE_FILTER_COUNTDOWN) {
                         30 => {
@@ -282,8 +282,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 {
                     self.set_sprite_x(j, self.sprite_x(k));
                     self.set_sprite_y(j, self.sprite_y(k).wrapping_sub(80));
-                    self.game.set_u8(at::MUSIC_CONTROL, 0x1b);
-                    self.game.set_u8(at::LAST_MUSIC_CONTROL, 0);
+                    self.game.sounds_mut().song = 0x1b;
+                    self.game.sounds_mut().last_sent = 0;
                     self.game.set_sprite_scratch_b(j, 1);
                     does(self, k, Pond::Darkens);
                     self.game.set_sprite_scratch_e(k, j as u8);
@@ -292,7 +292,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             6 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+                if self.game.scene().frame & 7 == 0 {
                     does(self, k, Pond::Fades);
                     if self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN) == 0 {
                         self.show_message(says.offers);
@@ -341,7 +341,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_ai_state(k, 10);
             }
             10 => {
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+                if self.game.scene().frame & 7 == 0 {
                     does(self, k, Pond::Fades);
                     let countdown = self.game.get_u16(at::PALETTE_FILTER_COUNTDOWN);
                     if countdown == 30 {

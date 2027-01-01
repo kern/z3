@@ -77,7 +77,7 @@ impl<H: SpriteHooks> Sprite<'_, '_, H> {
             piece(0, 10, 0x01da, 0),
             piece(8, 10, 0x41da, 0),
         ];
-        let frame = [0, 1, 2, 1][usize::from(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3)] * 2;
+        let frame = [0, 1, 2, 1][usize::from(self.game.scene().frame >> 2 & 3)] * 2;
         self.sprite_draw_multiple(slot, &PIECES[frame..frame + 2], None);
         let first = crate::cel::current_index(&self.game);
         let flags = (crate::cel::read(&self.game, first).flags & 0x30) | 4;
@@ -114,7 +114,7 @@ impl<H: SpriteHooks> Sprite<'_, '_, H> {
             usize::try_from(self.sprite_spawn_dynamically_ex(slot, props::SCENERY, &mut info, 14))
                 .ok()?;
         self.sprite_set_spawned_coordinates(spawned, info);
-        self.game.set_u8(at::SOUND_EFFECT_1, 0);
+        self.game.sounds_mut().effect_a = 0;
         self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 0x28);
         self.game.set_sprite_state(spawned, 3);
         self.game.set_sprite_main_delay(spawned, 15);

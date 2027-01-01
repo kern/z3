@@ -263,25 +263,20 @@ const fn cell_of((column, row): TilePlace) -> usize {
 }
 
 /// High bytes of places in the world, with how many follow each other.
-const HIGH_ACROSS: [(Field, usize); 16] = [
+const HIGH_ACROSS: [(Field, usize); 11] = [
     (at::LINK_X_COORD_COPY.at(1), 1),
     (at::LINK_X_COORD_PREV.at(1), 1),
     (at::LINK_X_COORD_CACHED.at(1), 1),
     (at::LINK_X_COORD_SAFE_RETURN_HI, 1),
     (at::AREA_LINK_X.at(1), 1),
     (at::BOOMERANG_TEMP_X.at(1), 1),
-    (at::BACK_SCROLL_X.at(1), 1),
-    (at::BACK_SCROLL_X_SHOWN.at(1), 1),
     (at::BACK_SCROLL_X_CACHED.at(1), 1),
-    (at::FRONT_SCROLL_X.at(1), 1),
-    (at::FRONT_SCROLL_X_SHOWN.at(1), 1),
     (at::MAPBAK_BACK_SCROLL_X.at(1), 1),
     (at::MAPBAK_FRONT_SCROLL_X.at(1), 1),
     (at::CUR_SPRITE_X.at(1), 1),
     (at::FOLLOWER_X_HI, 20),
-    (at::CAMERA_X_COORD_SCROLL_LOW.at(1), 1),
 ];
-const HIGH_DOWN: [(Field, usize); 18] = [
+const HIGH_DOWN: [(Field, usize); 13] = [
     (at::LINK_Y_COORD_ORIGINAL.at(1), 1),
     (at::LINK_Y_COORD_COPY.at(1), 1),
     (at::LINK_Y_COORD_PREV.at(1), 1),
@@ -289,17 +284,12 @@ const HIGH_DOWN: [(Field, usize); 18] = [
     (at::LINK_Y_COORD_SAFE_RETURN_HI, 1),
     (at::AREA_LINK_Y.at(1), 1),
     (at::BOOMERANG_TEMP_Y.at(1), 1),
-    (at::BACK_SCROLL_Y.at(1), 1),
-    (at::BACK_SCROLL_Y_SHOWN.at(1), 1),
     (at::BACK_SCROLL_Y_CACHED.at(1), 1),
-    (at::FRONT_SCROLL_Y.at(1), 1),
-    (at::FRONT_SCROLL_Y_SHOWN.at(1), 1),
     (at::MAPBAK_BACK_SCROLL_Y.at(1), 1),
     (at::MAPBAK_FRONT_SCROLL_Y.at(1), 1),
     (at::CUR_SPRITE_Y.at(1), 1),
     (at::TILEDETECT_WHICH_Y_POS.at(1), 1),
     (at::FOLLOWER_Y_HI, 20),
-    (at::CAMERA_Y_COORD_SCROLL_LOW.at(1), 1),
 ];
 
 impl GameState {
@@ -372,10 +362,7 @@ impl GameState {
     /// The place at the top left corner of the original's part of the picture.
     #[must_use]
     pub fn camera_place(&self) -> WidePlace {
-        self.wide_place(
-            self.get_u16(at::BACK_SCROLL_X),
-            self.get_u16(at::BACK_SCROLL_Y),
-        )
+        self.wide_place(self.camera().back_x, self.camera().back_y)
     }
 
     /// Where the character in a slot is.
@@ -536,6 +523,7 @@ impl GameState {
         let (x, y) = ((across * MOVE) as u16, (down * MOVE) as u16);
         self.hero.x = self.hero.x.wrapping_sub(x);
         self.hero.y = self.hero.y.wrapping_sub(y);
+        self.camera.move_back(x, y);
         self.characters.move_places(x, y);
         self.effects.move_places(x, y);
         self.controllers.move_places(x, y);
@@ -561,12 +549,12 @@ pub(crate) fn begin_turn(game: &mut Game<'_>) {
     const ROOM: u8 = 7;
     const LEAVE: u8 = 8;
     const OUTDOORS: u8 = 9;
-    let module = game.get_u8(at::MAIN_MODULE_INDEX);
+    let module = game.scene().module;
     // While a game is being loaded, going anywhere has to wait.
     let ready = matches!(module, ROOM..=OUTDOORS);
     let mut next = game.bytes_mut().lands.next.take_if(|_| ready);
     if next.is_none() && module == LEAVE && game.memory().lands.visit.is_none() {
-        let room = game.get_u16(at::DUNGEON_ROOM_INDEX);
+        let room = game.room().number;
         next = game.quest().land_outside(game.memory(), room);
     }
     if next.is_none() && matches!(module, ROOM | LEAVE) {
@@ -585,22 +573,22 @@ pub(crate) fn begin_turn(game: &mut Game<'_>) {
             arrival.land
         );
         game.bytes_mut().lands.visit = Some(Visit::new(arrival));
-        game.set_u8(at::MAIN_MODULE_INDEX, OUTDOORS);
-        game.set_u8(at::SUBMODULE_INDEX, 0);
-        game.set_u8(at::SUBSUBMODULE_INDEX, 0);
+        game.scene_mut().module = OUTDOORS;
+        game.scene_mut().step = 0;
+        game.scene_mut().substep = 0;
     } else if module == ENTER || game.memory().lands.visit.is_none() {
         return;
     }
     let Some(visit) = &game.memory().lands.visit else {
         return;
     };
-    if visit.arriving || game.get_u8(at::MAIN_MODULE_INDEX) != OUTDOORS {
+    if visit.arriving || game.scene().module != OUTDOORS {
         return;
     }
     if visit.brightening {
         const FULL: u8 = 15;
-        let brightness = (game.get_u8(at::BRIGHTNESS) & FULL) + 1;
-        game.set_u8(at::BRIGHTNESS, brightness.min(FULL));
+        let brightness = (game.display().brightness & FULL) + 1;
+        game.display_mut().brightness = brightness.min(FULL);
         if brightness >= FULL {
             let visit = game.bytes_mut().lands.visit.as_mut();
             visit.expect("still there").brightening = false;
@@ -634,19 +622,21 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     hero.hidden = 0;
     hero.is_held = 0;
     hero.untouchable = 0;
+    let display = game.display_mut();
+    display.blend_control = 0;
+    display.blend_layers = 0;
+    display.windowed_visible_layers = 0;
+    display.windowed_blend_layers = 0;
+    display.mosaic = 0;
+    display.mosaic_level = 0;
+    let room = game.room_mut();
+    room.needs_lamp = 0;
+    room.is_dark = 0;
+    room.collision = 0;
     for flag in [
         at::PLAYER_IS_INDOORS,
-        at::HDR_DUNGEON_DARK_WITH_LANTERN,
         at::OVERWORLD_FIXED_COLOR_PLUSMINUS,
-        at::BLEND_CONTROL,
-        at::BLEND_LAYERS,
-        at::WINDOWED_VISIBLE_LAYERS,
-        at::WINDOWED_BLEND_LAYERS,
-        at::MOSAIC,
-        at::MOSAIC_LEVEL,
         at::DUNG_UNK6,
-        at::DUNG_WANT_LIGHTS_OUT,
-        at::DUNG_HDR_COLLISION,
         at::IS_STANDING_IN_DOORWAY,
         at::DRAW_WATER_RIPPLES_OR_GRASS,
         at::DEATH_VAR4,
@@ -654,21 +644,20 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     ] {
         game.set_u8(flag, 0);
     }
-    for word in [
-        at::OVERWORLD_SCREEN_INDEX,
-        at::OVERWORLD_AREA_INDEX,
-        at::DUNGEON_ROOM_INDEX,
-        at::DUNG_SAVEGAME_STATE_BITS,
-        at::NUM_MEMORIZED_TILES,
-        at::OVERWORLD_OFFSET_BASE_X,
-        at::OVERWORLD_OFFSET_BASE_Y,
-        at::BG1_X_OFFSET,
-        at::BG1_Y_OFFSET,
-    ] {
-        game.set_u16(word, 0);
-    }
+    let camera = game.camera_mut();
+    camera.shake_x = 0;
+    camera.shake_y = 0;
+    let room = game.room_mut();
+    room.number = 0;
+    room.progress = 0;
+    room.remembered_tiles_end = 0;
+    let area = game.area_mut();
+    area.number = 0;
+    area.region = 0;
+    area.base_x = 0;
+    area.base_y = 0;
     game.hero_mut().z = 0;
-    game.set_u16(at::CUR_PALACE_INDEX_X2, 0xff);
+    game.room_mut().dungeon = 0xff;
     game.pack_mut().keys = 0xff;
     hooks.initialize_tilesets(game);
     hooks.initialize_follower(game);
@@ -683,15 +672,15 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     const EIGHTS: u16 = !7;
     let mask = ((WINDOW - 1) * TILE_SIZE) as u16;
     game.set_u16(at::TILEMAP_LOCATION_CALC_MASK, EIGHTS);
-    game.set_u16(at::OVERWORLD_OFFSET_MASK_Y, mask);
-    game.set_u16(at::OVERWORLD_OFFSET_MASK_X, mask >> 3);
+    game.area_mut().mask_y = mask;
+    game.area_mut().mask_x = mask >> 3;
     // Text and characters; the land lies behind them.
     const SHOWN: u8 = 0x14;
-    game.set_u8(at::VISIBLE_LAYERS, SHOWN);
-    game.set_u8(at::BLEND_MODE, 0x20);
-    game.set_u8(at::LAYER_MODE, 9);
-    game.set_u8(at::SAVED_MODULE_FOR_MENU, 9);
-    game.set_u8(at::BRIGHTNESS, 0);
+    game.display_mut().visible_layers = SHOWN;
+    game.display_mut().blend_mode = 0x20;
+    game.display_mut().layer_mode = 9;
+    game.scene_mut().interrupted = 9;
+    game.display_mut().brightness = 0;
     let (x, y) = game.memory().near_place(place).expect("the window is here");
     (game.hero_mut().x, game.hero_mut().y) = (x, y);
     for (across, down) in [
@@ -710,7 +699,7 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
 /// comes along.
 pub(crate) fn follow_hero(game: &mut Game<'_>) {
     // Being brought back out of water or a pit is no walk.
-    if game.get_u8(at::SUBMODULE_INDEX) == 0 {
+    if game.scene().step == 0 {
         stop_at_solids(game);
     }
     move_camera(game);
@@ -755,20 +744,14 @@ fn move_camera(game: &mut Game<'_>) {
     };
     let (left, top) = game.memory().origin();
     let (x, y) = ((start(0, x) - left) as u16, (start(1, y) - top) as u16);
-    for place in [
-        at::BACK_SCROLL_X,
-        at::BACK_SCROLL_X_SHOWN,
-        at::FRONT_SCROLL_X,
-    ] {
-        game.set_u16(place, x);
-    }
-    for place in [
-        at::BACK_SCROLL_Y,
-        at::BACK_SCROLL_Y_SHOWN,
-        at::FRONT_SCROLL_Y,
-    ] {
-        game.set_u16(place, y);
-    }
+    let camera = game.camera_mut();
+    camera.back_x = x;
+    camera.shown_back_x = x;
+    camera.front_x = x;
+    let camera = game.camera_mut();
+    camera.back_y = y;
+    camera.shown_back_y = y;
+    camera.front_y = y;
 }
 
 fn keep_window_near(game: &mut Game<'_>) {
@@ -1003,10 +986,7 @@ fn keep_missing_inhabitants(game: &mut Game<'_>) {
 /// The hero comes back here after falling into a pit.
 fn remember_firm_ground(game: &mut Game<'_>) {
     const FEET: [(i64, i64); 4] = [(1, 9), (14, 9), (1, 22), (14, 22)];
-    if game.get_u8(at::SUBMODULE_INDEX) != 0
-        || game.hero().action != 0
-        || game.get_u8(at::MAIN_MODULE_INDEX) != 9
-    {
+    if game.scene().step != 0 || game.hero().action != 0 || game.scene().module != 9 {
         return;
     }
     let state = game.memory();

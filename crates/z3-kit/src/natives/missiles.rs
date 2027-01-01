@@ -140,9 +140,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         self.move_xy(slot);
-        if self.game.get_u8(at::PLAYER_IS_INDOORS) != 0
+        if self.game.scene().indoors != 0
             && self.game.sprite(slot).aux1_delay() == 0
-            && ((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0
+            && ((slot as u8) ^ self.game.scene().frame) & 3 == 0
             && self.check_tile_collision(slot) != 0
         {
             self.game.set_sprite_state(slot, 0);
@@ -182,7 +182,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.return_if_inactive(slot) {
             return;
         }
-        if ((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0
+        if ((slot as u8) ^ self.game.scene().frame) & 3 == 0
             && self
                 .game
                 .hero()
@@ -266,9 +266,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             self.check_damage_to_link(k);
             self.move_xy(k);
-            if (k as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0
-                && (self.check_tile_collision(k) != 0)
-            {
+            if (k as u8 ^ self.game.scene().frame) & 3 == 0 && (self.check_tile_collision(k) != 0) {
                 self.func3(k);
             }
         }
@@ -322,9 +320,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         self.game
-            .set_sprite_cel_flags(k, self.game.get_u8(at::FRAME_COUNTER) << 2 & 0xc0);
+            .set_sprite_cel_flags(k, self.game.scene().frame << 2 & 0xc0);
         self.move_xyz(k);
-        if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 != 0 {
+        if ((k as u8) ^ self.game.scene().frame) & 3 != 0 {
             return;
         }
         if self
@@ -365,7 +363,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             .game
             .sprite(k)
             .y_low()
-            .wrapping_sub(self.game.get_u8(at::BACK_SCROLL_Y))
+            .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0])
             >= 0xd0
         {
             self.game.set_sprite_state(k, 0);
@@ -416,7 +414,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_cel_flags(
                 k,
                 self.game.sprite(k).cel_flags() & 0x3f
-                    | FLAGS[(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3) as usize],
+                    | FLAGS[(self.game.scene().frame >> 2 & 3) as usize],
             );
             if !self.check_damage_to_link(k) {
                 self.move_xy(k);
@@ -457,7 +455,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         self.check_damage_to_link(k);
-        if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+        if self.game.scene().frame & 1 == 0 {
             self.game
                 .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() ^ 0x80);
         }
@@ -465,7 +463,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.sprite(k).main_delay() == 0 && self.check_tile_collision(k) != 0 {
             self.game.set_sprite_state(k, 0);
         }
-        if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 3 != 0 {
+        if (k ^ self.game.scene().frame as usize) & 3 != 0 {
             return;
         }
         for j in (0..15).rev() {
@@ -550,7 +548,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         self.game.set_sprite_main_delay(k, 15);
         self.game.set_sprite_cel_flags(k, 4);
-        if self.game.get_u8(at::SOUND_EFFECT_1) == 0 {
+        if self.game.sounds().effect_a == 0 {
             self.sfx2(k, 0x1e);
             self.game.set_sprite_graphics(k, 3);
         }

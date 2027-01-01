@@ -1219,7 +1219,7 @@ impl AudioRuntime {
         let resume =
             MsuResumeInfo::from_c_bytes(memory.bytes_at(at::MSU_RESUME_INFO, MSU_RESUME_INFO_SIZE))
                 .expect("fixed resume structure");
-        let music = memory.get_u8(at::MUSIC_UNK1);
+        let music = memory.sounds().playing;
         let original_track = if music == 0xf1 {
             resume.original_track
         } else {
@@ -1237,7 +1237,7 @@ impl AudioRuntime {
                 playback.volume.step = self.transition_steps[3];
                 playback.restore(resume);
 
-                let last_control = memory.get_u8(at::LAST_MUSIC_CONTROL);
+                let last_control = memory.sounds().last_sent;
                 if (0xf1..=0xf3).contains(&last_control) {
                     let index = usize::from(last_control - 0xf1);
                     let target = VOLUME_TRANSITION_TARGET[index];
@@ -1272,7 +1272,7 @@ impl AudioRuntime {
         let resume =
             MsuResumeInfo::from_c_bytes(memory.bytes_at(at::MSU_RESUME_INFO, MSU_RESUME_INFO_SIZE))
                 .expect("fixed resume structure");
-        let music = memory.get_u8(at::MUSIC_UNK1);
+        let music = memory.sounds().playing;
         let original_track = if music == 0xf1 {
             resume.original_track
         } else {
@@ -1413,7 +1413,7 @@ where
     }
 
     fn play_song(&mut self, game: &mut z3_engine::game::Game<'_>, track: u8) {
-        let main_module = game.get_u8(at::MAIN_MODULE_INDEX);
+        let main_module = game.scene().module;
         if let Some(path_prefix) = self.runtime.msu_path_prefix.clone() {
             let _ = self.runtime.play_music_control_from_files_with_resume_ram(
                 track,
@@ -1457,7 +1457,7 @@ fn restore_saved_volume_transition(
     targets: [f32; 4],
     steps: [f32; 4],
 ) {
-    let last_control = memory.get_u8(at::LAST_MUSIC_CONTROL);
+    let last_control = memory.sounds().last_sent;
     if (0xf1..=0xf3).contains(&last_control) {
         let index = usize::from(last_control - 0xf1);
         let target = VOLUME_TRANSITION_TARGET[index];
@@ -2046,8 +2046,8 @@ mod tests {
         source.pcm.as_mut().unwrap().volume.volume = 0.5;
 
         let mut memory = GameState::default();
-        memory.set_u8(at::MUSIC_UNK1, 2);
-        memory.set_u8(at::LAST_MUSIC_CONTROL, 0xf2);
+        memory.sounds_mut().playing = 2;
+        memory.sounds_mut().last_sent = 0xf2;
         source.save_msu_state_to_memory(&mut memory);
         assert_eq!(memory.get_u8(at::MSU_VOLUME), 127);
 

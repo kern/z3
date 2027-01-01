@@ -45,7 +45,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         } else {
             const GRAPHICS: [u8; 4] = [3, 4, 3, 2];
             let graphics_index = if self.game.sprite(slot).ai_state() != 0 {
-                usize::from(self.game.get_u8(at::FRAME_COUNTER) >> 5 & 3)
+                usize::from(self.game.scene().frame >> 5 & 3)
             } else {
                 0
             };
@@ -57,7 +57,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             0 => {
                 self.game.set_sprite_flags4(slot, 10);
                 if self.check_damage_same_layer(slot)
-                    && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
+                    && self.game.buttons().pressed_more & 0x80 != 0
                 {
                     self.game.set_sprite_ai_state(slot, 1);
                     self.host_says(slot, game.asks);
@@ -110,8 +110,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         self.game.set_sprite_flags4(slot, 0xa);
-        if self.check_damage_same_layer(slot) && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
-        {
+        if self.check_damage_same_layer(slot) && self.game.buttons().pressed_more & 0x80 != 0 {
             self.host_says(slot, game.goes_on);
             self.game.set_sprite_ai_state(slot, 3);
         }
@@ -130,7 +129,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         if self.game.sprite(slot).aux3_delay() == 1 {
-            self.game.set_u8(at::SOUND_EFFECT_1, 0x3c);
+            self.game.sounds_mut().effect_a = 0x3c;
         }
         let subtype = self.game.sprite(slot).subtype2().wrapping_add(1);
         self.game.set_sprite_subtype2(slot, subtype);
@@ -158,7 +157,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Pays for a hit, more for each in a row, as field B counts them. The host has
     /// slot 0.
     pub fn pays_for_hit(&mut self, slot: usize, prizes: &[u16]) {
-        if self.game.sprite(slot).aux2_delay() == 96 && self.game.get_u8(at::SUBMODULE_INDEX) == 0 {
+        if self.game.sprite(slot).aux2_delay() == 96 && self.game.scene().step == 0 {
             self.game.set_sprite_main_delay(0, 112);
             let prize_index = usize::from(self.game.sprite(slot).scratch_b().wrapping_sub(1));
             self.game
@@ -207,7 +206,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_u8(CLOCK + 1, 0);
                     self.game.set_sprite_aux1_delay(k, 5);
                     lends(self, k);
-                    self.game.set_u8(at::MUSIC_CONTROL, songs[0]);
+                    self.game.sounds_mut().song = songs[0];
                 } else {
                     self.show_message(game.no);
                     self.game.set_sprite_ai_state(k, 0);
@@ -237,7 +236,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 {
                     return;
                 }
-                self.game.set_u8(at::MUSIC_CONTROL, songs[1]);
+                self.game.sounds_mut().song = songs[1];
                 self.game.set_sprite_ai_state(k, 5);
                 self.game.set_u8(at::IS_ARCHER_OR_SHOVEL_GAME, 0);
                 self.says(game.goes_on);
@@ -295,7 +294,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_head_direction(k, 0);
         self.behave_as_barrier(k);
         self.game
-            .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
+            .set_sprite_graphics(k, self.game.scene().frame >> 3 & 1);
         if self.game.get_u8(at::FLAG_OVERWORLD_AREA_DID_CHANGE) != 0 {
             self.show_message_on_contact(k, cheats);
             return;

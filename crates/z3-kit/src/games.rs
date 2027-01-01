@@ -1,7 +1,6 @@
 //! The first screen of a quest: three games to go on with, begin or erase. As
 //! in the original, a direction goes round and the cursor starts at the first.
 
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::numbers::Amount;
@@ -55,8 +54,8 @@ pub fn choose(game: &mut Game<'_>, save_file: &mut [u8]) -> bool {
         state.set_number(facts::SLOT, free.unwrap_or(0) as i64);
         return true;
     }
-    let pressed = state.get_u8(at::BUTTONS_PRESSED);
-    let agrees = (pressed | state.get_u8(at::BUTTONS_PRESSED_2)) & 0xd0 != 0;
+    let pressed = state.buttons().pressed;
+    let agrees = (pressed | state.buttons().pressed_more) & 0xd0 != 0;
     let line = state.number(facts::SLOT);
     let purpose = Purpose::now(state);
     let mut chosen = false;
@@ -72,9 +71,9 @@ pub fn choose(game: &mut Game<'_>, save_file: &mut [u8]) -> bool {
     }
     if chosen {
         // The game itself comes up from the dark.
-        state.set_u8(at::BRIGHTNESS, DARK);
+        state.display_mut().brightness = DARK;
     } else {
-        state.set_u8(at::BRIGHTNESS, BRIGHT);
+        state.display_mut().brightness = BRIGHT;
         show(state, &kept);
     }
     chosen

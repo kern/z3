@@ -1,0 +1,41 @@
+//! The outdoor area that the hero is in.
+
+use crate::fields::store::stored;
+
+/// Which area it is, and how the view goes from one to the next.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Area {
+    /// The area that the hero is in.
+    pub number: u16,
+    /// The first screen of the area, if it has four.
+    pub region: u16,
+    pub overlay: u16,
+    pub is_big: u16,
+    /// Where the map of tiles begins.
+    pub base_x: u16,
+    pub base_y: u16,
+    pub mask_x: u16,
+    pub mask_y: u16,
+    pub transition: u16,
+    pub leaves_towards: u16,
+    pub scrolls_towards: u16,
+    pub special_entrance: u8,
+    /// How far the loading of an area, a room or a map is.
+    pub load_step: u8,
+}
+
+stored! { Area, "area";
+    OVERWORLD_SCREEN_INDEX: number, u16;
+    OVERWORLD_AREA_INDEX: region, u16;
+    OVERLAY_INDEX: overlay, u16;
+    OVERWORLD_AREA_IS_BIG: is_big, u16;
+    OVERWORLD_OFFSET_BASE_X: base_x, u16;
+    OVERWORLD_OFFSET_BASE_Y: base_y, u16;
+    OVERWORLD_OFFSET_MASK_X: mask_x, u16;
+    OVERWORLD_OFFSET_MASK_Y: mask_y, u16;
+    OVERWORLD_SCREEN_TRANSITION: transition, u16;
+    OVERWORLD_SCREEN_TRANS_DIR_BITS: leaves_towards, u16;
+    OVERWORLD_SCREEN_TRANS_DIR_BITS2: scrolls_towards, u16;
+    TRIGGER_SPECIAL_ENTRANCE: special_entrance, u8;
+    OVERWORLD_MAP_STATE: load_step, u8;
+}

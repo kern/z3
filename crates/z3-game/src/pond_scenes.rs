@@ -39,10 +39,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         ];
         self.game.set_u8(at::LINK_RECEIVEITEM_INDEX, item);
         let k = self.add_ancilla(kind, limit)?;
-        self.game.set_u8(
-            at::SOUND_EFFECT_2,
-            frame_support::link_calculate_sfx_pan(self.game) | 0x13,
-        );
+        self.game.sounds_mut().effect_b = frame_support::link_calculate_sfx_pan(self.game) | 0x13;
         let graphics = RECEIVE_ITEM_GFX[usize::from(item)];
         if graphics != 0xff {
             if graphics == 0x20 {
@@ -103,7 +100,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
 
     fn wish_pond_item(&mut self, k: usize) {
         self.allocate_cel_from_region_a_d_f(k, 0x10);
-        if self.game.get_u8(at::SUBMODULE_INDEX) == 0 && self.timer(k) == 0 {
+        if self.game.scene().step == 0 && self.timer(k) == 0 {
             self.game.hero_mut().lift_state = 2;
             self.game.hero_mut().carries = 0;
             self.set_z_velocity(k, self.z_velocity(k).wrapping_sub(2));
@@ -136,10 +133,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         const Z_VEL: [u8; 10] = [20, 20, 20, 20, 20, 16, 16, 16, 16, 16];
 
         let ancilla = self.add_ancilla(0x42, 9)?;
-        self.game.set_u8(
-            at::SOUND_EFFECT_2,
-            frame_support::link_calculate_sfx_pan(self.game) | 0x13,
-        );
+        self.game.sounds_mut().effect_b = frame_support::link_calculate_sfx_pan(self.game) | 0x13;
         self.runtime
             .decode_animated_sprite_tile(self.game, RECEIVE_ITEM_GFX[0x35]);
         self.game.hero_mut().carries = 0x80;
@@ -262,7 +256,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         self.allocate_cel_from_region_a_d_f(k, 0x10);
         self.happiness_pond_get_state(k, pond);
         if self.step(k) != 0 {
-            if self.game.get_u8(at::SUBMODULE_INDEX) == 0 && self.timer(k) == 0 {
+            if self.game.scene().step == 0 && self.timer(k) == 0 {
                 self.set_timer(k, 6);
                 let frame = self.item_to_link(k).wrapping_add(1);
                 self.set_item_to_link(k, frame);
@@ -274,7 +268,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
             } else {
                 self.object_splash_draw(k);
             }
-        } else if self.game.get_u8(at::SUBMODULE_INDEX) == 0 && self.timer(k) == 0 {
+        } else if self.game.scene().step == 0 && self.timer(k) == 0 {
             self.set_z_velocity(k, self.z_velocity(k).wrapping_sub(2));
             self.move_y(k);
             self.move_x(k);

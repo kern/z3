@@ -59,7 +59,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .set_sprite_signed_field(slot, SpriteField::VelocityX, X_VELOCITY[direction]);
             self.game
                 .set_sprite_signed_field(slot, SpriteField::VelocityY, Y_VELOCITY[direction]);
-            let frame = usize::from(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 1);
+            let frame = usize::from(self.game.scene().frame >> 2 & 1);
             self.game
                 .set_sprite_scratch_a(slot, WALK[direction * 2 + frame]);
         } else {
@@ -74,7 +74,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_main_delay(slot, (random & 0x7f).wrapping_add(0x40));
             }
             let direction = usize::from(self.game.sprite(slot).scratch_d());
-            let frame = usize::from(self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1);
+            let frame = usize::from(self.game.scene().frame >> 3 & 1);
             self.game
                 .set_sprite_scratch_a(slot, IDLE[direction * 2 + frame]);
         }
@@ -140,7 +140,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 SpriteField::VelocityY,
                 Y_VELOCITY[velocity_index],
             );
-            let mut frame = self.game.get_u8(at::FRAME_COUNTER);
+            let mut frame = self.game.scene().frame;
             if velocity_index < 4 {
                 frame >>= 1;
             }
@@ -168,8 +168,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             let direction = usize::from(self.game.sprite(slot).scratch_d());
             self.game.set_sprite_scratch_a(
                 slot,
-                ANIMATION
-                    [direction * 2 + usize::from(self.game.get_u8(at::FRAME_COUNTER) >> 3 & 1)],
+                ANIMATION[direction * 2 + usize::from(self.game.scene().frame >> 3 & 1)],
             );
         }
     }
@@ -195,7 +194,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.move_xy(k);
         }
         self.check_tile_collision(k);
-        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        let frame = self.game.scene().frame;
         if ((k as u8) ^ frame) & 31 == 0 {
             let (x_velocity, y_velocity) = self.aim(k, self.game.sprite(k).scratch_a());
             self.game.set_sprite_scratch_b(k, y_velocity);
@@ -290,7 +289,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     );
                 }
             }
-            2 if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0 => {
+            2 if ((k as u8) ^ self.game.scene().frame) & 3 == 0 => {
                 self.apply_speed_towards_link(k, 31);
                 let angle = Self::convert_velocity_to_angle(
                     self.game.sprite(k).velocity_x(),
@@ -411,7 +410,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
             }
             1 => {
-                if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 7) == 0
+                if (((slot as u8) ^ self.game.scene().frame) & 7) == 0
                     && self
                         .game
                         .hero()
@@ -513,7 +512,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game
                     .set_sprite_subtype2(slot, self.game.sprite(slot).subtype2().wrapping_add(1));
                 if self.game.sprite(slot).main_delay() != 0 {
-                    if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER))
+                    if (((slot as u8) ^ self.game.scene().frame)
                         & self.game.sprite(slot).scratch_b())
                         != 0
                     {
@@ -613,7 +612,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_velocity_z(k, 16);
                     self.apply_speed_towards_link(k, 12);
                 }
-                if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+                if self.game.scene().frame & 3 == 0 {
                     let mut s = self.game.sprite(k).subtype2().wrapping_add(1);
                     if s == 5 {
                         s = 0;
@@ -637,7 +636,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let d = self.direction_to_face_link(k) as usize;
         if FACE[d] != self.game.hero().facing {
             self.game.set_sprite_scratch_a(k, 0);
-            if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0 {
+            if (k ^ self.game.scene().frame as usize) & 7 == 0 {
                 let v = self.game.sprite(k).scratch_b();
                 if v != 4 {
                     self.game.set_sprite_scratch_b(k, v + 1)
@@ -649,7 +648,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
         } else {
             self.game.set_sprite_scratch_a(k, 1);
-            if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 15 == 0 {
+            if (k ^ self.game.scene().frame as usize) & 15 == 0 {
                 let v = self.game.sprite(k).scratch_b();
                 if v != 0 {
                     self.game.set_sprite_scratch_b(k, v - 1)
@@ -720,7 +719,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 3
             };
             self.game
-                .set_sprite_graphics(k, self.game.get_u8(at::FRAME_COUNTER) >> shift & 1);
+                .set_sprite_graphics(k, self.game.scene().frame >> shift & 1);
             self.game
                 .set_sprite_flags3(k, self.game.sprite(k).flags3() | 64);
             self.game.set_sprite_deflection_bits(k, 4);
@@ -793,7 +792,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.game.set_sprite_cel_flags(
             k,
             self.game.sprite(k).cel_flags() & 0x3f
-                | FLAGS[(self.game.get_u8(at::FRAME_COUNTER) >> 2 & 3) as usize],
+                | FLAGS[(self.game.scene().frame >> 2 & 3) as usize],
         );
         if self.game.sprite(k).scratch_a() != 0 {
             let d = self.game.sprite(k).main_delay();
@@ -865,7 +864,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 } else {
                     if delay & 31
                         | self.game.sprite(slot).scratch_g()
-                        | self.game.get_u8(at::SUBMODULE_INDEX)
+                        | self.game.scene().step
                         | self.game.sprite(slot).pause()
                         | self.game.get_u8(at::FLAG_UNK1)
                         == 0
@@ -985,7 +984,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.move_xy(k);
         }
         self.check_tile_collision2(k);
-        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        let frame = self.game.scene().frame;
         if self.game.sprite(k).aux4_delay() == 0 && ((k as u8) ^ frame) & 31 == 0 {
             let (x_velocity, y_velocity) = self.aim_signed(k, 16);
             self.game
@@ -1084,7 +1083,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_hit_timer(k, 0);
                 }
                 if self.game.sprite(k).aux1_delay() != 0
-                    && ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 7 == 0
+                    && ((k as u8) ^ self.game.scene().frame) & 7 == 0
                 {
                     let i = self.random() as usize & 7;
                     self.spawn_sparkle(k, SX[i], -4);
@@ -1104,7 +1103,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.check_tile_collision(k);
                 self.game.set_sprite_graphics(
                     k,
-                    G[(((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) >> 2 & 3) as usize],
+                    G[(((k as u8) ^ self.game.scene().frame) >> 2 & 3) as usize],
                 );
             }
             3 => {
@@ -1190,7 +1189,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_aux1_delay(k, 16);
                     self.game.set_sprite_ai_state(k, 3);
                 }
-                let i = ((self.game.get_u8(at::FRAME_COUNTER) >> 2 & 1) | (d as u8) << 1) as usize;
+                let i = ((self.game.scene().frame >> 2 & 1) | (d as u8) << 1) as usize;
                 self.game.set_sprite_scratch_a(k, A2[i]);
             }
             3 => {
@@ -1198,7 +1197,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     return;
                 }
                 self.check_damage_to_and_from_link(k);
-                let i = ((self.game.get_u8(at::FRAME_COUNTER) >> 2 & 1) | (d as u8) << 1) as usize;
+                let i = ((self.game.scene().frame >> 2 & 1) | (d as u8) << 1) as usize;
                 self.game.set_sprite_scratch_a(k, A2[i] + 8);
                 if self.game.sprite(k).aux1_delay() == 0 {
                     sprays(self, k);

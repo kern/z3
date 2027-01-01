@@ -51,13 +51,13 @@ macro_rules! numbers {
 
 numbers! { u8 i8 u16 }
 
-impl<const N: usize> Bytes for [u8; N] {
+impl<T: Bytes, const N: usize> Bytes for [T; N] {
     fn byte(&self, offset: usize) -> u8 {
-        self[offset]
+        self[offset / size_of::<T>()].byte(offset % size_of::<T>())
     }
 
     fn set_byte(&mut self, offset: usize, value: u8) {
-        self[offset] = value;
+        self[offset / size_of::<T>()].set_byte(offset % size_of::<T>(), value);
     }
 }
 
@@ -124,6 +124,42 @@ pub(crate) use part;
 fn locate(owner: &dyn Stored, position: Field) -> Option<(usize, usize)> {
     let mut places = owner.places().iter().enumerate();
     places.find_map(|(index, place)| Some((index, place.offset_of(position)?)))
+}
+
+/// Which owner has each byte, for rules that work with positions.
+pub struct Directory {
+    spots: Box<[Option<Spot>]>,
+}
+
+/// A byte of an owner: `places()[place]` at an offset.
+#[derive(Clone, Copy)]
+pub struct Spot {
+    pub owner: u8,
+    pub place: u8,
+    pub offset: u16,
+}
+
+impl Directory {
+    pub fn of<'a>(owners: impl IntoIterator<Item = &'a dyn Stored>) -> Self {
+        let mut spots = vec![None; SIZE].into_boxed_slice();
+        for (owner, stored) in owners.into_iter().enumerate() {
+            for (place, covered) in stored.places().iter().enumerate() {
+                for offset in 0..covered.length {
+                    spots[covered.field.start() + offset] = Some(Spot {
+                        owner: u8::try_from(owner).expect("few owners"),
+                        place: u8::try_from(place).expect("few places"),
+                        offset: u16::try_from(offset).expect("short places"),
+                    });
+                }
+            }
+        }
+        Self { spots }
+    }
+
+    #[must_use]
+    pub fn find(&self, position: Field) -> Option<Spot> {
+        self.spots[position.start()]
+    }
 }
 
 /// Everything that Rust data does not own yet.

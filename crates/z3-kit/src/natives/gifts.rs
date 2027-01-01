@@ -80,9 +80,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         match self.game.sprite(k).ai_state() {
             0 => {
                 self.game.set_sprite_flags4(k, 7);
-                if self.check_damage_same_layer(k)
-                    && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
-                {
+                if self.check_damage_same_layer(k) && self.game.buttons().pressed_more & 0x80 != 0 {
                     self.game.set_sprite_ai_state(k, 1);
                     let bubble = usize::from(self.game.sprite(k).scratch_e());
                     self.game.set_sprite_main_delay(bubble, 4);
@@ -237,7 +235,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game
                         .set_sprite_main_delay(k, DELAY[usize::from(a)] as u8);
                 } else {
-                    self.game.set_u8(at::MUSIC_CONTROL, 0xf3);
+                    self.game.sounds_mut().song = 0xf3;
                     self.game.set_sprite_ai_state(k, 5);
                     self.game.hero_mut().is_held = 0;
                 }
@@ -269,7 +267,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_velocity_y(k, 1);
                 if self.check_tile_collision(k) == 0 {
                     self.game.set_sprite_ai_state(k, 1);
-                    if self.game.get_u8(at::FOLLOWER_INDICATOR) != 0 {
+                    if self.game.companion().kind != 0 {
                         self.game.set_sprite_ai_state(k, 5);
                     }
                 }
@@ -283,7 +281,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.check_if_link_is_busy() {
                     return;
                 }
-                let result = if self.game.get_u8(at::FOLLOWER_DROPPED) != 0 {
+                let result = if self.game.companion().was_left != 0 {
                     self.show_solicited_message(k, asks)
                 } else {
                     self.show_message_on_contact(k, asks)
@@ -294,13 +292,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             }
             3 => {
                 if self.hears_yes() {
-                    if self.game.get_u8(at::FOLLOWER_DROPPED) != 0 {
+                    if self.game.companion().was_left != 0 {
                         self.show_message(calls);
                         self.game.set_sprite_ai_state(k, 2);
                     } else {
                         does(self, k, Secret::Pays);
                         self.game.set_sprite_ai_state(k, 4);
-                        self.game.set_u8(at::FOLLOWER_INDICATOR, 0);
+                        self.game.companion_mut().kind = 0;
                     }
                 } else {
                     self.show_message(no);
@@ -358,17 +356,16 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if j == 0 {
                     self.game.set_sprite_ai_state(k, 2);
                     self.game.set_sprite_main_delay(k, 255);
-                    self.game.set_u16(at::BG1_X_OFFSET, 0);
-                    self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 5);
+                    self.game.camera_mut().shake_x = 0;
+                    self.game.sounds_mut().ambient = 5;
                     self.game.set_sprite_velocity_z(k, 48);
                     self.game.set_sprite_velocity_x(k, 0);
                     does(self, k, GreatFish::Plops);
                 } else if j < 0xc0 {
                     if j == 0xbf {
-                        self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 7);
+                        self.game.sounds_mut().ambient = 7;
                     }
-                    self.game
-                        .set_u16(at::BG1_X_OFFSET, if j & 1 != 0 { u16::MAX } else { 1 });
+                    self.game.camera_mut().shake_x = if j & 1 != 0 { u16::MAX } else { 1 };
                     self.game.hero_mut().is_held = 1;
                 }
             }

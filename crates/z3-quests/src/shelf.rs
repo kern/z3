@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 use z3_engine::assets::RuntimeAssets;
-use z3_engine::fields as at;
 use z3_engine::game_state::GameState;
 use z3_engine::integration::{GameServices, NativeGameServices};
 use z3_engine::quest::ActiveQuest;
@@ -187,7 +186,7 @@ impl Session {
             state.set_flag(stage::facts::ERASED, false);
             return Some(self.player.saved_games());
         }
-        if !state.flag(stage::facts::SAVE) || state.get_u8(at::MAIN_MODULE_INDEX) != 9 {
+        if !state.flag(stage::facts::SAVE) || state.scene().module != 9 {
             return None;
         }
         state.set_flag(stage::facts::SAVE, false);

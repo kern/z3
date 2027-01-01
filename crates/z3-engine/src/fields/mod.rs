@@ -164,3 +164,20 @@ impl Game<'_> {
         self.bytes_mut().bytes_at_mut(place, length)
     }
 }
+
+/// Counts a number up, over from 255 to 0, and gives the new one.
+pub const fn count(number: &mut u8) -> u8 {
+    *number = number.wrapping_add(1);
+    *number
+}
+
+/// Changes the low half of a number, as some of the original's rules do.
+pub const fn put_low(low: u8, number: &mut u16) {
+    *number = *number & 0xff00 | low as u16;
+}
+
+/// Counts a number down, over from 0 to 255, and gives the new one.
+pub const fn count_down(number: &mut u8) -> u8 {
+    *number = number.wrapping_sub(1);
+    *number
+}

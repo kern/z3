@@ -445,10 +445,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
     }
 
     pub fn palette_get_ow_bg_color(&self) -> u16 {
-        self.memory.quest().backdrop_color(
-            self.memory.get_u16(at::OVERWORLD_SCREEN_INDEX),
-            self.memory.get_u16(at::DUNGEON_ROOM_INDEX),
-        )
+        self.memory
+            .quest()
+            .backdrop_color(self.memory.area().number, self.memory.room().number)
     }
 
     pub fn palette_set_ow_bg_color(&mut self) {
@@ -1071,7 +1070,7 @@ mod tests {
             &gfx.memory.legacy_bytes(0x10020..0x10040)[..],
             &gfx.memory.legacy_bytes(0xbde0..0xbe00)[..]
         );
-        assert_eq!(gfx.memory.get_u8(at::PENDING_PICTURE_JOB), 0x18);
+        assert_eq!(gfx.memory.display().pending_picture_job, 0x18);
         gfx.dungeon_update_peg_gfx_buffer(0x80, 0x100);
         assert_eq!(
             &gfx.memory.legacy_bytes(0x10000..0x10080)[..],
@@ -1081,7 +1080,7 @@ mod tests {
             &gfx.memory.legacy_bytes(0x10080..0x10100)[..],
             &gfx.memory.legacy_bytes(0xb440..0xb4c0)[..]
         );
-        assert_eq!(gfx.memory.get_u8(at::PENDING_PICTURE_JOB), 23);
+        assert_eq!(gfx.memory.display().pending_picture_job, 23);
     }
 
     #[test]
@@ -1098,7 +1097,7 @@ mod tests {
         };
         gfx.memory.set_u8(at::GRADUAL_PICTURE_STEP, 15);
         gfx.graphics_incremental_canvas_upload();
-        assert_eq!(gfx.memory.get_u8(at::PENDING_MAP_TARGET), 0x5f);
+        assert_eq!(gfx.memory.display().pending_map_target, 0x5f);
         assert_eq!(gfx.memory.get_u16(at::PENDING_MAP_SOURCE), 0x1e00);
         assert_eq!(gfx.memory.get_u8(at::GRADUAL_PICTURE_STEP), 16);
         gfx.graphics_incremental_canvas_upload();

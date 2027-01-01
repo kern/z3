@@ -8,7 +8,6 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use z3_engine::artwork::{Depth, Image};
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::integration::IntegratedGame;
@@ -509,7 +508,7 @@ impl QuestScenes for Scenes {
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
         let (x, y) = game.memory().character_place(slot);
-        let turn = game.get_u8(at::FRAME_COUNTER);
+        let turn = game.scene().frame;
         let pictures = &*PICTURES;
         if kind == PEARL {
             let height = i64::from(turn / 8 % 4 % 3);

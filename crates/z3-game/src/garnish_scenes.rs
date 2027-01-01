@@ -39,9 +39,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         ];
         const FLAGS: [u8; 4] = [0, 0x40, 0xc0, 0x80];
         let countdown = self.game.garnish_countdown(slot);
-        if countdown == 0x50
-            && self.game.get_u8(at::SUBMODULE_INDEX) | self.game.get_u8(at::FLAG_UNK1) == 0
-        {
+        if countdown == 0x50 && self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
             let x = self.garnish_get_x(slot);
             let y = self.garnish_get_y(slot).wrapping_sub(16);
             self.hooks
@@ -120,7 +118,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
     }
 
     fn garnish11_withering_ganon_bat_flame(&mut self, slot: usize) {
-        if self.game.get_u8(at::SUBMODULE_INDEX) | self.game.get_u8(at::FLAG_UNK1) == 0 {
+        if self.game.scene().step | self.game.get_u8(at::FLAG_UNK1) == 0 {
             let y = self.garnish_get_y(slot).wrapping_sub(1);
             self.garnish_set_y(slot, y);
         }
@@ -148,7 +146,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         let screen_x = self
             .game
             .garnish_x_low(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X) as u8);
+            .wrapping_sub(self.game.camera().back_x as u8);
         if screen_x >= 248 {
             self.game.set_garnish_kind(slot, 0);
             return;
@@ -160,7 +158,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         let screen_y = self
             .game
             .garnish_y_low(slot)
-            .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y) as u8);
+            .wrapping_sub(self.game.camera().back_y as u8);
         if screen_y >= 240 {
             self.game.set_garnish_kind(slot, 0);
             return;
@@ -170,7 +168,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
             u16::from(screen_x),
             u16::from(screen_y),
             0x5c,
-            self.game.get_u8(at::FRAME_COUNTER).wrapping_shl(3) & 0xc0 | 0x34,
+            self.game.scene().frame.wrapping_shl(3) & 0xc0 | 0x34,
             0,
         );
     }
@@ -179,10 +177,8 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         let sprite = usize::from(self.game.garnish_source_sprite(slot));
         self.set_cel_plain(
             self.current_cel_index(),
-            u16::from(self.game.garnish_x_low(slot))
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)),
-            u16::from(self.game.garnish_y_low(slot))
-                .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)),
+            u16::from(self.game.garnish_x_low(slot)).wrapping_sub(self.game.camera().back_x),
+            u16::from(self.game.garnish_y_low(slot)).wrapping_sub(self.game.camera().back_y),
             0xaa,
             self.game.sprite(sprite).cel_flags() | self.game.sprite(sprite).object_priority(),
             2,

@@ -885,7 +885,7 @@ pub fn calculate_x_offset_relative_link(game: &mut Game<'_>, x: u8) {
         .hero()
         .x
         .wrapping_add((x as i8 as i16) as u16)
-        .wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
+        .wrapping_sub(game.camera().back_x);
     game.set_u16(at::BIT9_OF_XCOORD, (result >> 8) & 1);
 }
 
@@ -975,7 +975,7 @@ pub fn draw_dungeon_fall_shadow(game: &mut Game<'_>, r4loc: usize, mut x: u8) {
     let y = game
         .get_u16(at::TILEDETECT_WHICH_Y_POS)
         .wrapping_sub(12)
-        .wrapping_sub(game.get_u16(at::BACK_SCROLL_Y))
+        .wrapping_sub(game.camera().back_y)
         .wrapping_add(29) as u8;
     let table = if game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) != 0 {
         kShadow_cel_indexes_1
@@ -1065,10 +1065,10 @@ pub fn main(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
 
 fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     let y_backup = game.hero().y;
-    let submodule = game.get_u8(at::SUBMODULE_INDEX);
+    let submodule = game.scene().step;
     if submodule == 18 || submodule == 19 {
         let mut t = if submodule == 18 { 0 } else { 12 };
-        if game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+        if game.room().stairs & 4 != 0 {
             t += 6;
         }
         let anim = game.hero().pose_step;
@@ -1077,8 +1077,8 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
         }
         game.hero_mut().y = y_backup.wrapping_add(kPlayerCel_StairsOffsY[t] as i16 as u16);
     }
-    let xcoord = game.hero().x.wrapping_sub(game.get_u16(at::BACK_SCROLL_X)) as u8;
-    let ycoord = game.hero().y.wrapping_sub(game.get_u16(at::BACK_SCROLL_Y)) as u8;
+    let xcoord = game.hero().x.wrapping_sub(game.camera().back_x) as u8;
+    let ycoord = game.hero().y.wrapping_sub(game.camera().back_y) as u8;
     game.set_u8(at::PLAYER_CEL_Y_OFFSET, 0x80);
     game.set_u8(at::PLAYER_CEL_X_OFFSET, 0x80);
     let foot = game.get_u8(at::DRAW_WATER_RIPPLES_OR_GRASS) != 0;
@@ -1099,7 +1099,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
             game.get_u16(at::CEL_PRIORITY_VALUE),
         );
     }
-    game.set_u8(at::INDEX_OF_INTERACTING_TILE, rt);
+    at::put_low(rt, &mut game.ground_mut().number);
     let dir = usize::from(game.hero().facing >> 1);
     let r2 = usize::from(kPlayerCelOtherOffs[dir * 40 + usize::from(yt)]) + usize::from(rt);
     let mut r4loc = usize::from(kPlayerCelSpriteLocs[r2]);
@@ -1165,19 +1165,18 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
         0
     };
     let mut rt;
-    let moving_on_stairs =
-        if game.get_u8(at::SUBMODULE_INDEX) == 14 && game.get_u8(at::MAIN_MODULE_INDEX) != 18 {
-            // Preserve the comma-expression side effect in the C decomp: this selects
-            // the foot-object pose even when horizontal velocity is zero.
-            yt = 10;
-            game.hero().speed_x != 0
-        } else {
-            false
-        };
+    let moving_on_stairs = if game.scene().step == 14 && game.scene().module != 18 {
+        // Preserve the comma-expression side effect in the C decomp: this selects
+        // the foot-object pose even when horizontal velocity is zero.
+        yt = 10;
+        game.hero().speed_x != 0
+    } else {
+        false
+    };
     if moving_on_stairs {
         if !matches!(game.hero().facing, 4 | 6) {
             rt = kPlayerCel_Tab1[usize::from(game.hero().pose_step)] as u8;
-            yt = if game.get_u8(at::WHICH_STAIRCASE_INDEX) & 4 != 0 {
+            yt = if game.room().stairs & 4 != 0 {
                 0x1a
             } else {
                 0x19
@@ -1204,7 +1203,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if state == PLAYER_STATE_SWIMMING {
         yt = 0x11;
         rt &= 1;
-        if (game.get_u8(at::SUBMODULE_INDEX) == 0 && game.get_u8(at::BUTTONS_HELD) & 0xf != 0)
+        if (game.scene().step == 0 && game.buttons().held & 0xf != 0)
             || (game.swim_axis(SwimAxis::Vertical).speed()
                 | game.swim_axis(SwimAxis::Horizontal).speed())
                 != 0
@@ -1234,7 +1233,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if game.hero().recoil == 4 {
         return (
             0x13,
-            hooks.swimming_animation(usize::from((game.get_u8(at::FRAME_COUNTER) & 0x18) >> 3)),
+            hooks.swimming_animation(usize::from((game.scene().frame & 0x18) >> 3)),
         );
     }
     let skip_to_empty = if game.hero().recoil == 1 {
@@ -1341,7 +1340,7 @@ fn draw_extra_body_parts(
         return;
     };
     let j = usize::from(kPlayerCel_Tab6[xt + usize::from(game.hero().facing >> 1) * 7])
-        + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE));
+        + usize::from(game.ground().number.to_le_bytes()[0]);
     game.set_u16(at::SCRATCH_C, j as u16);
     let z = visible_z(game);
     let sort = usize::from(game.get_u16(at::SORT_SPRITES_OFFSET_INTO_CEL_BUFFER));
@@ -1412,12 +1411,12 @@ fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swor
         kDrawSword_y[usize::from(
             kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
                 + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
-        ) + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE))],
+        ) + usize::from(game.ground().number.to_le_bytes()[0])],
     );
     let r2 = usize::from(
         kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
             + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
-    ) + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE));
+    ) + usize::from(game.ground().number.to_le_bytes()[0]);
     let mut ox = add_i8(x, kDrawSword_x[r2]);
     let held = game.hero().item_in_hand;
     if if held & 2 != 0 {
@@ -1475,7 +1474,7 @@ fn draw_shield(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: Swo
     let r2 = usize::from(
         kPlayerCelOtherOffs[usize::from(game.hero().facing >> 1) * 40
             + usize::from(game.get_u8(at::VALUE_COMPUTED_FOR_PLAYER_CEL))],
-    ) + usize::from(game.get_u8(at::INDEX_OF_INTERACTING_TILE));
+    ) + usize::from(game.ground().number.to_le_bytes()[0]);
     let mut oy = add_i8(
         y.wrapping_sub(1).wrapping_sub(visible_z(game)),
         kShieldStuff_y[r2],
@@ -1523,7 +1522,7 @@ fn draw_normal_shadow(game: &mut Game<'_>, foot: bool, x: u8, r4: usize) {
     let oy = game
         .hero()
         .y
-        .wrapping_sub(game.get_u16(at::BACK_SCROLL_Y))
+        .wrapping_sub(game.camera().back_y)
         .wrapping_add(kOffsToShadowGivenDir_Y[dir] as i16 as u16);
     if oy >= 256 {
         return;
@@ -1595,15 +1594,15 @@ fn draw_body(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r2: usize, r4: usize
 }
 
 fn apply_visibility(game: &mut Game<'_>, hooks: &impl PlayerCelHooks, foot: bool, r4: usize) {
-    let x = game.hero().x.wrapping_sub(game.get_u16(at::BACK_SCROLL_X));
-    let y = game.hero().y.wrapping_sub(game.get_u16(at::BACK_SCROLL_Y));
+    let x = game.hero().x.wrapping_sub(game.camera().back_x);
+    let y = game.hero().y.wrapping_sub(game.camera().back_y);
     let doorway = game.get_u8(at::IS_STANDING_IN_DOORWAY) != 0
         && (!(4..252).contains(&x) || !(4..224).contains(&y));
     let mut hide_shadow = true;
     let mut blink_hide = false;
     if !doorway {
         hide_shadow = false;
-        if game.get_u8(at::SUBMODULE_INDEX) == 0 && game.hero().blinks_for != 0 {
+        if game.scene().step == 0 && game.hero().blinks_for != 0 {
             let n = game.hero().blinks_for - 1;
             game.hero_mut().blinks_for = n;
             blink_hide = n >= 4 && n & 1 == 0;
@@ -1709,7 +1708,7 @@ mod tests {
         game.hero_mut().tool_buttons = 0x80;
         game.hero_mut().sword_step = 2;
         game.hero_mut().x = 0x1f8;
-        game.set_u16(at::BACK_SCROLL_X, 0);
+        game.camera_mut().back_x = 0;
         game.set_u16(at::CEL_PRIORITY_VALUE, 0x2000);
         game.set_u16(at::LINK_PALETTE_BITS_OF_CEL, 0xe00);
         assert_eq!(
@@ -1740,7 +1739,7 @@ mod tests {
         game.hero_mut().sword_step = 2;
         game.hero_mut().facing = 0;
         game.hero_mut().x = 0x1f8;
-        game.set_u16(at::BACK_SCROLL_X, 0);
+        game.camera_mut().back_x = 0;
         game.set_u16(at::CEL_PRIORITY_VALUE, 0x2000);
         game.set_u16(at::LINK_PALETTE_BITS_OF_CEL, 0xe00);
         let mut expected = game.memory().to_image();
@@ -1768,7 +1767,7 @@ mod tests {
             let mut bytes = GameState::filled(0xa5);
             let mut game = Game::new(&mut bytes);
             game.set_u8(at::IS_STANDING_IN_DOORWAY, 0);
-            game.set_u8(at::SUBMODULE_INDEX, 0);
+            game.scene_mut().step = 0;
             game.hero_mut().blinks_for = 7;
             game.hero_mut().hidden = 0;
             game.hero_mut().wears_cape = 0;
@@ -1872,8 +1871,8 @@ mod tests {
     fn stationary_stair_submodule_preserves_c_comma_expression_side_effect() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::SUBMODULE_INDEX, 14);
-        game.set_u8(at::MAIN_MODULE_INDEX, 1);
+        game.scene_mut().step = 14;
+        game.scene_mut().module = 1;
         game.hero_mut().speed_x = 0;
         assert_eq!(select_pose(&mut game, &Hooks), (10, 0));
     }

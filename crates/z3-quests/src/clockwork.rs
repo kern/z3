@@ -5,7 +5,6 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use z3_engine::artwork::Image;
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::integration::IntegratedGame;
@@ -208,7 +207,7 @@ impl QuestScenes for Scenes {
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, _kind: u8) {
         let (x, y) = game.memory().character_place(slot);
-        let image = &GEAR_PICTURES[usize::from(game.get_u8(at::FRAME_COUNTER) / 10 % 2)];
+        let image = &GEAR_PICTURES[usize::from(game.scene().frame / 10 % 2)];
         stage::stand(game.bytes_mut(), image, (x + 8, y + 16));
         if stage::is_taken(host, game, slot) {
             let state = game.bytes_mut();

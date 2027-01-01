@@ -342,8 +342,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if self.game.sprite(k).ai_state() < 2 {
             steams(self, k);
-            if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
-                self.game.set_u8(at::SOUND_EFFECT_1, 2);
+            if self.game.scene().frame & 7 == 0 {
+                self.game.sounds_mut().effect_a = 2;
             }
         }
         if self.return_if_recoiling(k) {
@@ -356,7 +356,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game
                 .set_sprite_graphics(k, (self.game.sprite(k).graphics() + 1) & 3);
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+        if self.game.scene().frame & 3 == 0 {
             let (x, y) = self.aim(k, 31);
             self.game
                 .set_sprite_scratch_a(k, Self::convert_velocity_to_angle(x, y));
@@ -556,7 +556,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_ai_state(k, 3);
                     self.game.set_sprite_graphics(k, 0);
                 } else {
-                    if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 31 == 0 {
+                    if ((k as u8) ^ self.game.scene().frame) & 31 == 0 {
                         let d = self.direction_to_face_link(k);
                         self.game.set_sprite_scratch_d(k, d);
                     }
@@ -608,7 +608,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_scratch_f(k, 0);
                 self.game
                     .set_sprite_flags3(k, self.game.sprite(k).flags3() | 64);
-                if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+                if self.game.scene().frame & 1 == 0 {
                     let a = self.game.sprite(k).scratch_a().wrapping_sub(1);
                     self.game.set_sprite_scratch_a(k, a);
                     if a == 0 {
@@ -621,14 +621,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                             self.game.set_sprite_ai_state(k, 2);
                             self.game.set_sprite_main_delay(k, 64);
                             self.game.set_sprite_ignore_projectile(k, 0);
-                            self.game.set_u8(at::SOUND_EFFECT_1, 0x35);
+                            self.game.sounds_mut().effect_a = 0x35;
                             return;
                         }
                     }
                 }
                 self.game.set_sprite_graphics(
                     k,
-                    if self.game.get_u8(at::FRAME_COUNTER) & 0x30 != 0 {
+                    if self.game.scene().frame & 0x30 != 0 {
                         4
                     } else {
                         5
@@ -703,7 +703,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     return;
                 }
                 let returning = self.game.sprite(k).ai_state() == 2;
-                if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 1 == 0 {
+                if ((k as u8) ^ self.game.scene().frame) & 1 == 0 {
                     let (x, y) = if returning {
                         (
                             u16::from_le_bytes([
@@ -798,7 +798,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .subtype2()
                 .wrapping_add(if low_health { 2 } else { 1 }),
         );
-        let frame = self.game.get_u8(at::FRAME_COUNTER);
+        let frame = self.game.scene().frame;
         if frame & if low_health { 3 } else { 7 } == 0 {
             self.sfx3(k, 0x31);
         }
@@ -818,14 +818,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.hero_mut().knocked_back_for = 24;
             self.game.set_sprite_aux1_delay(k, 48);
             let pan = self.sound_pan(k);
-            self.game.set_u8(
-                at::SOUND_EFFECT_2,
-                pan | if self.misc_bug_fixes_enabled() {
+            self.game.sounds_mut().effect_b = pan
+                | if self.misc_bug_fixes_enabled() {
                     0x32
                 } else {
                     0
-                },
-            );
+                };
         }
         let direction = usize::from(self.game.sprite(k).scratch_d());
         let velocity_index = direction + usize::from(low_health) * 16;
@@ -1058,7 +1056,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_flags3(k, 0);
                 self.move_xy(k);
                 self.check_damage_from_link(k);
-                if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+                if self.game.scene().frame & 7 == 0 {
                     swims(self, k);
                 }
             }
@@ -1082,12 +1080,12 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         ];
         let angle = ring::phase(self.game).wrapping_add(u16::from(ring::speed(self.game)));
         ring::set_phase(self.game, angle);
-        if self.game.get_u8(at::FRAME_COUNTER) & 3 == 0 {
+        if self.game.scene().frame & 3 == 0 {
             let a = self.game.sprite(k).scratch_a().wrapping_add(1);
             self.game
                 .set_sprite_scratch_a(k, if a == 13 { 0 } else { a });
         }
-        if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0 {
+        if self.game.scene().frame & 7 == 0 {
             let b = self.game.sprite(k).scratch_b().wrapping_add(1);
             self.game
                 .set_sprite_scratch_b(k, if b == 13 { 0 } else { b });
@@ -1151,7 +1149,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             return;
         }
         self.check_damage_from_link(k);
-        if ((k as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0 {
+        if ((k as u8) ^ self.game.scene().frame) & 3 == 0 {
             let (xv, yv) = self.aim_at_signed(k, x, y, 4);
             self.game
                 .set_sprite_signed_field(k, SpriteField::VelocityY, yv);
@@ -1259,7 +1257,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_flags3(slot, self.game.sprite(slot).flags3() & !0x40);
             } else {
                 if delay == 64 {
-                    self.game.set_u8(at::SOUND_EFFECT_1, 0x35);
+                    self.game.sounds_mut().effect_a = 0x35;
                 } else if delay < 64 {
                     let direction = usize::from(((delay >> 1) ^ slot as u8) & 1);
                     self.game.set_sprite_signed_field(
@@ -1310,16 +1308,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn last_knight(&mut self, slot: usize) {
         self.game.set_sprite_cel_flags(slot, 7);
         let shake = self.game.sprite(slot).aux4_delay();
-        self.game.set_u16(
-            at::BG1_Y_OFFSET,
-            if shake == 0 {
-                0
-            } else if shake & 1 != 0 {
-                u16::MAX
-            } else {
-                1
-            },
-        );
+        self.game.camera_mut().shake_y = if shake == 0 {
+            0
+        } else if shake & 1 != 0 {
+            u16::MAX
+        } else {
+            1
+        };
         match self.game.sprite(slot).scratch_g() {
             0 => {
                 self.check_damage_to_and_from_link(slot);
@@ -1406,7 +1401,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             1 => {
                 if self.game.sprite(slot).main_delay() == 0 {
                     breaks_out(self, slot);
-                    self.game.set_u8(at::SOUND_EFFECT_AMBIENT, 0x13);
+                    self.game.sounds_mut().ambient = 0x13;
                     let random_b = usize::from(self.random() & 7);
                     let random_c = usize::from(self.random() & 7);
                     self.game.set_sprite_scratch_b(slot, RANDOM_B[random_b]);
@@ -1430,7 +1425,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                             self.game.sprite(slot).animation_clock().wrapping_add(1),
                         );
                     }
-                } else if self.game.get_u8(at::FRAME_COUNTER) & 1 == 0 {
+                } else if self.game.scene().frame & 1 == 0 {
                     let phase = usize::from(self.game.sprite(slot).scratch_g() & 1);
                     let velocity = self
                         .game

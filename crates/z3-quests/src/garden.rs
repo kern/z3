@@ -345,7 +345,7 @@ impl QuestScenes for Scenes {
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
         let (x, y) = game.memory().character_place(slot);
         let pictures = &*PICTURES;
-        let moment = usize::from(game.get_u8(at::FRAME_COUNTER) / 12 % 2);
+        let moment = usize::from(game.scene().frame / 12 % 2);
         let feet = (x + 8, y + 16);
         match kind {
             SLIME | RED_SLIME => {

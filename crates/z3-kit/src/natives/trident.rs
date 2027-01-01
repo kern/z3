@@ -211,7 +211,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// A sound every 16 turns.
     pub fn swishes(&mut self, k: usize) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 15 == 0 {
+        if self.game.scene().frame & 15 == 0 {
             self.sfx3(k, 6);
         }
     }
@@ -290,7 +290,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_graphics(k, [6, 14][self.game.sprite(k).scratch_d() as usize]);
             }
             16 => {
-                self.game.set_u16(at::BG1_Y_OFFSET, 0);
+                self.game.camera_mut().shake_y = 0;
                 if delay != 0 {
                     if delay == 1 {
                         does(self, k, King::Shakes(false));
@@ -304,14 +304,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                             does(self, k, King::Threatens);
                         }
                     } else {
-                        self.game.set_u16(
-                            at::BG1_Y_OFFSET,
-                            if delay.wrapping_sub(1) & 1 != 0 {
-                                u16::MAX
-                            } else {
-                                1
-                            },
-                        );
+                        self.game.camera_mut().shake_y = if delay.wrapping_sub(1) & 1 != 0 {
+                            u16::MAX
+                        } else {
+                            1
+                        };
                         self.game.hero_mut().is_held = 1;
                     }
                 } else {
@@ -551,15 +548,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     let (xv, yv) = self.aim_at(k, (x, y), 32);
                     self.approach_target_speed(k, xv, yv);
                     self.move_xy(k);
-                    if self.game.sprite(k).main_delay() == 0
-                        || self.game.get_u8(at::FRAME_COUNTER) & 1 != 0
-                    {
+                    if self.game.sprite(k).main_delay() == 0 || self.game.scene().frame & 1 != 0 {
                         self.game.set_sprite_graphics(k, 255);
                         return;
                     }
                     self.game
                         .set_sprite_graphics(k, [2, 10][self.game.sprite(k).scratch_d() as usize]);
-                    if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0
+                    if self.game.scene().frame & 7 == 0
                         && let Some(j) = self.spawn(k, cast.king)
                     {
                         self.game.set_sprite_ignore_projectile(j, 24);

@@ -291,8 +291,8 @@ fn draw_large(
         let area = area_tile(&state, &painter.blocks, x, y);
         // While Turtle Rock opens, the area has the new entrance already, but
         // the original fades it in on the other layer first.
-        let fading = state.get_u16(at::OVERWORLD_SCREEN_INDEX) == 0x47
-            && matches!(state.get_u8(at::SUBSUBMODULE_INDEX), 6 | 7)
+        let fading = state.area().number == 0x47
+            && matches!(state.scene().substep, 6 | 7)
             && (0xef0..0xf30).contains(&x)
             && (0x130..0x170).contains(&y);
         area != stored && !fading
@@ -441,7 +441,7 @@ fn draw(job: Drawing, assets: &RuntimeAssets<'_>, brushes: &mut Brushes) {
     } = job;
     let width = 256 + margins.left + margins.right;
     let scale = ppu.current_render_scale(flags);
-    let split = state.get_u8(at::SPLIT_LINE_FLAG);
+    let split = state.display().split_line_flag;
     ppu.render_buffer = std::mem::take(&mut brushes.dots);
     draw_ppu_frame(
         &mut Game::new(&mut state),
@@ -459,7 +459,7 @@ fn draw(job: Drawing, assets: &RuntimeAssets<'_>, brushes: &mut Brushes) {
     brushes.dots = std::mem::take(&mut ppu.render_buffer);
     if let Some((mut painter, canvas)) = player {
         // Drawing takes back a mark that the other one needs as well.
-        state.set_u8(at::SPLIT_LINE_FLAG, split);
+        state.display_mut().split_line_flag = split;
         let larger = large.then(|| draw_large((&painter, &canvas, &state), assets));
         let picture = painter.draw(&canvas, &mut Game::new(&mut state));
         let ours = &mut brushes.ours;

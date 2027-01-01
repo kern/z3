@@ -1414,7 +1414,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .sprite_spawn_poof_garnish(k);
     }
     fn draw_distress(&mut self, game: &mut Game<'_>, k: usize) {
-        let frame = game.get_u8(at::FRAME_COUNTER);
+        let frame = game.scene().frame;
         let mut info = PrepCelCoordsRet::default();
         let mut sprite = Sprite::new(game.bytes_mut(), self);
         // PinkBall_Distress in C reuses cur_sprite_x/y from the earlier
@@ -2760,10 +2760,10 @@ mod tests {
             let mut bytes = crate::new_memory();
             let mut game = Game::new(&mut bytes);
             game.set_u8(at::RANDOM_STATE, 0xfe);
-            game.set_u8(at::FRAME_COUNTER, 3);
+            game.scene_mut().frame = 3;
             assert_eq!(SpriteHooks::random_u8(services, &mut game), 0);
             assert_eq!(game.get_u8(at::RANDOM_STATE), 0);
-            game.set_u8(at::FRAME_COUNTER, 0);
+            game.scene_mut().frame = 0;
             assert_eq!(SpriteHooks::random_u8(services, &mut game), 0xb8);
             assert_eq!(game.get_u8(at::RANDOM_STATE), 0xb8);
         });

@@ -72,7 +72,7 @@ pub fn main(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
 }
 
 pub fn execute_all(game: &mut Game<'_>, hooks: &mut impl OverlordHooks) {
-    if game.get_u8(at::SUBMODULE_INDEX) | game.get_u8(at::FLAG_UNK1) != 0 {
+    if game.scene().step | game.get_u8(at::FLAG_UNK1) != 0 {
         return;
     }
     for k in (0..8).rev() {
@@ -303,16 +303,18 @@ pub fn position_target(game: &mut Game<'_>, k: usize) {
 }
 
 pub fn check_if_active(game: &mut Game<'_>, k: usize) {
-    if game.get_u8(at::PLAYER_IS_INDOORS) != 0 {
+    if game.scene().indoors != 0 {
         return;
     }
-    let j = usize::from(game.get_u8(at::FRAME_COUNTER) & 1);
+    let j = usize::from(game.scene().frame & 1);
     let x = game
-        .get_u16(at::BACK_SCROLL_X)
+        .camera()
+        .back_x
         .wrapping_add(K_OVERLORD_IN_RANGE_OFFS[j] as u16)
         .wrapping_sub(get_x(game, k));
     let y = game
-        .get_u16(at::BACK_SCROLL_Y)
+        .camera()
+        .back_y
         .wrapping_add(K_OVERLORD_IN_RANGE_OFFS[j] as u16)
         .wrapping_sub(get_y(game, k));
     if usize::from(x >> 15) == j && usize::from(y >> 15) == j {
@@ -460,7 +462,7 @@ mod tests {
                 game.set_controller_kind(7, 1);
                 // The traversal pause gate is evaluated before the loop, not
                 // again for each subsequently live controller slot.
-                game.set_u8(at::SUBMODULE_INDEX, 1);
+                game.scene_mut().step = 1;
             }
             self.garnish.take()
         }
@@ -540,7 +542,7 @@ mod tests {
         game.set_controller_timer(1, 31);
         game.set_controller_x_low(1, 1);
         moving_floor(&mut game, &mut hooks, 1);
-        assert_eq!(game.get_u8(at::DUNG_FLOOR_MOVE_FLAGS), 6);
+        assert_eq!(game.room().floor_moves.to_le_bytes()[0], 6);
         assert_eq!(game.controller_timer(1), 133);
         assert_eq!(game.controller_scratch_a(1), 1);
     }
@@ -588,9 +590,9 @@ mod tests {
         let mut bytes = crate::memory_from_image(&std::array::from_fn(|i| (i * 17) as u8));
         let mut game = Game::new(&mut bytes);
         game.clear_controller_kinds_reverse();
-        game.set_u8(at::SUBMODULE_INDEX, 0);
+        game.scene_mut().step = 0;
         game.set_u8(at::FLAG_UNK1, 0);
-        game.set_u8(at::PLAYER_IS_INDOORS, 1);
+        game.scene_mut().indoors = 1;
         game.set_controller_kind(6, 10);
         game.set_controller_timer(6, 0);
         game.set_controller_scratch_a(6, 0);

@@ -27,9 +27,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let state = &player.state;
     println!(
         "module {:#x}/{:#x}, room {:#x}, hero at {:#x},{:#x}, {:?}",
-        state.get_u8(at::MAIN_MODULE_INDEX),
-        state.get_u8(at::SUBMODULE_INDEX),
-        state.get_u16(at::DUNGEON_ROOM_INDEX),
+        state.scene().module,
+        state.scene().step,
+        state.room().number,
         state.hero().x,
         state.hero().y,
         progress(state)

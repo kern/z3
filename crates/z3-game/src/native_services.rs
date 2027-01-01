@@ -116,17 +116,17 @@ impl AttractRuntime for NativeGameServices<'_> {
         for (word, &high) in screen.pictures_mut()[..0x4000].iter_mut().zip(map_graphics) {
             *word = u16::from_le_bytes([0xef, high]);
         }
-        game.set_u8(at::VISIBLE_LAYERS, 0x11);
-        game.set_u8(at::BLEND_LAYERS, 0);
-        game.set_u16(at::FRONT_SCROLL_X, 0x80);
-        game.set_u16(at::FRONT_SCROLL_Y, 0xc8);
+        game.display_mut().visible_layers = 0x11;
+        game.display_mut().blend_layers = 0;
+        game.camera_mut().front_x = 0x80;
+        game.camera_mut().front_y = 0xc8;
         game.set_u16(at::MAP_TILT_CENTER_Y, 0x1c9);
         game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
         game.set_u8(at::ATTRACT_SEQUENCE, 0);
         game.hero_mut().set_z_low(0);
         game.set_u8(at::ATTRACT_VAR10, 0);
         crate::integration::setup_world_map_tilt(game, screen);
-        game.set_u8(at::RASTER_EFFECTS, 0xc0);
+        game.display_mut().raster_effects = 0xc0;
         LoadGfx {
             memory: game.bytes_mut(),
             canvas: screen.pictures_mut(),
@@ -141,20 +141,11 @@ impl AttractRuntime for NativeGameServices<'_> {
             hooks: &mut NoGfxHooks,
         }
         .load_actual_gear_palettes();
-        game.set_u8(
-            at::COLORS_CHANGED,
-            game.get_u8(at::COLORS_CHANGED).wrapping_add(1),
-        );
-        game.set_u8(at::PENDING_PICTURE_JOB, 7);
-        game.set_u8(at::BRIGHTNESS, 0);
-        game.set_u8(
-            at::HOLD_SCREEN_UPDATES,
-            game.get_u8(at::HOLD_SCREEN_UPDATES).wrapping_add(1),
-        );
-        game.set_u8(
-            at::OVERWORLD_MAP_STATE,
-            game.get_u8(at::OVERWORLD_MAP_STATE).wrapping_add(1),
-        );
+        game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
+        game.display_mut().pending_picture_job = 7;
+        game.display_mut().brightness = 0;
+        game.display_mut().hold_updates = game.display().hold_updates.wrapping_add(1);
+        game.area_mut().load_step = game.area().load_step.wrapping_add(1);
     }
 
     fn load_common_sprites(&mut self, game: &mut Game<'_>) {
@@ -210,9 +201,9 @@ impl AttractRuntime for NativeGameServices<'_> {
 
     fn setup_conclusion_raster(&mut self, screen: &mut dyn Screen, game: &mut Game<'_>) {
         screen.set_line_effect(LineEffect::MapTilting);
-        game.set_u8(at::RASTER_EFFECTS, 0x80);
-        game.set_u8(at::LAYER_MODE, 9);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        game.display_mut().raster_effects = 0x80;
+        game.display_mut().layer_mode = 9;
+        game.display_mut().hold_updates = 0;
     }
 
     fn overworld_load_all_palettes(&mut self, game: &mut Game<'_>) {
@@ -247,7 +238,7 @@ impl AttractRuntime for NativeGameServices<'_> {
         });
         self.with_load_gfx(game, |gfx| gfx.decompress_animated_dungeon_tiles(0x5d));
         game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
-        game.set_u8(at::OVERWORLD_SCREEN_INDEX, 0);
+        at::put_low(0, &mut game.area_mut().number);
         game.set_u8(at::PALETTE_MAIN_INDOORS, 0);
         game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
         game.set_u16(at::SEQUENCE_COUNTER, 0);
@@ -255,10 +246,7 @@ impl AttractRuntime for NativeGameServices<'_> {
         game.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 2);
         game.set_u16(at::PALETTE_FILTER_COUNTDOWN, 31);
         game.set_u8(at::MOSAIC_TARGET_LEVEL, 0);
-        game.set_u8(
-            at::SUBMODULE_INDEX,
-            game.get_u8(at::SUBMODULE_INDEX).wrapping_add(1),
-        );
+        game.scene_mut().step = game.scene().step.wrapping_add(1);
     }
 
     fn handle_screen_flash(&mut self, game: &mut Game<'_>) {
@@ -266,18 +254,18 @@ impl AttractRuntime for NativeGameServices<'_> {
     }
 
     fn fade_music_and_reset_save_file_mirror(&mut self, game: &mut Game<'_>) {
-        game.set_u8(at::TURN_FINISHED, 0xff);
-        game.set_u8(at::VISIBLE_LAYERS, 0x15);
-        game.set_u8(at::BLEND_LAYERS, 0);
-        game.set_u8(at::PLAYER_IS_INDOORS, 0);
-        game.set_u8(at::MUSIC_CONTROL, 0xf1);
+        game.scene_mut().turn_finished = 0xff;
+        game.display_mut().visible_layers = 0x15;
+        game.display_mut().blend_layers = 0;
+        game.scene_mut().indoors = 0;
+        game.sounds_mut().song = 0xf1;
         self.with_load_gfx(game, |gfx| gfx.palette_bg_and_fixed_color_black());
         game.bytes_mut()
             .fill_field(at::LINK_Y_COORD.unbounded(), 0x70, 0);
         game.bytes_mut().clear_save_block();
-        game.set_u8(at::MAIN_MODULE_INDEX, 1);
+        game.scene_mut().module = 1;
         game.set_u8(at::DEATH_VAR4, 1);
-        game.set_u8(at::SUBMODULE_INDEX, 0);
+        game.scene_mut().step = 0;
     }
 
     fn sprite_prep_reset_properties(&mut self, game: &mut Game<'_>, k: usize) {
@@ -631,15 +619,15 @@ impl FileSelectRuntime for NativeGameServices<'_> {
         game.set_u16(at::MENU_STRIPE_FILL, 0x7f);
         game.set_u16(at::MENU_STRIPE_END, 0xffff);
         if self.enhanced_features0 & 0x1000 != 0 {
-            game.set_u8(at::MOSAIC_LEVEL, 0);
+            game.display_mut().mosaic_level = 0;
         }
         game.set_u8(at::HUD_VAR1, 0x80);
-        game.set_u8(at::MAIN_MODULE_INDEX, 5);
-        game.set_u8(at::SUBMODULE_INDEX, 0);
+        game.scene_mut().module = 5;
+        game.scene_mut().step = 0;
         game.set_u8(at::WHICH_ENTRANCE, 0);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        game.display_mut().hold_updates = 0;
         game.set_u8(at::DEATH_VAR5, 0);
-        game.set_u8(at::COLORS_CHANGED, 0);
+        game.display_mut().colors_changed = 0;
         game.set_u8(at::HUD_PALETTE, 0);
     }
     fn persist_save_file(&mut self, save_file: &[u8]) {

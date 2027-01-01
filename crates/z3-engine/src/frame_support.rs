@@ -100,9 +100,7 @@ pub const fn src_ptr(src: u16) -> usize {
 
 #[must_use]
 pub fn get_random_number(r: &mut Game<'_>) -> u8 {
-    let mut t = r
-        .get_u8(at::RANDOM_STATE)
-        .wrapping_add(r.get_u8(at::FRAME_COUNTER));
+    let mut t = r.get_u8(at::RANDOM_STATE).wrapping_add(r.scene().frame);
     t = if t & 1 != 0 { t >> 1 } else { (t >> 1) ^ 0xb8 };
     r.set_u8(at::RANDOM_STATE, t);
     t
@@ -110,7 +108,7 @@ pub fn get_random_number(r: &mut Game<'_>) -> u8 {
 
 #[must_use]
 pub fn calculate_sfx_pan(r: &Game<'_>, x: u16) -> u8 {
-    let x = x.wrapping_sub(r.get_u16(at::BACK_SCROLL_X).wrapping_add(80));
+    let x = x.wrapping_sub(r.camera().back_x.wrapping_add(80));
     let o = if x < 80 {
         0
     } else {
@@ -126,7 +124,7 @@ pub fn link_calculate_sfx_pan(r: &Game<'_>) -> u8 {
 
 #[must_use]
 pub fn calculate_sfx_pan_arbitrary(r: &Game<'_>, a: u8) -> u8 {
-    TORCH_PANS[usize::from(a.wrapping_sub(r.get_u16(at::BACK_SCROLL_X) as u8) >> 5 & 7)]
+    TORCH_PANS[usize::from(a.wrapping_sub(r.camera().back_x as u8) >> 5 & 7)]
 }
 
 fn play_sfx_set_pan(r: &mut Game<'_>, a: u8) -> u8 {
@@ -146,12 +144,12 @@ pub fn ancilla_sfx3_near(r: &mut Game<'_>, a: u8) {
 }
 
 pub fn main_show_text_message(r: &mut Game<'_>) {
-    if r.get_u8(at::MAIN_MODULE_INDEX) != 14 {
+    if r.scene().module != 14 {
         r.set_u8(at::MENU_BLINK, 0);
         r.set_u8(at::MESSAGING_MODULE, 0);
-        r.set_u8(at::SUBMODULE_INDEX, 2);
-        r.set_u8(at::SAVED_MODULE_FOR_MENU, r.get_u8(at::MAIN_MODULE_INDEX));
-        r.set_u8(at::MAIN_MODULE_INDEX, 14);
+        r.scene_mut().step = 2;
+        r.scene_mut().interrupted = r.scene().module;
+        r.scene_mut().module = 14;
     }
 }
 
@@ -228,7 +226,7 @@ pub fn refresh_prepare_sprites(r: &mut Game<'_>) {
     let bg_count = r.get_u16(at::BG_TILE_ANIMATION_COUNTDOWN).wrapping_sub(1);
     r.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, bg_count);
     if bg_count == 0 {
-        let overlay = r.get_u16(at::OVERLAY_INDEX) as u8;
+        let overlay = r.area().overlay as u8;
         r.set_u16(
             at::BG_TILE_ANIMATION_COUNTDOWN,
             if matches!(overlay, 0xb5 | 0xbc) {

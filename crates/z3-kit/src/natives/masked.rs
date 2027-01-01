@@ -67,7 +67,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         } else {
             1
         };
-        if self.game.get_u8(at::FRAME_COUNTER) & mask == 0 {
+        if self.game.scene().frame & mask == 0 {
             let j = self.game.sprite(k).scratch_d() & 1;
             let v = self
                 .game
@@ -119,7 +119,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             if (r ^ 1) == hd {
                 self.game.set_sprite_animation_clock(k, 2);
                 let p = self.sound_pan(k);
-                self.game.set_u8(at::SOUND_EFFECT_2, p | 0x26);
+                self.game.sounds_mut().effect_b = p | 0x26;
             }
         }
     }
@@ -127,13 +127,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Walks, faster without the mask.
     pub fn beast_walks(&mut self, k: usize) {
         let mut n = 1
-            + usize::from(self.game.get_u8(at::FRAME_COUNTER) & 3 == 0)
+            + usize::from(self.game.scene().frame & 3 == 0)
             + usize::from(self.game.sprite(k).scratch_c() >= 3);
         while n != 0 {
             let s = self.game.sprite(k).subtype2().wrapping_add(1);
             self.game.set_sprite_subtype2(k, s);
             if s & 15 == 0 {
-                self.game.set_u8(at::SOUND_EFFECT_1, 0x21);
+                self.game.sounds_mut().effect_a = 0x21;
             }
             n -= 1;
         }
@@ -142,7 +142,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Hurts whoever comes too close.
     pub fn beast_tramples(&mut self, k: usize) {
-        if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0
+        if self.game.scene().frame & 7 == 0
             && self
                 .game
                 .hero()
@@ -228,7 +228,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         self.game
             .set_sprite_health(k, self.game.sprite(k).health().wrapping_sub(1));
-        self.game.set_u8(at::SOUND_EFFECT_2, 0x21);
+        self.game.sounds_mut().effect_b = 0x21;
         let (x, y) = self.aim(k, 0x30);
         self.game.hero_mut().speed_y = y.cast_signed();
         self.game.hero_mut().speed_x = x.cast_signed();
@@ -326,7 +326,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.return_if_inactive(k) {
             return;
         }
-        if (self.game.get_u8(at::FRAME_COUNTER) & 7) | self.game.sprite(k).aux1_delay() == 0 {
+        if (self.game.scene().frame & 7) | self.game.sprite(k).aux1_delay() == 0 {
             self.game
                 .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() ^ 0x40);
         }

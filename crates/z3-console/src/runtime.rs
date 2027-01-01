@@ -273,7 +273,7 @@ impl NativeRuntime {
             .copy_field(at::RASTER_LINES_EARLY, HDMA_TABLE_LEN, at::RASTER_LINES);
         self.audio.restore_music_after_load(false);
         if let Some(path_prefix) = self.audio.msu_path_prefix.clone() {
-            let area = self.memory.get_u8(at::OVERWORLD_AREA_INDEX);
+            let area = self.memory.area().region.to_le_bytes()[0];
             let entrance = u16::from(self.memory.get_u8(at::WHICH_ENTRANCE));
             let _ = self.audio.restore_msu_from_memory_from_files(
                 &self.memory,
@@ -476,7 +476,7 @@ pub fn draw_ppu_frame(
         224
     };
     ppu.begin_drawing(pitch, height, render_flags);
-    dma.start_dma(game.get_u8(at::RASTER_EFFECTS), true);
+    dma.start_dma(game.display().raster_effects, true);
     let mut channels = [
         SimpleHdma::from_channel(&dma.channels[6]),
         SimpleHdma::from_channel(&dma.channels[7]),
@@ -506,14 +506,14 @@ pub fn draw_ppu_frame(
     }
 
     for line in 0..=height {
-        if line == 128 && game.get_u8(at::SPLIT_LINE_FLAG) != 0 {
+        if line == 128 && game.display().split_line_flag != 0 {
             let scroll = game.get_u16(at::SCENE_MARK_A);
             ppu.write(0x11, scroll as u8);
             ppu.write(0x11, (scroll >> 8) as u8);
             ppu.write(0x12, 0);
             ppu.write(0x12, 0);
-            if game.get_u8(at::SPLIT_LINE_FLAG) & 0x80 != 0 {
-                game.set_u8(at::SPLIT_LINE_FLAG, 0);
+            if game.display().split_line_flag & 0x80 != 0 {
+                game.display_mut().split_line_flag = 0;
                 dummy_nmitimen_write(0x81);
             }
         }
@@ -697,13 +697,13 @@ mod tests {
         assert_eq!(Schedule::next(&mut game), schedule(false, true));
         game.set_u8(at::BUGS_FIXED, 1);
         game.set_u8(at::CRYSTAL_ROTATE_COUNTER, 250);
-        game.set_u8(at::SPLIT_LINE, 10);
+        game.display_mut().split_line = 10;
         let both = Schedule::next(&mut game);
         assert_eq!(both, schedule(true, true));
         let mut hooks = Hooks::default();
         run_steps(&mut game, &mut hooks, 0x1234, both);
         assert_eq!(hooks.0, ["init", "poly", "game", "sprites", "nmi"]);
-        assert_eq!(game.get_u8(at::FRAME_COUNTER), 1);
+        assert_eq!(game.scene().frame, 1);
         assert_eq!(game.get_u8(at::CEL_BUF + 1), 0xf0);
     }
 
@@ -726,7 +726,7 @@ mod tests {
             patch.patch(&mut game, at::Field::original(0x200), 9);
         }
         assert_eq!(game.bytes_at(at::LINK_TRANSFER_GRAPHICS_INDEX, 2), &[7, 8]);
-        assert_eq!(game.get_u8(at::OVERWORLD_MAP_STATE), 9);
+        assert_eq!(game.area().load_step, 9);
         assert_eq!(recorder.log(), [0xc4, 1, 0, 7, 8, 0xc0, 2, 0, 9]);
     }
 
@@ -800,7 +800,7 @@ mod tests {
     fn ppu_frame_runs_irq_split_and_native_height() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::SPLIT_LINE_FLAG, 0x80);
+        game.display_mut().split_line_flag = 0x80;
         game.set_u16(at::SCENE_MARK_A, 0x1234);
         let mut dma = Dma::new();
         let mut ppu = Ppu::new();
@@ -809,7 +809,7 @@ mod tests {
             nmitimen.push(value)
         });
         assert_eq!(ppu.pixels().len(), 256 * 4 * 224);
-        assert_eq!(game.get_u8(at::SPLIT_LINE_FLAG), 0);
+        assert_eq!(game.display().split_line_flag, 0);
         assert_eq!(nmitimen, [0x81]);
     }
 

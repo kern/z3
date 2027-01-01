@@ -125,29 +125,27 @@ const MISC_BUG_FIXES: u32 = 4096;
 
 /// Starts, changes and stops what is heard, as the game asked this turn.
 pub fn publish_sound(game: &mut Game<'_>, sound: &mut dyn SoundPlayer) {
-    let song = game.get_u8(at::MUSIC_CONTROL);
-    let current = game.get_u8(
-        if game.get_u32(at::ENHANCED_FEATURES) & MISC_BUG_FIXES != 0 {
-            at::MUSIC_UNK1
-        } else {
-            at::LAST_MUSIC_CONTROL
-        },
-    );
+    let song = game.sounds().song;
+    let current = if game.get_u32(at::ENHANCED_FEATURES) & MISC_BUG_FIXES != 0 {
+        game.sounds().playing
+    } else {
+        game.sounds().last_sent
+    };
     if song != 0 && !sound.keeps_song(song, current) {
-        game.set_u8(at::LAST_MUSIC_CONTROL, song);
+        game.sounds_mut().last_sent = song;
         sound.play_song(game, song);
         if song < 0xf2 {
-            game.set_u8(at::MUSIC_UNK1, song);
+            game.sounds_mut().playing = song;
         }
-        game.set_u8(at::MUSIC_CONTROL, 0);
+        game.sounds_mut().song = 0;
     }
     let ambient = SoundPort::Ambient.pending(game);
     if ambient == 0 {
-        if sound.ambient_heard() == game.get_u8(at::SOUND_EFFECT_AMBIENT_LAST) {
+        if sound.ambient_heard() == game.sounds().last_ambient {
             sound.play(SoundPort::Ambient, 0);
         }
     } else {
-        game.set_u8(at::SOUND_EFFECT_AMBIENT_LAST, ambient);
+        game.sounds_mut().last_ambient = ambient;
         sound.play(SoundPort::Ambient, ambient);
         SoundPort::Ambient.clear(game);
     }
@@ -165,8 +163,8 @@ pub fn finish_turn(
     buttons: u16,
 ) -> Result<(), PublishError> {
     publish_sound(game, sound);
-    if game.get_u8(at::TURN_FINISHED) == 0 {
-        game.set_u8(at::TURN_FINISHED, 1);
+    if game.scene().turn_finished == 0 {
+        game.scene_mut().turn_finished = 1;
         do_updates(game, screen, assets)?;
         read_buttons(game, buttons);
     }
@@ -187,14 +185,14 @@ pub fn read_buttons(game: &mut Game<'_>, input: u16) {
     let reversed = input.reverse_bits();
     let low = reversed as u8;
     let high = (reversed >> 8) as u8;
-    let old_low = game.get_u8(at::BUTTONS_BEFORE_2);
-    let old_high = game.get_u8(at::BUTTONS_BEFORE);
-    game.set_u8(at::BUTTONS_HELD_2, low);
-    game.set_u8(at::BUTTONS_PRESSED_2, (low ^ old_low) & low);
-    game.set_u8(at::BUTTONS_BEFORE_2, low);
-    game.set_u8(at::BUTTONS_HELD, high);
-    game.set_u8(at::BUTTONS_PRESSED, (high ^ old_high) & high);
-    game.set_u8(at::BUTTONS_BEFORE, high);
+    let old_low = game.buttons().before_more;
+    let old_high = game.buttons().before;
+    game.buttons_mut().held_more = low;
+    game.buttons_mut().pressed_more = (low ^ old_low) & low;
+    game.buttons_mut().before_more = low;
+    game.buttons_mut().held = high;
+    game.buttons_mut().pressed = (high ^ old_high) & high;
+    game.buttons_mut().before = high;
 }
 
 pub fn do_updates(
@@ -202,7 +200,7 @@ pub fn do_updates(
     screen: &mut dyn Screen,
     assets: &ScreenAssets<'_>,
 ) -> Result<(), PublishError> {
-    if game.get_u8(at::HOLD_SCREEN_UPDATES) == 0 {
+    if game.display().hold_updates == 0 {
         for (dst, address, len) in [
             (0x4100, at::TRANSFER_SOURCE_ADDR_0, 0x40),
             (0x4120, at::TRANSFER_SOURCE_ADDR_1, 0x40),
@@ -253,15 +251,15 @@ pub fn do_updates(
         let dst = usize::from(game.get_u16(at::ANIMATED_TILE_TARGET));
         write_bytes(screen, dst, game.bytes_at(source, 0x400))?;
     }
-    if game.get_u8(at::HUD_CHANGED) != 0 {
+    if game.display().hud_changed != 0 {
         let dst = usize::from(game.get_u16(at::HUD_TILES_TARGET));
         write_bytes(screen, dst, game.bytes_at(at::HUD_TILE_INDICES_BUFFER, 330))?;
     }
-    if game.get_u8(at::COLORS_CHANGED) != 0 {
+    if game.display().colors_changed != 0 {
         screen.set_colors(&read_words(game, at::MAIN_PALETTE_BUFFER));
     }
-    game.set_u8(at::HUD_CHANGED, 0);
-    game.set_u8(at::COLORS_CHANGED, 0);
+    game.display_mut().hud_changed = 0;
+    game.display_mut().colors_changed = 0;
     let groups = game.memory().other_groups().iter();
     let others = groups.map(|group| group.picture_words()).collect();
     let first = read_words(game, at::CEL_BUF);
@@ -269,7 +267,7 @@ pub fn do_updates(
     if game.memory().reach().is_some() {
         screen.place_cels(game.memory().cel_spots(&first));
     }
-    let bg = game.get_u8(at::PENDING_MAP_STRIPES);
+    let bg = game.display().pending_map_stripes;
     if bg != 0 {
         let source = match bg {
             1 => game.memory().bytes_from(at::TILE_EDITS),
@@ -284,17 +282,17 @@ pub fn do_updates(
                 "map stream {bg}: length={:04x} first={:02x?} room={:04x} mapstate={:02x}",
                 game.get_u16(at::TILE_EDITS_LENGTH),
                 &source[..source.len().min(8)],
-                game.get_u16(at::DUNGEON_ROOM_INDEX),
-                game.get_u8(at::OVERWORLD_MAP_STATE)
+                game.room().number,
+                game.area().load_step
             );
             return Err(error);
         }
         if bg == 1 {
             game.set_u16(at::TILE_EDITS_LENGTH, 0);
         }
-        game.set_u8(at::PENDING_MAP_STRIPES, 0);
+        game.display_mut().pending_map_stripes = 0;
     }
-    let tile_dst = game.get_u8(at::PENDING_MAP_TARGET);
+    let tile_dst = game.display().pending_map_target;
     if tile_dst != 0 {
         let source = at::TILE_STAGING + usize::from(game.get_u16(at::PENDING_MAP_SOURCE));
         write_bytes(
@@ -302,15 +300,15 @@ pub fn do_updates(
             usize::from(tile_dst) * 256,
             game.bytes_at(source, 0x200),
         )?;
-        game.set_u8(at::PENDING_MAP_TARGET, 0);
+        game.display_mut().pending_map_target = 0;
     }
-    if game.get_u8(at::PENDING_TILE_EDITS) != 0 {
+    if game.display().pending_tile_edits != 0 {
         copy_packets(game, screen)?;
-        game.set_u8(at::PENDING_TILE_EDITS, 0);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+        game.display_mut().pending_tile_edits = 0;
+        game.display_mut().hold_updates = 0;
     }
-    let index = game.get_u8(at::PENDING_PICTURE_JOB);
-    game.set_u8(at::PENDING_PICTURE_JOB, 0);
+    let index = game.display().pending_picture_job;
+    game.display_mut().pending_picture_job = 0;
     dispatch_update(index, game, screen, assets)
 }
 
@@ -334,7 +332,7 @@ pub fn dispatch_update(
         1 => upload_tilemap(game, screen),
         2 => {
             copy_buffer(game, screen, 0x7c00, at::TILE_STAGING, 0x7e0)?;
-            game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+            game.display_mut().hold_updates = 0;
             Ok(())
         }
         3 => update_ow_scroll(game, screen),
@@ -407,7 +405,7 @@ fn copy_and_enable(
     len: usize,
 ) -> Result<(), PublishError> {
     copy_buffer(game, screen, dst, src, len)?;
-    game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+    game.display_mut().hold_updates = 0;
     Ok(())
 }
 
@@ -424,7 +422,7 @@ fn upload_tilemap(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), Pu
         0x800,
     )?;
     game.set_u16(at::TILE_EDITS_LENGTH, 0);
-    game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+    game.display_mut().hold_updates = 0;
     Ok(())
 }
 
@@ -434,7 +432,7 @@ fn update_ow_scroll(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), 
     while let Some(upload) = stream.next_transfer() {
         upload.apply(screen.pictures_mut())?;
     }
-    game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+    game.display_mut().hold_updates = 0;
     Ok(())
 }
 
@@ -463,7 +461,7 @@ fn arbitrary(
             break;
         }
     }
-    game.set_u8(at::HOLD_SCREEN_UPDATES, 0);
+    game.display_mut().hold_updates = 0;
     Ok(())
 }
 
@@ -528,26 +526,14 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         read_buttons(&mut game, 0x8001);
+        assert_eq!((game.buttons().held, game.buttons().held_more), (0x80, 1));
         assert_eq!(
-            (
-                game.get_u8(at::BUTTONS_HELD),
-                game.get_u8(at::BUTTONS_HELD_2)
-            ),
-            (0x80, 1)
-        );
-        assert_eq!(
-            (
-                game.get_u8(at::BUTTONS_PRESSED),
-                game.get_u8(at::BUTTONS_PRESSED_2)
-            ),
+            (game.buttons().pressed, game.buttons().pressed_more),
             (0x80, 1)
         );
         read_buttons(&mut game, 0x8001);
         assert_eq!(
-            (
-                game.get_u8(at::BUTTONS_PRESSED),
-                game.get_u8(at::BUTTONS_PRESSED_2)
-            ),
+            (game.buttons().pressed, game.buttons().pressed_more),
             (0, 0)
         );
     }
@@ -558,12 +544,12 @@ mod tests {
             bytes.legacy_write(0x10000 + i, i as u8);
         }
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
+        game.display_mut().hold_updates = 1;
         let mut screen = Canvas::default();
         dispatch_update(14, &mut game, &mut screen, &assets()).unwrap();
         assert_eq!(screen.pictures[0x2000], 0x0100);
         assert_eq!(screen.pictures[0x27ff], 0xfffe);
-        assert_eq!(game.get_u8(at::HOLD_SCREEN_UPDATES), 0);
+        assert_eq!(game.display().hold_updates, 0);
     }
     #[test]
     fn packet_plain_and_vertical_copies() {
@@ -613,13 +599,13 @@ mod tests {
     fn background_source_four_reads_the_wram_stripe_stream() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::HOLD_SCREEN_UPDATES, 1);
-        game.set_u8(at::PENDING_MAP_STRIPES, 4);
+        game.display_mut().hold_updates = 1;
+        game.display_mut().pending_map_stripes = 4;
         game.bytes_at_mut(at::HUD_TILES_TARGET + 0x2, 7)
             .copy_from_slice(&[0x01, 0x20, 0x00, 0x01, 0x34, 0x12, 0x80]);
         let mut screen = Canvas::default();
         do_updates(&mut game, &mut screen, &assets()).unwrap();
         assert_eq!(screen.pictures[0x120], 0x1234);
-        assert_eq!(game.get_u8(at::PENDING_MAP_STRIPES), 0);
+        assert_eq!(game.display().pending_map_stripes, 0);
     }
 }

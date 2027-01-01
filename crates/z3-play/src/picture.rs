@@ -128,7 +128,7 @@ impl Painter {
         self.picture.dots.resize(width * height, [0; 3]);
         self.state.scroll = canvas.view.scroll;
         let off = canvas.view.brightness & 0x80 != 0;
-        let outdoors = game.get_u8(at::MAIN_MODULE_INDEX) == 9 && !self.blocks.is_empty();
+        let outdoors = game.scene().module == 9 && !self.blocks.is_empty();
         let ground = GroundView::new(game, &wanted);
         let mut artwork = game.memory().artwork().to_vec();
         artwork.sort_by_key(|picture| picture.depth.order());
@@ -163,11 +163,11 @@ impl Painter {
 fn split_text(game: &mut Game<'_>, line: usize, state: &mut LineState) {
     const SPLIT: usize = 127;
     const ONCE: u8 = 0x80;
-    let split = game.get_u8(at::SPLIT_LINE_FLAG);
+    let split = game.display().split_line_flag;
     if line == SPLIT && split != 0 {
         state.scroll[TEXT] = (game.get_u16(at::SCENE_MARK_A), 0);
         if split & ONCE != 0 {
-            game.set_u8(at::SPLIT_LINE_FLAG, 0);
+            game.display_mut().split_line_flag = 0;
         }
     }
 }
@@ -248,7 +248,7 @@ impl GroundView {
                 .map(|place| state.land_look(place))
                 .collect::<Option<_>>()?,
             origin: state.wide_place(0, 0),
-            turn: usize::from(game.get_u8(at::FRAME_COUNTER)),
+            turn: usize::from(game.scene().frame),
         })
     }
 

@@ -8,7 +8,6 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use crate::fields as at;
 use crate::game::Game;
 use crate::game_state::GameState;
 use crate::land::{TILE_SIZE, TilePlace, WidePlace};
@@ -121,7 +120,7 @@ impl Game<'_> {
         let Some(facing) = Facing::of(way) else {
             return;
         };
-        let pose = gait.pose(facing, self.get_u8(at::FRAME_COUNTER));
+        let pose = gait.pose(facing, self.scene().frame);
         self.set_sprite_graphics(slot, pose);
         self.set_sprite_scratch_d(slot, facing as u8);
     }

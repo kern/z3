@@ -37,7 +37,7 @@ impl Schedule {
                 solids,
             };
         }
-        let step = game.get_u8(at::SPLIT_LINE);
+        let step = game.display().split_line;
         let (time, over) = game
             .get_u8(at::CRYSTAL_ROTATE_COUNTER)
             .overflowing_add(step);
@@ -72,8 +72,8 @@ pub fn run_steps(
         steps.turn_solids(game);
     }
     if schedule.game {
-        let turns = game.get_u8(at::FRAME_COUNTER).wrapping_add(1);
-        game.set_u8(at::FRAME_COUNTER, turns);
+        let turns = game.scene().frame.wrapping_add(1);
+        game.scene_mut().frame = turns;
         cel::clear_sprite_list(game);
         game.bytes_mut().artwork.clear();
         game.bytes_mut().cues.clear();
@@ -83,7 +83,7 @@ pub fn run_steps(
         game.bytes_mut().follow_other_delays();
         game.bytes_mut().run_clocks();
         steps.prepare_characters(game);
-        game.set_u8(at::TURN_FINISHED, 0);
+        game.scene_mut().turn_finished = 0;
     }
     steps.finish(game, buttons);
 }
@@ -113,9 +113,9 @@ pub fn start_up(game: &mut Game<'_>, save_file: &mut [u8; SAVE_FILE_SIZE]) {
             save_file[mark..mark + 2].fill(0);
         }
     }
-    game.set_u8(at::BRIGHTNESS, 0x80);
-    let colors = game.get_u8(at::COLORS_CHANGED).wrapping_add(1);
-    game.set_u8(at::COLORS_CHANGED, colors);
+    game.display_mut().brightness = 0x80;
+    let colors = game.display().colors_changed.wrapping_add(1);
+    game.display_mut().colors_changed = colors;
 }
 
 /// What shows and plays a game.

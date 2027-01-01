@@ -51,7 +51,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
             settings_addr + (index + 3) * 2,
             self.memory.get_u16(at::DARKENING_OR_LIGHTENING_SCREEN),
         );
-        self.increment8(at::COLORS_CHANGED);
+        at::count(&mut self.memory.display_mut().colors_changed);
     }
 
     fn palette_filter_blinding_white_triforce(&mut self) {
@@ -80,7 +80,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
                 };
                 self.set_palette(at::MAIN_PALETTE_BUFFER, i, value & 0xffe0 | next);
             }
-            self.increment8(at::COLORS_CHANGED);
+            at::count(&mut self.memory.display_mut().colors_changed);
             let count = self.memory.get_u8(at::WARP_FADE_STEP_A).wrapping_add(1);
             self.memory.set_u8(at::WARP_FADE_STEP_A, count);
             if count >= 12 {
@@ -117,7 +117,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
                 };
                 self.set_palette(at::MAIN_PALETTE_BUFFER, i, value & !0x7c00 | next);
             }
-            self.increment8(at::COLORS_CHANGED);
+            at::count(&mut self.memory.display_mut().colors_changed);
             let count = self.memory.get_u8(at::WARP_FADE_STEP_B).wrapping_add(1);
             self.memory.set_u8(at::WARP_FADE_STEP_B, count);
             if count >= 12 {
@@ -134,14 +134,14 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
     }
 
     fn palette_filter_crystal(&mut self) {
-        self.memory.set_u8(at::BLEND_LAYERS, 1);
+        self.memory.display_mut().blend_layers = 1;
         self.palette_filter_wish_ponds_inner();
     }
 
     fn kholdstare_shell_palette_filtering(&mut self) {
         let features = self.memory.get_u32(at::ENHANCED_FEATURES);
         let start = if features & 4096 != 0 { 0x50 } else { 0x40 };
-        if self.memory.get_u8(at::SUBSUBMODULE_INDEX) == 0 {
+        if self.memory.scene().substep == 0 {
             for i in start..start + 8 {
                 self.set_palette(
                     at::MAIN_PALETTE_BUFFER,
@@ -151,15 +151,15 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
             }
             self.memory.set_u16(at::PALETTE_FILTER_COUNTDOWN, 0);
             self.memory.set_u16(at::DARKENING_OR_LIGHTENING_SCREEN, 0);
-            self.increment8(at::COLORS_CHANGED);
-            self.memory.set_u8(at::SUBSUBMODULE_INDEX, 1);
+            at::count(&mut self.memory.display_mut().colors_changed);
+            self.memory.scene_mut().substep = 1;
             return;
         }
         for _ in 0..2 {
             self.palette_filter_range(start, start + 8);
             self.palette_filter_incr_countdown();
             if self.memory.get_u16(at::PALETTE_FILTER_COUNTDOWN) == 0 {
-                self.memory.set_u8(at::BLEND_LAYERS, 0);
+                self.memory.display_mut().blend_layers = 0;
                 break;
             }
         }

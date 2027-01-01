@@ -6,7 +6,7 @@
 //! so a quest only writes the ones it needs.
 
 use crate::characters::DeathStart;
-use crate::fields::{self as at, Field};
+use crate::fields::Field;
 use crate::game::Game;
 use crate::integration::{IntegratedGame, NativeGameServices};
 
@@ -33,8 +33,8 @@ pub trait QuestScenes: Default + Sized + 'static {
 
     /// Sets up the quest's title module after saving and quitting.
     fn return_to_title(_host: &mut NativeGameServices<'_, Self>, game: &mut Game<'_>) {
-        game.set_u8(at::MAIN_MODULE_INDEX, 0);
-        game.set_u8(at::SUBMODULE_INDEX, 0);
+        game.scene_mut().module = 0;
+        game.scene_mut().step = 0;
     }
     /// Runs overworld state 43, 45 or 47.
     fn run_overworld_submodule(

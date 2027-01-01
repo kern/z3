@@ -209,7 +209,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_ai_state(k, 3);
                     self.game.set_sprite_main_delay(k, 32);
                 } else if d == 64 {
-                    self.game.set_u8(at::SOUND_EFFECT_2, 0x28);
+                    self.game.sounds_mut().effect_b = 0x28;
                     self.game.set_u8(at::TMP_COUNTER, 1);
                     for n in (0..2).rev() {
                         let own = self.game.sprite(k).kind();
@@ -438,7 +438,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     .set_sprite_scratch_a(k, self.game.sprite(k).scratch_a().wrapping_add(1));
             }
         }
-        if ((k as u8 ^ self.game.get_u8(at::FRAME_COUNTER)) & 3) != 0 || seeker {
+        if ((k as u8 ^ self.game.scene().frame) & 3) != 0 || seeker {
             return;
         }
         let own = self.game.sprite(k).kind();
