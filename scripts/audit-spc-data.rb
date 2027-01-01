@@ -35,7 +35,7 @@ def compare_arrays(c, rust)
 end
 
 c = source('c/src/spc_player.c')
-data = source('crates/z3-console/src/spc_player/data.rs')
+data = source('crates/z3-synth/src/spc_player/data.rs')
 begin
   compare_arrays(c, data)
   [[c.sub('kVolumeTable[22]', 'kVolumeTable[21]'), data],
@@ -58,7 +58,7 @@ puts 'SPC data: all six static arrays match unchanged C; drift probes rejected'
 # All moved upload error handling is checked against the accepted parent,
 # independently read and token-compared before pinning this function. Do not
 # replace this reference with a call into production UploadBlocks.
-frozen = source('crates/z3-console/src/spc_player/upload_baseline_tests.rs')
+frozen = source('crates/z3-synth/src/spc_player/upload_baseline_tests.rs')
 body = frozen[/    fn frozen_upload\([^;{]+\{.*?\n    \}/m]
 abort 'missing frozen upload function' unless body
 abort 'frozen upload imports production decoder' if body.match?(/UploadBlocks|next_block|\.apply\(/)
@@ -70,7 +70,7 @@ puts 'SPC malformed-upload reference matches independently audited dc325d5 funct
 # Canonical table storage must remain live and private to the data/cursor
 # owners. This catches a caller bypass, rather than accepting a parallel cache.
 %w[spc_player.rs spc_player/sfx.rs].each do |path|
-  production = source("crates/z3-console/src/#{path}").split("#[cfg(test)]\nmod tests", 2).first
+  production = source("crates/z3-synth/src/#{path}").split("#[cfg(test)]\nmod tests", 2).first
   abort "raw SPC table access reintroduced in #{path}" if production.match?(/self\.ram\s*\[|\bread16\s*\(/)
 end
 abort 'SPC data owner must borrow canonical RAM' unless data.include?("ram: &'a [u8; 65536]")

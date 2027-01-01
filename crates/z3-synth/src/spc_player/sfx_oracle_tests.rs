@@ -1,11 +1,11 @@
 //! Full-state SFX oracles, including accepted panned commands whose ID is zero.
 use super::*;
+use crate::dsp_layout::DSP_SAVE_BLOCK_LEN;
 use std::{
     io::{BufReader, BufWriter, Read, Write},
     path::PathBuf,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
-use z3_snes::dsp::DSP_SAVE_BLOCK_LEN;
 
 const RAM_LEN: usize = 65536;
 const PCM_SAMPLES: usize = 534 * 2;

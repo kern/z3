@@ -1338,6 +1338,7 @@ dependencies = [
  "z3-mapping",
  "z3-opus",
  "z3-snes",
+ "z3-synth",
 ]
 
 [[package]]
@@ -1415,6 +1416,7 @@ version = "0.1.0"
 dependencies = [
  "z3-core",
  "z3-engine",
+ "z3-synth",
 ]
 
 [[package]]
@@ -1442,6 +1444,13 @@ dependencies = [
 [[package]]
 name = "z3-snes"
 version = "0.1.0"
+dependencies = [
+ "z3-synth",
+]
+
+[[package]]
+name = "z3-synth"
+version = "0.1.0"
 
 [[package]]
 name = "z3-verify"
@@ -1455,6 +1464,7 @@ dependencies = [
  "z3-mapping",
  "z3-play",
  "z3-snes",
+ "z3-synth",
 ]
 
 [[package]]

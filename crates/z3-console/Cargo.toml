@@ -14,6 +14,7 @@ z3-engine = { path = "../z3-engine" }
 z3-mapping = { path = "../z3-mapping" }
 z3-opus = { path = "../z3-opus" }
 z3-snes = { path = "../z3-snes" }
+z3-synth = { path = "../z3-synth", features = ["layout"] }
 
 [dev-dependencies]
 z3-engine = { path = "../z3-engine", features = ["test-support"] }

@@ -1,31 +1,32 @@
 //! Native music player port from `c/src/spc_player.c`.
 
 mod data;
-#[cfg(test)]
+#[cfg(all(test, feature = "layout"))]
 mod data_oracle_tests;
 mod upload;
-#[cfg(test)]
+#[cfg(all(test, feature = "layout"))]
 mod upload_baseline_tests;
 pub use data::ChannelPatternTable;
 use data::{BASE_NOTE_FREQS, EFFECT_BYTE_LENGTH, FIR, SpcData};
 pub use upload::UploadError;
 mod pattern_cursor;
 mod phrase_cursor;
-#[cfg(test)]
+#[cfg(all(test, feature = "layout"))]
 mod phrase_oracle_tests;
+#[cfg(feature = "layout")]
 mod ram_mapping;
 mod sfx;
 mod sfx_cursor;
-#[cfg(test)]
+#[cfg(all(test, feature = "layout"))]
 mod sfx_oracle_tests;
 pub use pattern_cursor::{PatternAddress, PatternCursor};
-#[cfg(test)]
+#[cfg(all(test, feature = "layout"))]
 mod pattern_oracle_tests;
 
 pub use phrase_cursor::{PhraseCursor, PhraseEntry};
 pub use sfx_cursor::{SfxCursor, SfxPosition};
 
-use z3_snes::dsp::{Dsp, DspRegWriteHistory, SAMPLE_FRAMES};
+use crate::dsp::{Dsp, DspRegWriteHistory, SAMPLE_FRAMES};
 
 const V0VOLL: u8 = 0x00;
 const V0VOLR: u8 = 0x01;
@@ -1231,6 +1232,7 @@ mod tests {
         assert_eq!(p.dsp.read(ESA), 0xc8);
     }
 
+    #[cfg(feature = "layout")]
     #[test]
     fn ram_mirror_round_trips_all_mapped_fields() {
         let mut p = SpcPlayer::new();

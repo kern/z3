@@ -42,13 +42,14 @@ use z3_game::integration::NativeGameServices;
 use z3_mapping::OriginalImage;
 use z3_play::picture::{Painter, Picture};
 use z3_play::player::Player;
-use z3_play::sound::SoundBook;
+use z3_play::sound::{Notes, SoundBook};
 use z3_snes::dma::Dma;
 use z3_snes::dsp::DSP_SAVE_BLOCK_LEN;
 use z3_snes::ppu::{
     Ppu, RENDER_HEIGHT_240, RENDER_MODE7_4X, RENDER_NEW, RENDER_NO_SPRITE_LIMITS,
     RENDER_REGISTERS_ONLY,
 };
+use z3_synth::Synth;
 use z3_verify::c_oracle::REPLAY_AUDIO_FRAMES;
 use z3_verify::fingerprint::{fingerprint, together};
 use z3_verify::legacy_snapshot;
@@ -225,6 +226,10 @@ impl Answers {
 fn take_over(native: &NativeRuntime, margins: Margins) -> Player {
     let mut player = Player::new(z3_game::ORIGINAL, SoundBook::default(), margins);
     player.state = native.memory.clone();
+    player.mixer.notes = Some(Notes::new(Synth {
+        player: native.audio.player.clone(),
+        requests: native.audio.queue.clone(),
+    }));
     player.save_file = native.sram.clone();
     let ppu = &native.ppu;
     *player.canvas.pictures = ppu.vram;
@@ -750,6 +755,15 @@ impl<'a> Stage<'a> {
                 &[(Part::Sound, "sound", &bytes)],
             );
             return Ok(());
+        }
+        if let Some(player) = &mut self.player {
+            let mut heard = [0.0; REPLAY_AUDIO_FRAMES * 2];
+            player
+                .mixer
+                .mix(&mut heard, 2, REPLAY_AUDIO_FRAMES as u32 * 60);
+            if heard.map(|sample| (sample * 32_768.0) as i16) != samples {
+                run.differs(frame, "the sound of z3-play differs");
+            }
         }
         let mapped;
         let sound_memory: &[u8] = if way.exports_sound() {

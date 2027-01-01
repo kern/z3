@@ -1,7 +1,7 @@
 //! SPC700/DSP integration and memory-mapped APU I/O from `c/snes/apu.c`.
 
 use crate::bus::ApuBus;
-use crate::dsp::Dsp;
+use crate::dsp::{self, Dsp};
 use crate::saveload::{SaveLoad, SaveLoadError, bool_byte, get_u32, put_u32};
 use crate::spc::Spc;
 
@@ -119,7 +119,7 @@ impl Apu {
             }
             self.cpu_cycles_left = block[65_569];
         }
-        self.dsp.saveload(io)?;
+        dsp::saveload(&mut self.dsp, io)?;
         self.spc.saveload(io)
     }
 

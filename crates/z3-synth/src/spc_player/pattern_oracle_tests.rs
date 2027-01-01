@@ -3,12 +3,12 @@
 //! program below terminates before the end of RAM; Rust-only wrap tests follow.
 
 use super::*;
+use crate::dsp_layout::DSP_SAVE_BLOCK_LEN;
 use std::{
     io::{BufReader, BufWriter, Read, Write},
     path::Path,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
-use z3_snes::dsp::DSP_SAVE_BLOCK_LEN;
 
 const RAM_LEN: usize = 65536;
 const RESPONSE_LEN: usize = 1 + RAM_LEN * 2 + DSP_SAVE_BLOCK_LEN + 4 + 512;

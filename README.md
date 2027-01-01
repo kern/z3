@@ -140,7 +140,8 @@ flowchart LR
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-native` | The original adventure's window program, `z3` |
 | `z3-mapping` | Where the original kept each of the engine's fields. Only the console and the comparison use it |
-| `z3-console`, `z3-snes` | The console: its memory, picture and sound chips, and processor |
+| `z3-synth` | Plays songs and effects from notes and instruments |
+| `z3-console`, `z3-snes` | The console: its memory, picture chip and processor |
 | `z3-verify` | The programs that compare all of this with C |
 | `z3-core`, `z3-sdl`, `z3-opus` | File formats and settings, window and sound output, music decoding |
 

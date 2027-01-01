@@ -13,6 +13,7 @@ members = [
   "crates/z3-play",
   "crates/z3-quests",
   "crates/z3-snes",
+  "crates/z3-synth",
   "crates/z3-verify",
 ]
 resolver = "3"
