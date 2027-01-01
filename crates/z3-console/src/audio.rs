@@ -9,9 +9,10 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use z3_engine::fields as at;
 
-use crate::spc_player::SpcPlayer;
 use z3_engine::game_state::GameState;
 use z3_engine::sound::{Recording, SoundOutput, SoundPort, Soundtrack};
+use z3_synth::Requests;
+use z3_synth::spc_player::SpcPlayer;
 
 pub const MSU_ENABLED_MSU: u8 = 1;
 pub const MSU_ENABLED_DELUXE: u8 = 2;
@@ -121,85 +122,6 @@ pub fn read_apui00(memory: &GameState) -> u8 {
 #[must_use]
 pub fn zelda_read_apui00(memory: &GameState) -> u8 {
     read_apui00(memory)
-}
-
-/// Sixteen-frame SPC command queue used to bridge the game and audio clocks.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ApuWriteQueue {
-    entries: [[u8; 4]; 16],
-    current: [u8; 4],
-    position: u8,
-    count: u8,
-    total_writes: u8,
-}
-
-impl ApuWriteQueue {
-    pub fn write(&mut self, address: u32, value: u8) {
-        self.current[(address & 3) as usize] = value;
-    }
-
-    pub fn push(&mut self) {
-        self.entries[usize::from(self.position & 0x0f)] = self.current;
-        self.position = self.position.wrapping_add(1);
-        if self.count < 16 {
-            self.count += 1;
-        }
-        self.total_writes = self.total_writes.wrapping_add(1);
-    }
-
-    pub fn pop_into(&mut self, input_ports: &mut [u8; 4]) {
-        if self.count != 0 {
-            let index = self.position.wrapping_sub(self.count) & 0x0f;
-            *input_ports = self.entries[usize::from(index)];
-            self.count -= 1;
-        }
-    }
-
-    pub fn discard_unused_frames(&mut self, input_ports: &[u8; 4]) {
-        if self.count != 0 {
-            let index = self.position.wrapping_sub(self.count) & 0x0f;
-            if input_ports == &self.entries[usize::from(index)] {
-                if self.total_writes >= 16 {
-                    self.total_writes = 14;
-                    self.count -= 1;
-                }
-                return;
-            }
-        }
-        self.total_writes = 0;
-    }
-
-    pub fn reset(&mut self) {
-        self.position = 0;
-        self.count = 0;
-        self.total_writes = 0;
-    }
-
-    #[must_use]
-    pub fn current(&self) -> [u8; 4] {
-        self.current
-    }
-
-    #[must_use]
-    pub fn queued(&self) -> u8 {
-        self.count
-    }
-
-    /// Fixed-format mirror of C's queued APU writes and currently latched
-    /// SPC input ports, used only for differential diagnostics.
-    #[must_use]
-    pub fn oracle_snapshot(&self, input_ports: &[u8; 4]) -> [u8; 75] {
-        let mut snapshot = [0; 75];
-        snapshot[..4].copy_from_slice(&self.current);
-        for (index, entry) in self.entries.iter().enumerate() {
-            snapshot[4 + index * 4..8 + index * 4].copy_from_slice(entry);
-        }
-        snapshot[68] = self.position;
-        snapshot[69] = self.count;
-        snapshot[70] = self.total_writes;
-        snapshot[71..].copy_from_slice(input_ports);
-        snapshot
-    }
 }
 
 pub fn mix_to_buffer_with_volume(dst: &mut [i16], src: &[i16], frames: usize, volume: f32) {
@@ -780,7 +702,7 @@ impl<D: OpusPacketDecoder> OpuzPlayback<D> {
 #[derive(Debug)]
 pub struct AudioRuntime {
     pub player: SpcPlayer,
-    pub queue: ApuWriteQueue,
+    pub queue: Requests,
     pub pcm: Option<PcmPlayback>,
     pub opuz: Option<OpuzPlayback<z3_opus::Decoder>>,
     pub msu_enabled: u8,
@@ -796,7 +718,7 @@ impl Default for AudioRuntime {
         player.initialize();
         Self {
             player,
-            queue: ApuWriteQueue::default(),
+            queue: Requests::default(),
             pcm: None,
             opuz: None,
             msu_enabled: 0,
@@ -1131,7 +1053,7 @@ impl AudioRuntime {
     }
 
     pub fn write_apu(&mut self, address: u32, value: u8) {
-        self.queue.write(address, value);
+        self.queue.write(address as usize & 3, value);
     }
 
     pub fn push_apu_state(&mut self) {
@@ -1328,7 +1250,7 @@ impl AudioRuntime {
             .expect("fixed saved port range");
         self.player.input_ports = ports;
         for (address, value) in ports.into_iter().enumerate() {
-            self.queue.write(address as u32, value);
+            self.queue.write(address, value);
         }
         if reset {
             self.player.initialize();
@@ -1353,7 +1275,7 @@ impl AudioRuntime {
         self.save_msu_state_to_memory(memory);
     }
 
-    pub fn load_song_bank(&mut self, bank: &[u8]) -> Result<(), crate::spc_player::UploadError> {
+    pub fn load_song_bank(&mut self, bank: &[u8]) -> Result<(), z3_synth::spc_player::UploadError> {
         self.player.upload(bank)
     }
 }
@@ -1585,7 +1507,7 @@ mod tests {
 
     #[test]
     fn apu_queue_keeps_last_sixteen_frames_and_pops_in_order() {
-        let mut queue = ApuWriteQueue::default();
+        let mut queue = Requests::default();
         for value in 0..20u8 {
             queue.write(0, value);
             queue.write(3, value ^ 0x55);
@@ -1601,7 +1523,7 @@ mod tests {
 
     #[test]
     fn discard_backpressure_matches_reference_threshold() {
-        let mut queue = ApuWriteQueue::default();
+        let mut queue = Requests::default();
         for _ in 0..16 {
             queue.push();
         }

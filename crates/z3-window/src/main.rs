@@ -1,4 +1,6 @@
-//! Plays the example quests in a window.
+//! Plays quests in a window: the original adventure and the example quests.
+
+mod original;
 
 use std::collections::VecDeque;
 use std::error::Error;
@@ -11,7 +13,7 @@ use z3_engine::artwork::Image;
 use z3_engine::screen::Margins;
 use z3_kit::art::{self, Color};
 use z3_kit::files::{Wish, write_png};
-use z3_quests::shelf::{SHELF, Session, choose};
+use z3_quests::shelf::{Entry, Keeps, SHELF, Session, choose};
 use z3_sdl::{
     AudioDevice, Event, GameController, INIT_AUDIO, INIT_GAME_CONTROLLER, INIT_VIDEO, Renderer,
     Sdl, WINDOW_RESIZABLE, WINDOWPOS_CENTERED, Window, key_from_name,
@@ -22,7 +24,8 @@ Plays quests made for the engine of the original game.
 
   z3-play [QUEST] [OPTIONS]
 
-QUEST is crown, shores, garden, clockwork or lamp. Without it, choose in the window.
+QUEST is original, crown, shores, garden, clockwork or lamp. Without it, choose
+in the window.
 
   --new          begin a new game without asking, if one of three is free
   --watch        let the quest play itself
@@ -31,8 +34,9 @@ QUEST is crown, shores, garden, clockwork or lamp. Without it, choose in the win
   --frames N     end after N turns
   --mute         no sound
 
-Pictures come from zelda3_assets.dat, the file extracted from the original, if
-it is in this folder, a folder above or the one with saved games.
+The original adventure and its pictures come from zelda3_assets.dat, the file
+extracted from your own copy, if it is in this folder, a folder above or the one
+with saved games.
 
   --assets FILE  use this extracted file
   --drawn        show the program's own drawings instead
@@ -44,13 +48,15 @@ it is in this folder, a folder above or the one with saved games.
 
 Keys: arrows walk, X sword or swim faster, Z action and reading on, Escape back,
 F fullscreen, P pause. In The Hollow Crown A uses the weapon in the frame, S and
-W choose another, and Q drinks a potion. A game controller works too.
+W choose another, and Q drinks a potion. In the original, A uses the item, S
+shows the map, Q and W are L and R, Return is Start and right Shift is Select.
+A game controller works too.
 ";
 
 const AUDIO_RATE: i32 = 48_000;
 
 struct Options {
-    quest: Option<usize>,
+    quest: Option<String>,
     new: bool,
     watch: bool,
     plain: bool,
@@ -97,8 +103,7 @@ fn options() -> Result<Option<Options>, String> {
                 options.frames = Some(number.map_err(|_| format!("{frames} is not a number"))?);
             }
             name => {
-                let found = SHELF.iter().position(|entry| entry.name == name);
-                options.quest = Some(found.ok_or(format!("there is no quest {name}"))?);
+                options.quest = Some(name.to_owned());
             }
         }
     }
@@ -126,7 +131,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     println!("Pictures: {source}");
     choose(artwork);
-    Program::new(options)?.run()
+    let assets = options.pictures.assets.as_deref();
+    let mut shelf = SHELF.to_vec();
+    if original::find(assets, &options.saves) {
+        shelf.insert(0, original::ENTRY);
+    }
+    Program::new(options, shelf)?.run()
 }
 
 /// Buttons held on the keyboard and the controller.
@@ -143,7 +153,7 @@ const LEFT: u16 = 0x40;
 const RIGHT: u16 = 0x80;
 const CONFIRM: u16 = 0x109;
 
-const KEYS: [(&str, u16); 12] = [
+const KEYS: [(&str, u16); 13] = [
     ("Up", UP),
     ("Down", DOWN),
     ("Left", LEFT),
@@ -156,6 +166,7 @@ const KEYS: [(&str, u16); 12] = [
     ("Q", 0x400),
     ("W", 0x800),
     ("Return", 0x8),
+    ("Right Shift", 0x4),
 ];
 /// In the order of a standard controller: A, B, X, Y, back, guide, start, two
 /// sticks, two shoulders, and the directions.
@@ -192,6 +203,7 @@ struct Program {
     keys: Vec<(i32, u16)>,
     sound: Sound,
     session: Option<Session>,
+    shelf: Vec<Entry>,
     chosen: usize,
     before: u16,
     full: bool,
@@ -200,7 +212,19 @@ struct Program {
 }
 
 impl Program {
-    fn new(options: Options) -> Result<Self, Box<dyn Error>> {
+    fn new(options: Options, shelf: Vec<Entry>) -> Result<Self, Box<dyn Error>> {
+        let chosen = match options.quest.as_deref() {
+            Some(name) => {
+                let found = shelf.iter().position(|entry| entry.name == name);
+                found.ok_or_else(|| match name {
+                    "original" => "The original adventure needs zelda3_assets.dat. \
+                                   README.md says how to get it."
+                        .to_owned(),
+                    _ => format!("there is no quest {name}"),
+                })?
+            }
+            None => 0,
+        };
         const SCALE: usize = 3;
         let size = if options.plain {
             (256, 224)
@@ -237,7 +261,8 @@ impl Program {
             .filter_map(|&(name, button)| Some((key_from_name(name)?, button)));
         Ok(Self {
             keys: keys.collect(),
-            chosen: options.quest.unwrap_or(0),
+            chosen,
+            shelf,
             audio,
             renderer,
             controllers: Vec::new(),
@@ -366,12 +391,12 @@ impl Program {
     }
 
     fn save_path(&self) -> PathBuf {
-        let name = SHELF[self.chosen].name;
+        let name = self.shelf[self.chosen].name;
         self.options.saves.join(format!("{name}.save"))
     }
 
     fn start(&mut self) -> Result<(), Box<dyn Error>> {
-        let entry = SHELF[self.chosen];
+        let entry = self.shelf[self.chosen];
         let side = (self.size.0 - 256) / 2;
         // The Lamp Keeper is one room, no larger than the original's picture.
         let margins = Margins {
@@ -379,15 +404,21 @@ impl Program {
             right: side,
             ..Margins::default()
         };
-        let mut session = Session::new(entry, margins);
-        if let Ok(saved) = fs::read(self.save_path())
+        let new = || match entry.keeps {
+            Keeps::WholeFile => original::session(margins),
+            _ => Session::new(entry, margins),
+        };
+        let mut session = new();
+        let saved = fs::read(self.save_path()).ok();
+        let older = || (entry.keeps == Keeps::WholeFile).then(original::older_saves);
+        if let Some(saved) = saved.or_else(|| older().flatten())
             && !session.open(&saved, self.options.new)
         {
             eprintln!(
                 "The saved game cannot be read, so {} starts over.",
                 entry.title
             );
-            session = Session::new(entry, margins);
+            session = new();
         }
         self.window.set_title(entry.title)?;
         self.session = Some(session);
@@ -425,10 +456,10 @@ impl Program {
         let pressed = held & !self.before;
         self.before = held;
         if pressed & DOWN != 0 {
-            self.chosen = (self.chosen + 1) % SHELF.len();
+            self.chosen = (self.chosen + 1) % self.shelf.len();
         }
         if pressed & UP != 0 {
-            self.chosen = (self.chosen + SHELF.len() - 1) % SHELF.len();
+            self.chosen = (self.chosen + self.shelf.len() - 1) % self.shelf.len();
         }
         if pressed & CONFIRM != 0 {
             return self.start();
@@ -440,9 +471,9 @@ impl Program {
             let x = (width - image.width()) / 2;
             lay(&mut dots, width, &image, (x, y));
         };
-        write("Choose a quest", 24, [250, 214, 110]);
-        for (number, entry) in SHELF.iter().enumerate() {
-            let y = 56 + number * 32;
+        write("Choose a quest", 20, [250, 214, 110]);
+        for (number, entry) in self.shelf.iter().enumerate() {
+            let y = 48 + number * (136 / self.shelf.len());
             let chosen = number == self.chosen;
             let color = if chosen {
                 [255, 255, 255]

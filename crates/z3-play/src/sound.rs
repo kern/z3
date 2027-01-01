@@ -2,14 +2,19 @@
 //!
 //! A [`SoundBook`] pairs what the game asks for with recordings of any rate,
 //! number of channels and length. Any number of them can sound at once.
+//!
+//! A quest whose songs are notes gives the [`Mixer`] a [`Synth`] with them. It
+//! then plays what the game asks for, and the book only what the quest's own
+//! [`Cue`]s do.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use z3_engine::cues::Cue;
 use z3_engine::game::Game;
 use z3_engine::publish::SoundPlayer;
 use z3_engine::sound::{SoundOutput, SoundPort, Soundtrack};
+use z3_synth::{Line, Synth};
 
 /// Samples in the precision they were made in.
 #[derive(Clone, Debug, PartialEq)]
@@ -124,10 +129,57 @@ const FULL: u8 = 0xf3;
 /// Loudness gained or lost in a second.
 const FADE: f32 = 0.7;
 
+/// What a synthesizer plays, as the mixer's output takes it.
+#[derive(Clone, Debug)]
+pub struct Notes {
+    pub synth: Synth,
+    /// Left and right in turn, not taken yet.
+    waiting: VecDeque<i16>,
+    /// How many sixtieths of a second it has played.
+    played: u64,
+}
+
+impl Notes {
+    #[must_use]
+    pub const fn new(synth: Synth) -> Self {
+        Self {
+            synth,
+            waiting: VecDeque::new(),
+            played: 0,
+        }
+    }
+
+    fn next(&mut self, rate: u32) -> [i16; 2] {
+        while self.waiting.len() < 2 {
+            let end = |parts: u64| parts * u64::from(rate) / 60;
+            let moments = (end(self.played + 1) - end(self.played)) as usize;
+            self.played += 1;
+            let mut samples = vec![0; moments * 2];
+            self.synth.play(&mut samples, moments, 2);
+            self.waiting.extend(samples);
+        }
+        [(); 2].map(|()| self.waiting.pop_front().expect("just filled"))
+    }
+
+    fn play(&mut self, moment: &mut [f32], rate: u32) {
+        let sides = self.next(rate).map(|side| f32::from(side) / 32_768.0);
+        match moment {
+            [both] => *both += (sides[0] + sides[1]) / 2.0,
+            _ => {
+                for (index, sample) in moment.iter_mut().enumerate() {
+                    *sample += sides[index % 2];
+                }
+            }
+        }
+    }
+}
+
 /// Mixes everything that sounds.
 #[derive(Clone, Debug, Default)]
 pub struct Mixer {
     pub book: SoundBook,
+    /// Plays the songs and effects that the game asks for, in place of the book.
+    pub notes: Option<Notes>,
     voices: Vec<Voice>,
     song: Option<Voice>,
     loudness: f32,
@@ -181,8 +233,16 @@ impl Mixer {
     }
 
     #[must_use]
-    pub const fn is_song_playing(&self) -> bool {
-        self.song.is_some()
+    pub fn is_song_playing(&self) -> bool {
+        let notes = self.notes.as_ref();
+        self.song.is_some() || notes.is_some_and(|notes| notes.synth.heard(Line::Song) != 0)
+    }
+
+    /// What was asked for until now belongs to one turn.
+    pub fn end_turn(&mut self) {
+        if let Some(notes) = &mut self.notes {
+            notes.synth.end_turn();
+        }
     }
 
     /// Fills a buffer with the next moments, `channels` samples for each.
@@ -194,6 +254,9 @@ impl Mixer {
         output.fill(0.0);
         let step = FADE / rate as f32;
         for moment in output.chunks_exact_mut(channels) {
+            if let Some(notes) = &mut self.notes {
+                notes.play(moment, rate);
+            }
             self.loudness += (self.wanted_loudness - self.loudness).clamp(-step, step);
             if let Some(song) = &mut self.song
                 && !song.play(moment, self.loudness, rate)
@@ -244,6 +307,9 @@ impl SoundOutput for Mixer {
     /// Only remembers which songs are meant; their recordings are in the book.
     fn load_songs(&mut self, bank: &[u8]) {
         self.bank = bank_id(bank);
+        if let Some(notes) = &mut self.notes {
+            notes.synth.load(bank).expect("a whole bank of songs");
+        }
     }
 
     fn soundtrack(&self) -> Soundtrack {
@@ -253,6 +319,10 @@ impl SoundOutput for Mixer {
 
 impl SoundPlayer for Mixer {
     fn play_song(&mut self, _game: &mut Game<'_>, song: u8) {
+        if let Some(notes) = &mut self.notes {
+            notes.synth.ask(Line::Song, song);
+            return;
+        }
         match song {
             FADE_OUT => self.wanted_loudness = 0.0,
             HALF => self.wanted_loudness = 0.5,
@@ -267,11 +337,23 @@ impl SoundPlayer for Mixer {
     }
 
     fn ambient_heard(&self) -> u8 {
-        self.ambient
+        match &self.notes {
+            Some(notes) => notes.synth.heard(Line::Ambient),
+            None => self.ambient,
+        }
     }
 
     /// The upper two bits of an effect say where it comes from.
     fn play(&mut self, port: SoundPort, effect: u8) {
+        if let Some(notes) = &mut self.notes {
+            let line = match port {
+                SoundPort::Ambient => Line::Ambient,
+                SoundPort::EffectsA => Line::EffectsA,
+                SoundPort::EffectsB => Line::EffectsB,
+            };
+            notes.synth.ask(line, effect);
+            return;
+        }
         const RIGHT: u8 = 0x40;
         const LEFT: u8 = 0x80;
         let channel = Channel::from(port);

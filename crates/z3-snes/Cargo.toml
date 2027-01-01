@@ -8,5 +8,8 @@ rust-version.workspace = true
 [lib]
 path = "src/lib.rs"
 
+[dependencies]
+z3-synth = { path = "../z3-synth", features = ["layout"] }
+
 [lints]
 workspace = true

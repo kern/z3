@@ -11,6 +11,7 @@ pub use crate::snapshot::{LEGACY_SNAPSHOT_LEN, LegacySnapshotError};
 use crate::snapshot::{Snapshot, SnapshotMut, SnapshotRegion, SnapshotTemplate};
 pub use recorder::{ReplayError, StateFileError, StateRecorder};
 use z3_core::{CanonicalState, SAVE_FILE_SIZE};
+use z3_snes::saveload::SaveLoadError;
 use z3_snes::{
     dma::{Dma, DmaChannel},
     ppu::{Ppu, RENDER_HEIGHT_240, RENDER_MODE7_4X},
@@ -227,7 +228,8 @@ impl NativeRuntime {
         self.audio
             .player
             .dsp
-            .write_save_block(snapshot.region_mut(SnapshotRegion::Dsp))?;
+            .write_save_block(snapshot.region_mut(SnapshotRegion::Dsp))
+            .map_err(SaveLoadError::from)?;
         self.dma
             .write_save_block(snapshot.region_mut(SnapshotRegion::Dma))?;
         self.ppu
@@ -249,7 +251,8 @@ impl NativeRuntime {
         self.audio
             .player
             .dsp
-            .read_save_block(snapshot.region(SnapshotRegion::Dsp))?;
+            .read_save_block(snapshot.region(SnapshotRegion::Dsp))
+            .map_err(SaveLoadError::from)?;
         self.dma
             .read_save_block(snapshot.region(SnapshotRegion::Dma))?;
         self.ppu

@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 z3-core = { path = "../z3-core" }
 z3-engine = { path = "../z3-engine" }
+z3-synth = { path = "../z3-synth" }
 
 [lints]
 workspace = true

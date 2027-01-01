@@ -112,12 +112,13 @@ play=$logs/play
 mkdir "$play"
 cp "$assets" zelda3.sfc "$play/"
 quest="SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $root/$bin/z3-play --watch --frames 2000 --saves $play/quests"
-echo "== The example quests' program"
+echo "== The program that plays every quest"
 together "$jobs" <<END
 $quest shores
 $quest garden
 $quest clockwork | grep 'won: true'
 $quest lamp | grep 'won: true'
+$quest original --assets $play/zelda3_assets.dat
 $quest garden --drawn --saves $play/drawn
 $root/$bin/z3-play --saves $play --export-sprites $play/sheet.png && $quest clockwork --sprites $play/sheet.png --saves $play/sheet | grep 'won: true'
 END

@@ -204,6 +204,7 @@ impl Player {
             services,
         };
         turn.run(&mut Game::new(&mut self.state), buttons, schedule);
+        self.mixer.end_turn();
         if schedule.game {
             self.mixer.follow(self.state.cues());
         }

@@ -14,8 +14,8 @@ use z3_kit::{sounds, stage};
 
 use crate::{clockwork, crown, garden, shores};
 
-/// Runs one turn of a quest with its own scenes.
-type RunTurn = fn(&mut Player, &RuntimeAssets<'_>, u16);
+/// Runs one turn of a quest with its own scenes, such as [`run`].
+pub type RunTurn = fn(&mut Player, &RuntimeAssets<'_>, u16);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Entry {
@@ -27,10 +27,22 @@ pub struct Entry {
     pub content: fn() -> Vec<u8>,
     pub autopilot: fn(&GameState, u64) -> u16,
     pub is_won: fn(&GameState) -> bool,
-    run: RunTurn,
+    pub keeps: Keeps,
+    pub run: RunTurn,
 }
 
-fn run<S: QuestScenes>(player: &mut Player, assets: &RuntimeAssets<'_>, buttons: u16)
+/// How a quest keeps its games.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Keeps {
+    /// Three of them, chosen on the kit's own screen.
+    Choice,
+    /// A single one.
+    One,
+    /// In the save file as a whole, which the quest writes by itself.
+    WholeFile,
+}
+
+pub fn run<S: QuestScenes>(player: &mut Player, assets: &RuntimeAssets<'_>, buttons: u16)
 where
     for<'a> NativeGameServices<'a, S>: GameServices,
 {
@@ -52,6 +64,7 @@ pub const SHELF: [Entry; 5] = [
         content: crown::content,
         autopilot: crown::autopilot,
         is_won,
+        keeps: Keeps::Choice,
         run: run::<crown::Scenes>,
     },
     Entry {
@@ -62,6 +75,7 @@ pub const SHELF: [Entry; 5] = [
         content: shores::content,
         autopilot: shores::autopilot,
         is_won,
+        keeps: Keeps::Choice,
         run: run::<shores::Scenes>,
     },
     Entry {
@@ -72,6 +86,7 @@ pub const SHELF: [Entry; 5] = [
         content: garden::content,
         autopilot: garden::autopilot,
         is_won,
+        keeps: Keeps::Choice,
         run: run::<garden::Scenes>,
     },
     Entry {
@@ -82,6 +97,7 @@ pub const SHELF: [Entry; 5] = [
         content: clockwork::content,
         autopilot: clockwork::autopilot,
         is_won,
+        keeps: Keeps::Choice,
         run: run::<clockwork::Scenes>,
     },
     Entry {
@@ -92,6 +108,7 @@ pub const SHELF: [Entry; 5] = [
         content: z3_demo::content,
         autopilot: |state, turn| z3_demo::next_buttons(state, turn as u32),
         is_won: |state| z3_demo::progress(state).dark,
+        keeps: Keeps::One,
         run: run::<z3_demo::Scenes>,
     },
 ];
@@ -144,9 +161,10 @@ impl Session {
     /// the choice of a game, or `anew` with a new one if there is room. False
     /// if it cannot be read.
     pub fn open(&mut self, saved: &[u8], anew: bool) -> bool {
-        if self.entry.name == "lamp" {
-            // That quest has one game.
-            return anew || self.continue_from(saved);
+        match self.entry.keeps {
+            Keeps::One => return anew || self.continue_from(saved),
+            Keeps::WholeFile => return self.player.load_saved_games(saved),
+            Keeps::Choice => {}
         }
         self.player.state.set_flag(stage::facts::ANEW, anew);
         self.player.load_saved_games(saved)
@@ -167,16 +185,21 @@ impl Session {
     /// # Panics
     /// Panics if the quest's content is broken.
     pub fn turn(&mut self, buttons: u16) -> Option<Vec<u8>> {
-        // Start and Select open the original's menus, which these quests,
-        // apart from the Lamp Keeper, have nothing in.
+        // Start and Select open the original's menus, which the kit's quests
+        // have nothing in.
         const MENUS: u16 = 0xc;
-        let has_menu = self.entry.name == "lamp";
+        let has_menu = self.entry.keeps != Keeps::Choice;
+        let before = (self.entry.keeps == Keeps::WholeFile).then(|| self.player.save_file.clone());
         let buttons = if has_menu { buttons } else { buttons & !MENUS };
         let assets = RuntimeAssets::parse(&self.content).expect("the quest's own content");
         self.player.world();
         (self.entry.run)(&mut self.player, &assets, buttons);
+        if let Some(before) = before {
+            let is_saved = before != self.player.save_file;
+            return is_saved.then(|| self.player.saved_games());
+        }
         if has_menu {
-            // That quest leaves the hero to whoever chose its pictures.
+            // The Lamp Keeper leaves the hero to whoever chose its pictures.
             stage::show_chosen_hero(&mut self.player.state);
         }
         let Player {

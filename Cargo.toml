@@ -13,8 +13,12 @@ members = [
   "crates/z3-play",
   "crates/z3-quests",
   "crates/z3-snes",
+  "crates/z3-synth",
   "crates/z3-verify",
+  "crates/z3-window",
 ]
+# What `cargo run` runs.
+default-members = ["crates/z3-window"]
 resolver = "3"
 
 [workspace.package]

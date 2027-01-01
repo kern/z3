@@ -302,7 +302,7 @@ player_mapping! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3_snes::dsp::{DspRegWriteHistory, SAMPLE_FRAMES};
+    use crate::dsp::{DspRegWriteHistory, SAMPLE_FRAMES};
 
     fn mapped_bytes() -> [bool; 65536] {
         let mut mapped = [false; 65536];

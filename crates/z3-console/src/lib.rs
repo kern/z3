@@ -10,4 +10,4 @@ pub mod console_screen;
 pub mod driver;
 pub mod runtime;
 pub mod snapshot;
-pub mod spc_player;
+pub use z3_synth::spc_player;

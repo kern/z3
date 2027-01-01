@@ -117,14 +117,6 @@ pub(crate) fn get_u16(bytes: &[u8], offset: usize) -> u16 {
     u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
 }
 
-pub(crate) fn put_i16(bytes: &mut [u8], offset: usize, value: i16) {
-    put_u16(bytes, offset, value as u16);
-}
-
-pub(crate) fn get_i16(bytes: &[u8], offset: usize) -> i16 {
-    get_u16(bytes, offset) as i16
-}
-
 pub(crate) fn put_u32(bytes: &mut [u8], offset: usize, value: u32) {
     bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
