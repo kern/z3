@@ -414,13 +414,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if (((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 7) == 0
                     && self
                         .game
-                        .get_u16(at::LINK_X_COORD)
+                        .hero()
+                        .x
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                         .wrapping_add(0x30)
                         < 0x60
                     && self
                         .game
-                        .get_u16(at::LINK_Y_COORD)
+                        .hero()
+                        .y
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                         .wrapping_add(0x30)
                         < 0x60
@@ -633,7 +635,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         self.check_damage_to_and_from_link(k);
         let d = self.direction_to_face_link(k) as usize;
-        if FACE[d] != self.game.get_u8(at::LINK_DIRECTION_FACING) {
+        if FACE[d] != self.game.hero().facing {
             self.game.set_sprite_scratch_a(k, 0);
             if (k ^ self.game.get_u8(at::FRAME_COUNTER) as usize) & 7 == 0 {
                 let v = self.game.sprite(k).scratch_b();
@@ -641,13 +643,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_scratch_b(k, v + 1)
                 }
                 self.apply_speed_towards_link(k, v);
-                let right = u8::from(
-                    self.game
-                        .get_u16(at::LINK_X_COORD)
-                        .wrapping_sub(self.sprite_x(k))
-                        & 0x8000
-                        != 0,
-                );
+                let right =
+                    u8::from(self.game.hero().x.wrapping_sub(self.sprite_x(k)) & 0x8000 != 0);
                 self.game.set_sprite_scratch_d(k, right)
             }
         } else {
@@ -658,13 +655,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.game.set_sprite_scratch_b(k, v - 1)
                 }
                 self.apply_speed_towards_link(k, v);
-                let right = u8::from(
-                    self.game
-                        .get_u16(at::LINK_X_COORD)
-                        .wrapping_sub(self.sprite_x(k))
-                        & 0x8000
-                        != 0,
-                );
+                let right =
+                    u8::from(self.game.hero().x.wrapping_sub(self.sprite_x(k)) & 0x8000 != 0);
                 self.game.set_sprite_scratch_d(k, right)
             }
         }
@@ -1056,7 +1048,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 );
                 let dx = self
                     .game
-                    .get_u8(at::LINK_X_COORD)
+                    .hero()
+                    .x_low()
                     .wrapping_sub(self.game.sprite(k).x_low());
                 if dx.wrapping_add(16) < 32 {
                     self.game.set_sprite_ai_state(k, 1);

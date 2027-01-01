@@ -697,11 +697,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             self.write16(at::PALETTE_FILTER_COUNTDOWN, 0);
             let mode = self.read16(at::DARKENING_OR_LIGHTENING_SCREEN) ^ 2;
             self.write16(at::DARKENING_OR_LIGHTENING_SCREEN, mode);
-            // The original increments WORD(link_actual_vel_y) here when mode is nonzero.
+            // A slip of the original: both speeds are counted up as if one number.
             if mode != 0 {
-                let v = self.memory.get_u16(at::LINK_ACTUAL_VEL_Y);
-                self.memory
-                    .set_u16(at::LINK_ACTUAL_VEL_Y, v.wrapping_add(1));
+                let hero = self.memory.hero_mut();
+                let (speed, carry) = hero.speed_y.cast_unsigned().overflowing_add(1);
+                hero.speed_y = speed.cast_signed();
+                hero.speed_x = hero.speed_x.wrapping_add(i8::from(carry));
             }
         }
         self.increment8(at::COLORS_CHANGED);
@@ -1816,7 +1817,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn iris_spotlight_configure_table(&mut self) {
         let center_y = self
             .memory
-            .get_u16(at::LINK_Y_COORD)
+            .hero()
+            .y
             .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_Y))
             .wrapping_add(12);
         let radius = self.memory.get_u16(at::SPOTLIGHT_VAR1);
@@ -1827,7 +1829,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         self.memory.set_u16(
             at::SPOTLIGHT_VAR3,
             self.memory
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.memory.get_u16(at::BACK_SCROLL_X))
                 .wrapping_add(8),
         );

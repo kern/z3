@@ -60,7 +60,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             self.set_timer(k, 2);
             self.set_item_to_link(k, self.item_to_link(k).wrapping_add(1) & 3);
         }
-        let link_y = self.game.get_u16(at::LINK_Y_COORD);
+        let link_y = self.game.hero().y;
         self.set_y(
             k,
             if indoors && (link_y as u8) < 0x38 {
@@ -69,9 +69,9 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                 link_y
             },
         );
-        self.set_x(k, self.game.get_u16(at::LINK_X_COORD));
+        self.set_x(k, self.game.hero().x);
         let (x, mut y) = self.prep_adjusted_cel_coord(k);
-        let link_z = self.game.get_u8(at::LINK_Z_COORD);
+        let link_z = self.game.hero().z_low();
         if (link_z as i8) >= 0 {
             y = y.wrapping_sub(u16::from(link_z));
         }
@@ -100,8 +100,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
             (0xe68, 0x210, 32)
         };
         let distance = |from: u16, to: u16| from.wrapping_sub(to).cast_signed().unsigned_abs();
-        distance(self.game.get_u16(at::LINK_Y_COORD).wrapping_add(12), top) < reach
-            && distance(self.game.get_u16(at::LINK_X_COORD).wrapping_add(8), left) < 16
+        distance(self.game.hero().y.wrapping_add(12), top) < reach
+            && distance(self.game.hero().x.wrapping_add(8), left) < 16
     }
 
     fn weathervane_explosion(&mut self, k: usize) {
@@ -458,11 +458,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         for (i, angle) in [0, 10, 22, 32, 42, 54].into_iter().enumerate() {
             self.game.set_u8(at::BREAKTOWERSEAL_VAR3 + i, angle);
         }
-        self.set_xy(
-            k,
-            self.game.get_u16(at::LINK_X_COORD),
-            self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(16),
-        );
+        self.set_xy(k, self.game.hero().x, self.game.hero().y.wrapping_sub(16));
         Some(k)
     }
 
@@ -473,8 +469,8 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.set_timer(k, 64);
         self.set_xy(
             k,
-            self.game.get_u16(at::LINK_X_COORD).wrapping_add(8),
-            self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(8),
+            self.game.hero().x.wrapping_add(8),
+            self.game.hero().y.wrapping_sub(8),
         );
         Some(k)
     }
@@ -518,7 +514,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let k = self.add_ancilla(kind, limit)?;
         self.game.set_u8(
             at::SOUND_EFFECT_1,
-            frame_support::calculate_sfx_pan(self.game, self.game.get_u16(at::LINK_X_COORD))
+            frame_support::calculate_sfx_pan(self.game, self.game.hero().x)
                 | if self.game.get_u8(at::FOLLOWER_INDICATOR) == 8 {
                     0x14
                 } else {
@@ -954,7 +950,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         const ROW_INDEX: [u8; 9] = [0, 1, 4, 6, 8, 12, 13, 14, 15];
 
         let k = self.add_ancilla(kind, limit)?;
-        let link_y = self.game.get_u16(at::LINK_Y_COORD);
+        let link_y = self.game.hero().y;
         let row_y = (if link_y & 0x0f < 7 {
             link_y
         } else {
@@ -968,9 +964,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         let end = usize::from(ROW_INDEX[row + 1]);
         loop {
             let x = X[j];
-            if x < self.game.get_u16(at::LINK_X_COORD)
-                && x.wrapping_add(15) >= self.game.get_u16(at::LINK_X_COORD)
-            {
+            if x < self.game.hero().x && x.wrapping_add(15) >= self.game.hero().x {
                 let rejected = if j == 13 {
                     self.game.get_u8(at::LINK_IS_RUNNING) == 0
                 } else {
@@ -1130,7 +1124,7 @@ impl<R: PlayerRuntime> BuriedItems for Player<'_, '_, R> {
         self.game.set_u8(at::ANCILLA_Z_VEL + k, 24);
         self.game.set_u8(
             at::ANCILLA_X_VEL + k,
-            if self.game.player().facing() == 4 {
+            if self.game.hero().facing == 4 {
                 (-8i8) as u8
             } else {
                 8
@@ -1261,8 +1255,8 @@ mod tests {
     #[test]
     fn happiness_pond_ten_rupees_populates_all_parallel_slots() {
         fixture(|ctx| {
-            ctx.game.set_u16(at::LINK_X_COORD, 0x180);
-            ctx.game.set_u16(at::LINK_Y_COORD, 0x190);
+            ctx.game.hero_mut().x = 0x180;
+            ctx.game.hero_mut().y = 0x190;
             crate::pond_scenes::PondScenes::add_happiness_pond_rupees(ctx, 3).unwrap();
             assert_eq!(ctx.game.bytes_at(at::BOMBOS_Y_HI + 0x8, 10), &[1; 10]);
             assert_eq!(ctx.game.get_u8(at::QUAKE_VAR1 + 0x1), 0);
@@ -1277,8 +1271,8 @@ mod tests {
             ctx.game.set_u8(at::LINK_HAS_CRYSTALS, 0x7f);
             ctx.game.set_u8(at::SPRITE_TYPE + 6, 0x37);
             ctx.game.set_u8(at::SPRITE_STATE + 6, 9);
-            ctx.game.set_u16(at::LINK_X_COORD, 0x1234);
-            ctx.game.set_u16(at::LINK_Y_COORD, 0x5678);
+            ctx.game.hero_mut().x = 0x1234;
+            ctx.game.hero_mut().y = 0x5678;
             let k = ctx.add_ganons_tower_cutscene().unwrap();
             assert_eq!(ctx.game.get_u8(at::SPRITE_STATE + 6), 0);
             assert_eq!(ctx.game.get_u8(at::BREAKTOWERSEAL_VAR5), 240);
@@ -1298,8 +1292,8 @@ mod tests {
     #[test]
     fn gravestone_constructor_updates_map_and_latches_drag_state() {
         fixture(|ctx| {
-            ctx.game.set_u16(at::LINK_X_COORD, 0x8f1);
-            ctx.game.set_u16(at::LINK_Y_COORD, 0x540);
+            ctx.game.hero_mut().x = 0x8f1;
+            ctx.game.hero_mut().y = 0x540;
             let k = ctx.add_gravestone(0x24, 4).unwrap();
             assert_eq!(ctx.game.get_u16(at::BIG_ROCK_STARTING_ADDRESS), 0x99e);
             assert_eq!(ctx.game.get_u16(at::DOOR_OPEN_CLOSED_COUNTER), 0x30);

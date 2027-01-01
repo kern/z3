@@ -286,11 +286,13 @@ pub fn check_blind_trigger(r: &Game<'_>) -> bool {
 #[must_use]
 pub fn check_for_trigger(r: &Game<'_>, i: &TagalongMessageInfo) -> bool {
     let x = r
-        .get_u16(at::LINK_X_COORD)
+        .hero()
+        .x
         .wrapping_add(12)
         .wrapping_sub(i.x.wrapping_add(8));
     let y = r
-        .get_u16(at::LINK_Y_COORD)
+        .hero()
+        .y
         .wrapping_add(12)
         .wrapping_sub(i.y.wrapping_add(8));
     abs(x) < 24 && abs(y) < 28
@@ -424,7 +426,7 @@ pub fn animate_movement<H: TagalongHooks>(
         || r.get_u8(at::SUBMODULE_INDEX) == 10
         || (r.get_u8(at::MAIN_MODULE_INDEX) == 9 && r.get_u8(at::SUBMODULE_INDEX) == 0x23)
         || (r.get_u8(at::MAIN_MODULE_INDEX) == 14 && matches!(r.get_u8(at::SUBMODULE_INDEX), 1 | 2))
-        || r.get_u8(at::LINK_Y_VEL) | r.get_u8(at::LINK_X_VEL) == 0
+        || r.hero().step_y | r.hero().step_x == 0
     {
         av = 4;
         sc = 4;
@@ -437,9 +439,7 @@ pub fn animate_movement<H: TagalongHooks>(
     }
     let frame = usize::from((ain & 3).wrapping_add(av).wrapping_add(yt));
     let sort = usize::from(r.get_u8(at::SORT_SPRITES_SETTING));
-    let spr_offs = if (r.get_u16(at::LINK_Y_COORD) == yin && ain & 3 == 0)
-        || r.get_u16(at::LINK_Y_COORD) < yin
-    {
+    let spr_offs = if (r.hero().y == yin && ain & 3 == 0) || r.hero().y < yin {
         SPR_OFFS0[sort] >> 2
     } else {
         SPR_OFFS1[sort] >> 2
@@ -873,10 +873,10 @@ mod tests {
     fn initializes_exact_history() {
         let mut b = crate::new_memory();
         let mut r = Game::new(&mut b);
-        r.set_u16(at::LINK_X_COORD, 0x1234);
-        r.set_u16(at::LINK_Y_COORD, 0xabcd);
+        r.hero_mut().x = 0x1234;
+        r.hero_mut().y = 0xabcd;
         r.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 1);
-        r.set_u8(at::LINK_DIRECTION_FACING, 6);
+        r.hero_mut().facing = 6;
         initialize(&mut r, &Hooks::default());
         assert_eq!(HISTORY_X.pixels(&r, 0), 0x1234);
         assert_eq!(HISTORY_Y.pixels(&r, 0), 0xabcd);
@@ -889,8 +889,8 @@ mod tests {
         let mut r = Game::new(&mut b);
         r.set_u16(at::SAVED_FOLLOWER_X, 100);
         r.set_u16(at::SAVED_FOLLOWER_Y, 200);
-        r.set_u16(at::LINK_X_COORD, 100);
-        r.set_u16(at::LINK_Y_COORD, 200);
+        r.hero_mut().x = 100;
+        r.hero_mut().y = 200;
         r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 1);
         assert!(check_proximity_to_link(&mut r));
         r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 0);
@@ -905,8 +905,8 @@ mod tests {
         r.set_u8(at::PLAYER_IS_INDOORS, 1);
         r.set_u16(at::DUNGEON_ROOM_INDEX, 0xf1);
         r.set_u8(at::FOLLOWER_INDICATOR, 4);
-        r.set_u16(at::LINK_Y_COORD, 0x1ef0 - 4);
-        r.set_u16(at::LINK_X_COORD, 0x288 - 4);
+        r.hero_mut().y = 0x1ef0 - 4;
+        r.hero_mut().x = 0x288 - 4;
         handle_trigger(&mut r, &mut hooks);
         assert_eq!(r.get_u8(at::FOLLOWER_EVENT_FLAGS), 1);
         assert_eq!(r.get_u16(at::DIALOGUE_MESSAGE_INDEX), 0x99);
@@ -953,7 +953,7 @@ mod tests {
         let mut r = Game::new(&mut b);
         let mut hooks = Hooks::default();
         r.set_u8(at::FOLLOWER_INDICATOR, 1);
-        r.set_u16(at::LINK_Y_COORD, 0x80);
+        r.hero_mut().y = 0x80;
         animate_movement(&mut r, &mut hooks, 0, 0x40, 0x80);
         let head = cel::read(&r, 92);
         let body = cel::read(&r, 93);
@@ -1002,7 +1002,7 @@ mod tests {
         r.set_u8(at::FOLLOWER_Z + 0x80, 1);
         HISTORY_X.set_pixels(&mut r, 0, 0x40);
         HISTORY_Y.set_pixels(&mut r, 0, 0x80);
-        r.set_u16(at::LINK_Y_COORD, 0x80);
+        r.hero_mut().y = 0x80;
 
         draw(&mut r, &mut hooks);
 

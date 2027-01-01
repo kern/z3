@@ -157,20 +157,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         {
             return;
         }
-        let facing = usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
+        let facing = usize::from(self.game.hero().facing >> 1);
         let hitbox = if self.game.get_u8(at::BUTTON_B_FRAMES) != 0 {
             usize::from(OFFSETS[facing])
         } else {
             facing
         };
-        let x = self
-            .game
-            .get_u16(at::LINK_X_COORD)
-            .wrapping_add(X[hitbox] as i16 as u16);
-        let y = self
-            .game
-            .get_u16(at::LINK_Y_COORD)
-            .wrapping_add(Y[hitbox] as i16 as u16);
+        let x = self.game.hero().x.wrapping_add(X[hitbox] as i16 as u16);
+        let y = self.game.hero().y.wrapping_add(Y[hitbox] as i16 as u16);
         if meets_shield(self, slot, x, y, WIDTH[hitbox], HEIGHT[hitbox]) {
             self.place_repulse_spark_2(slot);
             self.game.set_sprite_state(slot, 0);
@@ -193,13 +187,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if ((slot as u8) ^ self.game.get_u8(at::FRAME_COUNTER)) & 3 == 0
             && self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                 .wrapping_add(8)
                 < 16
             && self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                 .wrapping_add(16)
                 < 16
@@ -336,13 +332,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self
             .game
             .get_u16(at::CUR_SPRITE_X)
-            .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
+            .wrapping_sub(self.game.hero().x)
             .wrapping_add(4)
             < 16
             && self
                 .game
                 .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
+                .wrapping_sub(self.game.hero().y)
                 .wrapping_sub(4)
                 < 12
         {

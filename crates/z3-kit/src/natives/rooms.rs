@@ -165,14 +165,8 @@ const AMBUSH_DELAY: [u8; 4] = [0x30, 0x50, 0x70, 0x90];
 
 /// Four come out of nowhere around a hero who steps here.
 pub fn ambush(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8) {
-    if get_x(game, k)
-        .wrapping_sub(game.get_u16(at::LINK_X_COORD))
-        .wrapping_add(24)
-        >= 48
-        || get_y(game, k)
-            .wrapping_sub(game.get_u16(at::LINK_Y_COORD))
-            .wrapping_add(24)
-            >= 48
+    if get_x(game, k).wrapping_sub(game.hero().x).wrapping_add(24) >= 48
+        || get_y(game, k).wrapping_sub(game.hero().y).wrapping_add(24) >= 48
     {
         return;
     }
@@ -183,8 +177,8 @@ pub fn ambush(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u
         let Some((j, _)) = hooks.spawn_sprite(game, k, kind, 12) else {
             return;
         };
-        sprite_set_x(game, j, add_i8(game.get_u16(at::LINK_X_COORD), AMBUSH_X[i]));
-        sprite_set_y(game, j, add_i8(game.get_u16(at::LINK_Y_COORD), AMBUSH_Y[i]));
+        sprite_set_x(game, j, add_i8(game.hero().x, AMBUSH_X[i]));
+        sprite_set_y(game, j, add_i8(game.hero().y, AMBUSH_Y[i]));
         write_index(game, at::SPRITE_DELAY_MAIN, j, AMBUSH_DELAY[i]);
         write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
         write_index(game, at::SPRITE_E, j, 1);
@@ -200,14 +194,8 @@ pub fn ambush(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u
 
 /// Sets off the traps of a room, such as [`falls_in`], once the hero is near.
 pub fn tripwire(game: &mut Game<'_>, k: usize) {
-    if get_x(game, k)
-        .wrapping_sub(game.get_u16(at::LINK_X_COORD))
-        .wrapping_add(32)
-        < 64
-        && get_y(game, k)
-            .wrapping_sub(game.get_u16(at::LINK_Y_COORD))
-            .wrapping_add(32)
-            < 64
+    if get_x(game, k).wrapping_sub(game.hero().x).wrapping_add(32) < 64
+        && get_y(game, k).wrapping_sub(game.hero().y).wrapping_add(32) < 64
     {
         game.set_controller_kind(k, 0);
         game.set_u8(
@@ -271,16 +259,8 @@ pub fn casters(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: 
     game.set_controller_timer(k, 127);
     for i in (0..4).rev() {
         if let Some((j, _)) = hooks.spawn_sprite(game, k, kind, 12) {
-            sprite_set_x(
-                game,
-                j,
-                add_i8(game.get_u16(at::LINK_X_COORD), CASTERS_X[i]),
-            );
-            sprite_set_y(
-                game,
-                j,
-                add_i8(game.get_u16(at::LINK_Y_COORD), CASTERS_Y[i]),
-            );
+            sprite_set_x(game, j, add_i8(game.hero().x, CASTERS_X[i]));
+            sprite_set_y(game, j, add_i8(game.hero().y, CASTERS_Y[i]));
             write_index(game, at::SPRITE_DELAY_MAIN, j, CASTERS_DELAY[i]);
             write_index(game, at::SPRITE_FLOOR, j, game.controller_floor(k));
             write_index(game, at::SPRITE_B, j, 1);
@@ -466,8 +446,8 @@ pub fn from_above(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kin
     let Some((j, _)) = hooks.spawn_sprite(game, k, kind, 12) else {
         return;
     };
-    sprite_set_x(game, j, game.get_u16(at::LINK_X_COORD));
-    sprite_set_y(game, j, game.get_u16(at::LINK_Y_COORD));
+    sprite_set_x(game, j, game.hero().x);
+    sprite_set_y(game, j, game.hero().y);
     write_index(game, at::SPRITE_Z, j, 208);
     hooks.queue_sfx2_with_pan(game, j, 0x20);
     write_index(
@@ -499,17 +479,9 @@ pub fn drips(game: &mut Game<'_>, hooks: &mut impl RoomHooks, k: usize, kind: u8
         return;
     }
     if let Some((j, _)) = hooks.spawn_sprite(game, k, kind, 12) {
-        let direction = usize::from(game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
-        sprite_set_x(
-            game,
-            j,
-            add_i8(game.get_u16(at::LINK_X_COORD), DRIP_X[direction]),
-        );
-        sprite_set_y(
-            game,
-            j,
-            add_i8(game.get_u16(at::LINK_Y_COORD), DRIP_Y[direction]),
-        );
+        let direction = usize::from(game.hero().facing >> 1);
+        sprite_set_x(game, j, add_i8(game.hero().x, DRIP_X[direction]));
+        sprite_set_y(game, j, add_i8(game.hero().y, DRIP_Y[direction]));
         write_index(game, at::SPRITE_Z, j, 192);
         write_index(
             game,

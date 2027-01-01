@@ -787,10 +787,10 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.game.set_controller_kind(j, TY[t]);
         self.game.set_controller_x_low(j, X[t]);
         self.game
-            .set_controller_x_high(j, (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8);
+            .set_controller_x_high(j, (self.game.hero().x >> 8) as u8);
         self.game.set_controller_y_low(j, Y[t]);
         self.game
-            .set_controller_y_high(j, (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8);
+            .set_controller_y_high(j, (self.game.hero().y >> 8) as u8);
         self.game.set_controller_scratch_a(j, 0);
         self.game.set_controller_timer(j, 0);
     }
@@ -1608,9 +1608,9 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
     pub fn thief_check_collision_with_link(&mut self, k: usize) {
         if self.body().sprite_check_damage_to_link_same_layer(k) {
             let (x, y) = self.runtime.project_speed_towards_link(self.game, k, 32);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, y);
+            self.game.hero_mut().speed_y = y.cast_signed();
             self.game.set_sprite_recoil_y(k, y ^ 255);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_X, x);
+            self.game.hero_mut().speed_x = x.cast_signed();
             self.game.set_sprite_recoil_x(k, x ^ 255);
             self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 4);
             self.game.set_sprite_scratch_f(k, 12);
@@ -1644,8 +1644,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 2 => self.game.add_amount(Amount::Bombs, -1),
                 _ => self.game.add_amount(Amount::Money, -1),
             }
-            self.set_sprite_x(j, self.game.get_u16(at::LINK_X_COORD));
-            self.set_sprite_y(j, self.game.get_u16(at::LINK_Y_COORD));
+            self.set_sprite_x(j, self.game.hero().x);
+            self.set_sprite_y(j, self.game.hero().y);
             let i = self.game.get_u8(at::TMP_COUNTER) as usize;
             self.game.set_sprite_velocity_z(j, 24);
             self.game.set_sprite_velocity_x(j, X[i] as u8);
@@ -1733,13 +1733,15 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             self.set_sprite_x(
                 k,
                 self.game
-                    .get_u16(at::LINK_X_COORD)
+                    .hero()
+                    .x
                     .wrapping_add_signed(X[(s >> 2 & 7) as usize] as i16),
             );
             self.set_sprite_y(
                 k,
                 self.game
-                    .get_u16(at::LINK_Y_COORD)
+                    .hero()
+                    .y
                     .wrapping_add_signed(Y[(s >> 4 & 7) as usize] as i16),
             );
         }
@@ -1925,13 +1927,15 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 self.body().sprite_get_16_bit_coords(k);
                 if self
                     .game
-                    .get_u16(at::LINK_X_COORD)
+                    .hero()
+                    .x
                     .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                     .wrapping_add(3)
                     < 6
                     && self
                         .game
-                        .get_u16(at::LINK_Y_COORD)
+                        .hero()
+                        .y
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                         .wrapping_add(11)
                         < 6
@@ -2444,8 +2448,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     self.body().sprite_apply_speed_towards_link(k, 32);
                     self.game.set_sprite_velocity_z(k, 32);
                     self.game.set_sprite_scratch_g(k, 1);
-                    let [xl, xh] = self.game.get_u16(at::LINK_X_COORD).to_le_bytes();
-                    let [yl, yh] = self.game.get_u16(at::LINK_Y_COORD).to_le_bytes();
+                    let [xl, xh] = self.game.hero().x.to_le_bytes();
+                    let [yl, yh] = self.game.hero().y.to_le_bytes();
                     self.game.set_sprite_scratch_b(k, xl);
                     self.game.set_sprite_scratch_c(k, xh);
                     self.game.set_sprite_scratch_e(k, yl);
@@ -2515,8 +2519,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                     self.runtime.link_cancel_dash(self.game);
                     self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
                     let (x, y) = self.runtime.project_speed_towards_link(self.game, k, 48);
-                    self.game.set_u8(at::LINK_ACTUAL_VEL_Y, y);
-                    self.game.set_u8(at::LINK_ACTUAL_VEL_X, x);
+                    self.game.hero_mut().speed_y = y.cast_signed();
+                    self.game.hero_mut().speed_x = x.cast_signed();
                     self.runtime.sfx3_with_pan(self.game, k, 0x32);
                     self.game.set_sprite_ai_state(k, 1);
                     self.game.set_sprite_main_delay(k, 48);
@@ -3650,13 +3654,15 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             );
             if self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                 .wrapping_add(8)
                 < 16
                 && self
                     .game
-                    .get_u16(at::LINK_Y_COORD)
+                    .hero()
+                    .y
                     .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                     .wrapping_add(16)
                     < 16
@@ -3670,14 +3676,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
                 self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
                 self.game.set_u8(at::LINK_GIVE_DAMAGE, 8);
                 self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
-                self.game.set_u8(
-                    at::LINK_ACTUAL_VEL_X,
-                    self.game.get_u8(at::LINK_ACTUAL_VEL_X) ^ 255,
-                );
-                self.game.set_u8(
-                    at::LINK_ACTUAL_VEL_Y,
-                    self.game.get_u8(at::LINK_ACTUAL_VEL_Y) ^ 255,
-                );
+                self.game.hero_mut().speed_x = !self.game.hero().speed_x;
+                self.game.hero_mut().speed_y = !self.game.hero().speed_y;
             }
             self.game.set_u16(
                 at::CEL_CUR_PTR,

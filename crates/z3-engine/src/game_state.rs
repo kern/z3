@@ -13,6 +13,7 @@ use crate::fields::store::{Memory, Stored, owner_of};
 use crate::fields::{Field, Place};
 use crate::garnish_state::GarnishPool;
 use crate::groups::CharacterGroup;
+use crate::hero::Hero;
 use crate::land::Lands;
 use crate::numbers::LargeAmounts;
 use crate::quest::{ActiveQuest, Quest, QuestState};
@@ -25,6 +26,7 @@ use crate::worlds::Worlds;
 #[derive(Clone, Debug)]
 pub struct GameState {
     memory: Memory,
+    pub(crate) hero: Hero,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -50,6 +52,7 @@ pub struct GameState {
 impl PartialEq for GameState {
     fn eq(&self, other: &Self) -> bool {
         self.memory == other.memory
+            && self.hero == other.hero
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -92,6 +95,7 @@ impl GameState {
     pub(crate) fn adopting(quest: ActiveQuest, memory: Memory) -> Self {
         let mut state = Self {
             memory,
+            hero: Hero::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -171,15 +175,35 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 3] = [&self.garnish, &*self.quest_state, &self.world];
-        owners.into_iter().filter(|_| !self.is_flat())
+        let owners: [&dyn Stored; 4] = [&self.hero, &self.garnish, &*self.quest_state, &self.world];
+        owners
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, owner)| (index == 0 || !self.is_flat()).then_some(owner))
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
         let flat = self.is_flat();
-        let owners: [&mut dyn Stored; 3] =
-            [&mut self.garnish, &mut *self.quest_state, &mut self.world];
-        (&mut self.memory, owners.into_iter().filter(move |_| !flat))
+        let owners: [&mut dyn Stored; 4] = [
+            &mut self.hero,
+            &mut self.garnish,
+            &mut *self.quest_state,
+            &mut self.world,
+        ];
+        let owners = owners.into_iter().enumerate();
+        (
+            &mut self.memory,
+            owners.filter_map(move |(index, owner)| (index == 0 || !flat).then_some(owner)),
+        )
+    }
+
+    #[must_use]
+    pub fn hero(&self) -> &Hero {
+        &self.hero
+    }
+
+    pub fn hero_mut(&mut self) -> &mut Hero {
+        &mut self.hero
     }
 
     #[must_use]
@@ -240,7 +264,7 @@ impl GameState {
     }
 
     #[track_caller]
-    fn check_buffer(&self, place: Place) {
+    pub(crate) fn check_buffer(&self, place: Place) {
         if cfg!(debug_assertions)
             && let Some(owner) = owner_of(self.owners(), place)
         {

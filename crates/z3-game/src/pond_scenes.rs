@@ -58,7 +58,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         }
         self.game.set_u8(at::LINK_STATE_BITS, 0x80);
         self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
-        self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
+        self.game.hero_mut().facing = 0;
         self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
         self.set_z_velocity(k, 20);
         self.set_y_velocity(k, (-40_i8) as u8);
@@ -69,10 +69,12 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         self.set_xy(
             k,
             self.game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_add(u16::from(X[usize::from(item)])),
             self.game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_add(i16::from(Y[usize::from(item)]) as u16),
         );
         Some(k)
@@ -144,11 +146,11 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
             .decode_animated_sprite_tile(self.game, RECEIVE_ITEM_GFX[0x35]);
         self.game.set_u8(at::LINK_STATE_BITS, 0x80);
         self.game.set_u8(at::LINK_PICKING_THROW_STATE, 0);
-        self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
+        self.game.hero_mut().facing = 0;
         self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
         self.game.bytes_at_mut(at::BOMBOS_Y_HI + 0x8, 10).fill(0);
-        let x = self.game.get_u16(at::LINK_X_COORD).wrapping_add(4);
-        let y = self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(12);
+        let x = self.game.hero().x.wrapping_add(4);
+        let y = self.game.hero().y.wrapping_sub(12);
         let mut item = START[usize::from(arg)];
         let end = END[usize::from(arg)];
         let mut slot = 9_usize;
@@ -366,8 +368,8 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         self.set_step(k, 0xff);
         self.set_xy(
             k,
-            self.game.get_u16(at::LINK_X_COORD).wrapping_add(16),
-            self.game.get_u16(at::LINK_Y_COORD).wrapping_add(4),
+            self.game.hero().x.wrapping_add(16),
+            self.game.hero().y.wrapping_add(4),
         );
         Some(k)
     }
@@ -389,7 +391,7 @@ impl<R: AncillaRuntime> PondScenes for Ancilla<'_, '_, R> {
         }
         self.move_y(k);
         self.move_x(k);
-        if self.get_y(k) <= self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(24) {
+        if self.get_y(k) <= self.game.hero().y.wrapping_sub(24) {
             self.clear(k);
         }
         self.game.set_u8(

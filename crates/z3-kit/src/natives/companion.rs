@@ -105,14 +105,13 @@ pub fn can_listen(r: &Game<'_>) -> bool {
 
 /// Puts the companion beside the hero after a change of place.
 pub fn begins<H: CompanionHooks>(r: &mut Game<'_>, hooks: &H) {
-    let y = r.get_u16(at::LINK_Y_COORD);
-    let x = r.get_u16(at::LINK_X_COORD);
+    let y = r.hero().y;
+    let x = r.hero().x;
     HISTORY_Y.set_pixels(r, 0, y);
     HISTORY_X.set_pixels(r, 0, x);
     r.set_u8(
         at::FOLLOWER_LAYERBITS,
-        FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2
-            | r.get_u8(at::LINK_DIRECTION_FACING) >> 1,
+        FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2 | r.hero().facing >> 1,
     );
     r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 64);
     for a in [
@@ -149,7 +148,7 @@ pub fn comes_closer<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H) {
         hooks.ancilla_move_x(r, 9);
         let x = ANCILLA_X.pixels(r, 9);
         let y = ANCILLA_Y.pixels(r, 9);
-        if ad(x, r.get_u16(at::LINK_X_COORD)) < 2 && ad(y, r.get_u16(at::LINK_Y_COORD)) < 2 {
+        if ad(x, r.hero().x) < 2 && ad(y, r.hero().y) < 2 {
             return;
         }
         let k = r.get_u8(at::FOLLOWER_VAR1).wrapping_add(1);
@@ -205,10 +204,10 @@ pub fn is_apart(r: &mut Game<'_>) -> bool {
     r.set_u8(at::TIMER_FOLLOWER_REACQUIRE, 0);
     let y = r.get_u16(at::SAVED_FOLLOWER_Y);
     let x = r.get_u16(at::SAVED_FOLLOWER_X);
-    y.wrapping_sub(1) >= r.get_u16(at::LINK_Y_COORD)
-        || y.wrapping_add(19) < r.get_u16(at::LINK_Y_COORD)
-        || x.wrapping_sub(1) >= r.get_u16(at::LINK_X_COORD)
-        || x.wrapping_add(19) < r.get_u16(at::LINK_X_COORD)
+    y.wrapping_sub(1) >= r.hero().y
+        || y.wrapping_add(19) < r.hero().y
+        || x.wrapping_sub(1) >= r.hero().x
+        || x.wrapping_add(19) < r.hero().x
 }
 
 /// Leaves the companion where they are.
@@ -226,22 +225,22 @@ pub fn waits(r: &mut Game<'_>) {
 
 /// Notes the step that the hero takes, for the companion to take it later.
 pub fn notes_step(r: &mut Game<'_>) {
-    if walks_along(r) && (r.get_u8(at::LINK_X_VEL) | r.get_u8(at::LINK_Y_VEL)) != 0 {
+    if walks_along(r) && (r.hero().step_x | r.hero().step_y) != 0 {
         let mut k = r.get_u8(at::FOLLOWER_VAR1).wrapping_add(1);
         if k == 20 {
             k = 0
         }
         r.set_u8(at::FOLLOWER_VAR1, k);
-        let mut z = r.get_u8(at::LINK_Z_COORD);
+        let mut z = r.hero().z_low();
         if z >= 0xf0 {
             z = 0
         }
         let i = usize::from(k);
         r.set_u8(at::FOLLOWER_Z + i, z);
-        HISTORY_Y.set_pixels(r, i, r.get_u16(at::LINK_Y_COORD).wrapping_sub(u16::from(z)));
-        HISTORY_X.set_pixels(r, i, r.get_u16(at::LINK_X_COORD));
-        let mut l = r.get_u8(at::LINK_DIRECTION_FACING) >> 1
-            | FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2;
+        HISTORY_Y.set_pixels(r, i, r.hero().y.wrapping_sub(u16::from(z)));
+        HISTORY_X.set_pixels(r, i, r.hero().x);
+        let mut l =
+            r.hero().facing >> 1 | FLAGS[usize::from(r.get_u8(at::LINK_IS_ON_LOWER_LEVEL))] >> 2;
         if r.get_u8(at::LINK_PLAYER_HANDLER_STATE) == 4 {
             l |= 0x20
         } else {
@@ -283,12 +282,12 @@ pub fn follows(r: &mut Game<'_>) {
             advance = true;
         } else {
             r.set_u8(at::FOLLOWER_Z + k, 0);
-            HISTORY_Y.set_pixels(r, k, r.get_u16(at::LINK_Y_COORD));
-            HISTORY_X.set_pixels(r, k, r.get_u16(at::LINK_X_COORD));
+            HISTORY_Y.set_pixels(r, k, r.hero().y);
+            HISTORY_X.set_pixels(r, k, r.hero().x);
         }
     }
     if advance
-        || ((check_lag || (r.get_u8(at::LINK_X_VEL) | r.get_u8(at::LINK_Y_VEL)) != 0)
+        || ((check_lag || (r.hero().step_x | r.hero().step_y) != 0)
             && history_minus(r.get_u8(at::FOLLOWER_VAR1), 15) == r.get_u8(at::FOLLOWER_VAR2))
     {
         r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
@@ -297,7 +296,7 @@ pub fn follows(r: &mut Game<'_>) {
 
 /// The same for someone slow, who comes closer when the hero stands still.
 pub fn follows_slowly(r: &mut Game<'_>) {
-    if r.get_u8(at::LINK_X_VEL) | r.get_u8(at::LINK_Y_VEL) != 0 {
+    if r.hero().step_x | r.hero().step_y != 0 {
         if history_minus(r.get_u8(at::FOLLOWER_VAR1), 20) == r.get_u8(at::FOLLOWER_VAR2) {
             r.set_u8(at::FOLLOWER_VAR2, next_history(r.get_u8(at::FOLLOWER_VAR2)));
         }

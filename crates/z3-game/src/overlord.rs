@@ -521,8 +521,8 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         set_x(&mut game, 0, 4);
         set_y(&mut game, 0, 7);
-        game.set_u16(at::LINK_X_COORD, 0xfff8);
-        game.set_u16(at::LINK_Y_COORD, 0xfffb);
+        game.hero_mut().x = 0xfff8;
+        game.hero_mut().y = 0xfffb;
         game.set_controller_kind(0, 23);
         pot_trap(&mut game, 0);
         assert_eq!(game.controller_kind(0), 0);

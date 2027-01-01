@@ -558,13 +558,9 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     u16::from_le_bytes([self.game.sprite(k).x_low(), self.game.sprite(k).x_high()]);
                 let y =
                     u16::from_le_bytes([self.game.sprite(k).y_low(), self.game.sprite(k).y_high()]);
-                if self.game.get_u8(at::LINK_DIRECTION_FACING) == 0
-                    && x.wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-                        .wrapping_add(39)
-                        < 47
-                    && y.wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
-                        .wrapping_add(40)
-                        < 46
+                if self.game.hero().facing == 0
+                    && x.wrapping_sub(self.game.hero().x).wrapping_add(39) < 47
+                    && y.wrapping_sub(self.game.hero().y).wrapping_add(40) < 46
                     && self.game.get_u16(at::BG1_X_OFFSET) | self.game.get_u16(at::BG1_Y_OFFSET)
                         != 0
                 {
@@ -621,12 +617,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     u16::from_le_bytes([self.game.sprite(k).x_low(), self.game.sprite(k).x_high()]);
                 let y =
                     u16::from_le_bytes([self.game.sprite(k).y_low(), self.game.sprite(k).y_high()]);
-                if x.wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-                    .wrapping_add(24)
-                    < 65
-                    && y.wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
-                        .wrapping_add(32)
-                        < 81
+                if x.wrapping_sub(self.game.hero().x).wrapping_add(24) < 65
+                    && y.wrapping_sub(self.game.hero().y).wrapping_add(32) < 81
                     && (self.game.get_u16(at::BG1_X_OFFSET) | self.game.get_u16(at::BG1_Y_OFFSET))
                         as u8
                         != 0
@@ -882,7 +874,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
     pub fn sprite_prep_digging_game_guy_bounce(&mut self, k: usize) {
         let y = u16::from_le_bytes([self.game.sprite(k).y_low(), self.game.sprite(k).y_high()]);
-        if self.game.get_u16(at::LINK_Y_COORD) < y {
+        if self.game.hero().y < y {
             self.game.set_sprite_ai_state(k, 5);
             self.game
                 .set_sprite_x_low(k, self.game.sprite(k).x_low().wrapping_sub(9));
@@ -1691,8 +1683,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.game
                 .set_sprite_x_high(i, self.game.get_u8(at::ATTRACT_SEQUENCE));
             self.game.set_sprite_x_low(i, X[i]);
-            self.game
-                .set_sprite_y_high(i, self.game.get_u8(at::LINK_Y_COORD + 0x1));
+            self.game.set_sprite_y_high(i, self.game.hero().y_high());
             self.game.set_sprite_y_low(i, Y[i]);
             self.game.set_sprite_scratch_a(i, A[i]);
             let j = usize::from(A[i] - 1);
@@ -2561,15 +2552,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         let y = self.sprite_y(k);
         if self.game.sprite(k).state() == 9
             && (self.game.get_u8(at::SUBMODULE_INDEX) | self.game.get_u8(at::FLAG_UNK1)) == 0
-            && x.wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-                .wrapping_add(0x18)
-                < 0x30
-            && self
-                .game
-                .get_u16(at::LINK_Y_COORD)
-                .wrapping_sub(y)
-                .wrapping_add(0x20)
-                < 0x30
+            && x.wrapping_sub(self.game.hero().x).wrapping_add(0x18) < 0x30
+            && self.game.hero().y.wrapping_sub(y).wrapping_add(0x20) < 0x30
             && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
         {
             let subtype = self.game.sprite(k).subtype();
@@ -2992,7 +2976,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.set_sprite_y(k, old_y.wrapping_add(19));
             let direction = self.body().sprite_direction_to_face_link(k).0;
             self.set_sprite_y(k, old_y);
-            if direction == 0 && self.game.get_u8(at::LINK_DIRECTION_FACING) == 4 {
+            if direction == 0 && self.game.hero().facing == 4 {
                 self.game.set_sprite_scratch_c(k, 1);
             }
         } else if !self.body().sprite_check_damage_to_link_same_layer(k) {
@@ -5862,7 +5846,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             && self.lumberjack_check_proximity(k, 1)
             && self.game.get_u8(at::BUTTONS_PRESSED_2) & 0x80 != 0
         {
-            let i = usize::from(self.game.get_u8(at::LINK_X_COORD) >= self.game.sprite(k).x_low())
+            let i = usize::from(self.game.hero().x_low() >= self.game.sprite(k).x_low())
                 + usize::from(self.game.get_u8(at::LINK_SWORD_TYPE) >= 2) * 2;
             self.body().sprite_show_message_unconditional(MSG[i]);
         }
@@ -5877,13 +5861,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         const H: [u16; 2] = [37, 40];
         let sx = self.game.get_u16(at::CUR_SPRITE_X);
         let sy = self.game.get_u16(at::CUR_SPRITE_Y);
-        sx.wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-            .wrapping_add(X[j])
-            < W[j]
-            && sy
-                .wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
-                .wrapping_add(Y[j])
-                < H[j]
+        sx.wrapping_sub(self.game.hero().x).wrapping_add(X[j]) < W[j]
+            && sy.wrapping_sub(self.game.hero().y).wrapping_add(Y[j]) < H[j]
     }
 
     pub fn lumberjacks_draw(&mut self, k: usize) {

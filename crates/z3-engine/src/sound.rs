@@ -150,7 +150,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.set_u16(at::BACK_SCROLL_X, 0x300);
-        game.set_u16(at::LINK_X_COORD, 0x380);
+        game.hero_mut().x = 0x380;
         assert_eq!(SoundRequest::at_player(&game, 0x1c).raw(), 0x1c);
         assert_eq!(SoundRequest::at_world_x(&game, 0x1c, 0x330).raw(), 0x9c);
         assert_eq!(SoundRequest::at_tile_x(&game, 0x1e, 0xe0).raw(), 0x5e);

@@ -1100,19 +1100,19 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         const T2: [i16; 4] = [52, -2, 56, 6];
         const T3: [i16; 4] = [64, 64, 82, -176];
         const T4: [i16; 4] = [128, 384, 160, 160];
-        let a = usize::from(game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
+        let a = usize::from(game.hero().facing >> 1);
         let doorway = game.get_u8(at::IS_STANDING_IN_DOORWAY);
         let mut idx = a;
         if doorway != 0 {
             idx = usize::from(doorway & 0xfe);
             if idx != 0 {
                 if a < 2 {
-                    idx += usize::from(game.get_u8(at::LINK_X_COORD).wrapping_add(8) >= 0x80);
+                    idx += usize::from(game.hero().x_low().wrapping_add(8) >= 0x80);
                 } else {
                     idx = a;
                 }
             } else if a >= 2 {
-                idx += usize::from(game.get_u8(at::LINK_Y_COORD) >= 0x80);
+                idx += usize::from(game.hero().y_low() >= 0x80);
             } else {
                 idx = a;
             }
@@ -1121,12 +1121,12 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             game.set_u16(
                 at::FRONT_SCROLL_X,
                 game.get_u16(at::BACK_SCROLL_X)
-                    .wrapping_sub(game.get_u16(at::LINK_X_COORD).wrapping_sub(0x77))
+                    .wrapping_sub(game.hero().x.wrapping_sub(0x77))
                     .wrapping_add(T0[idx]),
             );
             let v = game
                 .get_u16(at::BACK_SCROLL_Y)
-                .wrapping_sub(game.get_u16(at::LINK_Y_COORD).wrapping_sub(0x58))
+                .wrapping_sub(game.hero().y.wrapping_sub(0x58))
                 .wrapping_add(T1[idx])
                 .wrapping_add_signed(T2[idx])
                 .wrapping_add_signed(T3[idx]);
@@ -1140,12 +1140,12 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             game.set_u16(
                 at::FRONT_SCROLL_Y,
                 game.get_u16(at::BACK_SCROLL_Y)
-                    .wrapping_sub(game.get_u16(at::LINK_Y_COORD).wrapping_sub(0x72))
+                    .wrapping_sub(game.hero().y.wrapping_sub(0x72))
                     .wrapping_add(T1[idx]),
             );
             let v = game
                 .get_u16(at::BACK_SCROLL_X)
-                .wrapping_sub(game.get_u16(at::LINK_X_COORD).wrapping_sub(0x58))
+                .wrapping_sub(game.hero().x.wrapping_sub(0x58))
                 .wrapping_add(T0[idx])
                 .wrapping_add_signed(T2[idx])
                 .wrapping_add_signed(T3[idx]);

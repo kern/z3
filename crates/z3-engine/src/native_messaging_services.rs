@@ -110,7 +110,7 @@ pub fn dungeon_map_terminal_step<Q: QuestScenes>(
 }
 
 fn death_prep_faint<Q: QuestScenes>(services: &mut NativeGameServices<'_, Q>, game: &mut Game<'_>) {
-    game.set_u8(at::LINK_DIRECTION_FACING, 2);
+    game.hero_mut().facing = 2;
     game.set_u8(at::PLAYER_UNK1, 1);
     game.set_u8(at::LINK_VAR30D, 0);
     game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);

@@ -3,6 +3,7 @@
 use crate::ancilla_state::{AncillaMut, AncillaRef};
 use crate::fields as at;
 use crate::game_state::GameState;
+use crate::hero::Hero;
 use crate::player_state::{PlayerMut, PlayerRef};
 
 pub struct Game<'a> {
@@ -46,6 +47,15 @@ impl<'a> Game<'a> {
     #[must_use]
     pub fn player_mut(&mut self) -> PlayerMut<'_> {
         PlayerMut::new(self.bytes)
+    }
+
+    #[must_use]
+    pub fn hero(&self) -> &Hero {
+        self.bytes.hero()
+    }
+
+    pub fn hero_mut(&mut self) -> &mut Hero {
+        self.bytes.hero_mut()
     }
 
     /// Borrows an effect slot without copying it.

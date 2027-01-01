@@ -24,6 +24,7 @@ pub mod game;
 pub mod game_state;
 pub mod garnish_state;
 pub mod groups;
+pub mod hero;
 pub mod host;
 pub mod hud;
 pub mod integration;

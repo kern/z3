@@ -31,7 +31,7 @@ impl OriginalPlace for Field {
     }
 }
 
-/// Raw reads and writes. Debug builds refuse them for what Rust data owns.
+/// Reads and writes of single bytes, wherever their authority lives now.
 pub trait OriginalAccess {
     #[must_use]
     fn read_u8(&self, address: usize) -> u8;
@@ -76,7 +76,7 @@ pub trait OriginalAccess {
 impl OriginalAccess for Game<'_> {
     #[track_caller]
     fn read_u8(&self, address: usize) -> u8 {
-        self.memory().raw_byte(field(address))
+        self.memory().stored_byte(field(address))
     }
     #[track_caller]
     fn write_u8(&mut self, address: usize, value: u8) {
@@ -84,6 +84,6 @@ impl OriginalAccess for Game<'_> {
         if value == 0 && address < WRAM_SIZE && field_at(address).is_none() {
             return;
         }
-        self.bytes_mut().set_raw_byte(field(address), value);
+        self.bytes_mut().set_stored_byte(field(address), value);
     }
 }

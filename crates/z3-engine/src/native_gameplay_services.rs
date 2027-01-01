@@ -842,12 +842,12 @@ impl<Q: QuestScenes> PlayerRuntime for NativeGameServices<'_, Q> {
         // The C helper returns its Point16U output separately from scratch RAM.
         // Map updates inside smash_rock_pile overwrite RAM[0..4], so capture
         // the output coordinates before they run.
-        let saved_y = game.get_u16(at::LINK_Y_COORD);
+        let saved_y = game.hero().y;
         if second {
-            game.set_u16(at::LINK_Y_COORD, saved_y.wrapping_add(8));
+            game.hero_mut().y = saved_y.wrapping_add(8);
         }
         let (_, point) = crate::overworld::get_link_map16_coords(game);
-        game.set_u16(at::LINK_Y_COORD, saved_y);
+        game.hero_mut().y = saved_y;
         let tile = crate::overworld::smash_rock_pile(game, self.assets, second, |game| {
             crate::overworld::update_map_32x32_b(game, |game| {
                 crate::overworld::update_map_32x32(game, self.assets)

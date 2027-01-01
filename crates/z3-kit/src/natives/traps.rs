@@ -44,11 +44,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_scratch_d(k, d as u8);
                 let dx = self
                     .game
-                    .get_u8(at::LINK_X_COORD)
+                    .hero()
+                    .x_low()
                     .wrapping_sub(self.game.sprite(k).x_low());
                 let dy = self
                     .game
-                    .get_u8(at::LINK_Y_COORD)
+                    .hero()
+                    .y_low()
                     .wrapping_add(8)
                     .wrapping_add(self.game.sprite(k).z())
                     .wrapping_sub(self.game.sprite(k).y_low());
@@ -265,17 +267,19 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             0 => {
                 let d = self.game.sprite(k).scratch_d();
                 if self.game.sprite(k).head_direction() == 0
-                    && d != DIRS[(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1) as usize]
+                    && d != DIRS[(self.game.hero().facing >> 1) as usize]
                 {
                     self.game.set_sprite_graphics(k, 0)
                 } else {
                     let delta = if d < 2 {
                         self.game
-                            .get_u16(at::LINK_Y_COORD)
+                            .hero()
+                            .y
                             .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                     } else {
                         self.game
-                            .get_u16(at::LINK_X_COORD)
+                            .hero()
+                            .x
                             .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                     };
                     if delta.wrapping_add(16) < 32 {
@@ -646,13 +650,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             if self.game.sprite(k).main_delay() == 0 {
                 self.game.set_sprite_aux1_delay(k, 13);
             }
-            let near = x
-                .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-                .wrapping_add(16)
-                < 35
-                && y.wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
-                    .wrapping_add(12)
-                    < 36;
+            let near = x.wrapping_sub(self.game.hero().x).wrapping_add(16) < 35
+                && y.wrapping_sub(self.game.hero().y).wrapping_add(12) < 36;
             // The C expression short-circuits before direction_to_face_link,
             // which also writes tmp_counter in memory.
             j = if near {
@@ -661,14 +660,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 0
             };
             if near
-                && self.game.get_u8(at::LINK_DIRECTION_FACING) == DIR[j]
+                && self.game.hero().facing == DIR[j]
                 && self.game.get_u8(at::LINK_IS_RUNNING) == 0
             {
                 self.game.set_u8(at::LINK_IS_NEAR_MOVEABLE_STATUE, 1);
                 self.game.set_sprite_scratch_a(k, 1);
                 if self.game.get_u8(at::LINK_GRABBING_WALL) & 2 == 0
                     || JOY[j] & self.game.get_u8(at::BUTTONS_HELD) == 0
-                    || self.game.get_u8(at::LINK_Y_VEL) | self.game.get_u8(at::LINK_X_VEL) == 0
+                    || self.game.hero().step_y | self.game.hero().step_x == 0
                 {
                     return;
                 }
@@ -779,24 +778,26 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if self
             .game
-            .get_u16(at::LINK_Y_COORD)
+            .hero()
+            .y
             .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
             .wrapping_add(8)
             < 24
             && self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                 .wrapping_add(32)
                 < 64
-            && (self.game.get_u8(at::LINK_ACTUAL_VEL_Y).wrapping_sub(1) as i8) < 0
+            && (self.game.hero().speed_y.cast_unsigned().wrapping_sub(1) as i8) < 0
         {
             self.game.set_u8(at::LINK_ELECTROCUTE_ON_TOUCH, 64);
             self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 12);
             self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
             self.game.set_u8(at::LINK_GIVE_DAMAGE, 2);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_X, 0);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, 48);
+            self.game.hero_mut().speed_x = 0;
+            self.game.hero_mut().speed_y = 48;
         }
     }
 
@@ -812,12 +813,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_main_delay(k, 32);
             let (x, y) = self.aim_signed(k, 0x30);
             let joy = self.game.get_u8(at::BUTTONS_HELD);
-            self.game.set_i8(
-                at::LINK_ACTUAL_VEL_Y,
-                y.wrapping_add(V[(joy >> 2 & 3) as usize]),
-            );
-            self.game
-                .set_i8(at::LINK_ACTUAL_VEL_X, x.wrapping_add(V[(joy & 3) as usize]));
+            self.game.hero_mut().speed_y = y.wrapping_add(V[(joy >> 2 & 3) as usize]);
+            self.game.hero_mut().speed_x = x.wrapping_add(V[(joy & 3) as usize]);
             self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 20);
             ends_swim(self);
             self.sfx3(k, 0x32)
@@ -875,19 +872,19 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             let x = self
                 .game
                 .get_u16(at::CUR_SPRITE_X)
-                .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
+                .wrapping_sub(self.game.hero().x)
                 .wrapping_add(0x40);
             let y = self
                 .game
                 .get_u16(at::CUR_SPRITE_Y)
-                .wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
+                .wrapping_sub(self.game.hero().y)
                 .wrapping_add(0xf);
             if x < 0x51 && y < 0x12 {
                 self.game.set_u8(at::SUBMODULE_INDEX, 35);
                 self.game.set_u8(at::LINK_TRIGGERED_BY_WHIRLPOOL_SPRITE, 1);
                 self.game.set_u8(at::SUBSUBMODULE_INDEX, 0);
-                self.game.set_u8(at::LINK_ACTUAL_VEL_Y, 0);
-                self.game.set_u8(at::LINK_ACTUAL_VEL_X, 0);
+                self.game.hero_mut().speed_y = 0;
+                self.game.hero_mut().speed_x = 0;
                 self.game.set_u8(at::LINK_PLAYER_HANDLER_STATE, 20);
                 self.game.set_u8(
                     at::LAST_LIGHT_VS_DARK_WORLD,

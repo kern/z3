@@ -88,7 +88,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 if self.show_message_on_contact(slot, says.asks) & 0x100 != 0 {
                     self.game.set_sprite_ai_state(slot, 1);
                     does(self, slot, Pond::Stills);
-                    self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
+                    self.game.hero_mut().facing = 0;
                     self.game.set_sprite_head_direction(slot, 0);
                 }
             }
@@ -219,7 +219,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 {
                     self.game.set_sprite_ai_state(k, 1);
                     does(self, k, Pond::Stills);
-                    self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
+                    self.game.hero_mut().facing = 0;
                 }
             }
             1 => {

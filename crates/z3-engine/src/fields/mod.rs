@@ -121,11 +121,12 @@ impl GameState {
         (destination, destination_length): (Field, usize),
         operation: impl FnOnce(&mut [u8], &[u8]) -> T,
     ) -> T {
-        self.unowned_mut().with_buffers(
-            Place::new(source, source_length),
-            Place::new(destination, destination_length),
-            operation,
-        )
+        let source = Place::new(source, source_length);
+        let destination = Place::new(destination, destination_length);
+        self.check_buffer(source);
+        self.check_buffer(destination);
+        self.unowned_mut()
+            .with_buffers(source, destination, operation)
     }
 
     /// The part a saved game keeps, including state the engine owns.

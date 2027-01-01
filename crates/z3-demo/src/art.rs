@@ -3,7 +3,6 @@
 use std::sync::{Arc, LazyLock, OnceLock};
 
 use z3_engine::artwork::{Depth, Image, Origin, Placed};
-use z3_engine::fields as at;
 use z3_engine::game_state::GameState;
 use z3_kit::art;
 
@@ -97,7 +96,7 @@ pub fn show_workshop(state: &mut GameState, lit: bool) {
     let room = if lit { &pictures.lit } else { &pictures.dark };
     place(state, room, (ROOM_X, ROOM_Y), Depth::Backdrop);
     if let Some(hero) = &pictures.hero {
-        let [x, y] = [at::LINK_X_COORD, at::LINK_Y_COORD].map(|at| i64::from(state.get_u16(at)));
+        let [x, y] = [state.hero().x, state.hero().y].map(i64::from);
         stand(state, hero, (x, y));
     }
 }

@@ -96,12 +96,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.sprite(k).scratch_c(),
             self.game.sprite(k).scratch_g(),
         ]);
-        if x.wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
-            .wrapping_add(40)
-            < 80
-            && y.wrapping_sub(self.game.get_u16(at::LINK_Y_COORD))
-                .wrapping_add(16)
-                < 64
+        if x.wrapping_sub(self.game.hero().x).wrapping_add(40) < 80
+            && y.wrapping_sub(self.game.hero().y).wrapping_add(16) < 64
             && (self.game.get_u8(at::COUNTDOWN_FOR_BLINK)
                 | self.game.get_u8(at::LINK_DISABLE_SPRITE_DAMAGE))
                 == 0
@@ -110,8 +106,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_u8(at::LINK_GIVE_DAMAGE, 8);
             self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
             let (xv, yv) = self.aim(k, 32);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_X, xv);
-            self.game.set_u8(at::LINK_ACTUAL_VEL_Y, yv);
+            self.game.hero_mut().speed_x = xv.cast_signed();
+            self.game.hero_mut().speed_y = yv.cast_signed();
         }
     }
 

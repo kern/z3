@@ -43,7 +43,7 @@ fn kill_agahnim_init<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     r.set_u16(at::BG1_X_OFFSET, 0);
     r.set_u16(at::BG1_Y_OFFSET, 0);
     r.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
-    r.set_u16(at::LINK_Y_VEL, 0);
+    (r.hero_mut().step_y, r.hero_mut().step_x) = (0, 0);
     r.set_u16(at::MAIN_PALETTE_BUFFER, 0x7fff);
     r.set_u16(at::MAIN_PALETTE_BUFFER + 64, 0x7fff);
     hooks.call(r, MiscCall::TerminateInteractives(0));
@@ -170,7 +170,7 @@ pub fn module15_mirror_warp_from_aga<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut
 }
 
 pub fn triforce_room_link_approach_triforce(r: &mut Game<'_>) {
-    let y = r.get_u16(at::LINK_Y_COORD) as u8;
+    let y = r.hero().y as u8;
     if y < 152 {
         r.set_u8(at::LINK_ANIMATION_STEPS, 0);
         r.set_u8(at::LINK_DIRECTION, 0);
@@ -187,7 +187,7 @@ pub fn triforce_room_link_approach_triforce(r: &mut Game<'_>) {
         }
         r.set_u8(at::LINK_DIRECTION, 8);
         r.set_u8(at::LINK_DIRECTION_LAST, 8);
-        r.set_u8(at::LINK_DIRECTION_FACING, 0);
+        r.hero_mut().facing = 0;
         r.set_u8(at::LINK_DELAY_TIMER_SPIN_ATTACK, 64);
     }
 }

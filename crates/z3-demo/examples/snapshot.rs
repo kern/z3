@@ -30,8 +30,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         state.get_u8(at::MAIN_MODULE_INDEX),
         state.get_u8(at::SUBMODULE_INDEX),
         state.get_u16(at::DUNGEON_ROOM_INDEX),
-        state.get_u16(at::LINK_X_COORD),
-        state.get_u16(at::LINK_Y_COORD),
+        state.hero().x,
+        state.hero().y,
         progress(state)
     );
     for slot in 0..16 {

@@ -280,14 +280,10 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
         let sprite = self.hooks.sprite_spawn_dynamically(&mut self.game, 0, 0xab);
         assert!(sprite >= 0);
         let sprite = sprite as usize;
-        self.game.set_u8(
-            at::SPRITE_X_HI + sprite,
-            (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8,
-        );
-        self.game.set_u8(
-            at::SPRITE_Y_HI + sprite,
-            (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8,
-        );
+        self.game
+            .set_u8(at::SPRITE_X_HI + sprite, (self.game.hero().x >> 8) as u8);
+        self.game
+            .set_u8(at::SPRITE_Y_HI + sprite, (self.game.hero().y >> 8) as u8);
         self.game.set_u8(at::SPRITE_X_LO + sprite, 0x78);
         self.game.set_u8(at::SPRITE_Y_LO + sprite, 0x7c);
         self.game.set_u8(at::SPRITE_D + sprite, 1);
@@ -310,7 +306,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             at::DUNG_FLOOR_X_OFFS,
             self.game
                 .get_u16(at::BACK_SCROLL_X)
-                .wrapping_sub(self.game.get_u16(at::LINK_X_COORD))
+                .wrapping_sub(self.game.hero().x)
                 .wrapping_add(0x79),
         );
         self.game.set_u16(

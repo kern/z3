@@ -467,8 +467,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.external(EndingCall::EnableForceBlank);
                     self.inc8(at::OVERWORLD_MAP_STATE);
                     self.external(EndingCall::HudRebuildIndoor);
-                    self.game.set_u8(at::LINK_X_VEL, 0);
-                    self.game.set_u8(at::LINK_Y_VEL, 0)
+                    self.game.hero_mut().step_x = 0;
+                    self.game.hero_mut().step_y = 0
                 }
             }
             3 => {
@@ -487,7 +487,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.game.set_u16(at::DUNG_SAVEGAME_STATE_BITS, 0);
                     self.game.set_u8(at::FLAG_UNK1, 0);
                     self.external(EndingCall::SpriteSpawnBatCrashCutscene);
-                    self.game.set_u8(at::LINK_DIRECTION_FACING, 2);
+                    self.game.hero_mut().facing = 2;
                     self.game.set_u8(at::SAVED_MODULE_FOR_MENU, 9);
                     self.game.set_u8(at::PLAYER_IS_INDOORS, 0);
                     self.inc8(at::OVERWORLD_MAP_STATE);
@@ -551,8 +551,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.set_u8(at::BLEND_MODE, 50);
                 self.game.set_u8(at::MOSAIC_LEVEL, 240);
                 self.game.set_u8(at::FRONT_SCROLL_X + 1, 1);
-                self.game.set_u8(at::LINK_Y_COORD, 236);
-                self.game.set_u8(at::LINK_X_COORD, 120);
+                self.game.hero_mut().set_y_low(236);
+                self.game.hero_mut().set_x_low(120);
                 self.game.set_u8(at::LINK_IS_ON_LOWER_LEVEL, 2);
                 self.game.set_u8(at::MUSIC_CONTROL, 32);
                 self.game.set_u8(at::MAIN_MODULE_INDEX, 25);
@@ -561,8 +561,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             5 => {
                 self.game.set_u8(at::LINK_DIRECTION, 8);
                 self.game.set_u8(at::LINK_DIRECTION_LAST, 8);
-                self.game.set_u8(at::LINK_DIRECTION_FACING, 0);
-                if self.game.get_u8(at::LINK_Y_COORD) < 192 {
+                self.game.hero_mut().facing = 0;
+                if self.game.hero().y_low() < 192 {
                     self.game.set_u8(at::LINK_DIRECTION, 0);
                     self.game.set_u8(at::LINK_DIRECTION_LAST, 0);
                     self.game.set_u8(at::LINK_ANIMATION_STEPS, 0);
@@ -854,7 +854,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.inc8(at::SUBMODULE_INDEX);
             self.game.set_u8(at::MAIN_MODULE_INDEX, 20);
             self.game.set_u8(at::SUBMODULE_INDEX, 0);
-            self.game.set_u8(at::LINK_X_COORD, 0)
+            self.game.hero_mut().set_x_low(0)
         }
     }
     pub fn fade_music_and_reset_save_file_mirror(&mut self) {
@@ -1617,15 +1617,15 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
         }
         let i = (self.game.get_u8(at::SUBMODULE_INDEX) >> 1) as usize;
-        self.game.set_u8(at::LINK_X_VEL, 0);
-        self.game.set_u8(at::LINK_Y_VEL, 0);
+        self.game.hero_mut().step_x = 0;
+        self.game.hero_mut().step_y = 0;
         let r = self.game.get_u16(at::SEQUENCE_COUNTER);
         if r >= 0x40 && r & 1 == 0 {
             if self.game.get_u16(at::BACK_SCROLL_Y) != ENDING_TARGET_Y[i] {
-                self.game.set_i8(at::LINK_Y_VEL, ENDING_Y_VEL[i])
+                self.game.hero_mut().step_y = ENDING_Y_VEL[i]
             }
             if self.game.get_u16(at::BACK_SCROLL_X) != ENDING_TARGET_X[i] {
-                self.game.set_i8(at::LINK_X_VEL, ENDING_X_VEL[i])
+                self.game.hero_mut().step_x = ENDING_X_VEL[i]
             }
         }
         self.credits_operate_scrolling_and_tile_map();
@@ -2195,7 +2195,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn credits_handle_camera_scroll_control(&mut self) {
         self.scroll_axis(
-            at::LINK_Y_VEL,
+            self.game.hero().step_y,
             at::BACK_SCROLL_Y,
             at::OVERWORLD_UNK1,
             at::OVERWORLD_UNK1_NEG,
@@ -2206,7 +2206,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             true,
         );
         self.scroll_axis(
-            at::LINK_X_VEL,
+            self.game.hero().step_x,
             at::BACK_SCROLL_X,
             at::OVERWORLD_UNK3,
             at::OVERWORLD_UNK3_NEG,
@@ -2252,7 +2252,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     #[allow(clippy::too_many_arguments)]
     fn scroll_axis(
         &mut self,
-        vel_a: Field,
+        vel: i8,
         bg2: Field,
         pos: Field,
         neg: Field,
@@ -2262,7 +2262,6 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         posbit: u16,
         vertical: bool,
     ) {
-        let vel = self.game.get_i8(vel_a);
         if vel == 0 {
             return;
         }

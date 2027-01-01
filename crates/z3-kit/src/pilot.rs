@@ -120,8 +120,7 @@ pub fn fight(state: &GameState, (x, y): WidePlace, turn: u64) -> u16 {
     } else {
         (upright, sideways, (down.abs(), across.abs()))
     };
-    let faced =
-        [UP, DOWN, LEFT, RIGHT][usize::from(state.get_u8(at::LINK_DIRECTION_FACING) >> 1) & 3];
+    let faced = [UP, DOWN, LEFT, RIGHT][usize::from(state.hero().facing >> 1) & 3];
     if far > REACH {
         along
     } else if beside > BESIDE && far > 16 {

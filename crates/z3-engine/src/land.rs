@@ -19,6 +19,7 @@ use crate::artwork::Image;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::game_state::GameState;
+use crate::hero::Hero;
 use crate::overworld::PreOverworldHooks;
 use crate::tile_map::{OVERWORLD_MAP16, TileWordIndex};
 
@@ -262,8 +263,7 @@ const fn cell_of((column, row): TilePlace) -> usize {
 }
 
 /// High bytes of places in the world, with how many follow each other.
-const HIGH_ACROSS: [(Field, usize); 21] = [
-    (at::LINK_X_COORD.at(1), 1),
+const HIGH_ACROSS: [(Field, usize); 20] = [
     (at::LINK_X_COORD_COPY.at(1), 1),
     (at::LINK_X_COORD_PREV.at(1), 1),
     (at::LINK_X_COORD_CACHED.at(1), 1),
@@ -285,8 +285,7 @@ const HIGH_ACROSS: [(Field, usize); 21] = [
     (at::GARNISH_X_HIGH, 30),
     (at::CAMERA_X_COORD_SCROLL_LOW.at(1), 1),
 ];
-const HIGH_DOWN: [(Field, usize); 23] = [
-    (at::LINK_Y_COORD.at(1), 1),
+const HIGH_DOWN: [(Field, usize); 22] = [
     (at::LINK_Y_COORD_ORIGINAL.at(1), 1),
     (at::LINK_Y_COORD_COPY.at(1), 1),
     (at::LINK_Y_COORD_PREV.at(1), 1),
@@ -375,10 +374,7 @@ impl GameState {
         if let Some(visit) = self.lands.visit.as_ref().filter(|visit| visit.arriving) {
             return visit.arrival.place;
         }
-        self.wide_place(
-            self.get_u16(at::LINK_X_COORD),
-            self.get_u16(at::LINK_Y_COORD),
-        )
+        self.wide_place(self.hero().x, self.hero().y)
     }
 
     /// The place at the top left corner of the original's part of the picture.
@@ -556,6 +552,8 @@ impl GameState {
         };
         visit.origin.0 += across * MOVE;
         visit.origin.1 += down * MOVE;
+        self.hero.x = self.hero.x.wrapping_sub((across * MOVE) as u16);
+        self.hero.y = self.hero.y.wrapping_sub((down * MOVE) as u16);
         let step = |steps: i64| (steps * (MOVE >> 8)) as u8;
         for (places, step) in [(&HIGH_ACROSS[..], step(across)), (&HIGH_DOWN, step(down))] {
             for &(place, count) in places {
@@ -682,10 +680,10 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
         at::OVERWORLD_OFFSET_BASE_Y,
         at::BG1_X_OFFSET,
         at::BG1_Y_OFFSET,
-        at::LINK_Z_COORD,
     ] {
         game.set_u16(word, 0);
     }
+    game.hero_mut().z = 0;
     game.set_u16(at::CUR_PALACE_INDEX_X2, 0xff);
     game.set_u8(at::LINK_NUM_KEYS, 0xff);
     hooks.initialize_tilesets(game);
@@ -711,8 +709,8 @@ pub(crate) fn arrive(game: &mut Game<'_>, hooks: &mut impl PreOverworldHooks) {
     game.set_u8(at::SAVED_MODULE_FOR_MENU, 9);
     game.set_u8(at::BRIGHTNESS, 0);
     let (x, y) = game.memory().near_place(place).expect("the window is here");
+    (game.hero_mut().x, game.hero_mut().y) = (x, y);
     for (across, down) in [
-        (at::LINK_X_COORD, at::LINK_Y_COORD),
         (at::LINK_X_COORD_CACHED, at::LINK_Y_COORD_CACHED),
         (at::LINK_X_COORD_PREV, at::LINK_Y_COORD_PREV),
     ] {
@@ -744,8 +742,8 @@ fn stop_at_solids(game: &mut Game<'_>) {
     let place = crate::bodies::stop_at(&solids, visit.before, now);
     if place != now {
         let (x, y) = state.near_place(place).expect("the hero was just there");
-        game.set_u16(at::LINK_X_COORD, x);
-        game.set_u16(at::LINK_Y_COORD, y);
+        game.hero_mut().x = x;
+        game.hero_mut().y = y;
     }
 }
 
@@ -790,15 +788,14 @@ fn move_camera(game: &mut Game<'_>) {
 }
 
 fn keep_window_near(game: &mut Game<'_>) {
-    let steps = |place: Field| {
-        let place = game.get_u16(place);
+    let steps = |place: u16| {
         if COMFORTABLE.contains(&place) {
             0
         } else {
             (i64::from(place) - MIDDLE).div_euclid(MOVE)
         }
     };
-    let (across, down) = (steps(at::LINK_X_COORD), steps(at::LINK_Y_COORD));
+    let (across, down) = (steps(game.hero().x), steps(game.hero().y));
     if (across, down) != (0, 0) {
         game.bytes_mut().move_land_window(across, down);
     }
@@ -1035,14 +1032,9 @@ fn remember_firm_ground(game: &mut Game<'_>) {
         look.is_some_and(|look| look.ground.is_firm())
     });
     if firm {
-        for (from, to) in [
-            (at::LINK_X_COORD, at::LINK_X_COORD_CACHED),
-            (at::LINK_Y_COORD, at::LINK_Y_COORD_CACHED),
-        ] {
-            let place = game.get_u16(from);
-            game.set_u16(to, place);
-        }
-        let facing = game.get_u8(at::LINK_DIRECTION_FACING);
+        let Hero { x, y, facing, .. } = *game.hero();
+        game.set_u16(at::LINK_X_COORD_CACHED, x);
+        game.set_u16(at::LINK_Y_COORD_CACHED, y);
         game.set_u8(at::LINK_DIRECTION_FACING_CACHED, facing);
         game.bytes_mut()
             .fill_field(at::LINK_DIRECTION_FACING_CACHED + 1, 4, 0);

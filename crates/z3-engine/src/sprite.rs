@@ -364,13 +364,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
     }
     pub fn sprite_is_right_of_link(&self, slot: usize) -> PairU8 {
-        self.sprite_is_right_of_location(slot, self.game.get_u16(at::LINK_X_COORD))
+        self.sprite_is_right_of_location(slot, self.game.hero().x)
     }
     pub fn sprite_is_below_link(&self, slot: usize) -> PairU8 {
-        let t = i32::from(self.game.get_u8(at::LINK_Y_COORD)) + 8;
+        let t = i32::from(self.game.hero().y_low()) + 8;
         let u = (t & 0xff) + i32::from(self.game.sprite(slot).z());
         let v = (u & 0xff) - i32::from(self.game.sprite(slot).y_low());
-        let w = i32::from(self.game.get_u8(at::LINK_Y_COORD + 0x1))
+        let w = i32::from(self.game.hero().y_high())
             - i32::from(self.game.sprite(slot).y_high())
             - i32::from(v < 0);
         let high = (w & 0xff) + (t >> 8) + (u >> 8);
@@ -534,7 +534,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return None;
         }
         let direction = self.sprite_direction_to_face_link(slot).0;
-        let faces = self.game.get_u8(at::LINK_DIRECTION_FACING) == FACING[usize::from(direction)];
+        let faces = self.game.hero().facing == FACING[usize::from(direction)];
         faces.then_some(direction)
     }
 
@@ -763,8 +763,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.cel_reset_region_bases();
         self.garnish_execute_upper_slots();
-        let hero = [at::LINK_X_COORD, at::LINK_Y_COORD].map(|place| self.game.get_u16(place));
-        self.game.draw_near(hero[0], hero[1]);
+        let (x, y) = (self.game.hero().x, self.game.hero().y);
+        self.game.draw_near(x, y);
         self.hooks.follower_main(&mut self.game);
         self.game.stop_drawing_near();
         self.game.set_u8(
@@ -1580,12 +1580,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         let timer = self.game.sprite(slot).aux4_delay().wrapping_sub(1);
         let shake = u8::from(timer < 63 && timer & 2 != 0);
-        let index = usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING)) * 2
+        let index = usize::from(self.game.hero().facing) * 2
             + usize::from(self.game.sprite(slot).unknown3());
         let offset = SPRITE_HELD_X[index] as u8;
-        let t0 = u16::from(self.game.get_u16(at::LINK_X_COORD) as u8) + u16::from(offset);
+        let t0 = u16::from(self.game.hero().x as u8) + u16::from(offset);
         let t1 = u16::from(t0 as u8) + ((t0 >> 8) & 1) + u16::from(shake);
-        let t2 = u16::from((self.game.get_u16(at::LINK_X_COORD) >> 8) as u8)
+        let t2 = u16::from((self.game.hero().x >> 8) as u8)
             + ((t1 >> 8) & 1)
             + ((t0 >> 8) & 1)
             + u16::from((i16::from(SPRITE_HELD_X[index]) >> 8) as u8);
@@ -1599,16 +1599,11 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         });
         let z = self
             .game
-            .get_u16(at::LINK_Z_COORD)
+            .hero()
+            .z
             .wrapping_add(1)
             .wrapping_add(u16::from(SPRITE_HELD_Z_FOR_FRAME[animation]));
-        self.sprite_set_y(
-            slot,
-            self.game
-                .get_u16(at::LINK_Y_COORD)
-                .wrapping_add(8)
-                .wrapping_sub(z),
-        );
+        self.sprite_set_y(slot, self.game.hero().y.wrapping_add(8).wrapping_sub(z));
         self.game
             .set_sprite_floor(slot, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL) & 1);
         self.carried_sprite_check_for_throw(slot);
@@ -1672,7 +1667,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             slot,
             (self.game.sprite(slot).flags3() & !0x10) | (stats.flags3 & 0x10),
         );
-        let direction = usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
+        let direction = usize::from(self.game.hero().facing >> 1);
         self.game
             .set_sprite_velocity_x(slot, SPRITE_HELD_THROW_X_VEL[direction] as u8);
         self.game
@@ -2090,15 +2085,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         const X: [i8; 4] = [-32, -32, -32, 16];
         const Y: [i8; 4] = [-32, 32, -24, -24];
         const WH: [u8; 6] = [0x50, 0x50, 0x20, 0x20, 0x50, 0x50];
-        let direction = usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
-        let x = self
-            .game
-            .get_u16(at::LINK_X_COORD)
-            .wrapping_add(X[direction] as i16 as u16);
-        let y = self
-            .game
-            .get_u16(at::LINK_Y_COORD)
-            .wrapping_add(Y[direction] as i16 as u16);
+        let direction = usize::from(self.game.hero().facing >> 1);
+        let x = self.game.hero().x.wrapping_add(X[direction] as i16 as u16);
+        let y = self.game.hero().y.wrapping_add(Y[direction] as i16 as u16);
         let mut hitbox = SpriteHitBox {
             r0_xlo: x as u8,
             r8_xhi: (x >> 8) as u8,
@@ -2168,9 +2157,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_sprite_x_low(spawned, 0x78);
             self.game.set_sprite_y_low(spawned, 0x78);
             self.game
-                .set_sprite_x_high(spawned, (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8);
+                .set_sprite_x_high(spawned, (self.game.hero().x >> 8) as u8);
             self.game
-                .set_sprite_y_high(spawned, (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8);
+                .set_sprite_y_high(spawned, (self.game.hero().y >> 8) as u8);
         }
     }
 
@@ -2201,8 +2190,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             let slot = spawned as usize;
             self.game
                 .set_sprite_floor(slot, self.game.get_u8(at::LINK_IS_ON_LOWER_LEVEL));
-            self.sprite_set_x(slot, self.game.get_u16(at::LINK_X_COORD).wrapping_add(8));
-            self.sprite_set_y(slot, self.game.get_u16(at::LINK_Y_COORD).wrapping_add(16));
+            self.sprite_set_x(slot, self.game.hero().x.wrapping_add(8));
+            self.sprite_set_y(slot, self.game.hero().y.wrapping_add(16));
             self.game.set_sprite_scratch_d(slot, 0);
             self.game.set_sprite_aux4_delay(slot, 96);
         }
@@ -3580,11 +3569,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         let link_x = self
             .game
-            .get_u16(at::LINK_X_COORD)
+            .hero()
+            .x
             .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X)) as u8;
         let link_y = self
             .game
-            .get_u16(at::LINK_Y_COORD)
+            .hero()
+            .y
             .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y)) as u8;
         if link_x.wrapping_sub(x).wrapping_add(12) < 24
             && link_y.wrapping_sub(y).wrapping_add(22) < 28
@@ -3592,14 +3583,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
             self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
             self.game.set_u8(at::LINK_GIVE_DAMAGE, 16);
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_X,
-                self.game.get_u8(at::LINK_ACTUAL_VEL_X) ^ 0xff,
-            );
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_Y,
-                self.game.get_u8(at::LINK_ACTUAL_VEL_Y) ^ 0xff,
-            );
+            self.game.hero_mut().speed_x = !self.game.hero().speed_x;
+            self.game.hero_mut().speed_y = !self.game.hero().speed_y;
         }
     }
 
@@ -3989,16 +3974,14 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         }
         self.game.set_u8(
             at::LINK_X_COORD_SAFE_RETURN_HI,
-            (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8,
+            (self.game.hero().x >> 8) as u8,
         );
         self.game.set_u8(
             at::LINK_Y_COORD_SAFE_RETURN_HI,
-            (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8,
+            (self.game.hero().y >> 8) as u8,
         );
-        self.game
-            .set_u16(at::LINK_X_COORD, self.game.get_u16(at::LINK_X_COORD_PREV));
-        self.game
-            .set_u16(at::LINK_Y_COORD, self.game.get_u16(at::LINK_Y_COORD_PREV));
+        self.game.hero_mut().x = self.game.get_u16(at::LINK_X_COORD_PREV);
+        self.game.hero_mut().y = self.game.get_u16(at::LINK_Y_COORD_PREV);
         SpriteHooks::handle_indoor_camera_and_doors(self.hooks, &mut self.game);
     }
 
@@ -4237,10 +4220,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn link_setup_hit_box(&self, hitbox: &mut SpriteHitBox) {
         hitbox.r2 = 8;
         hitbox.r3 = 8;
-        let x = self.game.get_u16(at::LINK_X_COORD).wrapping_add(4);
+        let x = self.game.hero().x.wrapping_add(4);
         hitbox.r0_xlo = x as u8;
         hitbox.r8_xhi = (x >> 8) as u8;
-        let y = self.game.get_u16(at::LINK_Y_COORD).wrapping_add(8);
+        let y = self.game.hero().y.wrapping_add(8);
         hitbox.r1_ylo = y as u8;
         hitbox.r9_yhi = (y >> 8) as u8;
     }
@@ -4282,13 +4265,15 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
     pub fn sprite_setup_hit_box00(&self, slot: usize) -> bool {
         self.game
-            .get_u16(at::LINK_X_COORD)
+            .hero()
+            .x
             .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
             .wrapping_add(11)
             < 23
             && self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                 .wrapping_add(u16::from(self.game.sprite(slot).z()))
                 .wrapping_add(16)
@@ -4297,13 +4282,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn player_setup_action_hit_box(&self, hitbox: &mut SpriteHitBox) {
         if self.game.get_u8(at::LINK_IS_RUNNING) != 0 {
-            let direction = usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1);
+            let direction = usize::from(self.game.hero().facing >> 1);
             let x_offset = u16::from(PLAYER_ACTION_BOX_RUN_X_LO[direction])
                 | u16::from(PLAYER_ACTION_BOX_RUN_X_HI[direction]) << 8;
             let y_offset = u16::from(PLAYER_ACTION_BOX_RUN_Y_LO[direction])
                 | u16::from(PLAYER_ACTION_BOX_RUN_Y_HI[direction]) << 8;
-            let x = self.game.get_u16(at::LINK_X_COORD).wrapping_add(x_offset);
-            let y = self.game.get_u16(at::LINK_Y_COORD).wrapping_add(y_offset);
+            let x = self.game.hero().x.wrapping_add(x_offset);
+            let y = self.game.hero().y.wrapping_add(y_offset);
             hitbox.r0_xlo = x as u8;
             hitbox.r8_xhi = (x >> 8) as u8;
             hitbox.r1_ylo = y as u8;
@@ -4318,8 +4303,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         {
             let sword_frame = self.game.get_u8(at::BUTTON_B_FRAMES);
             if (sword_frame as i8) < 0 {
-                let x = self.game.get_u16(at::LINK_X_COORD).wrapping_sub(14);
-                let y = self.game.get_u16(at::LINK_Y_COORD).wrapping_sub(10);
+                let x = self.game.hero().x.wrapping_sub(14);
+                let y = self.game.hero().y.wrapping_sub(10);
                 hitbox.r0_xlo = x as u8;
                 hitbox.r8_xhi = (x >> 8) as u8;
                 hitbox.r1_ylo = y as u8;
@@ -4332,9 +4317,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 hitbox.r8_xhi = 0x80;
                 return;
             }
-            frame = usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING)) * 8
-                + usize::from(sword_frame)
-                + 1;
+            frame = usize::from(self.game.hero().facing) * 8 + usize::from(sword_frame) + 1;
         }
         let x_offset = PLAYER_SETUP_ACTION_HIT_BOX_X[frame]
             .wrapping_add(self.game.get_u8(at::PLAYER_CEL_X_OFFSET) as i8)
@@ -4342,8 +4325,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         let y_offset = PLAYER_SETUP_ACTION_HIT_BOX_Y[frame]
             .wrapping_add(self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) as i8)
             as i16 as u16;
-        let x = self.game.get_u16(at::LINK_X_COORD).wrapping_add(x_offset);
-        let y = self.game.get_u16(at::LINK_Y_COORD).wrapping_add(y_offset);
+        let x = self.game.hero().x.wrapping_add(x_offset);
+        let y = self.game.hero().y.wrapping_add(y_offset);
         hitbox.r0_xlo = x as u8;
         hitbox.r8_xhi = (x >> 8) as u8;
         hitbox.r1_ylo = y as u8;
@@ -4360,15 +4343,13 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         {
             return;
         }
-        let frame = usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING)) * 8
-            + usize::from(sword_frame)
-            + 1;
-        let mut x = self.game.get_u16(at::LINK_X_COORD).wrapping_add(
+        let frame = usize::from(self.game.hero().facing) * 8 + usize::from(sword_frame) + 1;
+        let mut x = self.game.hero().x.wrapping_add(
             PLAYER_SETUP_ACTION_HIT_BOX_X[frame]
                 .wrapping_add(self.game.get_u8(at::PLAYER_CEL_X_OFFSET) as i8) as i16
                 as u16,
         );
-        let mut y = self.game.get_u16(at::LINK_Y_COORD).wrapping_add(
+        let mut y = self.game.hero().y.wrapping_add(
             PLAYER_SETUP_ACTION_HIT_BOX_Y[frame]
                 .wrapping_add(self.game.get_u8(at::PLAYER_CEL_Y_OFFSET) as i8) as i16
                 as u16,
@@ -4413,12 +4394,12 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_apply_recoil_to_link(&mut self, slot: usize, velocity: u8) {
         let projected = self.sprite_project_speed_towards_link(slot, velocity);
-        self.game.set_u8(at::LINK_ACTUAL_VEL_X, projected.x);
-        self.game.set_u8(at::LINK_ACTUAL_VEL_Y, projected.y);
-        self.game.set_u8(at::LINK_ACTUAL_VEL_Z, velocity >> 1);
+        self.game.hero_mut().speed_x = projected.x.cast_signed();
+        self.game.hero_mut().speed_y = projected.y.cast_signed();
+        self.game.hero_mut().speed_z = (velocity >> 1).cast_signed();
         self.game
             .set_u8(at::DUNG_LINE_PTRS_ROW0 + 0x8, velocity >> 1);
-        self.game.set_u16(at::LINK_Z_COORD, 0);
+        self.game.hero_mut().z = 0;
     }
 
     pub fn sprite_attempt_damage_to_link_plus_recoil(&mut self, slot: usize) {
@@ -4438,14 +4419,18 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if self.game.character_rules(slot).pushes_when_charged
             && self.game.sprite(slot).scratch_c() != 0
         {
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_X,
-                self.game.sprite(slot).velocity_x().wrapping_mul(2),
-            );
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_Y,
-                self.game.sprite(slot).velocity_y().wrapping_mul(2),
-            );
+            self.game.hero_mut().speed_x = self
+                .game
+                .sprite(slot)
+                .velocity_x()
+                .wrapping_mul(2)
+                .cast_signed();
+            self.game.hero_mut().speed_y = self
+                .game
+                .sprite(slot)
+                .velocity_y()
+                .wrapping_mul(2)
+                .cast_signed();
         }
     }
 
@@ -4509,9 +4494,9 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         if !shield_failure {
             self.game.set_sprite_state(slot, 0);
             let direction = if self.game.get_u8(at::BUTTON_B_FRAMES) != 0 {
-                SPRITE_DAMAGE_TAB2[usize::from(self.game.get_u8(at::LINK_DIRECTION_FACING) >> 1)]
+                SPRITE_DAMAGE_TAB2[usize::from(self.game.hero().facing >> 1)]
             } else {
-                self.game.get_u8(at::LINK_DIRECTION_FACING)
+                self.game.hero().facing
             };
             if direction == SPRITE_DAMAGE_TAB3[usize::from(self.game.sprite(slot).scratch_d())] {
                 self.hooks.sprite_sfx2_with_pan(&mut self.game, slot, 6);
@@ -4623,7 +4608,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                 Parry::Always => true,
                 Parry::WhenFacing => {
                     SPRITE_DAMAGE_TAB3[usize::from(self.game.sprite(slot).scratch_d())]
-                        == self.game.get_u8(at::LINK_DIRECTION_FACING)
+                        == self.game.hero().facing
                 }
             };
             self.sprite_attempt_zap_damage(slot);
@@ -4904,10 +4889,10 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         self.game.set_u8(at::REPULSESPARK_TIMER, 5);
-        let x = u16::from(self.game.get_u16(at::LINK_X_COORD) as u8)
+        let x = u16::from(self.game.hero().x as u8)
             + u16::from(self.game.get_u8(at::PLAYER_CEL_X_OFFSET));
         self.game.set_u8(at::REPULSESPARK_X_LO, x as u8);
-        let y = u16::from(self.game.get_u16(at::LINK_Y_COORD) as u8)
+        let y = u16::from(self.game.hero().y as u8)
             + u16::from(self.game.get_u8(at::PLAYER_CEL_Y_OFFSET))
             + (x >> 8);
         self.game.set_u8(at::REPULSESPARK_Y_LO, y as u8);
@@ -4977,10 +4962,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             self.game.set_sprite_unknown3(slot, 0);
             self.game.set_sprite_scratch_i(slot, 0);
             let direction = usize::from(self.sprite_direction_to_face_link(slot).0);
-            self.game.set_u8(
-                at::LINK_DIRECTION_FACING,
-                SPRITE_RETURN_IF_LIFTED_DIRS[direction],
-            );
+            self.game.hero_mut().facing = SPRITE_RETURN_IF_LIFTED_DIRS[direction];
             true
         }
     }
@@ -6253,7 +6235,7 @@ mod tests {
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
         sprites.game.set_u16(at::BACK_SCROLL_X, 0x300);
-        sprites.game.set_u16(at::LINK_X_COORD, 0x380);
+        sprites.game.hero_mut().x = 0x380;
         sprites.game.set_sprite_flags5(3, 0x10);
         sprites.sprite_set_x(3, 0x330);
         sprites.sprite_give_damage(3, 1, 0x20);
@@ -6261,7 +6243,7 @@ mod tests {
         sprites.sprite_func22(3);
         assert_eq!(sprites.game.get_u8(at::SOUND_EFFECT_1), 0xa8);
 
-        sprites.game.set_u16(at::LINK_X_COORD, 0x330);
+        sprites.game.hero_mut().x = 0x330;
         sprites.sprite_set_x(3, 0x380);
         sprites.sprite_give_damage(3, 1, 0x20);
         assert_eq!(sprites.game.get_u8(at::SOUND_EFFECT_2), 0x1c);

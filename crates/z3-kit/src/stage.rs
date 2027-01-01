@@ -340,7 +340,7 @@ fn show_hero(state: &mut GameState) {
     const FIRST_ANGLE: [usize; 4] = [8, 0, 12, 12];
     const CLOCKWISE: [bool; 4] = [true, true, false, true];
     let (x, y) = state.hero_place();
-    let facing = usize::from(state.get_u8(at::LINK_DIRECTION_FACING) >> 1) & 3;
+    let facing = usize::from(state.hero().facing >> 1) & 3;
     let swims = state.get_u8(at::LINK_IS_IN_DEEP_WATER) != 0;
     if let Some(hero) = &sheet::chosen().hero {
         show_posed_hero(state, hero);
@@ -357,7 +357,7 @@ fn show_hero(state: &mut GameState) {
     } else {
         0
     };
-    let height = i64::from(state.get_u16(at::LINK_Z_COORD).cast_signed().max(0));
+    let height = i64::from(state.hero().z.cast_signed().max(0));
     if !swims {
         show(state, &art::SHADOW, (x + 1, y + 18), Depth::SHADOW);
     }
@@ -652,7 +652,7 @@ pub fn middle(state: &GameState) -> WidePlace {
 /// The way that the hero faces, a tile across or down.
 #[must_use]
 pub fn facing(state: &GameState) -> (i64, i64) {
-    match state.get_u8(at::LINK_DIRECTION_FACING) >> 1 & 3 {
+    match state.hero().facing >> 1 & 3 {
         0 => (0, -1),
         1 => (0, 1),
         2 => (-1, 0),
@@ -688,8 +688,8 @@ pub fn hurt(state: &mut GameState, from: WidePlace, damage: u8) {
     }
     let (across, down) = toward(from, middle(state), 24);
     state.set_u8(at::LINK_INCAPACITATED_TIMER, 14);
-    state.set_u8(at::LINK_ACTUAL_VEL_X, across as i8 as u8);
-    state.set_u8(at::LINK_ACTUAL_VEL_Y, down as i8 as u8);
+    state.hero_mut().speed_x = (across as i8 as u8).cast_signed();
+    state.hero_mut().speed_y = (down as i8 as u8).cast_signed();
     state.set_u8(at::LINK_AUXILIARY_STATE, 1);
     state.set_u8(at::LINK_GIVE_DAMAGE, damage);
 }

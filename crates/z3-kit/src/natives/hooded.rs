@@ -24,13 +24,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         if self
             .game
-            .get_u16(at::LINK_X_COORD)
+            .hero()
+            .x
             .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
             .wrapping_add(14)
             < 28
             && self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                 < 28
             && self.game.get_u8(at::COUNTDOWN_FOR_BLINK)
@@ -40,14 +42,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_u8(at::LINK_AUXILIARY_STATE, 1);
             self.game.set_u8(at::LINK_GIVE_DAMAGE, 8);
             self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 16);
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_X,
-                self.game.get_u8(at::LINK_ACTUAL_VEL_X) ^ 255,
-            );
-            self.game.set_u8(
-                at::LINK_ACTUAL_VEL_Y,
-                self.game.get_u8(at::LINK_ACTUAL_VEL_Y) ^ 255,
-            );
+            self.game.hero_mut().speed_x = !self.game.hero().speed_x;
+            self.game.hero_mut().speed_y = !self.game.hero().speed_y;
         }
     }
 
@@ -157,7 +153,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         const H: [u8; 17] = [0, 1, 2, 3, 4, 3, 2, 1, 0, 15, 14, 13, 12, 13, 14, 15, 0];
         const T: [u8; 8] = [0, 1, 1, 2, 2, 3, 3, 4];
         if self.game.sprite(k).wall_collision() == 0 {
-            let mut t = T[(self.game.get_u8(at::LINK_X_COORD) >> 5) as usize] as i8;
+            let mut t = T[(self.game.hero().x_low() >> 5) as usize] as i8;
             if self.game.sprite(k).scratch_d() == 3 {
                 t = -t;
             }
@@ -316,9 +312,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game.set_sprite_ai_state(k, 0);
         }
         self.game
-            .set_sprite_x_high(k, (self.game.get_u16(at::LINK_X_COORD) >> 8) as u8);
+            .set_sprite_x_high(k, (self.game.hero().x >> 8) as u8);
         self.game
-            .set_sprite_y_high(k, (self.game.get_u16(at::LINK_Y_COORD) >> 8) as u8);
+            .set_sprite_y_high(k, (self.game.hero().y >> 8) as u8);
         match self.game.sprite(k).scratch_c() {
             0 => {
                 self.game.set_u8(at::TRANSFER_VAR6, 0);

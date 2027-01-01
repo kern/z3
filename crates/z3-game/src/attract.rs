@@ -170,7 +170,9 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.inc8(at::ATTRACT_STATE);
     }
     pub fn init_graphics(&mut self) {
-        self.game.bytes_at_mut(at::ATTRACT_VAR12, 0x51).fill(0);
+        self.game
+            .bytes_mut()
+            .fill_field(at::ATTRACT_VAR12.unbounded(), 0x51, 0);
         self.runtime.erase_tile_maps(self.game);
         self.runtime.load_bg3_gfx(self.game);
         self.game.set_u8(at::OVERWORLD_PALETTE_MODE, 4);

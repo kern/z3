@@ -145,13 +145,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if self.game.get_u8(at::FRAME_COUNTER) & 7 == 0
             && self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                 .wrapping_add(36)
                 < 72
             && self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                 .wrapping_add(40)
                 < 64
@@ -228,8 +230,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             .set_sprite_health(k, self.game.sprite(k).health().wrapping_sub(1));
         self.game.set_u8(at::SOUND_EFFECT_2, 0x21);
         let (x, y) = self.aim(k, 0x30);
-        self.game.set_u8(at::LINK_ACTUAL_VEL_Y, y);
-        self.game.set_u8(at::LINK_ACTUAL_VEL_X, x);
+        self.game.hero_mut().speed_y = y.cast_signed();
+        self.game.hero_mut().speed_x = x.cast_signed();
         self.game.set_u8(at::LINK_INCAPACITATED_TIMER, 8);
         if self.game.get_u8(at::REPULSESPARK_TIMER) == 0 {
             self.game.set_u8(at::REPULSESPARK_X_LO, y);

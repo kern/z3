@@ -833,12 +833,11 @@ impl Quest for OriginalQuest {
             Spell::Ether => (0x70, 0x130, 0xcfc, 16, 3),
             Spell::Quake => (0x47, 0xf10, 0x100, 12, 4),
         };
-        let word = |address: at::Field| memory.get_u16(address);
         let distance = |from: u16, to: u16| from.wrapping_sub(to).cast_signed().unsigned_abs();
         (memory.get_u8(at::OVERWORLD_SCREEN_INDEX) == screen
             && memory.get_u8(at::SAVE_OW_EVENT_INFO + usize::from(screen)) & 0x20 == 0
-            && distance(word(at::LINK_Y_COORD).wrapping_add(12), y) < reach
-            && distance(word(at::LINK_X_COORD).wrapping_add(8), x) < 16)
+            && distance(memory.hero().y.wrapping_add(12), y) < reach
+            && distance(memory.hero().x.wrapping_add(8), x) < 16)
             .then_some(scene)
     }
     fn fire_can_open_entrance(&self, screen: u8) -> bool {

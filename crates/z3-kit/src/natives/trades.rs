@@ -328,13 +328,15 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             0 => {
                 if self
                     .game
-                    .get_u16(at::LINK_X_COORD)
+                    .hero()
+                    .x
                     .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_X))
                     .wrapping_add(16)
                     < 32
                     && self
                         .game
-                        .get_u16(at::LINK_Y_COORD)
+                        .hero()
+                        .y
                         .wrapping_sub(self.game.get_u16(at::CUR_SPRITE_Y))
                         .wrapping_add(48)
                         < 96
@@ -505,7 +507,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     } else {
                         self.show_solicited_message(k, says.misses);
                     }
-                } else if self.game.get_u8(at::LINK_Y_COORD) < 0xc2 {
+                } else if self.game.hero().y_low() < 0xc2 {
                     self.show_message(says.greets);
                     self.game.set_sprite_ai_state(k, 10);
                     self.game.set_u8(
@@ -570,8 +572,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             10 => {
                 let own = self.game.sprite(k).kind();
                 if let Some((j, _)) = self.spawn_from(k, own) {
-                    self.set_sprite_x(j, self.game.get_u16(at::LINK_X_COORD));
-                    self.set_sprite_y(j, self.game.get_u16(at::LINK_Y_COORD));
+                    self.set_sprite_x(j, self.game.hero().x);
+                    self.set_sprite_y(j, self.game.hero().y);
                     self.game.set_sprite_subtype2(j, 3);
                     self.game.set_sprite_ignore_projectile(j, 3);
                 }

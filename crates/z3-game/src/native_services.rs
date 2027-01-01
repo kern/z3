@@ -123,7 +123,7 @@ impl AttractRuntime for NativeGameServices<'_> {
         game.set_u16(at::MAP_TILT_CENTER_Y, 0x1c9);
         game.set_u16(at::MAP_TILT_CENTER_X, 0x100);
         game.set_u8(at::ATTRACT_SEQUENCE, 0);
-        game.set_u8(at::LINK_Z_COORD, 0);
+        game.hero_mut().set_z_low(0);
         game.set_u8(at::ATTRACT_VAR10, 0);
         crate::integration::setup_world_map_tilt(game, screen);
         game.set_u8(at::RASTER_EFFECTS, 0xc0);
@@ -272,7 +272,8 @@ impl AttractRuntime for NativeGameServices<'_> {
         game.set_u8(at::PLAYER_IS_INDOORS, 0);
         game.set_u8(at::MUSIC_CONTROL, 0xf1);
         self.with_load_gfx(game, |gfx| gfx.palette_bg_and_fixed_color_black());
-        game.bytes_at_mut(at::LINK_Y_COORD, 0x70).fill(0);
+        game.bytes_mut()
+            .fill_field(at::LINK_Y_COORD.unbounded(), 0x70, 0);
         game.bytes_mut().clear_save_block();
         game.set_u8(at::MAIN_MODULE_INDEX, 1);
         game.set_u8(at::DEATH_VAR4, 1);

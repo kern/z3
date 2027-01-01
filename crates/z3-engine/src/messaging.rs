@@ -859,7 +859,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn set_default_window_position(&mut self) {
         let y = self
             .game
-            .get_u16(at::LINK_Y_COORD)
+            .hero()
+            .y
             .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
         self.game.set_u16(
             at::TEXT_MSGBOX_TOPLEFT,
@@ -1944,12 +1945,14 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         if k == 13 && self.game.get_u8(at::LINK_VISIBILITY_STATUS) != 12 {
             let y = self
                 .game
-                .get_u16(at::LINK_Y_COORD)
+                .hero()
+                .y
                 .wrapping_add(16)
                 .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y));
             let x = self
                 .game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_add(7)
                 .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
             let flags =
@@ -2041,9 +2044,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(at::LINK_TRANSFER_GRAPHICS_INDEX, 0x1fc);
         if self.game.get_u8(at::OVERWORLD_SCREEN_INDEX) < 0x80 {
             self.game
-                .set_u16(at::LINK_Y_COORD_SPEXIT, self.game.get_u16(at::LINK_Y_COORD));
+                .set_u16(at::LINK_Y_COORD_SPEXIT, self.game.hero().y);
             self.game
-                .set_u16(at::LINK_X_COORD_SPEXIT, self.game.get_u16(at::LINK_X_COORD));
+                .set_u16(at::LINK_X_COORD_SPEXIT, self.game.hero().x);
         }
         if self.game.quest().is_raining(self.game.memory()) {
             self.game.set_u8(at::BLEND_CONTROL, 0x80);
@@ -2490,7 +2493,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     pub fn prayer_build_iris_raster_table(&mut self) {
         let r14 = self
             .game
-            .get_u16(at::LINK_Y_COORD)
+            .hero()
+            .y
             .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y))
             .wrapping_add(12);
         let radius = self.game.get_u16(at::SPOTLIGHT_VAR1);
@@ -2501,7 +2505,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(
             at::SPOTLIGHT_VAR3,
             self.game
-                .get_u16(at::LINK_X_COORD)
+                .hero()
+                .x
                 .wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X))
                 .wrapping_add(8),
         );
@@ -2964,12 +2969,12 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let y = ((position / 5) * 16) as u8;
         let marker_x = x
             .wrapping_add(0x90)
-            .wrapping_add(((self.game.get_u16(at::LINK_X_COORD) & 0x1e0) >> 5) as u8);
+            .wrapping_add(((self.game.hero().x & 0x1e0) >> 5) as u8);
         self.game.set_u16(at::DUNGMAP_VAR3, u16::from(marker_x));
         self.game.set_u16(at::DUNGMAP_VAR6, u16::from(y));
         let marker_y = y
             .wrapping_add(DUNG_TAB24[usize::from(self.game.get_u16(at::DUNGMAP_IDX) >> 1)] as u8)
-            .wrapping_add(((self.game.get_u16(at::LINK_Y_COORD) & 0x1e0) >> 5) as u8);
+            .wrapping_add(((self.game.hero().y & 0x1e0) >> 5) as u8);
         self.game.set_u16(at::DUNGMAP_VAR5, u16::from(marker_y));
 
         let boss_floor =
@@ -3343,7 +3348,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.dungeon_map_restore();
     }
     pub fn death_prep_faint(&mut self) {
-        self.game.set_u8(at::LINK_DIRECTION_FACING, 2);
+        self.game.hero_mut().facing = 2;
         self.game.set_u8(at::PLAYER_UNK1, 1);
         self.game.set_u8(at::LINK_VAR30D, 0);
         self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
