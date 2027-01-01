@@ -1428,7 +1428,6 @@ dependencies = [
  "z3-engine",
  "z3-kit",
  "z3-play",
- "z3-sdl",
 ]
 
 [[package]]
@@ -1464,6 +1463,20 @@ dependencies = [
  "z3-mapping",
  "z3-play",
  "z3-snes",
+ "z3-synth",
+]
+
+[[package]]
+name = "z3-window"
+version = "0.1.0"
+dependencies = [
+ "z3-core",
+ "z3-engine",
+ "z3-game",
+ "z3-kit",
+ "z3-play",
+ "z3-quests",
+ "z3-sdl",
  "z3-synth",
 ]
 

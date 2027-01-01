@@ -5,7 +5,7 @@
 require 'open3'
 
 ROOT = File.expand_path('..', __dir__)
-CLEAN = %w[z3-engine z3-play z3-kit z3-game z3-demo z3-quests].freeze
+CLEAN = %w[z3-engine z3-play z3-kit z3-game z3-demo z3-quests z3-window].freeze
 TEST_FILE = %r{/tests/|/examples/|_tests?/|tests?\.rs\z|frozen|original_(?:image|access)\.rs\z}
 
 # Words of the console's hardware.
@@ -42,7 +42,7 @@ def scan(crates, pattern)
   crates.flat_map do |crate|
     Dir[File.join(ROOT, 'crates', crate, 'src/**/*.rs')].sort.reject { |f| f.match?(TEST_FILE) }.flat_map do |file|
       production(file).map do |number, line|
-        text = line.gsub(%r{(?:c/)?src/\w+\.[ch]|z3_console::[\w:]+|"\h{20,}}, '')
+        text = line.gsub(%r{(?:c/)?src/\w+\.[ch]|z3_console::[\w:]+|saves/sram\.dat|"\h{20,}}, '')
         "#{file.delete_prefix("#{ROOT}/")}:#{number}: #{line.strip}" if text.match?(pattern)
       end.compact
     end
@@ -76,7 +76,8 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
   'z3-game' => %w[z3-core z3-engine z3-kit],
   'z3-kit' => %w[png z3-core z3-engine z3-play],
   'z3-demo' => %w[z3-core z3-engine z3-kit z3-play],
-  'z3-quests' => %w[z3-core z3-demo z3-engine z3-kit z3-play z3-sdl]
+  'z3-quests' => %w[z3-core z3-demo z3-engine z3-kit z3-play],
+  'z3-window' => %w[z3-core z3-engine z3-game z3-kit z3-play z3-quests z3-sdl z3-synth]
 }.each do |crate, allowed|
   manifest = File.read(File.join(ROOT, "crates/#{crate}/Cargo.toml"))
   section = manifest[/^\[dependencies\]\n(.*?)(?=^\[|\z)/m, 1].to_s

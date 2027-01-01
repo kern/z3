@@ -9,11 +9,13 @@ console, had leaked into the engine, and what stands there now.
 | Crate | Knows | Must not know |
 | --- | --- | --- |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus, text | Any one adventure; addresses; the console |
-| `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings | Any one adventure; addresses; the console |
+| `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings and for a synthesizer | Any one adventure; addresses; the console |
 | `z3-game` | The original adventure, on `z3-kit` | Addresses; the console |
 | `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, the original's creatures, bosses up to the very last, guards, room traps, companions, traders, gifts, minigames and ponds (`natives`), weapons, a shop, a panel, a choice of three games, credits, an autopilot | Any one adventure; addresses; the console |
 | `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
-| `z3-quests` | Four more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
+| `z3-quests` | Four more adventures | `z3-game`; addresses; the console |
+| `z3-window` | The program `z3-play`: a window for every quest, the original adventure too | Addresses; the console |
+| `z3-synth` | How to play songs and effects from notes and instruments, as `z3-play` and the console both do | Any one adventure; the engine. Where C keeps its state is behind the feature `layout` |
 | `z3-mapping` | Where the original keeps each of the engine's fields, and how a state becomes its memory image and back | What any of them means |
 | `z3-console` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
 | `z3-verify` | How to compare all of this with the C version | |
@@ -21,8 +23,8 @@ console, had leaked into the engine, and what stands there now.
 Dependencies point one way: quest → kit → player → engine. A quest is a
 small composition of those: what a second quest could use belongs in the engine,
 as a rule with a neutral default, or in `z3-kit`. `z3-mapping` and then
-`z3-console` sit beside the player on top of the engine. Only the original adventure's window
-program and the comparison with C use it, with `z3-snes` and `z3-opus`.
+`z3-console` sit beside the player on top of the engine. Only the original adventure's older
+window program `z3` and the comparison with C use it, with `z3-snes` and `z3-opus`.
 `cargo tree -p z3-quests` shows none of the four.
 
 ## What the engine says instead of hardware
@@ -30,7 +32,7 @@ program and the comparison with C use it, with `z3-snes` and `z3-opus`.
 | The engine asks for | The console's version, in `z3-console` | Without a console, in `z3-play` |
 | --- | --- | --- |
 | `Screen` (`screen.rs`): a picture store, where each layer's map is, and one of nine named `LineEffect`s | `console_screen.rs`: VRAM, PPU registers, HDMA channels and their tables | `picture.rs`, `lines.rs` |
-| `SoundOutput` (`sound.rs`): load a song bank, which soundtrack is audible | `audio.rs`, `spc_player.rs`: sound chip, its driver, MSU and Opus playback | `sound.rs`, `sound_files.rs` |
+| `SoundOutput` (`sound.rs`): load a song bank, which soundtrack is audible | `audio.rs`: the sound chip in `z3-synth`, MSU and Opus playback | `sound.rs`, `sound_files.rs` |
 | `Turn` (`turn.rs`, `publish.rs`): run one turn and show it | `driver.rs`: also counts frames and keeps recordings | `player.rs` |
 | `Field` names such as `BACK_SCROLL_X`, in a layout of its own (`fields/layout.rs`) | `z3-mapping/src/places.rs`: address, length and C name of each | Nothing more is needed |
 
@@ -318,14 +320,14 @@ from them sounds alike but is not compared with C.
   most eight dots a turn.
 - Lands are outdoors only. Rooms keep the original's size and kinds of tile.
 - Some fields keep C's unexplained names (`..._VAR3`, `..._UNK1`).
-- The original adventure's window program still runs on `z3-console`. `z3-play`
-  the program offers only the quests in `z3-quests` and `z3-demo`.
+- Settings, snapshots, shaders and MSU music of the original adventure are only in
+  its older program `z3`, which runs on `z3-console`.
 
 ## Playing and making quests
 
-    cargo run --release -p z3-quests
+    cargo run --release
 
-opens a window with a list of quests. Give a name (`crown`, `shores`,
+opens a window with a list of quests. Give a name (`original`, `crown`, `shores`,
 `garden`, `clockwork`, `lamp`) to start one at once, and `--help` for the keys and
 options. `--watch` lets a quest play itself. Saved games go to `.z3-play` in the
 home folder, or to `--saves DIR`.
@@ -343,8 +345,8 @@ first of these that has it:
 
 To make a sheet, write out what is shown now, change it, and play with it:
 
-    cargo run --release -p z3-quests -- --export-sprites my.png
-    cargo run --release -p z3-quests -- --sprites my.png
+    cargo run --release -- --export-sprites my.png
+    cargo run --release -- --sprites my.png
 
 A sheet is a PNG file of any colors. What it leaves empty comes from the next
 source. The text file beside it, `my.txt`, says where each picture is: name,
@@ -411,7 +413,7 @@ and the asset file. It never touches the `saves` folder of the person who runs i
 
 | Check | What it shows |
 | --- | --- |
-| `check_recordings` | All 13 recordings, whole, three times: in the original's size; wide, where `z3-play`, which has no part of the console, must give the same state and picture, and larger pictures must agree with it; and with the state saved, compared and loaded again every 500 frames. Each frame's memory, picture, sound and sound chip equal C's. Turtle Rock's entrance is excepted in the larger pictures while it opens, as the original fades it in on another layer |
+| `check_recordings` | All 13 recordings, whole, three times: in the original's size; wide, where `z3-play`, which has no part of the console, must give the same state, picture and sound, and larger pictures must agree with it; and with the state saved, compared and loaded again every 500 frames. Each frame's memory, picture, sound and sound chip equal C's. Turtle Rock's entrance is excepted in the larger pictures while it opens, as the original fades it in on another layer |
 | `test-recording-sweeps.sh` | Not part of `test-parity.sh`: the same recordings against a running C, slower, with every detail of a difference |
 | `check_rules` | Every row of every rule table the original quest answers matters and equals C's: in play where a wrong row makes play go wrong, otherwise by asking C's own table |
 | `check_scenes` | Every character, effect, controller, garnish, hero state, item, room rule, room step and land step acts as in C from random moments, for 48 turns with random buttons |

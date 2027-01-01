@@ -222,9 +222,16 @@ impl Answers {
     }
 }
 
+/// A player as `z3-play` starts it.
+fn start_cold(margins: Margins) -> Player {
+    let mut player = Player::new(z3_game::ORIGINAL, SoundBook::default(), margins);
+    player.mixer.notes = Some(Notes::new(Synth::new()));
+    player
+}
+
 /// A player that goes on from where the console is.
 fn take_over(native: &NativeRuntime, margins: Margins) -> Player {
-    let mut player = Player::new(z3_game::ORIGINAL, SoundBook::default(), margins);
+    let mut player = start_cold(margins);
     player.state = native.memory.clone();
     player.mixer.notes = Some(Notes::new(Synth {
         player: native.audio.player.clone(),
@@ -587,7 +594,6 @@ struct Stage<'a> {
     replaying: bool,
     player: Option<Player>,
     player_input: StateRecorder,
-    player_services: NativeGameServices<'a>,
     image: Box<[u8; WRAM_SIZE]>,
     video: Vec<u8>,
 }
@@ -615,12 +621,17 @@ impl<'a> Stage<'a> {
             run: run.clone(),
             margins,
             flags: way.flags(recording.number),
-            player: (way == Way::Wide).then(|| take_over(&native, margins)),
+            player: (way == Way::Wide).then(|| {
+                if snapshot.is_empty() {
+                    start_cold(margins)
+                } else {
+                    take_over(&native, margins)
+                }
+            }),
             native,
             services: NativeGameServices::new(assets),
             replaying: false,
             player_input: recorder,
-            player_services: NativeGameServices::new(assets),
             image: vec![0; WRAM_SIZE].try_into().expect("its size"),
             video: vec![0; 0x10000],
         })
@@ -647,7 +658,9 @@ impl<'a> Stage<'a> {
             let input = self.player_input.read_next_replay_state(&mut game);
             let input = input.map_err(|error| format!("{error:?}"))?;
             let schedule = Schedule::next(&mut game);
-            player.run(assets, messages, &mut self.player_services, input, schedule);
+            // `z3-play` makes them anew for every turn.
+            let mut services = NativeGameServices::new(assets);
+            player.run(assets, messages, &mut services, input, schedule);
         }
         Ok(())
     }

@@ -30,8 +30,8 @@ sudo apt install libsdl2-dev libopus-dev pkg-config      # Debian, Ubuntu
 Then open the window with all quests, or start one by name:
 
 ```sh
-cargo run --release -p z3-quests
-cargo run --release -p z3-quests -- crown
+cargo run --release
+cargo run --release -- crown
 ```
 
 | Name | Quest | |
@@ -63,8 +63,8 @@ below), and the project's own drawings otherwise or with `--drawn`. To use your 
 write all pictures to a sheet, change it, and play with it:
 
 ```sh
-cargo run --release -p z3-quests -- --drawn --export-sprites my.png
-cargo run --release -p z3-quests -- --sprites my.png
+cargo run --release -- --drawn --export-sprites my.png
+cargo run --release -- --sprites my.png
 ```
 
 A sheet exported without `--drawn` may contain the original's pictures. Keep
@@ -88,7 +88,18 @@ python3 -m venv .venv
 .venv/bin/python extract/restool.py --extract-from-rom
 ```
 
-Then play:
+Then play it in the same window as the quests:
+
+```sh
+cargo run --release -- original
+```
+
+There, A uses the item, S shows the map, Q and W are L and R, Return is Start and right
+Shift is Select. Its first start takes over games saved by `z3`, if you start it in the
+same folder.
+
+The older program `z3` still has settings, snapshots, shaders and MSU music, which are
+on their way to `z3-play`:
 
 ```sh
 cargo run --release -p z3-native --bin z3
@@ -136,7 +147,8 @@ flowchart LR
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus and text |
 | `z3-play` | Plays any quest: paints pictures of any size and mixes sound |
 | `z3-kit` | Parts to build quests from: terrain, dungeons, foes, bosses, weapons, a shop, a choice of three games, credits, an autopilot. The original's creatures, bosses up to the very last, guards, room traps, companions, traders, gifts and minigames live here too, so every quest can use them |
-| `z3-quests`, `z3-demo` | The example quests, and the window program `z3-play` |
+| `z3-quests`, `z3-demo` | The example quests |
+| `z3-window` | The program `z3-play`: every quest in a window, the original too |
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-native` | The original adventure's window program, `z3` |
 | `z3-mapping` | Where the original kept each of the engine's fields. Only the console and the comparison use it |
