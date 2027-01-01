@@ -4,12 +4,12 @@ set -eu
 # Build before launching any consumers, then run an immutable private copy.
 # In particular, no child cargo invocation may replace the executable while
 # another sweep is using it. Never trust an ambient executable override here.
-cargo build -q --release -p z3-verify --bin check_full_replay
+cargo build -q --release -p z3-verify --bin verify
 if [ "$(uname -s)" = Darwin ]; then
-  codesign --verify --strict target/release/check_full_replay
+  codesign --verify --strict target/release/verify
 fi
 snapshot_directory=$(mktemp -d "${TMPDIR:-/tmp}/z3-replay-sweeps.XXXXXX")
-snapshot_executable=$snapshot_directory/check_full_replay
+snapshot_executable=$snapshot_directory/verify
 cleanup_snapshot() {
   rm -f "$snapshot_executable"
   rmdir "$snapshot_directory"
@@ -25,7 +25,7 @@ finish_interrupted() {
 }
 trap cleanup_snapshot 0
 trap finish_interrupted 1 2 15
-cp target/release/check_full_replay "$snapshot_executable"
+cp target/release/verify "$snapshot_executable"
 if [ ! -x "$snapshot_executable" ]; then
   echo "missing executable snapshot: $snapshot_executable" >&2
   exit 1

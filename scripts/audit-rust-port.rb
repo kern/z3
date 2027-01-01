@@ -48,8 +48,8 @@ PAIRS = {
     crates/z3-verify/src/lib.rs
     crates/z3-verify/src/schema.rs
     crates/z3-verify/src/legacy_snapshot.rs
-    crates/z3-verify/src/bin/check_cpu.rs
-    crates/z3-verify/src/bin/check_integrated_frame.rs
+    crates/z3-verify/src/checks/cpu.rs
+    crates/z3-verify/src/checks/integrated_frame.rs
     crates/z3-verify/src/console/runtime.rs
     crates/z3-snes/src/cpu.rs
   ],
@@ -81,7 +81,7 @@ EQUIVALENT_NAMES = {
   "ZeldaApuLock" => "play_sound",
   "ZeldaApuUnlock" => "play_sound",
   # C repeats the same circle maths for each ruler, and the same trade for each
-  # ware. Compared by check_scenes and check_overlord_state.
+  # ware. Compared by `verify scenes` and `verify overlord-state`.
   "ArmosMult" => "part",
   "ArmosSin" => "swing",
   "ArrgiMult" => "part",

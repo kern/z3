@@ -16,8 +16,8 @@ fi
 if [ "${Z3_REPLAY_EXECUTABLE+x}" = x ]; then
   executable=$Z3_REPLAY_EXECUTABLE
 else
-  cargo build -q --release -p z3-verify --bin check_full_replay
-  executable=target/release/check_full_replay
+  cargo build -q --release -p z3-verify --bin verify
+  executable=target/release/verify
 fi
 if [ ! -x "$executable" ]; then
   echo "missing replay executable: $executable" >&2
@@ -27,6 +27,6 @@ fi
 chapter=1
 while [ "$chapter" -le 13 ]; do
   Z3_VERIFY_AUDIO_ONLY=1 Z3_VERIFY_PASSIVE_AUDIO_STATE=1 \
-    "$executable" "$oracle" "$assets" "$chapter"
+    "$executable" full-replay "$oracle" "$assets" "$chapter"
   chapter=$((chapter + 1))
 done

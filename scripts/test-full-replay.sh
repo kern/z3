@@ -34,8 +34,8 @@ fi
 if [ "${Z3_REPLAY_EXECUTABLE+x}" = x ]; then
   executable=$Z3_REPLAY_EXECUTABLE
 else
-  cargo build -q --release -p z3-verify --bin check_full_replay
-  executable=target/release/check_full_replay
+  cargo build -q --release -p z3-verify --bin verify
+  executable=target/release/verify
 fi
 if [ ! -x "$executable" ]; then
   echo "missing replay executable: $executable" >&2
@@ -46,7 +46,7 @@ run_range() (
   current=$1
   last=$2
   while [ "$current" -le "$last" ]; do
-    "$executable" "$oracle" "$assets" "$current"
+    "$executable" full-replay "$oracle" "$assets" "$current"
     current=$((current + 1))
   done
 )

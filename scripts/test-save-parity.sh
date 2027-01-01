@@ -15,7 +15,7 @@ if [ ! -f "$assets" ]; then
   exit 1
 fi
 
-cargo build -q -p z3-verify --bin check_integrated_frame
+cargo build -q -p z3-verify --bin verify
 
 found=0
 for save in saves/ref/*.sav; do
@@ -23,7 +23,7 @@ for save in saves/ref/*.sav; do
     continue
   fi
   found=$((found + 1))
-  target/debug/check_integrated_frame "$oracle" "$assets" --save "$save" "$frames" 1
+  target/debug/verify integrated-frame "$oracle" "$assets" --save "$save" "$frames" 1
 done
 
 if [ "$found" -ne 13 ]; then
