@@ -19,6 +19,8 @@ pub struct Sounds {
     pub effect_b: u8,
     pub latch: u8,
     pub rupee_delay: u8,
+    pub song_before_death: u8,
+    pub ambient_before_death: u8,
 }
 
 stored! { Sounds, "sounds";
@@ -32,4 +34,6 @@ stored! { Sounds, "sounds";
     SOUND_EFFECT_2: effect_b, u8;
     SFX_LATCH: latch, u8;
     RUPEE_SFX_SOUND_DELAY: rupee_delay, u8;
+    MUSIC_UNK1_DEATH: song_before_death, u8;
+    SOUND_EFFECT_AMBIENT_LAST_DEATH: ambient_before_death, u8;
 }

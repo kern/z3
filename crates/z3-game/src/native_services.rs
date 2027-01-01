@@ -237,10 +237,10 @@ impl AttractRuntime for NativeGameServices<'_> {
             gfx.initialize_tilesets();
         });
         self.with_load_gfx(game, |gfx| gfx.decompress_animated_dungeon_tiles(0x5d));
-        game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
+        game.motion_mut().tiles_delay = 2;
         at::put_low(0, &mut game.area_mut().number);
         game.look_mut().room_colors = 0;
-        game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
+        game.look_mut().last_colors = 0;
         game.set_u16(at::SEQUENCE_COUNTER, 0);
         game.set_u16(at::SEQUENCE_TIMER, 0);
         game.look_mut().direction = 2;
@@ -602,18 +602,16 @@ impl FileSelectRuntime for NativeGameServices<'_> {
         game.maps_mut().forget_portal();
         game.bytes_mut()
             .load_saved_game(&save_file[slot * 0x500..(slot + 1) * 0x500]);
-        game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 7);
-        game.set_u16(at::SECOND_TILE_ANIMATION_TIMER, 7);
-        game.set_u16(at::TILE_ANIMATION_OFFSET, 0);
-        game.set_u16(at::SECOND_TILE_ANIMATION_STEP, 0);
-        game.set_u16(at::HUD_TILES_TARGET, 0x6040);
-        game.set_u16(at::MENU_STRIPE_HEADER, 0x4841);
-        game.set_u16(at::MENU_STRIPE_FILL, 0x7f);
-        game.set_u16(at::MENU_STRIPE_END, 0xffff);
+        game.motion_mut().tiles_delay = 7;
+        game.motion_mut().trinket_delay = 7;
+        game.motion_mut().tiles_offset = 0;
+        game.motion_mut().trinket_step = 0;
+        game.status_mut().target = 0x6040;
+        game.status_mut().prepare_empty_menu();
         if self.enhanced_features0 & 0x1000 != 0 {
             game.display_mut().mosaic_level = 0;
         }
-        game.set_u8(at::HUD_VAR1, 0x80);
+        game.status_mut().mark = 0x80;
         game.scene_mut().module = 5;
         game.scene_mut().step = 0;
         at::put_low(0, &mut game.area_mut().entrance);

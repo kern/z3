@@ -1327,7 +1327,7 @@ impl<S: GameServices> GameLoop<'_, '_, '_, S> {
         // What the game believes is playing, which a recording may have set,
         // not what the sound output reports.
         self.services
-            .set_audio_port0(game.get_u8(at::MUSIC_PLAYING));
+            .set_audio_port0(game.settings().song_is_playing);
         self.services.set_soundtrack(
             self.audio.soundtrack(),
             game.sounds().playing,

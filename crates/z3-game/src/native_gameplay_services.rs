@@ -2749,7 +2749,7 @@ mod tests {
             let mut game = Game::new(&mut bytes);
             // Region A starts at byte 0x30 after Cel_ResetRegionBases.  Weapon
             // tink reserves four cel entries even when no ancilla slots exist.
-            game.set_u16(at::CEL_REGION_BASE, 0x30);
+            game.drawing_mut().region_ends[0] = 0x30;
             game.spark_mut().step = 3; // repulsespark_timer
             game.spark_mut().delay = 1; // repulsespark_anim_delay
             game.spark_mut().x = 0x40; // repulsespark_x_lo
@@ -2757,7 +2757,7 @@ mod tests {
 
             SpriteHooks::ancilla_main(services, &mut game);
 
-            assert_eq!(game.get_u16(at::CEL_REGION_BASE), 0x40);
+            assert_eq!(game.drawing().region_ends[0], 0x40);
             assert_eq!(game.drawing().cursor, at::CEL_BUF.address() as u16 + 0x30);
             assert_eq!(crate::cel::read(&game, 12).charnum, 0x92);
         });

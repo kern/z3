@@ -1306,8 +1306,14 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         let d = self.game.sprite(k).scratch_d();
         if d < 8 {
             let j = d as usize * 2 + self.game.sprite(k).graphics() as usize;
-            self.game.set_u8(at::TRANSFER_VAR6, TRANSFER[j * 2]);
-            self.game.set_u8(at::TRANSFER_VAR7, TRANSFER[j * 2 + 1]);
+            at::put_low(
+                TRANSFER[j * 2],
+                &mut self.game.motion_mut().companion_picture,
+            );
+            at::put_low(
+                TRANSFER[j * 2 + 1],
+                &mut self.game.motion_mut().companion_picture_below,
+            );
             self.runtime
                 .draw_multiple(self.game, k, &A[j * 2..j * 2 + 2]);
         } else {
@@ -3369,7 +3375,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
         );
     }
     pub fn sprite_88_mothula(&mut self, k: usize) {
-        if self.game.get_u32(at::ENHANCED_FEATURES) & 4096 != 0 {
+        if self.game.settings().features & 4096 != 0 {
             self.runtime.set_enemy_damage(self.game, 0x884, 1);
             self.runtime.set_enemy_damage(self.game, 0x885, 1)
         }

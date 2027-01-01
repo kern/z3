@@ -32,6 +32,20 @@ pub struct Look {
     pub room_colors: u8,
     /// How long the screen still flashes.
     pub flashes: u8,
+    pub load_step: u8,
+    pub tile_packs: [u8; 4],
+    pub character_packs: [u8; 4],
+    /// Which sets of colors an area uses.
+    pub main_colors: u8,
+    pub upper_colors: u8,
+    pub lower_colors: u8,
+    pub last_colors: u8,
+    pub map_mark: u8,
+    pub other_colors: u8,
+    pub previous_room_colors: u8,
+    pub previous_last_colors: u8,
+    pub previous_other_colors: u8,
+    pub unused_theme: u16,
 }
 
 stored! { Look, "look";
@@ -54,4 +68,17 @@ stored! { Look, "look";
     HUD_PALETTE: hud_colors, u8;
     PALETTE_MAIN_INDOORS: room_colors, u8;
     INTRO_TIMES_PAL_FLASH: flashes, u8;
+    GRADUAL_PICTURE_STEP: load_step, u8;
+    AUX_BG_SUBSET_0: tile_packs, [u8; 4];
+    SPRITE_GFX_SUBSET_0: character_packs, [u8; 4];
+    OVERWORLD_PALETTE_MODE: main_colors, u8;
+    OVERWORLD_PALETTE_AUX1_BP2TO4_HI: upper_colors, u8;
+    OVERWORLD_PALETTE_AUX2_BP5TO7_HI: lower_colors, u8;
+    OVERWORLD_PALETTE_AUX3_BP7_LO: last_colors, u8;
+    OVERWORLD_PALETTE_AUX3_BP7_LO + 1: map_mark, u8;
+    PALETTE_CHOICE_3: other_colors, u8;
+    OVERWORLD_PAL_UNK1: previous_room_colors, u8;
+    OVERWORLD_PAL_UNK2: previous_last_colors, u8;
+    OVERWORLD_PAL_UNK3: previous_other_colors, u8;
+    UNUSED_CONFIG_GFX: unused_theme, u16;
 }

@@ -592,9 +592,9 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         }
         self.move_x(k);
         self.move_z(k);
-        self.game.set_u8(
-            at::FLAG_TRAVEL_BIRD,
+        at::put_low(
             TRANSFER[usize::from(self.state_k(k)) + 1],
+            &mut self.game.motion_mut().bird_picture,
         );
         let (x, y) = self.prep_cel_coord(k);
         let index = self.current_cel_index();

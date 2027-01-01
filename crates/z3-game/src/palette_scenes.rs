@@ -125,7 +125,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> PaletteScenes for GraphicsCpu<'_, A, H> {
     }
 
     fn kholdstare_shell_palette_filtering(&mut self) {
-        let features = self.memory.get_u32(at::ENHANCED_FEATURES);
+        let features = self.memory.settings().features;
         let start = if features & 4096 != 0 { 0x50 } else { 0x40 };
         if self.memory.scene().substep == 0 {
             for i in start..start + 8 {

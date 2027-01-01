@@ -1,5 +1,4 @@
 use super::{CHAIN_X, CHAIN_Y, Mind, RING_X, RING_Y};
-use z3_engine::fields as at;
 use z3_engine::hero::Hero;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
@@ -993,7 +992,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     let _ = self.check_tile_collision(slot);
                     let tile_type = self.game.cast().tile_kind;
                     let spawn = tile_type == 8
-                        || (self.game.get_u16(at::ENHANCED_FEATURES) & 16384 != 0
+                        || (self.game.settings().features & 16384 != 0
                             && tile_type == 9
                             && self.game.sprite(slot).aux2_delay() == 1);
                     if spawn {
@@ -1004,7 +1003,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                         );
                         self.game
                             .set_sprite_flags3(slot, self.game.sprite(slot).flags3() | 0x40);
-                    } else if self.game.get_u16(at::ENHANCED_FEATURES) & 16384 != 0 {
+                    } else if self.game.settings().features & 16384 != 0 {
                         self.set_sprite_x(slot, original_x);
                         self.set_sprite_y(slot, original_y);
                         self.game.set_sprite_ignore_projectile(slot, 1);

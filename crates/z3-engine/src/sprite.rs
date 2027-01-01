@@ -490,7 +490,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     }
 
     pub fn sprite_show_message_minimal(&mut self) {
-        self.game.set_u8(at::MENU_BLINK, 0);
+        self.game.status_mut().blink = 0;
         self.game.dialogue_mut().step = 0;
         self.game.scene_mut().step = 2;
         self.game.scene_mut().interrupted = self.game.scene().module;
@@ -5787,14 +5787,12 @@ mod tests {
         let mut bytes = GameState::default();
         let mut hooks = Hooks;
         let mut sprites = Sprite::new(&mut bytes, &mut hooks);
-        sprites.game.set_u16(at::CEL_ALLOC_ARR1, 0x1234);
+        sprites.game.drawing_mut().region_turns[0] = 0x1234;
         sprites.cel_reset_region_bases();
-        assert_eq!(sprites.game.get_u16(at::CEL_ALLOC_ARR1), 0x1234);
-        sprites.game.set_u16(at::CEL_ALLOC_ARR1, 0);
+        assert_eq!(sprites.game.drawing().region_turns[0], 0x1234);
+        sprites.game.drawing_mut().region_turns[0] = 0;
         assert_eq!(sprites.cel_allocate_from_region_a(4), 0x30);
-        sprites
-            .game
-            .set_u16(at::CEL_REGION_BASE, CEL_GET_BUFFER_POS_TAB0[0] - 1);
+        sprites.game.drawing_mut().region_ends[0] = CEL_GET_BUFFER_POS_TAB0[0] - 1;
         assert_eq!(
             sprites.cel_allocate_from_region_a(4),
             CEL_GET_BUFFER_POS_TAB1[0] as u8

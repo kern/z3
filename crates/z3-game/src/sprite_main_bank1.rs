@@ -4070,7 +4070,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         ];
         const TRANSFER: [u8; 8] = [0xc0, 0xc0, 0xa0, 0xa0, 0x80, 0x60, 0x80, 0x60];
         let j = usize::from(self.game.sprite(k).scratch_d() * 2 + self.game.sprite(k).graphics());
-        self.game.set_u8(at::TRANSFER_VAR7, TRANSFER[j]);
+        at::put_low(
+            TRANSFER[j],
+            &mut self.game.motion_mut().companion_picture_below,
+        );
         self.runtime
             .draw_multiple_player_deferred(self.game, k, &P[j..j + 1]);
         self.runtime.draw_shadow(self.game, k);
@@ -4749,8 +4752,14 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         ];
         let j = usize::from(self.game.sprite(k).scratch_d()) * 2
             + usize::from(self.game.sprite(k).graphics());
-        self.game.set_u8(at::TRANSFER_VAR6, TRANSFER[j * 2]);
-        self.game.set_u8(at::TRANSFER_VAR7, TRANSFER[j * 2 + 1]);
+        at::put_low(
+            TRANSFER[j * 2],
+            &mut self.game.motion_mut().companion_picture,
+        );
+        at::put_low(
+            TRANSFER[j * 2 + 1],
+            &mut self.game.motion_mut().companion_picture_below,
+        );
         self.runtime
             .draw_multiple_player_deferred(self.game, k, &D[j * 2..j * 2 + 2]);
     }
@@ -7054,7 +7063,7 @@ mod tests {
         bank.sprite_happiness_pond(0);
         assert_eq!(bank.game.pack().bomb_upgrades, 3);
         assert_eq!(bank.game.pack().bomb_refill, 0x25);
-        assert_eq!(bank.game.get_u8(at::DIALOGUE_NUMBER), 0x25);
+        assert_eq!(bank.game.dialogue().digits[0], 0x25);
         assert_eq!(bank.game.sprite(0).ai_state(), 9);
     }
 

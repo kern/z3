@@ -402,7 +402,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> LoadGfx<'_, A, H> {
     }
 
     pub fn filter_majorly_whiten_color(&self, color: u16) -> u16 {
-        let features = self.memory.get_u32(at::ENHANCED_FEATURES);
+        let features = self.memory.settings().features;
         let amount = if features & 65_536 != 0 { 3 } else { 14 };
         let red = (usize::from(color & 0x1f) + amount).min(0x1f) as u16;
         let green = (usize::from(color & 0x3e0) + (amount << 5)).min(0x3e0) as u16;
@@ -1071,13 +1071,13 @@ mod tests {
             assets: &assets,
             hooks: &mut hooks,
         };
-        gfx.memory.set_u8(at::GRADUAL_PICTURE_STEP, 15);
+        gfx.memory.look_mut().load_step = 15;
         gfx.graphics_incremental_canvas_upload();
         assert_eq!(gfx.memory.display().pending_map_target, 0x5f);
-        assert_eq!(gfx.memory.get_u16(at::PENDING_MAP_SOURCE), 0x1e00);
-        assert_eq!(gfx.memory.get_u8(at::GRADUAL_PICTURE_STEP), 16);
+        assert_eq!(gfx.memory.display().map_source, 0x1e00);
+        assert_eq!(gfx.memory.look().load_step, 16);
         gfx.graphics_incremental_canvas_upload();
-        assert_eq!(gfx.memory.get_u8(at::GRADUAL_PICTURE_STEP), 16);
+        assert_eq!(gfx.memory.look().load_step, 16);
     }
 
     #[test]

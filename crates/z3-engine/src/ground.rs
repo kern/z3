@@ -41,6 +41,8 @@ pub struct Ground {
     pub nearby: u8,
     pub nearby_right: u8,
     pub pushed_against: u8,
+    /// Where the hero was last checked, or where stairs lead.
+    pub probes: [u16; 2],
 }
 
 stored! { Ground, "ground";
@@ -77,4 +79,5 @@ stored! { Ground, "ground";
     LEFT_CONVEYOR_BITS: nearby, u8;
     RIGHT_CONVEYOR_BITS: nearby_right, u8;
     JUMP_LEDGE_BITS: pushed_against, u8;
+    TILEDETECT_WHICH_Y_POS: probes, [u16; 2];
 }

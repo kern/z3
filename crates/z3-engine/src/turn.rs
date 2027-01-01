@@ -30,7 +30,7 @@ impl Schedule {
     /// Shares the time between the loops, as the original does.
     pub fn next(game: &mut Game<'_>) -> Self {
         let turning = game.solid().is_shown != 0;
-        if game.get_u8(at::BUGS_FIXED) == 0 {
+        if game.settings().bugs_fixed == 0 {
             let solids = turning && game.solid().resume_point != SOLIDS_START;
             return Self {
                 game: !solids,
@@ -65,7 +65,7 @@ pub fn run_steps(
     buttons: u16,
     schedule: Schedule,
 ) {
-    if game.get_u16(at::ANIMATED_TILE_DATA_SRC) == 0 {
+    if game.motion().tiles == 0 {
         steps.initialize(game);
     }
     if schedule.solids {
@@ -155,9 +155,9 @@ impl<S: GameServices, M: Machine> TurnSteps for Turn<'_, '_, '_, S, M> {
     fn initialize(&mut self, game: &mut Game<'_>) {
         self.machine.parts().1.load_songs(self.first_songs);
         start_up(game, self.save_file);
-        game.set_u16(at::ANIMATED_TILE_DATA_SRC, 0xa680);
-        game.set_u16(at::TRANSFER_SOURCE_ADDR_9, 0xb280);
-        game.set_u16(at::TRANSFER_SOURCE_ADDR_14, 0xb2e0);
+        game.motion_mut().tiles = 0xa680;
+        game.motion_mut().trinket[0] = 0xb280;
+        game.motion_mut().trinket[1] = 0xb2e0;
     }
 
     fn turn_solids(&mut self, game: &mut Game<'_>) {

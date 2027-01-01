@@ -53,7 +53,7 @@ pub fn movement_y(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: 
     let mask = game.room().tile_mask;
     let x = game.hero().x;
     let y_pos = game.hero().y.wrapping_add(Y[direction]);
-    game.set_u16(at::TILEDETECT_WHICH_Y_POS, y_pos);
+    game.ground_mut().probes[0] = y_pos;
     let y = y_pos & mask;
     let x0 = (x.wrapping_add(X0[direction]) & mask) >> 3;
     let x1 = (x.wrapping_add(X1[direction]) & mask) >> 3;
@@ -77,8 +77,8 @@ pub fn movement_x(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: 
     let y0 = y.wrapping_add(Y0[direction]) & mask;
     let y1 = y.wrapping_add(Y1[direction]);
     let y2 = y.wrapping_add(Y2[direction]);
-    game.set_u16(at::TILEDETECT_WHICH_Y_POS, y1);
-    game.set_u16(at::TILEDETECT_WHICH_Y_POS + 2, y2);
+    game.ground_mut().probes[0] = y1;
+    game.ground_mut().probes[1] = y2;
     execute(game, hooks, x, y0, 1);
     execute(game, hooks, x, y1 & mask, 2);
     execute(game, hooks, x, y2 & mask, 4);

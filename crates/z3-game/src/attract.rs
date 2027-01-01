@@ -166,7 +166,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             .fill_field(at::ATTRACT_VAR12.unbounded(), 0x51, 0);
         self.runtime.erase_tile_maps(self.game);
         self.runtime.load_bg3_gfx(self.game);
-        self.game.set_u8(at::OVERWORLD_PALETTE_MODE, 4);
+        self.game.look_mut().main_colors = 4;
         self.game.look_mut().hud_colors = 1;
         self.game.look_mut().palette_target = 0;
         self.runtime.palette_load_hud(self.game);

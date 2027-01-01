@@ -310,10 +310,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 t %= 60;
                 let c = t / 10;
                 t %= 10;
-                self.game
-                    .set_u8(at::DIALOGUE_NUMBER, t as u8 | (c as u8) << 4);
-                self.game
-                    .set_u8(at::DIALOGUE_NUMBER + 0x1, b as u8 | (a as u8) << 4);
+                self.game.dialogue_mut().digits[0] = t as u8 | (c as u8) << 4;
+                self.game.dialogue_mut().digits[0x1] = b as u8 | (a as u8) << 4;
                 let result = self.show_message_on_contact(k, tells);
                 if result & 0x100 != 0 {
                     self.game.set_sprite_scratch_d(k, result as u8);

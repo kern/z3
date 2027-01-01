@@ -1319,7 +1319,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
             return;
         }
         if self.body().sprite_check_damage_to_link_same_layer(slot) {
-            if self.game.get_u16(at::ENHANCED_FEATURES) & 4096 != 0 {
+            if self.game.settings().features & 4096 != 0 {
                 self.game.companion_mut().was_left = 0;
             }
             self.game.companion_mut().kind = 10;
@@ -6497,7 +6497,7 @@ impl<R: SpriteMainBank0Runtime> SpriteMainBank0<'_, '_, R> {
         if self.body().sprite_check_if_link_is_busy() {
             return;
         }
-        if self.game.get_u16(at::ENHANCED_FEATURES) & 4096 != 0 && self.game.scene().step != 0 {
+        if self.game.settings().features & 4096 != 0 && self.game.scene().step != 0 {
             return;
         }
         if self.body().sprite_check_damage_to_link_same_layer(slot) {
@@ -7634,8 +7634,8 @@ mod tests {
             runtime: &mut hooks,
         };
         bank.fortune_teller_light_or_dark_world(3, false);
-        assert_eq!(bank.game.get_u8(at::DIALOGUE_NUMBER), 3);
-        assert_eq!(bank.game.get_u8(at::DIALOGUE_NUMBER + 1), 0);
+        assert_eq!(bank.game.dialogue().digits[0], 3);
+        assert_eq!(bank.game.dialogue().digits[1], 0);
         assert_eq!(bank.game.sprite(3).graphics(), 0);
         assert_eq!(bank.game.sprite(3).ai_state(), 6);
         bank.fortune_teller_light_or_dark_world(3, false);

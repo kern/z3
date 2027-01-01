@@ -181,7 +181,7 @@ impl Game<'_> {
     /// own number for its extended picture.
     pub(crate) fn side_reach(&self, extended: u16) -> u16 {
         const EXTENDED: u32 = 1;
-        let original = if self.get_u32(at::ENHANCED_FEATURES) & EXTENDED != 0 {
+        let original = if self.settings().features & EXTENDED != 0 {
             extended
         } else {
             0

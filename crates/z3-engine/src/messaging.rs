@@ -419,7 +419,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn draw_border_incremental(&mut self) {
         self.game.display_mut().pending_map_stripes = 1;
-        let s = self.game.get_u8(at::TEXT_INCREMENTAL_STATE);
+        let s = self.game.dialogue().border_step;
         let a = if s == 0 {
             0
         } else if s < 7 {
@@ -440,8 +440,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.draw_border_row(0, 12);
             }
         }
-        self.game
-            .set_u8(at::TEXT_INCREMENTAL_STATE, s.wrapping_add(1));
+        self.game.dialogue_mut().border_step = s.wrapping_add(1);
     }
     pub fn draw_finish(&mut self) {
         self.draw_border_initialize();
@@ -508,7 +507,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 }
                 CMD_ITEM => self.choose_item(),
                 CMD_SCROLL_SPEED => {
-                    self.game.set_u8(at::DIALOGUE_SCROLL_SPEED, c.param());
+                    self.game.dialogue_mut().scroll_speed = c.param();
                     self.command_done(c)
                 }
                 CMD_LINE1 | CMD_LINE2 | CMD_LINE3 => {
@@ -702,7 +701,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.runtime.draw_selected_item(self.game, item);
     }
     pub fn draw_scroll(&mut self) -> bool {
-        let mut r = self.game.get_u8(at::DIALOGUE_SCROLL_SPEED);
+        let mut r = self.game.dialogue().scroll_speed;
         loop {
             for i in (0..0x7e0).step_by(16) {
                 for j in 0..7 {
@@ -715,8 +714,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             for i in (0x34f..=0x3ef).step_by(8) {
                 self.game.set_u16(at::TILE_STAGING + i * 2, 0)
             }
-            let v = self.game.get_u8(at::DIALOGUE_STEP).wrapping_add(1);
-            self.game.set_u8(at::DIALOGUE_STEP, v);
+            let v = self.game.dialogue().scrolled.wrapping_add(1);
+            self.game.dialogue_mut().scrolled = v;
             if v & 15 == 0 {
                 self.game.dialogue_mut().line = 4;
                 self.game.dialogue_mut().starts_line = 1;
@@ -747,8 +746,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             .copied()
             .unwrap_or(0);
         assert!(width <= 8, "VWF glyph width exceeds one tile");
-        let a = self.game.get_u8(at::VWF_ARR + i);
-        self.game.set_u8(at::VWF_ARR + i + 1, a.wrapping_add(width));
+        let a = self.game.dialogue().letter_ends[i];
+        self.game.dialogue_mut().letter_ends[i + 1] = a.wrapping_add(width);
         let glyph = usize::from((c & 0x70) * 2 + (c & 0xf));
         let bit_pos = usize::from(a) * 2;
         self.composite_glyph_half(
@@ -896,7 +895,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 CMD_WINDOW => self.game.dialogue_mut().render_step = cmd.param(),
                 CMD_NUMBER => {
                     let t = cmd.param();
-                    let v = self.game.get_u8(at::DIALOGUE_NUMBER + usize::from(t >> 1));
+                    let v = self.game.dialogue().digits[usize::from(t >> 1)];
                     out.push(0x34 + if t & 1 != 0 { v >> 4 } else { v & 15 });
                 }
                 CMD_POSITION => {
@@ -1034,18 +1033,16 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game
             .bytes_mut()
             .load_saved_game(&self.save_file[offset..offset + 0x500]);
-        self.game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 7);
-        self.game.set_u16(at::SECOND_TILE_ANIMATION_TIMER, 7);
-        self.game.set_u16(at::TILE_ANIMATION_OFFSET, 0);
-        self.game.set_u16(at::SECOND_TILE_ANIMATION_STEP, 0);
-        self.game.set_u16(at::HUD_TILES_TARGET, 0x6040);
-        self.game.set_u16(at::MENU_STRIPE_HEADER, 0x4841);
-        self.game.set_u16(at::MENU_STRIPE_FILL, 0x7f);
-        self.game.set_u16(at::MENU_STRIPE_END, 0xffff);
+        self.game.motion_mut().tiles_delay = 7;
+        self.game.motion_mut().trinket_delay = 7;
+        self.game.motion_mut().tiles_offset = 0;
+        self.game.motion_mut().trinket_step = 0;
+        self.game.status_mut().target = 0x6040;
+        self.game.status_mut().prepare_empty_menu();
         if self.runtime.misc_bugfixes_enabled() {
             self.game.display_mut().mosaic_level = 0;
         }
-        self.game.set_u8(at::HUD_VAR1, 0x80);
+        self.game.status_mut().mark = 0x80;
         self.game.scene_mut().module = 5;
         self.game.scene_mut().step = 0;
         at::put_low(0, &mut self.game.area_mut().entrance);
@@ -1150,7 +1147,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.set_u16(at::WORK + 6, 0);
         self.game.set_u16(at::WORK + 10, 0);
         self.game.display_mut().pending_picture_job = 8;
-        self.game.set_u8(at::PENDING_PICTURE_TARGET, 0x22);
+        at::put_low(0x22, &mut self.game.display_mut().picture_target);
         self.game.menu_mut().map_step = self.game.menu().map_step.wrapping_add(1);
     }
 
@@ -1839,7 +1836,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         }
     }
     pub fn did_press_button_for_map(&self) -> bool {
-        if self.game.get_u8(at::HUD_CUR_ITEM_X) != 0 {
+        if self.game.status().item_x != 0 {
             self.game.buttons().pressed & 0x20 != 0
         } else {
             self.game.buttons().pressed_more & 0x40 != 0
@@ -2064,7 +2061,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             x = x.wrapping_sub(4);
             y = y.wrapping_sub(4);
         }
-        if self.game.get_u32(at::ENHANCED_FEATURES) & 1 != 0 {
+        if self.game.settings().features & 1 != 0 {
             big |= (x >> 8) as u8 & 1;
         }
         crate::cel::set_plain(self.game, sprite, x as u8, y as u8, ch, flags, big);
@@ -2173,8 +2170,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
                 self.game.scene_mut().step = 1;
                 self.game.movables_mut().held = [0; 2];
             } else {
-                self.game.dialogue_mut().choice =
-                    self.game.get_u8(at::CHOICE_IN_MULTISELECT_BOX_BAK);
+                self.game.dialogue_mut().choice = self.game.dialogue().choice_before;
             }
         }
     }
@@ -2367,12 +2363,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.death_func1();
     }
     pub fn death_func1(&mut self) {
-        self.game
-            .set_u8(at::MUSIC_UNK1_DEATH, self.game.sounds().playing);
-        self.game.set_u8(
-            at::SOUND_EFFECT_AMBIENT_LAST_DEATH,
-            self.game.sounds().last_ambient,
-        );
+        self.game.sounds_mut().song_before_death = self.game.sounds().playing;
+        self.game.sounds_mut().ambient_before_death = self.game.sounds().last_ambient;
         self.game.sounds_mut().song = 0xf1;
         self.game.sounds_mut().ambient = 5;
         self.game.area_mut().load_step = 5;
@@ -3028,7 +3020,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
 }
 
 pub fn display_select_menu_core(game: &mut Game<'_>) {
-    game.set_u8(at::CHOICE_IN_MULTISELECT_BOX_BAK, game.dialogue().choice);
+    game.dialogue_mut().choice_before = game.dialogue().choice;
     let message = game.quest().system_message(SystemMessage::PauseMenu);
     game.dialogue_mut().number = message;
     let module = game.scene().module;
@@ -3138,7 +3130,7 @@ mod tests {
             dungeon_map_info: &[],
         };
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::VWF_ARR, 7);
+        game.dialogue_mut().letter_ends[0] = 7;
         let mut rt = Rt;
         let mut m = Messaging {
             game: &mut game,
@@ -3149,7 +3141,7 @@ mod tests {
         m.vwf_render_single(0);
         assert_eq!(m.game.get_u8(at::TILE_STAGING), 1);
         assert_eq!(m.game.get_u8(at::TILE_STAGING + 1), 1);
-        assert_eq!(m.game.get_u8(at::VWF_ARR + 1), 15);
+        assert_eq!(m.game.dialogue().letter_ends[1], 15);
         assert_eq!(m.game.get_u8(at::TILE_STAGING + 0x150), 1);
     }
 

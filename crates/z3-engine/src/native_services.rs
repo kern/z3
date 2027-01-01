@@ -338,7 +338,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
 
     fn world_map_exit(&mut self, game: &mut Game<'_>) {
         game.look_mut().palette_target = 0;
-        game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
+        game.look_mut().map_mark = 0;
         self.with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
         game.display_mut().colors_changed = game.display().colors_changed.wrapping_add(1);
         at::put_low(0, &mut game.room_mut().object_width);
@@ -455,7 +455,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             .with_graphics_upload(game, |gfx| gfx.initialize_tilesets());
         overworld::overworld_set_fixed_col_and_scroll(game);
         game.look_mut().palette_target = 0;
-        game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO + 0x1, 0);
+        game.look_mut().map_mark = 0;
         game.area_mut().load_step = game.area().load_step.wrapping_add(1);
         at::put_low(0, &mut game.room_mut().object_width);
         overworld::overworld_load_overlays2(game, assets);
@@ -798,7 +798,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
             0, 0, 4, 8, 12, 8, 12, 0, 4, 0, 8, 4, 12, 4, 12, 0, 8, 16, 20, 24, 28, 24, 28, 16, 20,
             16, 24, 20, 28, 20, 28, 16, 24, 96, 104,
         ];
-        let dst = ADDRS[usize::from(game.get_u8(at::PENDING_PICTURE_TARGET))] << 8;
+        let dst = ADDRS[usize::from(game.display().picture_target.to_le_bytes()[0])] << 8;
         for (i, bytes) in game.edits().screen()[..0x800]
             .as_chunks::<2>()
             .0
@@ -1325,7 +1325,7 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
     }
 
     fn did_press_button_for_map(&self, game: &Game<'_>) -> bool {
-        if game.get_u8(at::HUD_CUR_ITEM_X) != 0 {
+        if game.status().item_x != 0 {
             game.buttons().pressed & 0x20 != 0
         } else {
             game.buttons().pressed_more & 0x40 != 0

@@ -318,7 +318,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         at::put_low(0x5b, &mut self.game.area_mut().number);
         let bg = self.runtime.get_overworld_bg_palette(0x5b);
         self.runtime.overworld_load_palettes(self.game, bg, 0x13);
-        self.game.set_u8(at::OVERWORLD_PALETTE_AUX2_BP5TO7_HI, 3);
+        self.game.look_mut().lower_colors = 3;
         self.external(EndingCall::PaletteLoadOwbg2);
         self.external(EndingCall::OverworldCopyPalettesToCache);
         self.external(EndingCall::OverworldLoadOverlays2);
@@ -374,9 +374,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
 
     pub fn module1a_credits(&mut self) {
-        self.game.set_u16(at::CEL_REGION_BASE, 0x30);
-        self.game.set_u16(at::CEL_REGION_BASE + 0x2, 0x1d0);
-        self.game.set_u16(at::CEL_REGION_BASE + 0x4, 0);
+        self.game.drawing_mut().region_ends[0] = 0x30;
+        self.game.drawing_mut().region_ends[1] = 0x1d0;
+        self.game.drawing_mut().region_ends[2] = 0;
         match self.game.scene().step {
             0 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 24 | 26 | 28 | 30 => {
                 self.credits_load_next_scene_overworld()
@@ -770,10 +770,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::InitializeTilesets);
         self.runtime
             .decompress_animated_dungeon_tiles(self.game, 0x5d);
-        self.game.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 2);
+        self.game.motion_mut().tiles_delay = 2;
         at::put_low(0, &mut self.game.area_mut().number);
         self.game.look_mut().room_colors = 0;
-        self.game.set_u8(at::OVERWORLD_PALETTE_AUX3_BP7_LO, 0);
+        self.game.look_mut().last_colors = 0;
         self.game.set_u16(at::SEQUENCE_COUNTER, 0);
         self.game.set_u16(at::SEQUENCE_TIMER, 0);
         self.game.look_mut().direction = 2;
@@ -1686,9 +1686,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.credits_sprite_draw_preexisting_sprite_draw(1, 16)
             }
             2 => {
-                self.game.set_u8(
-                    at::FLAG_TRAVEL_BIRD,
+                at::put_low(
                     [0x20, 0x40][(frame >> 2 & 1) as usize],
+                    &mut self.game.motion_mut().bird_picture,
                 );
                 let k = 6;
                 let j = (self.game.sprite(k).velocity_x() >> 7) as usize;
@@ -3034,7 +3034,7 @@ mod tests {
             runtime: &mut rt,
         }
         .credits_draw_scene_sprites();
-        assert_eq!(game.get_u8(at::FLAG_TRAVEL_BIRD), 0x20);
+        assert_eq!(game.motion().bird_picture.to_le_bytes()[0], 0x20);
         assert_eq!(game.ancilla(0).floor2(), 0);
     }
     #[test]

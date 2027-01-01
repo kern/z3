@@ -193,7 +193,7 @@ pub fn death_step<Q: QuestScenes>(
                 return;
             }
             game.display_mut().mosaic_level = 0;
-            game.set_u8(at::MOSAIC_INC_OR_DEC, 0);
+            game.display_mut().mosaic_falls = 0;
             game.display_mut().mosaic = 3;
             for i in 0..4 {
                 if game.pack().bottles[i] == 6 {
@@ -295,8 +295,8 @@ pub fn death_step<Q: QuestScenes>(
             game.scene_mut().module = game.scene().interrupted;
             game.scene_mut().step = 0;
             game.hero_mut().blinks_for = 144;
-            game.sounds_mut().song = game.get_u8(at::MUSIC_UNK1_DEATH);
-            game.sounds_mut().ambient = game.get_u8(at::SOUND_EFFECT_AMBIENT_LAST_DEATH);
+            game.sounds_mut().song = game.sounds().song_before_death;
+            game.sounds_mut().ambient = game.sounds().ambient_before_death;
             game.look_mut().countdown = game.returns().covered.shake_x;
             game.look_mut().direction = game.returns().covered.shake_y;
         }

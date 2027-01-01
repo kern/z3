@@ -1,6 +1,6 @@
 //! What people say.
 
-use crate::fields::store::stored;
+use crate::fields::store::{Row, stored};
 
 /// The message on the screen and the answer.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -29,6 +29,14 @@ pub struct Dialogue {
     pub box_corner: u16,
     /// The row of the box that is drawn.
     pub box_row: u16,
+    pub border_step: u8,
+    pub scrolled: u8,
+    pub scroll_speed: u8,
+    /// The numbers in a message: two digits each, the lower half first.
+    pub digits: [u8; 2],
+    pub choice_before: u8,
+    /// Where each letter of a line ends.
+    pub letter_ends: Row<u8, 200>,
 }
 
 stored! { Dialogue, "dialogue";
@@ -48,4 +56,10 @@ stored! { Dialogue, "dialogue";
     VWF_LINE_PTR: line_start, u16;
     TEXT_MSGBOX_TOPLEFT: box_corner, u16;
     TEXT_MSGBOX_TOPLEFT_COPY: box_row, u16;
+    TEXT_INCREMENTAL_STATE: border_step, u8;
+    DIALOGUE_STEP: scrolled, u8;
+    DIALOGUE_SCROLL_SPEED: scroll_speed, u8;
+    DIALOGUE_NUMBER: digits, [u8; 2];
+    CHOICE_IN_MULTISELECT_BOX_BAK: choice_before, u8;
+    VWF_ARR: letter_ends, [u8; 200];
 }

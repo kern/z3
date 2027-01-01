@@ -703,7 +703,7 @@ mod tests {
 
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::PENDING_PICTURE_TARGET, 3);
+        at::put_low(3, &mut game.display_mut().picture_target);
         for index in 0..0x400 {
             game.edits_mut().set_tile(index, 0x4000 | index as u16);
         }
@@ -744,7 +744,7 @@ mod tests {
 
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::PENDING_PICTURE_TARGET, 3);
+        at::put_low(3, &mut game.display_mut().picture_target);
         let expected: Vec<u16> = (0..0x400).map(|index| 0x4000 | index).collect();
         for (index, &word) in expected.iter().enumerate() {
             game.edits_mut().set_tile(index, word);
@@ -830,7 +830,7 @@ mod tests {
         }
         .call(EndingCall::EraseTileMapsNormal, &mut game);
         assert_eq!(display.vram[0x800], 0x1ec);
-        game.set_u8(at::PENDING_PICTURE_TARGET, 3);
+        at::put_low(3, &mut game.display_mut().picture_target);
         for index in 0..0x400 {
             game.edits_mut().set_tile(index, 0x1111);
         }

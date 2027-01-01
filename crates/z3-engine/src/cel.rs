@@ -209,22 +209,21 @@ impl<'a, 'r> CelAllocator<'a, 'r> {
 
     pub fn reset_region_bases(&mut self) {
         for (index, base) in REGION_INITIAL_BASES.into_iter().enumerate() {
-            self.game.set_u16(at::CEL_REGION_BASE + index * 2, base);
+            self.game.drawing_mut().region_ends[index] = base;
         }
     }
 
     pub fn allocate_bytes(&mut self, region: CelRegion, bytes: u8) -> CelAllocation {
         let index = region.index();
-        let base_address = at::CEL_REGION_BASE + index * 2;
-        let mut start = self.game.get_u16(base_address);
+        let drawing = self.game.drawing_mut();
+        let mut start = drawing.region_ends[index];
         let end = start.wrapping_add(u16::from(bytes));
         if end >= REGION_LIMITS[index] {
-            let counter_address = at::CEL_ALLOC_ARR1 + index * 2;
-            let counter = self.game.get_u16(counter_address);
-            self.game.set_u16(counter_address, counter.wrapping_add(1));
-            start = REGION_FALLBACKS[index * 8 + usize::from(counter & 7)];
+            let turn = &mut drawing.region_turns[index];
+            *turn = turn.wrapping_add(1);
+            start = REGION_FALLBACKS[index * 8 + usize::from(turn.wrapping_sub(1) & 7)];
         } else {
-            self.game.set_u16(base_address, end);
+            drawing.region_ends[index] = end;
         }
         let pointers = CelPointers {
             entry: FIRST_ENTRY.wrapping_add(start),
@@ -597,8 +596,8 @@ mod tests {
         {
             let mut bytes = GameState::filled(0xa5);
             let mut game = Game::new(&mut bytes);
-            game.set_u16(at::CEL_REGION_BASE + index * 2, REGION_LIMITS[index]);
-            game.set_u16(at::CEL_ALLOC_ARR1 + index * 2, 0xffff);
+            game.drawing_mut().region_ends[index] = REGION_LIMITS[index];
+            game.drawing_mut().region_turns[index] = 0xffff;
             let mut expected = game.memory().to_image();
             let start = REGION_FALLBACKS[index * 8 + 7];
             let result = CelAllocator::new(&mut game).allocate_bytes(region, 0);
@@ -623,7 +622,7 @@ mod tests {
     fn allocation_keeps_unaligned_starts_and_wraps_u16_base_before_threshold() {
         let mut bytes = GameState::filled(0xa5);
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::CEL_REGION_BASE, 0x0e);
+        game.drawing_mut().region_ends[0] = 0x0e;
         let result = CelAllocator::new(&mut game).allocate_bytes(CelRegion::A, 3);
         assert_eq!(
             result.pointers(),
@@ -632,9 +631,9 @@ mod tests {
                 extended: 0xa23
             }
         );
-        assert_eq!(game.get_u16(at::CEL_REGION_BASE), 0x11);
-        assert_eq!(game.get_u16(at::CEL_ALLOC_ARR1), 0xa5a5);
-        game.set_u16(at::CEL_REGION_BASE, 0xffff);
+        assert_eq!(game.drawing().region_ends[0], 0x11);
+        assert_eq!(game.drawing().region_turns[0], 0xa5a5);
+        game.drawing_mut().region_ends[0] = 0xffff;
         let result = CelAllocator::new(&mut game).allocate_bytes(CelRegion::A, 1);
         assert_eq!(
             result.pointers(),
@@ -643,8 +642,8 @@ mod tests {
                 extended: 0x4a1f
             }
         );
-        assert_eq!(game.get_u16(at::CEL_REGION_BASE), 0);
-        assert_eq!(game.get_u16(at::CEL_ALLOC_ARR1), 0xa5a5);
+        assert_eq!(game.drawing().region_ends[0], 0);
+        assert_eq!(game.drawing().region_turns[0], 0xa5a5);
     }
 
     #[test]

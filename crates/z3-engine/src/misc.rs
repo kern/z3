@@ -315,7 +315,7 @@ pub fn module05_load_file<H: MiscHooks>(r: &mut Game<'_>, hooks: &mut H) {
     hooks.call(r, MiscCall::LinkInitialize);
     hooks.call(r, MiscCall::LoadFollowerGraphics);
     for i in 0..4 {
-        r.set_u8(at::SPRITE_GFX_SUBSET_0 + i, 70);
+        r.look_mut().character_packs[i] = 70;
     }
     r.companion_mut().speaks_in = 0x200;
     r.display_mut().split_line = 48;
@@ -835,16 +835,16 @@ mod tests {
         for (i, v) in [1, 2, 3, 0].into_iter().enumerate() {
             r.set_u8(at::BYTEWISE_EXTENDED_CEL + i, v);
         }
-        r.set_u16(at::BG_TILE_ANIMATION_COUNTDOWN, 1);
-        r.set_u16(at::SECOND_TILE_ANIMATION_TIMER, 1);
+        r.motion_mut().tiles_delay = 1;
+        r.motion_mut().trinket_delay = 1;
         refresh_prepare_sprites(&mut r);
         assert_eq!(r.get_u8(at::EXTENDED_CEL), 0x39);
-        assert_eq!(r.get_u16(at::TRANSFER_SOURCE_ADDR_3), 0x8080);
-        assert_eq!(r.get_u16(at::TRANSFER_SOURCE_ADDR_0), 0x8280);
-        assert_eq!(r.get_u16(at::TILE_ANIMATION_OFFSET), 0x400);
-        assert_eq!(r.get_u16(at::ANIMATED_TILE_DATA_SRC), 0xaa80);
-        assert_eq!(r.get_u16(at::SECOND_TILE_ANIMATION_TIMER), 4);
-        assert_eq!(r.get_u16(at::TRANSFER_SOURCE_ADDR_9), 0xb2a0);
+        assert_eq!(r.motion().head[0], 0x8080);
+        assert_eq!(r.motion().head[1], 0x8280);
+        assert_eq!(r.motion().tiles_offset, 0x400);
+        assert_eq!(r.motion().tiles, 0xaa80);
+        assert_eq!(r.motion().trinket_delay, 4);
+        assert_eq!(r.motion().trinket[0], 0xb2a0);
     }
 
     #[test]

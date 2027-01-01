@@ -953,8 +953,7 @@ pub fn unused_weapon_settings(game: &mut Game<'_>, r4loc: usize, cel_x: u8, cel_
 }
 
 pub fn draw_dungeon_fall_shadow(game: &mut Game<'_>, r4loc: usize, mut x: u8) {
-    let delta = game
-        .get_u16(at::TILEDETECT_WHICH_Y_POS)
+    let delta = game.ground().probes[0]
         .wrapping_sub(12)
         .wrapping_sub(game.hero().y) as u8;
     let mut yv = if delta >= 240 {
@@ -967,8 +966,7 @@ pub fn draw_dungeon_fall_shadow(game: &mut Game<'_>, r4loc: usize, mut x: u8) {
         0
     };
     x = x.wrapping_add(kPlayerCel_DrawCel_2X[yv]);
-    let y = game
-        .get_u16(at::TILEDETECT_WHICH_Y_POS)
+    let y = game.ground().probes[0]
         .wrapping_sub(12)
         .wrapping_sub(game.camera().back_y)
         .wrapping_add(29) as u8;

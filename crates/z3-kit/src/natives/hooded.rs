@@ -305,8 +305,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             .set_sprite_y_high(k, (self.game.hero().y >> 8) as u8);
         match self.game.sprite(k).scratch_c() {
             0 => {
-                self.game.set_u8(at::TRANSFER_VAR6, 0);
-                self.game.set_u8(at::TRANSFER_VAR7, 0xa0);
+                at::put_low(0, &mut self.game.motion_mut().companion_picture);
+                at::put_low(0xa0, &mut self.game.motion_mut().companion_picture_below);
                 let d = self.game.sprite(k).aux2_delay();
                 if d == 0 {
                     self.game.set_sprite_scratch_c(k, 1);

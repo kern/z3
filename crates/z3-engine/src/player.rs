@@ -3859,8 +3859,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.room().destinations[0],
                 &mut self.game.room_mut().number,
             );
-            self.game
-                .set_u16(at::TILEDETECT_WHICH_Y_POS, self.game.hero().y);
+            self.game.ground_mut().probes[0] = self.game.hero().y;
             self.game.hero_mut().y = self
                 .game
                 .hero()
@@ -3898,7 +3897,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().direction = 4;
         self.link_handle_velocity();
         let y = self.game.hero().y;
-        let target = self.game.get_u16(at::TILEDETECT_WHICH_Y_POS);
+        let target = self.game.ground().probes[0];
         let landed = if (y as i16) < 0 && (target as i16) >= 0 {
             (target.wrapping_sub(y) as i16) < 0
         } else {
@@ -7005,7 +7004,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     fn link_add_in_velocity_y_falling(&mut self) {
         // Integer promotion in the C expression preserves a negative offset.
         // Treating it as `u8` turns -6 into 250 and crosses a coordinate page.
-        let delta = i16::from(self.game.get_u8(at::TILEDETECT_WHICH_Y_POS) & 7)
+        let delta = (self.game.ground().probes[0] & 7).cast_signed()
             - if (self.game.hero().step_y) < 0 { 8 } else { 0 };
         self.game.hero_mut().y = self.game.hero().y.wrapping_add_signed(-delta)
     }
@@ -7591,7 +7590,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let state = self.game.ground().diagonal_side as u8;
         let r12 = self.game.get_u16(at::WORK + 12);
         let x = self.game.hero().x;
-        let pos = self.game.get_u16(at::TILEDETECT_WHICH_Y_POS) as u8;
+        let pos = self.game.ground().probes[0] as u8;
         let o = state
             .wrapping_mul(4)
             .wrapping_add(x.wrapping_sub(if r12 & 4 != 0 { 1 } else { 0 }) as u8 & 7)
@@ -7647,14 +7646,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let r12 = self.game.get_u16(at::WORK + 12);
         let coord = self.game.hero().x;
         let mut x = (coord.wrapping_sub((state == 6) as u16) & 7) as i8;
-        let y_addr = if r12 & 4 != 0 {
-            at::TILEDETECT_WHICH_Y_POS + 0x2
-        } else {
-            at::TILEDETECT_WHICH_Y_POS
-        };
-        let o = state
-            .wrapping_mul(4)
-            .wrapping_add(self.game.get_u16(y_addr) as u8 & 7) as usize;
+        let probe = self.game.ground().probes[usize::from(r12 & 4 != 0)];
+        let o = state.wrapping_mul(4).wrapping_add(probe as u8 & 7) as usize;
         if self.game.ground().diagonal & 5 != 0 {
             let mut xm = (coord & 7) as i8;
             if state != 4 && state != 6 {
@@ -8740,7 +8733,7 @@ mod tests {
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
         game.hero_mut().y = 0x0dca;
-        game.set_u8(at::TILEDETECT_WHICH_Y_POS, 2);
+        game.ground_mut().probes[0] = 2;
         game.hero_mut().step_y = -2;
         let mut p = Player {
             game: &mut game,

@@ -49,7 +49,7 @@ macro_rules! numbers {
     )*};
 }
 
-numbers! { u8 i8 u16 i16 }
+numbers! { u8 i8 u16 i16 u32 }
 
 impl<T: Bytes, const N: usize> Bytes for [T; N] {
     fn byte(&self, offset: usize) -> u8 {
@@ -68,6 +68,40 @@ impl<T: Bytes> Bytes for Box<T> {
 
     fn set_byte(&mut self, offset: usize, value: u8) {
         (**self).set_byte(offset, value);
+    }
+}
+
+/// A long list, which the standard library has no default for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Row<T, const N: usize>(pub [T; N]);
+
+impl<T: Copy + Default, const N: usize> Default for Row<T, N> {
+    fn default() -> Self {
+        Self([T::default(); N])
+    }
+}
+
+impl<T, const N: usize> std::ops::Deref for Row<T, N> {
+    type Target = [T; N];
+
+    fn deref(&self) -> &[T; N] {
+        &self.0
+    }
+}
+
+impl<T, const N: usize> std::ops::DerefMut for Row<T, N> {
+    fn deref_mut(&mut self) -> &mut [T; N] {
+        &mut self.0
+    }
+}
+
+impl<T: Bytes, const N: usize> Bytes for Row<T, N> {
+    fn byte(&self, offset: usize) -> u8 {
+        self.0.byte(offset)
+    }
+
+    fn set_byte(&mut self, offset: usize, value: u8) {
+        self.0.set_byte(offset, value);
     }
 }
 

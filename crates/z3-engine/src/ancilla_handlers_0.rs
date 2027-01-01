@@ -525,7 +525,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     fn alloc_init(&mut self, kind: u8, limit: u8) -> Option<usize> {
         // BYTE(R14) is the low byte at memory $0e.
-        if self.game.get_u8(at::BUGS_FIXED) >= 1 {
+        if self.game.settings().bugs_fixed >= 1 {
             self.game.set_u8(at::WORK + 14, limit.wrapping_add(1));
         }
         let count = (0..5).filter(|&i| self.kind(i) == kind).count() as u8;
@@ -1504,12 +1504,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             } else if self.game.hero().is_bunny != 0 {
                 self.game.hero_mut().action = 23;
                 self.game.hero_mut().looks_like_bunny = 1;
-                let features = u32::from_le_bytes(
-                    self.game
-                        .bytes_at(at::ENHANCED_FEATURES, 4)
-                        .try_into()
-                        .unwrap(),
-                );
+                let features = self.game.settings().features;
                 if features & 4096 != 0 {
                     self.runtime.load_gear_palettes_bunny(self.game);
                 }
@@ -1991,12 +1986,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.hero_mut().swing_delay = 0;
         self.game.hero_mut().keeps_facing &= !1;
         self.set_state_l(k, 1);
-        let features = u32::from_le_bytes(
-            self.game
-                .bytes_at(at::ENHANCED_FEATURES, 4)
-                .try_into()
-                .unwrap(),
-        );
+        let features = self.game.settings().features;
         if features & 1 != 0 {
             self.set_z_velocity(k, 58);
             self.set_height(k, (-105_i8) as u8);
@@ -3135,12 +3125,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         if self.aux_timer(k) == 0 {
             if self.game.hero().sword_step < 9 && self.game.hero().action_step == 0 {
-                let features = u32::from_le_bytes(
-                    self.game
-                        .bytes_at(at::ENHANCED_FEATURES, 4)
-                        .try_into()
-                        .unwrap(),
-                );
+                let features = self.game.settings().features;
                 if self.game.hero().looks_like_bunny != 0
                     || self.game.hero().recoil != 0
                     || (self.game.hero().item_in_hand == 0 && features & 4096 != 0)
@@ -4626,12 +4611,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let mut forced_frame = None;
         if self.game.scene().step == 0 {
             if self.timer(k) != 0 {
-                let features = u32::from_le_bytes(
-                    self.game
-                        .bytes_at(at::ENHANCED_FEATURES, 4)
-                        .try_into()
-                        .unwrap(),
-                );
+                let features = self.game.settings().features;
                 self.set_xy(
                     k,
                     self.game
@@ -4740,7 +4720,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             usize::from(self.state_k(k))
         };
-        self.game.set_u8(at::FLAG_TRAVEL_BIRD, TRANSFER[frame]);
+        at::put_low(TRANSFER[frame], &mut self.game.motion_mut().bird_picture);
         let (x, y) = self.prep_cel_coord(k);
         let z = if self.height(k) != 0 {
             i16::from(self.height(k)) - 256
@@ -5093,12 +5073,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
         }
         if self.item_to_link(k) == 3 && self.arr3(k) == 1 {
-            let features = u32::from_le_bytes(
-                self.game
-                    .bytes_at(at::ENHANCED_FEATURES, 4)
-                    .try_into()
-                    .unwrap(),
-            );
+            let features = self.game.settings().features;
             let old = if features & 4096 != 0 {
                 self.game.companion().kind
             } else {
@@ -8133,12 +8108,7 @@ pub(crate) fn add_bird_common<R: AncillaRuntime>(ctx: &mut Ancilla<'_, '_, R>, k
     ctx.set_arr3(k, 3);
     ctx.set_state_k(k, 0);
     ctx.set_state_g(k, 0);
-    let features = u32::from_le_bytes(
-        ctx.game
-            .bytes_at(at::ENHANCED_FEATURES, 4)
-            .try_into()
-            .unwrap(),
-    );
+    let features = ctx.game.settings().features;
     let extend = if features & 1 != 0 { 0x40 } else { 0 };
     let x = ctx.game.camera().back_x.wrapping_sub(16 + extend);
     let y = ctx.game.hero().y.wrapping_sub(8);

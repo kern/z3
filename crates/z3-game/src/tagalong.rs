@@ -502,7 +502,7 @@ pub fn animate_movement<H: TagalongHooks>(
             2,
         );
         oi += 1;
-        r.set_u8(at::TRANSFER_VAR6, sprf.upper);
+        at::put_low(sprf.upper, &mut r.motion_mut().companion_picture);
     }
     set_cel_follower(
         r,
@@ -513,7 +513,7 @@ pub fn animate_movement<H: TagalongHooks>(
         (sprf.flags & 0xf) << 4 | pal << 1 | r.get_u8(at::CEL_PRIORITY_VALUE + 1),
         2,
     );
-    r.set_u8(at::TRANSFER_VAR7, sprf.lower);
+    at::put_low(sprf.lower, &mut r.motion_mut().companion_picture_below);
 }
 
 fn bump_draw_state(r: &mut Game<'_>) {
@@ -921,8 +921,8 @@ mod tests {
             (body.x, body.y, body.charnum, body.flags),
             (0x40, 0x89, 0x22, 0x48)
         );
-        assert_eq!(r.get_u8(at::TRANSFER_VAR6), 0x20);
-        assert_eq!(r.get_u8(at::TRANSFER_VAR7), 0xc0);
+        assert_eq!(r.motion().companion_picture.to_le_bytes()[0], 0x20);
+        assert_eq!(r.motion().companion_picture_below.to_le_bytes()[0], 0xc0);
     }
 
     #[test]

@@ -795,7 +795,7 @@ pub fn enter_special_area(
     at::put_low(index, &mut game.room_mut().number);
     let i = usize::from(index);
     game.hero_mut().facing = assets.special_exit_direction()[i];
-    game.set_u8(at::GRADUAL_PICTURE_STEP, 0);
+    game.look_mut().load_step = 0;
     game.look_mut().characters = assets.special_exit_sprite_gfx()[i];
     game.look_mut().more_tiles = assets.special_exit_aux_gfx()[i];
     load_palettes(
@@ -876,7 +876,7 @@ pub fn load_new_screen_properties(
 
 pub fn load_gfx_and_screen_size(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     let screen = usize::from(game.area().number.to_le_bytes()[0]);
-    game.set_u8(at::GRADUAL_PICTURE_STEP, 0);
+    game.look_mut().load_step = 0;
     game.look_mut().characters = game.outdoors().characters_in(screen);
     game.look_mut().more_tiles = assets
         .overworld_aux_tile_themes()
@@ -1402,7 +1402,7 @@ pub fn force_nonbunny_status(game: &mut Game<'_>) {
     game.hero_mut().wants_poof = 0;
     game.hero_mut().is_bunny = 0;
     game.hero_mut().looks_like_bunny = 0;
-    if game.get_u8(at::ENHANCED_FEATURES) & 4 != 0 {
+    if game.settings().features & 4 != 0 {
         game.hero_mut().is_running = 0;
     }
 }
@@ -3923,7 +3923,7 @@ pub fn reveal_secret(game: &mut Game<'_>, assets: &impl OverworldAssets, positio
             return 0;
         }
         game.sounds_mut().effect_b = 0x1b;
-    } else if data == 0x82 && game.get_u8(at::ENHANCED_FEATURES + 1) & 0x10 != 0 {
+    } else if data == 0x82 && game.settings().features & 0x1000 != 0 {
         game.sounds_mut().effect_b = 0x1b;
     }
     adjust_secret_for_powder(game);
@@ -5505,7 +5505,7 @@ mod tests {
 
         game.sounds_mut().effect_b = 0;
         game.history_mut().screens[2] = 2;
-        game.set_u8(at::ENHANCED_FEATURES + 1, 0x10);
+        game.settings_mut().features = 0x1000;
         game.hero_mut().item_in_hand = 0x40;
         assert_eq!(reveal_secret(&mut game, &data, 0x1234), 0x212);
         assert_eq!(game.ground().secret.to_le_bytes()[0], 4);
@@ -5600,7 +5600,7 @@ mod tests {
         game.hero_mut().is_bunny = 1;
         game.hero_mut().looks_like_bunny = 1;
         game.hero_mut().is_running = 1;
-        game.set_u8(at::ENHANCED_FEATURES, 4);
+        game.settings_mut().features = 4;
         adjust_link_bunny_status(&mut game);
         assert_eq!(game.hero().is_bunny, 0);
         assert_eq!(game.hero().looks_like_bunny, 0);

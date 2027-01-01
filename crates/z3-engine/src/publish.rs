@@ -127,7 +127,7 @@ const MISC_BUG_FIXES: u32 = 4096;
 /// Starts, changes and stops what is heard, as the game asked this turn.
 pub fn publish_sound(game: &mut Game<'_>, sound: &mut dyn SoundPlayer) {
     let song = game.sounds().song;
-    let current = if game.get_u32(at::ENHANCED_FEATURES) & MISC_BUG_FIXES != 0 {
+    let current = if game.settings().features & MISC_BUG_FIXES != 0 {
         game.sounds().playing
     } else {
         game.sounds().last_sent
@@ -202,59 +202,57 @@ pub fn do_updates(
     assets: &ScreenAssets<'_>,
 ) -> Result<(), PublishError> {
     if game.display().hold_updates == 0 {
-        for (dst, address, len) in [
-            (0x4100, at::TRANSFER_SOURCE_ADDR_0, 0x40),
-            (0x4120, at::TRANSFER_SOURCE_ADDR_1, 0x40),
-            (0x4140, at::TRANSFER_SOURCE_ADDR_2, 0x20),
-            (0x4000, at::TRANSFER_SOURCE_ADDR_3, 0x40),
-            (0x4020, at::TRANSFER_SOURCE_ADDR_4, 0x40),
-            (0x4040, at::TRANSFER_SOURCE_ADDR_5, 0x20),
+        let motion = game.motion().clone();
+        for (dst, source, len) in [
+            (0x4100, motion.head[1], 0x40),
+            (0x4120, motion.body[1], 0x40),
+            (0x4140, motion.hands[1], 0x20),
+            (0x4000, motion.head[0], 0x40),
+            (0x4020, motion.body[0], 0x40),
+            (0x4040, motion.hands[0], 0x20),
         ] {
-            let source = usize::from(game.get_u16(address)).wrapping_sub(0x8000);
+            let source = usize::from(source).wrapping_sub(0x8000);
             write_bytes(
                 screen,
                 dst,
                 checked(assets.link_graphics, source, len, "link_graphics")?,
             )?;
         }
-        for (dst, address, len) in [
-            (0x4050, at::TRANSFER_SOURCE_ADDR_6, 0x40),
-            (0x4070, at::TRANSFER_SOURCE_ADDR_7, 0x40),
-            (0x4090, at::TRANSFER_SOURCE_ADDR_8, 0x40),
-            (0x40b0, at::TRANSFER_SOURCE_ADDR_9, 0x20),
-            (0x40c0, at::TRANSFER_SOURCE_ADDR_10, 0x40),
-            (0x4150, at::TRANSFER_SOURCE_ADDR_11, 0x40),
-            (0x4170, at::TRANSFER_SOURCE_ADDR_12, 0x40),
-            (0x4190, at::TRANSFER_SOURCE_ADDR_13, 0x40),
-            (0x41b0, at::TRANSFER_SOURCE_ADDR_14, 0x20),
-            (0x41c0, at::TRANSFER_SOURCE_ADDR_15, 0x40),
-            (0x4200, at::TRANSFER_SOURCE_ADDR_16, 0x40),
-            (0x4220, at::TRANSFER_SOURCE_ADDR_17, 0x40),
-            (0x4300, at::TRANSFER_SOURCE_ADDR_18, 0x40),
-            (0x4320, at::TRANSFER_SOURCE_ADDR_19, 0x40),
+        for (dst, source, len) in [
+            (0x4050, motion.sword[0], 0x40),
+            (0x4070, motion.shield[0], 0x40),
+            (0x4090, motion.item[0], 0x40),
+            (0x40b0, motion.trinket[0], 0x20),
+            (0x40c0, motion.pushed_block[0], 0x40),
+            (0x4150, motion.sword[1], 0x40),
+            (0x4170, motion.shield[1], 0x40),
+            (0x4190, motion.item[1], 0x40),
+            (0x41b0, motion.trinket[1], 0x20),
+            (0x41c0, motion.pushed_block[1], 0x40),
+            (0x4200, motion.companion[0], 0x40),
+            (0x4220, motion.companion_below[0], 0x40),
+            (0x4300, motion.companion[1], 0x40),
+            (0x4320, motion.companion_below[1], 0x40),
         ] {
-            let source = GRAPHICS.numbered(FIRST_PICTURE, game.get_u16(address));
+            let source = GRAPHICS.numbered(FIRST_PICTURE, source);
             write_bytes(screen, dst, game.bytes_at(source, len))?;
         }
         for (dst, offset) in [(0x4240, 0x3d40), (0x4340, 0x3d80)] {
             write_bytes(screen, dst, game.bytes_at(GRAPHICS + offset, 0x40))?;
         }
-        if game.get_u8(at::FLAG_TRAVEL_BIRD) != 0 {
-            for (dst, address) in [
-                (0x40e0, at::TRANSFER_SOURCE_ADDR_20),
-                (0x41e0, at::TRANSFER_SOURCE_ADDR_21),
-            ] {
-                let source = GRAPHICS.numbered(FIRST_PICTURE, game.get_u16(address));
+        if game.motion().bird_picture.to_le_bytes()[0] != 0 {
+            for (dst, source) in [(0x40e0, motion.bird[0]), (0x41e0, motion.bird[1])] {
+                let source = GRAPHICS.numbered(FIRST_PICTURE, source);
                 write_bytes(screen, dst, game.bytes_at(source, 0x40))?;
             }
         }
-        let source = GRAPHICS.numbered(FIRST_PICTURE, game.get_u16(at::ANIMATED_TILE_DATA_SRC));
-        let dst = usize::from(game.get_u16(at::ANIMATED_TILE_TARGET));
+        let source = GRAPHICS.numbered(FIRST_PICTURE, game.motion().tiles);
+        let dst = usize::from(game.motion().tiles_target);
         write_bytes(screen, dst, game.bytes_at(source, 0x400))?;
     }
     if game.display().hud_changed != 0 {
-        let dst = usize::from(game.get_u16(at::HUD_TILES_TARGET));
-        write_bytes(screen, dst, game.bytes_at(at::HUD_TILE_INDICES_BUFFER, 330))?;
+        let dst = usize::from(game.status().target);
+        write_bytes(screen, dst, &game.status().line_bytes())?;
     }
     if game.display().colors_changed != 0 {
         screen.set_colors(&game.colors().shown);
@@ -274,7 +272,7 @@ pub fn do_updates(
             1 => game.edits().queue(),
             2 => game.edits().screen(),
             3 => assets.bg_tilemaps[0],
-            4 => game.memory().bytes_from(at::HUD_TILES_TARGET + 0x2),
+            4 => &game.status().empty_menu,
             5..=9 => assets.bg_tilemaps[usize::from(bg - 4)],
             other => return Err(PublishError::InvalidBackgroundSource(other)),
         };
@@ -295,7 +293,7 @@ pub fn do_updates(
     }
     let tile_dst = game.display().pending_map_target;
     if tile_dst != 0 {
-        let source = at::TILE_STAGING + usize::from(game.get_u16(at::PENDING_MAP_SOURCE));
+        let source = at::TILE_STAGING + usize::from(game.display().map_source);
         write_bytes(
             screen,
             usize::from(tile_dst) * 256,
@@ -339,7 +337,7 @@ pub fn dispatch_update(
         3 => update_ow_scroll(game, screen),
         4 => arbitrary(game, screen, 0, 0, 0x80),
         5 => {
-            let dst = usize::from(game.get_u16(at::PENDING_PICTURE_TARGET));
+            let dst = usize::from(game.display().picture_target);
             copy_column(game, screen, dst, at::MOVING_WALL_ARR1, 0x40)?;
             copy_column(game, screen, dst + 0x800, at::MOVING_WALL_ARR1 + 0x40, 0x40)
         }
@@ -353,7 +351,7 @@ pub fn dispatch_update(
         11 => copy_buffer(
             game,
             screen,
-            usize::from(game.get_u8(at::PENDING_PICTURE_TARGET)) * 256,
+            usize::from(game.display().picture_target.to_le_bytes()[0]) * 256,
             at::WIDE_PICTURES,
             0x400,
         ),
@@ -421,7 +419,7 @@ fn copy_and_enable(
 }
 
 fn upload_tilemap(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
-    let index = usize::from(game.get_u8(at::PENDING_PICTURE_TARGET));
+    let index = usize::from(game.display().picture_target.to_le_bytes()[0]);
     let dst = *MAP_TARGETS
         .get(index)
         .ok_or(PublishError::InvalidTarget(index))?;
@@ -603,13 +601,12 @@ mod tests {
     }
 
     #[test]
-    fn background_source_four_reads_the_wram_stripe_stream() {
+    fn background_source_four_is_the_strip_that_clears_the_menu() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         game.display_mut().hold_updates = 1;
         game.display_mut().pending_map_stripes = 4;
-        game.bytes_at_mut(at::HUD_TILES_TARGET + 0x2, 7)
-            .copy_from_slice(&[0x01, 0x20, 0x00, 0x01, 0x34, 0x12, 0x80]);
+        game.status_mut().empty_menu = [0x01, 0x20, 0x00, 0x01, 0x34, 0x12, 0x80, 0];
         let mut screen = Canvas::default();
         do_updates(&mut game, &mut screen, &assets()).unwrap();
         assert_eq!(screen.pictures[0x120], 0x1234);
