@@ -4508,10 +4508,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn pipe_validate_entry(&mut self) -> bool {
         for k in (0..5).rev() {
-            if self.game.get_u8(at::ANCILLA_TYPE + k) == 0x31 {
+            if self.game.ancilla(k).kind() == 0x31 {
                 self.game.hero_mut().item_pose = 0;
                 self.game.hero_mut().keeps_facing = 0;
-                self.game.set_u8(at::ANCILLA_TYPE + k, 0);
+                self.game.set_ancilla_kind(k, 0);
                 break;
             }
         }
@@ -4521,10 +4521,10 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     pub fn ancilla_terminate_sparkle_objects(&mut self) {
         for i in (0..5).rev() {
             if matches!(
-                self.game.get_u8(at::ANCILLA_TYPE + i),
+                self.game.ancilla(i).kind(),
                 0x2a | 0x2b | 0x30 | 0x31 | 0x18 | 0x19 | 0x0c
             ) {
-                self.game.set_u8(at::ANCILLA_TYPE + i, 0);
+                self.game.set_ancilla_kind(i, 0);
             }
         }
     }
@@ -4641,8 +4641,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 
     pub fn shop_keeper_rapid_terminate_receive_item(&mut self) {
         for i in (0..5).rev() {
-            if self.game.get_u8(at::ANCILLA_TYPE + i) == 0x22 {
-                self.game.set_u8(at::ANCILLA_AUX_TIMER + i, 1);
+            if self.game.ancilla(i).kind() == 0x22 {
+                self.game.set_ancilla_aux_timer(i, 1);
             }
         }
     }
@@ -4651,12 +4651,12 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         self.game.set_u8(at::IS_ARCHER_OR_SHOVEL_GAME, what);
         self.runtime.link_reset_properties_c(self.game);
         for k in (0..5).rev() {
-            let kind = self.game.get_u8(at::ANCILLA_TYPE + k);
+            let kind = self.game.ancilla(k).kind();
             if kind == 0x30 || kind == 0x31 {
-                self.game.set_u8(at::ANCILLA_TYPE + k, 0);
+                self.game.set_ancilla_kind(k, 0);
             } else if kind == 5 {
                 self.game.set_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE, 0);
-                self.game.set_u8(at::ANCILLA_TYPE + k, 0);
+                self.game.set_ancilla_kind(k, 0);
             }
         }
     }
@@ -6213,7 +6213,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                     return;
                 }
                 for i in (0..5).rev() {
-                    if self.game.get_u8(at::ANCILLA_TYPE + i) == 0x1a {
+                    if self.game.ancilla(i).kind() == 0x1a {
                         self.sprite_spawn_superficial_bomb_blast(k);
                         let pan = self.runtime.calculate_sfx_pan(self.game, k);
                         self.game.set_u8(at::SOUND_EFFECT_AMBIENT, pan | 0xd);

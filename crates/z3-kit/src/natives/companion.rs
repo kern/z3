@@ -16,8 +16,6 @@ use crate::stage::Host;
 const FLAGS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
 const HISTORY_X: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_X_LO, at::FOLLOWER_X_HI);
 const HISTORY_Y: SplitCoordinate = SplitCoordinate::new(at::FOLLOWER_Y_LO, at::FOLLOWER_Y_HI);
-const ANCILLA_X: SplitCoordinate = SplitCoordinate::new(at::ANCILLA_X_LO, at::ANCILLA_X_HI);
-const ANCILLA_Y: SplitCoordinate = SplitCoordinate::new(at::ANCILLA_Y_LO, at::ANCILLA_Y_HI);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ProjectSpeed {
@@ -141,12 +139,12 @@ pub fn comes_closer<H: CompanionHooks>(r: &mut Game<'_>, hooks: &mut H) {
             r.set_u8(dst + 9, r.get_u8(src + j));
         }
         let speed = hooks.project_speed_towards_player(r, 9, 24);
-        r.set_u8(at::ANCILLA_X_VEL + 9, speed.x);
-        r.set_u8(at::ANCILLA_Y_VEL + 9, speed.y);
+        r.set_ancilla_x_velocity(9, speed.x);
+        r.set_ancilla_y_velocity(9, speed.y);
         hooks.ancilla_move_y(r, 9);
         hooks.ancilla_move_x(r, 9);
-        let x = ANCILLA_X.pixels(r, 9);
-        let y = ANCILLA_Y.pixels(r, 9);
+        let x = r.ancilla(9).x();
+        let y = r.ancilla(9).y();
         if ad(x, r.hero().x) < 2 && ad(y, r.hero().y) < 2 {
             return;
         }

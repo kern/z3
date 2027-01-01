@@ -1306,12 +1306,10 @@ impl crate::sprite_main_bank2a::SpriteMainBank2aRuntime for NativeGameServices<'
     fn helmasaur_bomb_overlap(&mut self, game: &mut Game<'_>, k: usize, j: usize) -> bool {
         let mut hitbox = crate::sprite::SpriteHitBox::default();
         Sprite::new(game.bytes_mut(), self).sprite_setup_hit_box(k, &mut hitbox);
-        let x = (u16::from(game.get_u8(at::ANCILLA_X_LO + j))
-            | u16::from(game.get_u8(at::ANCILLA_X_HI + j)) << 8)
+        let x = (u16::from(game.ancilla(j).x_low()) | u16::from(game.ancilla(j).x_high()) << 8)
             .wrapping_sub(6);
-        let y = (u16::from(game.get_u8(at::ANCILLA_Y_LO + j))
-            | u16::from(game.get_u8(at::ANCILLA_Y_HI + j)) << 8)
-            .wrapping_sub(u16::from(game.get_u8(at::ANCILLA_Z + j)));
+        let y = (u16::from(game.ancilla(j).y_low()) | u16::from(game.ancilla(j).y_high()) << 8)
+            .wrapping_sub(u16::from(game.ancilla(j).height()));
         [hitbox.r0_xlo, hitbox.r8_xhi] = x.to_le_bytes();
         [hitbox.r1_ylo, hitbox.r9_yhi] = y.to_le_bytes();
         hitbox.r2 = 2;

@@ -51,13 +51,11 @@ impl<Q: QuestScenes> crate::tile_detect::TileDetectHooks for NativeGameServices<
     }
 
     fn ancilla_x(&self, game: &Game<'_>, index: usize) -> u16 {
-        u16::from(game.get_u8(at::ANCILLA_X_LO + index))
-            | (u16::from(game.get_u8(at::ANCILLA_X_HI + index)) << 8)
+        u16::from(game.ancilla(index).x_low()) | (u16::from(game.ancilla(index).x_high()) << 8)
     }
 
     fn ancilla_y(&self, game: &Game<'_>, index: usize) -> u16 {
-        u16::from(game.get_u8(at::ANCILLA_Y_LO + index))
-            | (u16::from(game.get_u8(at::ANCILLA_Y_HI + index)) << 8)
+        u16::from(game.ancilla(index).y_low()) | (u16::from(game.ancilla(index).y_high()) << 8)
     }
 }
 
@@ -256,7 +254,7 @@ impl<Q: QuestScenes> AncillaRuntime for NativeGameServices<'_, Q> {
     }
     fn allocate_cel(&mut self, game: &mut Game<'_>, k: usize, size: u8) -> u8 {
         let sorted = game.get_u8(at::SORT_SPRITES_SETTING) != 0;
-        let floor = game.get_u8(at::ANCILLA_FLOOR + k);
+        let floor = game.ancilla(k).floor();
         let mut sprite = Sprite::new(game.bytes_mut(), self);
         if sorted {
             if floor != 0 {
@@ -294,10 +292,10 @@ impl<Q: QuestScenes> AncillaRuntime for NativeGameServices<'_, Q> {
     fn terminate_sparkle_objects(&mut self, game: &mut Game<'_>) {
         for slot in 0..5 {
             if matches!(
-                game.get_u8(at::ANCILLA_TYPE + slot),
+                game.ancilla(slot).kind(),
                 0x2a | 0x2b | 0x30 | 0x31 | 0x18 | 0x19 | 0x0c
             ) {
-                game.set_u8(at::ANCILLA_TYPE + slot, 0);
+                game.set_ancilla_kind(slot, 0);
             }
         }
     }
@@ -431,7 +429,7 @@ impl<Q: QuestScenes> AncillaRuntime for NativeGameServices<'_, Q> {
     }
 
     fn sprite_create_deflected_arrow(&mut self, game: &mut Game<'_>, ancilla: usize) {
-        game.set_u8(at::ANCILLA_TYPE + ancilla, 0);
+        game.set_ancilla_kind(ancilla, 0);
         let mut info = SpriteSpawnInfo::default();
         let slot = Sprite::new(game.bytes_mut(), self).sprite_spawn_dynamically(
             ancilla,

@@ -101,7 +101,7 @@ impl QuestScenes for OriginalScenes {
         if item != MASTER_SWORD || game.get_u8(at::ITEM_RECEIPT_METHOD) == 2 {
             return false;
         }
-        game.set_u8(at::ANCILLA_TIMER + slot, 160);
+        game.set_ancilla_timer(slot, 160);
         game.set_u8(at::SUBMODULE_INDEX, 43);
         game.set_u8(at::PALETTE_FILTER_COUNTDOWN, 0);
         let _ = crate::ancilla::Ancilla {

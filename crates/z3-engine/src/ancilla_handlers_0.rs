@@ -2270,8 +2270,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.hero_mut().keeps_facing = 0;
         self.set_state_k(0, 0);
         self.set_floor(0, self.game.hero().layer);
-        self.game
-            .set_u8(at::ANCILLA_FLOOR + 0x1, self.game.hero().layer);
+        self.game.set_ancilla_floor(1, self.game.hero().layer);
         self.set_floor2(0, self.game.hero().collision_layer);
         self.game.set_u8(at::BLASTWALL_VAR1, 0);
         self.game.set_u8(at::BLASTWALL_VAR6 + 0x1, 0);
@@ -8466,10 +8465,10 @@ mod tests {
             self.interactions.push("Ancilla_TerminateSparkleObjects");
             for slot in 0..5 {
                 if matches!(
-                    game.get_u8(at::ANCILLA_TYPE + slot),
+                    game.ancilla(slot).kind(),
                     0x2a | 0x2b | 0x30 | 0x31 | 0x18 | 0x19 | 0x0c
                 ) {
-                    game.set_u8(at::ANCILLA_TYPE + slot, 0);
+                    game.set_ancilla_kind(slot, 0);
                 }
             }
         }
@@ -8585,7 +8584,7 @@ mod tests {
             assert_eq!(ctx.get_x(k), 0x1006);
             assert_eq!(ctx.get_y(k), 0x2010);
             assert_eq!(ctx.step(k), 1);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_TIMER + k), 3);
+            assert_eq!(ctx.game.ancilla(k).timer(), 3);
         });
     }
 
@@ -8595,7 +8594,7 @@ mod tests {
             ctx.set_xy(0, 0x1010, 0x2020);
             ctx.game.set_u16(at::BACK_SCROLL_X, 0x1000);
             ctx.game.set_u16(at::BACK_SCROLL_Y, 0x2000);
-            ctx.game.set_u8(at::ANCILLA_ITEM_TO_LINK, 1);
+            ctx.game.set_ancilla_item_to_link(0, 1);
             ctx.spin_spark_draw(0, -1);
             assert_eq!(cel::read(ctx.game, 0).charnum, 0x92);
             assert_eq!(cel::read(ctx.game, 1).charnum, 0);
@@ -8640,9 +8639,9 @@ mod tests {
             assert_eq!(k, 4);
             assert_eq!(ctx.get_x(k), 0x100);
             assert_eq!(ctx.get_y(k), 0xf8);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_X_VEL + k), 0);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_Y_VEL + k), (-64_i8) as u8);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_TIMER + k), 3);
+            assert_eq!(ctx.game.ancilla(k).x_velocity(), 0);
+            assert_eq!(ctx.game.ancilla(k).y_velocity(), (-64_i8) as u8);
+            assert_eq!(ctx.game.ancilla(k).timer(), 3);
         });
     }
 
@@ -8658,8 +8657,8 @@ mod tests {
             assert_eq!(ctx.get_x(k), 0x16c);
             assert_eq!(ctx.get_y(k), 0x198);
             assert_eq!(ctx.direction(k), 2);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_X_VEL + k), (-48_i8) as u8);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_Y_VEL + k), 0);
+            assert_eq!(ctx.game.ancilla(k).x_velocity(), (-48_i8) as u8);
+            assert_eq!(ctx.game.ancilla(k).y_velocity(), 0);
             assert_eq!(ctx.item_to_link(k), 0xff);
         });
     }
@@ -8689,7 +8688,7 @@ mod tests {
             assert_eq!(ctx.add_boomerang(5, 4), 0xff);
             assert_eq!(ctx.get_x(4), 0x176);
             assert_eq!(ctx.get_y(4), 0x18e);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_Y_VEL + 4), (-32_i8) as u8);
+            assert_eq!(ctx.game.ancilla(4).y_velocity(), (-32_i8) as u8);
             assert_eq!(ctx.game.get_u8(at::FLAG_FOR_BOOMERANG_IN_PLACE), 1);
         });
     }
@@ -8715,7 +8714,7 @@ mod tests {
     fn somaria_block_spawns_quad_in_descending_free_slots() {
         fixture(|ctx| {
             ctx.set_xy(5, 0x180, 0x190);
-            ctx.game.set_u8(at::ANCILLA_FLOOR + 5, 1);
+            ctx.game.set_ancilla_floor(5, 1);
             ctx.game.set_u16(at::BACK_SCROLL_X, 0x100);
             ctx.game.set_u16(at::BACK_SCROLL_Y, 0x100);
             ctx.somaria_block_spawn_bullets(5);
@@ -8734,8 +8733,8 @@ mod tests {
     fn boomerang_screen_edge_short_circuits_step_decrement() {
         fixture(|ctx| {
             ctx.write(at::Field::original(Ancilla::<Runtime>::type_address(0)), 5);
-            ctx.game.set_u8(at::ANCILLA_AUX_TIMER, 1);
-            ctx.game.set_u8(at::ANCILLA_STEP, 7);
+            ctx.game.set_ancilla_aux_timer(0, 1);
+            ctx.game.set_ancilla_step(0, 7);
             ctx.game.set_u8(at::HOOKSHOT_EFFECT_INDEX, 1);
             ctx.set_xy(0, 0x200, 0x80);
             ctx.boomerang(0);
@@ -8782,8 +8781,8 @@ mod tests {
                 at::Field::original(Ancilla::<Runtime>::type_address(0)),
                 0x15,
             );
-            ctx.game.set_u8(at::ANCILLA_ITEM_TO_LINK, 1);
-            ctx.game.set_u8(at::ANCILLA_Y_VEL, 232);
+            ctx.game.set_ancilla_item_to_link(0, 1);
+            ctx.game.set_ancilla_y_velocity(0, 232);
             ctx.game.hero_mut().looks_like_bunny = 1;
             ctx.game.hero_mut().in_deep_water = 1;
             ctx.jump_splash(0);
@@ -8799,10 +8798,10 @@ mod tests {
                 at::Field::original(Ancilla::<Runtime>::type_address(0)),
                 0x18,
             );
-            ctx.game.set_u8(at::ANCILLA_STEP, 2);
-            ctx.game.set_u8(at::ANCILLA_ITEM_TO_LINK, 1);
-            ctx.game.set_u8(at::ANCILLA_AUX_TIMER, 0);
-            ctx.game.set_u8(at::ANCILLA_X_VEL, 1);
+            ctx.game.set_ancilla_step(0, 2);
+            ctx.game.set_ancilla_item_to_link(0, 1);
+            ctx.game.set_ancilla_aux_timer(0, 0);
+            ctx.game.set_ancilla_x_velocity(0, 1);
             ctx.game.set_u8(at::QUAKE_ARR2 + 0x3, 40);
             for i in 0..8 {
                 ctx.game.set_u8(at::QUAKE_ARR1 + i, (i * 8) as u8);
@@ -8810,7 +8809,7 @@ mod tests {
             ctx.ether_spell(0);
             assert_eq!(ctx.step(0), 3);
             assert_eq!(ctx.item_to_link(0), 1);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_X_VEL), 17);
+            assert_eq!(ctx.game.ancilla(0).x_velocity(), 17);
         });
     }
 
@@ -8908,20 +8907,20 @@ mod tests {
                 at::Field::original(Ancilla::<Runtime>::type_address(0)),
                 0x3d,
             );
-            ctx.game.set_u8(at::ANCILLA_ITEM_TO_LINK, 4);
-            ctx.game.set_u8(at::ANCILLA_TIMER, 0);
+            ctx.game.set_ancilla_item_to_link(0, 4);
+            ctx.game.set_ancilla_timer(0, 0);
             ctx.item_splash(0);
             assert_eq!(ctx.kind(0), 0);
             assert_eq!(ctx.item_to_link(0), 5);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_TIMER), 6);
+            assert_eq!(ctx.game.ancilla(0).timer(), 6);
         });
     }
 
     #[test]
     fn receive_item_draw_uses_dynamic_palette_for_negative_table_entry() {
         fixture(|ctx| {
-            ctx.game.set_u8(at::ANCILLA_ITEM_TO_LINK, 1);
-            ctx.game.set_u8(at::ANCILLA_ARR4, 5);
+            ctx.game.set_ancilla_item_to_link(0, 1);
+            ctx.game.set_ancilla_arr4(0, 5);
             let end = ctx.receive_item_draw(0, 0x20, 0x30);
             assert_eq!(end, 2);
             let top = cel::read(ctx.game, 0);
@@ -8938,8 +8937,8 @@ mod tests {
                 at::Field::original(Ancilla::<Runtime>::type_address(0)),
                 0x3a,
             );
-            ctx.game.set_u8(at::ANCILLA_ITEM_TO_LINK, 10);
-            ctx.game.set_u8(at::ANCILLA_ARR3, 1);
+            ctx.game.set_ancilla_item_to_link(0, 10);
+            ctx.game.set_ancilla_arr3(0, 1);
             ctx.big_bomb_explosion(0);
             assert_eq!(ctx.kind(0), 0);
             assert_eq!(ctx.item_to_link(0), 11);
@@ -8956,8 +8955,8 @@ mod tests {
                 at::Field::original(Ancilla::<Runtime>::type_address(2)),
                 0x2c,
             );
-            ctx.game.set_u8(at::ANCILLA_FLOOR + 2, 1);
-            ctx.game.set_u8(at::ANCILLA_OBJPRIO + 2, 7);
+            ctx.game.set_ancilla_floor(2, 1);
+            ctx.game.set_ancilla_object_priority(2, 7);
             ctx.set_xy(2, 100, 100);
             ctx.runtime.transit_at = Some((116, 108));
 
@@ -8983,9 +8982,9 @@ mod tests {
             assert_eq!(ctx.kind(k), 0x2c);
             assert_eq!((ctx.get_x(k), ctx.get_y(k)), (0x118, 0x191));
             assert_eq!(ctx.direction(k), 2);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_G + k), 12);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_TIMER + k), 18);
-            assert_eq!(ctx.game.get_u8(at::ANCILLA_S + k), 9);
+            assert_eq!(ctx.game.ancilla(k).state_g(), 12);
+            assert_eq!(ctx.game.ancilla(k).timer(), 18);
+            assert_eq!(ctx.game.ancilla(k).state_s(), 9);
             assert_eq!(ctx.game.get_u8(at::SOUND_EFFECT_2) & 0x3f, 0x2a);
         });
     }

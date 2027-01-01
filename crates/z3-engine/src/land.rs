@@ -263,7 +263,7 @@ const fn cell_of((column, row): TilePlace) -> usize {
 }
 
 /// High bytes of places in the world, with how many follow each other.
-const HIGH_ACROSS: [(Field, usize); 19] = [
+const HIGH_ACROSS: [(Field, usize); 18] = [
     (at::LINK_X_COORD_COPY.at(1), 1),
     (at::LINK_X_COORD_PREV.at(1), 1),
     (at::LINK_X_COORD_CACHED.at(1), 1),
@@ -278,13 +278,12 @@ const HIGH_ACROSS: [(Field, usize); 19] = [
     (at::MAPBAK_BACK_SCROLL_X.at(1), 1),
     (at::MAPBAK_FRONT_SCROLL_X.at(1), 1),
     (at::CUR_SPRITE_X.at(1), 1),
-    (at::ANCILLA_X_HI, 10),
     (at::OVERLORD_X_HI, 8),
     (at::FOLLOWER_X_HI, 20),
     (at::GARNISH_X_HIGH, 30),
     (at::CAMERA_X_COORD_SCROLL_LOW.at(1), 1),
 ];
-const HIGH_DOWN: [(Field, usize); 21] = [
+const HIGH_DOWN: [(Field, usize); 20] = [
     (at::LINK_Y_COORD_ORIGINAL.at(1), 1),
     (at::LINK_Y_COORD_COPY.at(1), 1),
     (at::LINK_Y_COORD_PREV.at(1), 1),
@@ -301,7 +300,6 @@ const HIGH_DOWN: [(Field, usize); 21] = [
     (at::MAPBAK_FRONT_SCROLL_Y.at(1), 1),
     (at::CUR_SPRITE_Y.at(1), 1),
     (at::TILEDETECT_WHICH_Y_POS.at(1), 1),
-    (at::ANCILLA_Y_HI, 10),
     (at::OVERLORD_Y_HI, 8),
     (at::FOLLOWER_Y_HI, 20),
     (at::GARNISH_Y_HIGH, 30),
@@ -543,6 +541,7 @@ impl GameState {
         self.hero.x = self.hero.x.wrapping_sub(x);
         self.hero.y = self.hero.y.wrapping_sub(y);
         self.characters.move_places(x, y);
+        self.effects.move_places(x, y);
         let step = |steps: i64| (steps * (MOVE >> 8)) as u8;
         for (places, step) in [(&HIGH_ACROSS[..], step(across)), (&HIGH_DOWN, step(down))] {
             for &(place, count) in places {

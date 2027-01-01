@@ -101,9 +101,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if !shows_left(self, slot) {
             return;
         }
-        let ancilla_active = (0..5).fold(0, |active, i| {
-            active | self.game.get_u8(at::ANCILLA_TYPE + i)
-        });
+        let ancilla_active = (0..5).fold(0, |active, i| active | self.game.ancilla(i).kind());
         if self.game.get_u8(at::BORROWED_ARROWS_LEFT)
             | self.game.sprite(slot).aux4_delay()
             | ancilla_active

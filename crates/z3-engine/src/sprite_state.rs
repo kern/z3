@@ -5,7 +5,7 @@
 //! index past the slots, as the original does; those reach whatever its layout
 //! has there.
 
-use crate::fields::store::Stored;
+use crate::fields::store::{Stored, part};
 use crate::fields::{self as at, Field, Place};
 use crate::game::Game;
 use crate::game_state::GameState;
@@ -304,34 +304,6 @@ impl Game<'_> {
     pub fn sprite_mut(&mut self, index: usize) -> SpriteMut<'_> {
         self.sprites_mut().at(index)
     }
-}
-
-/// A part of a [`Character`] as the byte that the rules use.
-macro_rules! part {
-    (get $of:ident (whole $field:ident)) => {
-        $of.$field
-    };
-    (get $of:ident (signed $field:ident)) => {
-        $of.$field.cast_unsigned()
-    };
-    (get $of:ident (low $field:ident)) => {
-        $of.$field.to_le_bytes()[0]
-    };
-    (get $of:ident (high $field:ident)) => {
-        $of.$field.to_le_bytes()[1]
-    };
-    (set $of:ident (whole $field:ident) $value:ident) => {
-        $of.$field = $value
-    };
-    (set $of:ident (signed $field:ident) $value:ident) => {
-        $of.$field = $value.cast_signed()
-    };
-    (set $of:ident (low $field:ident) $value:ident) => {
-        $of.$field = $of.$field & 0xff00 | u16::from($value)
-    };
-    (set $of:ident (high $field:ident) $value:ident) => {
-        $of.$field = $of.$field & 0xff | u16::from($value) << 8
-    };
 }
 
 // One reviewed location per field, matching the uint8 arrays in variables.h.

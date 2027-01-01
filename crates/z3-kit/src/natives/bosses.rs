@@ -1125,15 +1125,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let b = self.game.sprite(k).scratch_b();
         if b != 0 {
             let j = (b - 1) as usize;
-            if self.game.get_u8(at::ANCILLA_TYPE + j) != 0 {
+            if self.game.ancilla(j).kind() != 0 {
+                self.game.set_sprite_x_low(k, self.game.ancilla(j).x_low());
                 self.game
-                    .set_sprite_x_low(k, self.game.get_u8(at::ANCILLA_X_LO + j));
+                    .set_sprite_x_high(k, self.game.ancilla(j).x_high());
+                self.game.set_sprite_y_low(k, self.game.ancilla(j).y_low());
                 self.game
-                    .set_sprite_x_high(k, self.game.get_u8(at::ANCILLA_X_HI + j));
-                self.game
-                    .set_sprite_y_low(k, self.game.get_u8(at::ANCILLA_Y_LO + j));
-                self.game
-                    .set_sprite_y_high(k, self.game.get_u8(at::ANCILLA_Y_HI + j));
+                    .set_sprite_y_high(k, self.game.ancilla(j).y_high());
                 self.game.set_sprite_cel_flags(k, 5);
                 self.game
                     .set_sprite_flags3(k, self.game.sprite(k).flags3() & !0x40);

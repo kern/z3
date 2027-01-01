@@ -437,8 +437,8 @@ mod tests {
             a.set_y(4, 0x1234);
             assert_eq!(a.get_x(4), 0xabcd);
             assert_eq!(a.get_y(4), 0x1234);
-            assert_eq!(a.game.get_u8(at::ANCILLA_X_LO + 4), 0xcd);
-            assert_eq!(a.game.get_u8(at::ANCILLA_X_HI + 4), 0xab);
+            assert_eq!(a.game.ancilla(4).x_low(), 0xcd);
+            assert_eq!(a.game.ancilla(4).x_high(), 0xab);
         });
     }
 
@@ -446,17 +446,17 @@ mod tests {
     fn movement_matches_signed_24_bit_fixed_point_math() {
         fixture(|a| {
             a.set_x(0, 0x1000);
-            a.game.set_u8(at::ANCILLA_X_SUBPIXEL, 8);
+            a.game.set_ancilla_x_fraction(0, 8);
             a.game.set_i8(at::ANCILLA_X_VEL, -1);
             a.move_x(0);
             assert_eq!(a.get_x(0), 0x0fff);
-            assert_eq!(a.game.get_u8(at::ANCILLA_X_SUBPIXEL), 0xf8);
-            a.game.set_u8(at::ANCILLA_Z, 0);
-            a.game.set_u8(at::ANCILLA_Z_SUBPIXEL, 0);
+            assert_eq!(a.game.ancilla(0).x_fraction(), 0xf8);
+            a.game.set_ancilla_height(0, 0);
+            a.game.set_ancilla_z_fraction(0, 0);
             a.game.set_i8(at::ANCILLA_Z_VEL, -1);
             a.move_z(0);
-            assert_eq!(a.game.get_u8(at::ANCILLA_Z), 0xff);
-            assert_eq!(a.game.get_u8(at::ANCILLA_Z_SUBPIXEL), 0xf0);
+            assert_eq!(a.game.ancilla(0).height(), 0xff);
+            assert_eq!(a.game.ancilla(0).z_fraction(), 0xf0);
         });
     }
 
@@ -538,10 +538,10 @@ mod tests {
     fn allocation_scans_from_high_slot() {
         fixture(|a| {
             for k in 0..ANCILLA_COUNT {
-                a.game.set_u8(at::ANCILLA_TYPE + k, 1);
+                a.game.set_ancilla_kind(k, 1);
             }
-            a.game.set_u8(at::ANCILLA_TYPE + 3, 0);
-            a.game.set_u8(at::ANCILLA_TYPE + 8, 0);
+            a.game.set_ancilla_kind(3, 0);
+            a.game.set_ancilla_kind(8, 0);
             assert_eq!(a.alloc_high(), Some(8));
         });
     }
@@ -562,12 +562,12 @@ mod tests {
                 .into_iter()
                 .enumerate()
             {
-                a.game.set_u8(at::ANCILLA_TYPE + slot, kind);
+                a.game.set_ancilla_kind(slot, kind);
             }
             a.runtime.terminate_sparkle_objects(a.game);
             assert_eq!(
-                a.game.bytes_at(at::ANCILLA_TYPE, 8),
-                &[0, 0, 0, 0, 0, 0x19, 0x0c, 0x43]
+                core::array::from_fn::<u8, 8, _>(|slot| a.kind(slot)),
+                [0, 0, 0, 0, 0, 0x19, 0x0c, 0x43]
             );
         });
     }

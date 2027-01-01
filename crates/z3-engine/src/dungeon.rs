@@ -10829,8 +10829,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn used_for_straight_inter_room_staircase(&mut self) {
         for index in (0..10).rev() {
-            if self.game.get_u8(at::ANCILLA_TYPE + index) == 13 {
-                self.game.set_u8(at::ANCILLA_TYPE + index, 0);
+            if self.game.ancilla(index).kind() == 13 {
+                self.game.set_ancilla_kind(index, 0);
             }
         }
         if self.game.hero().pose_step >= 5 {

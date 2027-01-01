@@ -1114,11 +1114,11 @@ impl<R: PlayerRuntime> BuriedItems for Player<'_, '_, R> {
         let Some(k) = self.runtime.ancilla_add(self.game, type_, arg) else {
             return;
         };
-        self.game.set_u8(at::ANCILLA_STEP + k, 0);
-        self.game.set_u8(at::ANCILLA_Z + k, 0);
-        self.game.set_u8(at::ANCILLA_Z_VEL + k, 24);
-        self.game.set_u8(
-            at::ANCILLA_X_VEL + k,
+        self.game.set_ancilla_step(k, 0);
+        self.game.set_ancilla_height(k, 0);
+        self.game.set_ancilla_z_velocity(k, 24);
+        self.game.set_ancilla_x_velocity(
+            k,
             if self.game.hero().facing == 4 {
                 (-8i8) as u8
             } else {
@@ -1198,10 +1198,10 @@ mod tests {
             self.interactions.push("Ancilla_TerminateSparkleObjects");
             for slot in 0..5 {
                 if matches!(
-                    game.get_u8(at::ANCILLA_TYPE + slot),
+                    game.ancilla(slot).kind(),
                     0x2a | 0x2b | 0x30 | 0x31 | 0x18 | 0x19 | 0x0c
                 ) {
-                    game.set_u8(at::ANCILLA_TYPE + slot, 0);
+                    game.set_ancilla_kind(slot, 0);
                 }
             }
         }
