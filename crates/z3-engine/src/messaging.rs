@@ -1393,12 +1393,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.display_mut().tint_green = 0x40;
         self.game.display_mut().tint_blue = 0x80;
         self.game.drawing_mut().hero_picture = 0x250;
-        for i in 0..512 {
-            self.game.set_u8(
-                at::MAPBAK_PALETTE + i,
-                self.game.get_u8(at::MAIN_PALETTE_BUFFER + i),
-            );
-        }
+        let colors = self.game.colors_mut();
+        colors.kept = colors.shown;
         self.game.returns_mut().covered.shake_x = self.game.camera().shake_x;
         self.game.returns_mut().covered.shake_y = self.game.camera().shake_y;
         self.game.camera_mut().shake_x = 0;
@@ -2390,13 +2386,9 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.game.hero_mut().wears_cape = 0;
         self.game.returns_mut().covered.shake_x = self.game.look().countdown;
         self.game.returns_mut().covered.shake_y = self.game.look().direction;
-        let palette = self.game.bytes_at(at::AUX_PALETTE_BUFFER, 256).to_vec();
-        self.game
-            .bytes_at_mut(at::MAPBAK_PALETTE, 256)
-            .copy_from_slice(&palette);
-        self.game
-            .bytes_at_mut(at::AUX_PALETTE_BUFFER + 0x40, 192)
-            .fill(0);
+        let colors = self.game.colors_mut();
+        colors.kept[..0x80].copy_from_slice(&colors.goal[..0x80]);
+        colors.goal[0x20..0x80].fill(0);
         self.game.look_mut().countdown = 0;
         self.game.look_mut().direction = 0;
         self.game.returns_mut().covered.blend = self.game.get_u16(at::BLEND_CONTROL);

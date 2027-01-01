@@ -654,10 +654,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             .copy_from_slice(&[9, 0, 0x1f, 0, 0, 0, 0, 0, 0, 0x30, 0x1d, 0xf8, 9]);
     }
     pub fn load_triforce_sprite_palette(&mut self) {
-        for (i, &v) in POLYHEDRAL_PALETTE.iter().enumerate() {
-            self.game
-                .set_u16(at::MAIN_PALETTE_BUFFER + 0x1a0 + i * 2, v)
-        }
+        self.game.colors_mut().shown[0xd0..][..POLYHEDRAL_PALETTE.len()]
+            .copy_from_slice(&POLYHEDRAL_PALETTE);
         at::count(&mut self.game.display_mut().colors_changed);
     }
     pub fn intro_init_gfx_helper(&mut self) {
@@ -688,8 +686,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.look_mut().half_slot = 0;
         self.external(EndingCall::LoadOwMusicIfNeeded);
         for i in 0..17 {
-            self.game
-                .set_u16(at::MAIN_PALETTE_BUFFER + (144 + i) * 2, 0x7fff);
+            self.game.colors_mut().shown[144 + i] = 0x7fff;
         }
         for i in 0..17 {
             self.runtime.canvas_write_word(0x27f0 + i, 0);
@@ -1316,7 +1313,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     at::count(&mut self.game.scene_mut().substep);
                     self.inc8(at::INTRO_STEP_INDEX);
                     self.game.sounds_mut().effect_a = 44;
-                    self.game.set_u16(at::MAIN_PALETTE_BUFFER + 0x1ae, 0x7fff);
+                    self.game.colors_mut().shown[215] = 0x7fff;
                     at::count(&mut self.game.display_mut().colors_changed);
                     self.game.set_u8(at::INTRO_STEP_TIMER, 6);
                     finished = true;
@@ -1328,8 +1325,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             3 => {
                 if self.dec8(at::INTRO_STEP_TIMER) == 0 {
-                    self.game
-                        .set_u16(at::MAIN_PALETTE_BUFFER + 0x1ae, POLYHEDRAL_PALETTE[7]);
+                    self.game.colors_mut().shown[215] = POLYHEDRAL_PALETTE[7];
                     at::count(&mut self.game.display_mut().colors_changed);
                     self.inc8(at::INTRO_STEP_INDEX);
                 }
@@ -2443,14 +2439,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.set_amount(Amount::Health, health);
         self.game.world_state_mut().world = 0x40;
         self.runtime.save_game_file(self.game);
-        for a in [
-            at::AUX_PALETTE_BUFFER + 76,
-            at::MAIN_PALETTE_BUFFER + 76,
-            at::AUX_PALETTE_BUFFER,
-            at::MAIN_PALETTE_BUFFER,
-        ] {
-            self.game.set_u16(a, 0);
-        }
+        self.game.colors_mut().set(38, 0);
+        self.game.colors_mut().set(0, 0);
         self.game.display_mut().visible_layers = 0x16;
         self.game.display_mut().blend_layers = 0;
         self.game.set_u16(at::SEQUENCE_COUNTER, 0x6800);

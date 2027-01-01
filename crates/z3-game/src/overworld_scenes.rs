@@ -229,8 +229,8 @@ pub fn animate_entrance_turtle_rock(
         }
         4 => {
             for index in 0..8 {
-                game.set_u16(at::MAIN_PALETTE_BUFFER + (0x58 + index) * 2, 0);
-                game.set_u16(at::AUX_PALETTE_BUFFER + (0x68 + index) * 2, 0);
+                game.colors_mut().shown[0x58 + index] = 0;
+                game.colors_mut().goal[0x68 + index] = 0;
             }
             game.camera_mut().front_y = game.camera().back_y;
             game.camera_mut().front_x = game.camera().back_x;
@@ -444,16 +444,10 @@ pub fn ganon_tower_entrance_func1(game: &mut Game<'_>, filter: impl FnMut(&mut G
 }
 
 pub fn palette_anim_get_master_sword2(game: &mut Game<'_>) {
-    let palette = game.bytes_at(at::AUX_PALETTE_BUFFER, 512).to_vec();
-    game.bytes_at_mut(at::MAPBAK_PALETTE, 512)
-        .copy_from_slice(&palette);
-    for index in 0..256 {
-        game.set_u16(at::AUX_PALETTE_BUFFER + index * 2, 0x7fff);
-    }
-    game.set_u16(
-        at::MAIN_PALETTE_BUFFER + 32 * 2,
-        game.get_u16(at::MAIN_PALETTE_BUFFER),
-    );
+    let colors = game.colors_mut();
+    colors.kept = colors.goal;
+    colors.goal.fill(0x7fff);
+    colors.shown[32] = colors.shown[0];
     game.look_mut().countdown = 0;
     game.look_mut().direction = 2;
     game.scene_mut().substep = game.scene().substep.wrapping_add(1);
@@ -461,9 +455,8 @@ pub fn palette_anim_get_master_sword2(game: &mut Game<'_>) {
 
 pub fn palette_anim_get_master_sword3(game: &mut Game<'_>) {
     if game.look().direction == 0 && game.look().countdown == 31 {
-        let palette = game.bytes_at(at::MAPBAK_PALETTE, 512).to_vec();
-        game.bytes_at_mut(at::AUX_PALETTE_BUFFER, 512)
-            .copy_from_slice(&palette);
+        let colors = game.colors_mut();
+        colors.goal = colors.kept;
         game.display_mut().blend_layers = 0;
     }
 }
@@ -479,8 +472,8 @@ pub fn palette_anim_get_master_sword(
     palette_filter_blinding_white(game);
     if game.look().direction == 0xff {
         for index in 0x58..0x60 {
-            game.set_u16(at::MAIN_PALETTE_BUFFER + index * 2, 0);
-            game.set_u16(at::AUX_PALETTE_BUFFER + index * 2, 0);
+            game.colors_mut().shown[index] = 0;
+            game.colors_mut().goal[index] = 0;
         }
         game.look_mut().countdown = 0;
         game.look_mut().direction = 0;
@@ -899,14 +892,14 @@ mod tests {
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
         for index in 0..256 {
-            game.set_u16(at::AUX_PALETTE_BUFFER + index * 2, index as u16 ^ 0x4210);
+            game.colors_mut().goal[index] = index as u16 ^ 0x4210;
         }
-        game.set_u16(at::MAIN_PALETTE_BUFFER, 0x1234);
-        game.set_u16(at::MAIN_PALETTE_BUFFER + 64, 0xabcd);
+        game.colors_mut().shown[0] = 0x1234;
+        game.colors_mut().shown[32] = 0xabcd;
         palette_anim_get_master_sword2(&mut game);
-        assert_eq!(game.get_u16(at::MAPBAK_PALETTE + 17 * 2), 17 ^ 0x4210);
-        assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + 17 * 2), 0x7fff);
-        assert_eq!(game.get_u16(at::MAIN_PALETTE_BUFFER + 64), 0x1234);
+        assert_eq!(game.colors().kept[17], 17 ^ 0x4210);
+        assert_eq!(game.colors().goal[17], 0x7fff);
+        assert_eq!(game.colors().shown[32], 0x1234);
         assert_eq!(game.look().direction, 2);
         assert_eq!(game.scene().substep, 1);
 
@@ -914,7 +907,7 @@ mod tests {
         game.look_mut().countdown = 31;
         game.display_mut().blend_layers = 0xa5;
         palette_anim_get_master_sword3(&mut game);
-        assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + 17 * 2), 17 ^ 0x4210);
+        assert_eq!(game.colors().goal[17], 17 ^ 0x4210);
         assert_eq!(game.display().blend_layers, 0);
 
         game.look_mut().direction = 1;
@@ -927,8 +920,8 @@ mod tests {
         assert_eq!(game.look().direction, 0);
         assert_eq!(game.scene().step, 0);
         for index in 0x58..0x60 {
-            assert_eq!(game.get_u16(at::MAIN_PALETTE_BUFFER + index * 2), 0);
-            assert_eq!(game.get_u16(at::AUX_PALETTE_BUFFER + index * 2), 0);
+            assert_eq!(game.colors().shown[index], 0);
+            assert_eq!(game.colors().goal[index], 0);
         }
     }
 

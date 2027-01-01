@@ -324,9 +324,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
         }
         self.with_load_gfx(game, |gfx| gfx.enable_force_blank());
         game.area_mut().load_step = game.area().load_step.wrapping_add(1);
-        let palette = game.bytes_at(at::AUX_PALETTE_BUFFER, 512).to_vec();
-        game.bytes_at_mut(at::MAIN_PALETTE_BUFFER, 512)
-            .copy_from_slice(&palette);
+        game.colors_mut().show_goal();
         game.set_u16(at::BLEND_CONTROL, game.returns().covered.blend);
         game.camera_mut().text_x = 0;
         game.camera_mut().text_y = 0;

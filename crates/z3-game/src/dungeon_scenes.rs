@@ -86,26 +86,18 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
     fn layer_effect_agahnim2(&mut self) {
         match self.game.scene().frame & 0x7f {
             3 | 36 => {
-                self.game
-                    .set_u16(at::MAIN_PALETTE_BUFFER + 0x6d * 2, 0x1d59);
-                self.game
-                    .set_u16(at::MAIN_PALETTE_BUFFER + 0x6e * 2, 0x25ff);
-                self.game.set_u16(at::MAIN_PALETTE_BUFFER + 0x6f * 2, 0x1a);
-                self.game.set_u16(at::MAIN_PALETTE_BUFFER + 0x77 * 2, 0x1a);
+                self.game.colors_mut().shown[0x6d] = 0x1d59;
+                self.game.colors_mut().shown[0x6e] = 0x25ff;
+                self.game.colors_mut().shown[0x6f] = 0x1a;
+                self.game.colors_mut().shown[0x77] = 0x1a;
                 self.game.display_mut().colors_changed =
                     self.game.display().colors_changed.wrapping_add(1);
             }
             5 | 38 => {
                 for index in [0x6d, 0x6e, 0x6f] {
-                    self.game.set_u16(
-                        at::MAIN_PALETTE_BUFFER + index * 2,
-                        self.game.get_u16(at::AUX_PALETTE_BUFFER + index * 2),
-                    );
+                    self.game.colors_mut().shown[index] = self.game.colors().goal[index];
                 }
-                self.game.set_u16(
-                    at::MAIN_PALETTE_BUFFER + 0x77 * 2,
-                    self.game.get_u16(at::AUX_PALETTE_BUFFER + 0x6f * 2),
-                );
+                self.game.colors_mut().shown[0x77] = self.game.colors().goal[0x6f];
                 self.game.display_mut().colors_changed =
                     self.game.display().colors_changed.wrapping_add(1);
             }
@@ -144,10 +136,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             0 => {
                 self.hooks
                     .palette_filter_restore_bg_subtractive_strict(&mut self.game);
-                self.game.set_u16(
-                    at::MAIN_PALETTE_BUFFER,
-                    self.game.get_u16(at::MAIN_PALETTE_BUFFER + 0x40),
-                );
+                self.game.colors_mut().shown[0] = self.game.colors().shown[32];
                 if self.game.look().direction.to_le_bytes()[0] != 0xff {
                     return;
                 }
@@ -254,8 +243,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
         self.hooks.palette_assert_translucency_swap(&mut self.game);
         self.hooks.palette_filter_crystal(&mut self.game);
         for (index, &color) in CRYSTAL_MAIDEN_PAL.iter().enumerate() {
-            self.game
-                .set_u16(at::MAIN_PALETTE_BUFFER + (112 + index) * 2, color);
+            self.game.colors_mut().shown[112 + index] = color;
         }
         self.game.display_mut().colors_changed = self.game.display().colors_changed.wrapping_add(1);
         self.crystal_cutscene_spawn_maiden();

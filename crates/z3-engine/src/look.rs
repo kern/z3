@@ -11,7 +11,8 @@ pub struct Look {
     pub direction: u16,
     pub target: u8,
     pub tint_change: u8,
-    /// Which of the two sets of colors is written.
+    /// Where colors are loaded to: 0 for the goal of a fade, 0x200 to show them
+    /// at once.
     pub palette_target: u16,
     pub is_swapped: u8,
     /// Which pictures the tiles have.

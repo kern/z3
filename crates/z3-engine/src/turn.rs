@@ -106,7 +106,7 @@ pub fn start_up(game: &mut Game<'_>, save_file: &mut [u8; SAVE_FILE_SIZE]) {
     const SLOTS: [usize; 3] = [0, 0x500, 0xa00];
     const MARK: usize = 0x3e5;
     game.bytes_mut().clear_between(at::WORK, at::ROOM_TILES);
-    game.set_u16(at::MAIN_PALETTE_BUFFER, 0);
+    game.colors_mut().shown[0] = 0;
     save_file[SAVE_FILE_SIZE - 2..].fill(0);
     for mark in SLOTS.map(|slot| slot + MARK) {
         if save_file[mark..mark + 2] != [0xaa, 0x55] {

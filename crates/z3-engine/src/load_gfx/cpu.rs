@@ -33,14 +33,6 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             .set_u8(address, self.memory.get_u8(address).wrapping_add(1));
     }
 
-    pub fn palette(&self, base: Field, index: usize) -> u16 {
-        self.read16(base + index * 2)
-    }
-
-    pub fn set_palette(&mut self, base: Field, index: usize, value: u16) {
-        self.write16(base + index * 2, value);
-    }
-
     fn asset_words(&self, asset: usize, offset: usize, count: usize) -> Vec<u16> {
         self.assets.raw(asset)[offset * 2..(offset + count) * 2]
             .as_chunks::<2>()
@@ -71,7 +63,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         };
         let colors = self.asset_words(ASSET_OW_MAP_PAL, offset, 128);
         for (i, color) in colors.into_iter().enumerate() {
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, color);
+            self.memory.colors_mut().shown[i] = color;
         }
     }
 
@@ -605,8 +597,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let delta = if lighten { 1u16 } else { u16::MAX };
         let mut j = 0usize;
         loop {
-            let a = self.palette(at::AUX_PALETTE_BUFFER, j);
-            let mut c = self.palette(at::MAIN_PALETTE_BUFFER, j);
+            let a = self.memory.colors().goal[j];
+            let mut c = self.memory.colors().shown[j];
             if PALETTE_FILTERING_BITS[table_offset + usize::from((a & 0x1f) * 2)] & mask == 0 {
                 c = c.wrapping_add(delta);
             }
@@ -616,7 +608,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             if PALETTE_FILTERING_BITS[table_offset + usize::from((a & 0x7c00) >> 9)] & mask == 0 {
                 c = c.wrapping_add(delta << 10);
             }
-            self.set_palette(at::MAIN_PALETTE_BUFFER, j, c);
+            self.memory.colors_mut().shown[j] = c;
             j += 1;
             j = match j {
                 1 => 0x20,
@@ -655,8 +647,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             u16::MAX
         };
         for j in from..to {
-            let a = self.palette(at::AUX_PALETTE_BUFFER, j);
-            let mut c = self.palette(at::MAIN_PALETTE_BUFFER, j);
+            let a = self.memory.colors().goal[j];
+            let mut c = self.memory.colors().shown[j];
             if PALETTE_FILTERING_BITS[table_offset + usize::from((a & 0x1f) * 2)] & mask == 0 {
                 c = c.wrapping_add(delta);
             }
@@ -666,7 +658,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             if PALETTE_FILTERING_BITS[table_offset + usize::from((a & 0x7c00) >> 9)] & mask == 0 {
                 c = c.wrapping_add(delta << 10);
             }
-            self.set_palette(at::MAIN_PALETTE_BUFFER, j, c);
+            self.memory.colors_mut().shown[j] = c;
         }
     }
 
@@ -690,8 +682,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_filter_restore_additive(&mut self, from: usize, to: usize) {
         for i in from / 2..to / 2 {
-            let c = self.palette(at::MAIN_PALETTE_BUFFER, i);
-            let d = self.palette(at::AUX_PALETTE_BUFFER, i);
+            let c = self.memory.colors().shown[i];
+            let d = self.memory.colors().goal[i];
             let mut out = c;
             if c & 0x1f != d & 0x1f {
                 out = out.wrapping_add(1);
@@ -702,14 +694,14 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             if c & 0x7c00 != d & 0x7c00 {
                 out = out.wrapping_add(0x400);
             }
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, out);
+            self.memory.colors_mut().shown[i] = out;
         }
     }
 
     pub fn palette_filter_restore_subtractive(&mut self, from: usize, to: usize) {
         for i in from / 2..to / 2 {
-            let c = self.palette(at::MAIN_PALETTE_BUFFER, i);
-            let d = self.palette(at::AUX_PALETTE_BUFFER, i);
+            let c = self.memory.colors().shown[i];
+            let d = self.memory.colors().goal[i];
             let mut out = c;
             if c & 0x1f != d & 0x1f {
                 out = out.wrapping_sub(1);
@@ -720,13 +712,13 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             if c & 0x7c00 != d & 0x7c00 {
                 out = out.wrapping_sub(0x400);
             }
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, out);
+            self.memory.colors_mut().shown[i] = out;
         }
     }
 
     pub fn reset_hud_palettes_4_and_5(&mut self) {
         for i in 16..24 {
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, 0);
+            self.memory.colors_mut().shown[i] = 0;
         }
         self.memory.look_mut().countdown = 0;
         self.memory.look_mut().direction = 2;
@@ -746,7 +738,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_filter_wish_ponds_inner(&mut self) {
         for i in 0xd0..0xd8 {
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, 0);
+            self.memory.colors_mut().shown[i] = 0;
         }
         self.memory.look_mut().countdown = 0;
         self.memory.look_mut().direction = 2;
@@ -755,11 +747,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_filter_restore_sp5f(&mut self) {
         for i in 208..216 {
-            self.set_palette(
-                at::MAIN_PALETTE_BUFFER,
-                i,
-                self.palette(at::AUX_PALETTE_BUFFER, i),
-            );
+            self.memory.colors_mut().shown[i] = self.memory.colors().goal[i];
         }
         self.memory.display_mut().blend_layers = 0;
         self.memory.display_mut().blend_mode = 32;
@@ -798,13 +786,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_filter_initialize_white_filter(&mut self) {
         for i in 0..256 {
-            self.set_palette(at::AUX_PALETTE_BUFFER, i, 0x7fff);
+            self.memory.colors_mut().goal[i] = 0x7fff;
         }
-        self.set_palette(
-            at::MAIN_PALETTE_BUFFER,
-            32,
-            self.palette(at::MAIN_PALETTE_BUFFER, 0),
-        );
+        self.memory.colors_mut().shown[32] = self.memory.colors().shown[0];
         self.memory.look_mut().countdown = 0;
         self.memory.look_mut().direction = 2;
         if self
@@ -813,8 +797,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             .white_fade_clears_backdrop(self.memory.area().number)
         {
             for i in [0, 32] {
-                self.set_palette(at::AUX_PALETTE_BUFFER, i, 0);
-                self.set_palette(at::MAIN_PALETTE_BUFFER, i, 0);
+                self.memory.colors_mut().goal[i] = 0;
+                self.memory.colors_mut().shown[i] = 0;
             }
         }
         self.memory.set_u8(at::DUNG_STAIRS_TABLE_1 + 0x3, 8); // mirror_vars.ctr
@@ -850,11 +834,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_filter_start_blinding_white(&mut self) {
-        self.set_palette(
-            at::MAIN_PALETTE_BUFFER,
-            0,
-            self.palette(at::MAIN_PALETTE_BUFFER, 32),
-        );
+        self.memory.colors_mut().shown[0] = self.memory.colors().shown[32];
         let next = self.memory.look().countdown.wrapping_add(1);
         self.memory.look_mut().countdown = next;
         if self.memory.look().direction == 0 {
@@ -908,22 +888,21 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn filter_majorly_whiten_bg(&mut self) {
         for i in 32..128 {
-            let color = self.filter_majorly_whiten_color(self.palette(at::AUX_PALETTE_BUFFER, i));
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, color);
+            let color = self.filter_majorly_whiten_color(self.memory.colors().goal[i]);
+            self.memory.colors_mut().shown[i] = color;
         }
-        let backdrop = if self.palette(at::AUX_PALETTE_BUFFER, 0) != 0 {
-            self.palette(at::MAIN_PALETTE_BUFFER, 32)
+        let backdrop = if self.memory.colors().goal[0] != 0 {
+            self.memory.colors().shown[32]
         } else {
             0
         };
-        self.set_palette(at::MAIN_PALETTE_BUFFER, 0, backdrop);
+        self.memory.colors_mut().shown[0] = backdrop;
     }
 
     pub fn palette_set_bg_and_fixed_color(&mut self, color: u16) {
-        for base in [at::MAIN_PALETTE_BUFFER, at::AUX_PALETTE_BUFFER] {
-            self.set_palette(base, 0, color);
-            self.set_palette(base, 32, color);
-        }
+        let colors = self.memory.colors_mut();
+        colors.set(0, color);
+        colors.set(32, color);
         self.set_backdrop_color_black();
     }
 
@@ -950,8 +929,8 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_special_ow(&mut self) {
         let color = self.palette_get_ow_bg_color();
-        self.set_palette(at::AUX_PALETTE_BUFFER, 0, color);
-        self.set_palette(at::AUX_PALETTE_BUFFER, 32, color);
+        self.memory.colors_mut().goal[0] = color;
+        self.memory.colors_mut().goal[32] = color;
         self.set_backdrop_color_black();
     }
 
@@ -959,12 +938,12 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         self.memory.look_mut().is_swapped = u8::from(value);
         for i in 0..8 {
             for (a, b) in [(0x80, 0xf0), (0x88, 0xf8), (0xb8, 0xd8)] {
-                let ca = self.palette(at::AUX_PALETTE_BUFFER, i + a);
-                let cb = self.palette(at::AUX_PALETTE_BUFFER, i + b);
-                self.set_palette(at::AUX_PALETTE_BUFFER, i + b, ca);
-                self.set_palette(at::MAIN_PALETTE_BUFFER, i + b, ca);
-                self.set_palette(at::AUX_PALETTE_BUFFER, i + a, cb);
-                self.set_palette(at::MAIN_PALETTE_BUFFER, i + a, cb);
+                let ca = self.memory.colors().goal[i + a];
+                let cb = self.memory.colors().goal[i + b];
+                self.memory.colors_mut().goal[i + b] = ca;
+                self.memory.colors_mut().shown[i + b] = ca;
+                self.memory.colors_mut().goal[i + a] = cb;
+                self.memory.colors_mut().shown[i + a] = cb;
             }
         }
         at::count(&mut self.memory.display_mut().colors_changed);
@@ -979,22 +958,17 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn overworld_copy_palettes_to_cache(&mut self) {
-        self.memory
-            .copy_field(at::AUX_PALETTE_BUFFER, 512, at::MAIN_PALETTE_BUFFER);
+        self.memory.colors_mut().show_goal();
         at::count(&mut self.memory.display_mut().colors_changed);
     }
 
     pub fn special_overworld_copy_palettes_to_cache(&mut self) {
         for i in 32..256 {
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, 0);
+            self.memory.colors_mut().shown[i] = 0;
         }
         for i in 0..8 {
             for offset in [0, 8, 0x10, 0x18, 0xd8, 0xe8, 0xf0, 0xf8] {
-                self.set_palette(
-                    at::MAIN_PALETTE_BUFFER,
-                    i + offset,
-                    self.palette(at::AUX_PALETTE_BUFFER, i + offset),
-                );
+                self.memory.colors_mut().shown[i + offset] = self.memory.colors().goal[i + offset];
             }
         }
         self.memory.display_mut().mosaic = 0xf7;
@@ -1016,22 +990,15 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn palette_restore_bg_from_flash(&mut self) {
-        self.memory.copy_field(
-            at::AUX_PALETTE_BUFFER + 64,
-            192,
-            at::MAIN_PALETTE_BUFFER + 64,
-        );
-        self.set_palette(
-            at::MAIN_PALETTE_BUFFER,
-            0,
-            self.palette(at::MAIN_PALETTE_BUFFER, 32),
-        );
+        let colors = self.memory.colors_mut();
+        colors.shown[32..128].copy_from_slice(&colors.goal[32..128]);
+        colors.shown[0] = colors.shown[32];
         self.palette_restore_coldata();
     }
 
     pub fn palette_restore_bg_and_hud(&mut self) {
-        self.memory
-            .copy_field(at::AUX_PALETTE_BUFFER, 256, at::MAIN_PALETTE_BUFFER);
+        let colors = self.memory.colors_mut();
+        colors.shown[..128].copy_from_slice(&colors.goal[..128]);
         at::count(&mut self.memory.display_mut().colors_changed);
         self.palette_restore_coldata();
     }
@@ -1039,7 +1006,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_load_single(&mut self, source: &[u16], destination: usize, entries: usize) {
         let destination = (destination + usize::from(self.memory.look().palette_target)) / 2;
         for (i, &color) in source[..=entries].iter().enumerate() {
-            self.set_palette(at::AUX_PALETTE_BUFFER, destination + i, color);
+            *self.memory.colors_mut().loaded_mut(destination + i) = color;
         }
     }
 
@@ -1055,7 +1022,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             let destination =
                 (destination + row * 0x20 + usize::from(self.memory.look().palette_target)) / 2;
             for (i, &color) in source[row * width..(row + 1) * width].iter().enumerate() {
-                self.set_palette(at::AUX_PALETTE_BUFFER, destination + i, color);
+                *self.memory.colors_mut().loaded_mut(destination + i) = color;
             }
         }
     }
@@ -1071,8 +1038,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn load_gear_palette(&mut self, destination: usize, source: &[u16], entries: usize) {
         for (i, &color) in source[..entries].iter().enumerate() {
-            self.set_palette(at::AUX_PALETTE_BUFFER, destination / 2 + i, color);
-            self.set_palette(at::MAIN_PALETTE_BUFFER, destination / 2 + i, color);
+            self.memory.colors_mut().set(destination / 2 + i, color);
         }
     }
 
@@ -1218,13 +1184,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_update_gloves_color(&mut self) {
         let gloves = self.memory.pack().gloves;
         if gloves != 0 {
-            for base in [at::AUX_PALETTE_BUFFER, at::MAIN_PALETTE_BUFFER] {
-                self.set_palette(
-                    base,
-                    0xfd,
-                    self.assets.gloves_color(usize::from(gloves - 1)),
-                );
-            }
+            self.memory
+                .colors_mut()
+                .set(0xfd, self.assets.gloves_color(usize::from(gloves - 1)));
         }
         at::count(&mut self.memory.display_mut().colors_changed);
     }
@@ -1340,37 +1302,29 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         }
         let main = self.asset_words(ASSET_PAL_MAIN_SPR, 0, 30);
         for i in 0..7 {
-            for base in [at::AUX_PALETTE_BUFFER, at::MAIN_PALETTE_BUFFER] {
-                self.set_palette(base, 0xe8 + i, main[7 + i]);
-                self.set_palette(base, 0xf8 + i, main[22 + i]);
-            }
+            let colors = self.memory.colors_mut();
+            colors.set(0xe8 + i, main[7 + i]);
+            colors.set(0xf8 + i, main[22 + i]);
         }
     }
 
     pub fn palette_load_for_file_select_armor(&mut self, offset: usize, armor: u8, gloves: u8) {
         let colors = self.asset_words(ASSET_PAL_ARMOR_GLOVES, usize::from(armor) * 15, 15);
         for (i, color) in colors.into_iter().enumerate() {
-            for base in [at::AUX_PALETTE_BUFFER, at::MAIN_PALETTE_BUFFER] {
-                self.set_palette(base, offset + 0x81 + i, color);
-            }
+            self.memory.colors_mut().set(offset + 0x81 + i, color);
         }
         if gloves != 0 {
-            for base in [at::AUX_PALETTE_BUFFER, at::MAIN_PALETTE_BUFFER] {
-                self.set_palette(
-                    base,
-                    offset + 0x8d,
-                    self.assets.gloves_color(usize::from(gloves - 1)),
-                );
-            }
+            self.memory.colors_mut().set(
+                offset + 0x8d,
+                self.assets.gloves_color(usize::from(gloves - 1)),
+            );
         }
     }
 
     pub fn palette_load_for_file_select_sword(&mut self, offset: usize, sword: u8) {
         let colors = self.asset_words(ASSET_PAL_SWORD, usize::from(sword.saturating_sub(1)) * 3, 3);
         for (i, color) in colors.into_iter().enumerate() {
-            for base in [at::AUX_PALETTE_BUFFER, at::MAIN_PALETTE_BUFFER] {
-                self.set_palette(base, offset + 0x99 + i, color);
-            }
+            self.memory.colors_mut().set(offset + 0x99 + i, color);
         }
     }
 
@@ -1381,9 +1335,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             4,
         );
         for (i, color) in colors.into_iter().enumerate() {
-            for base in [at::AUX_PALETTE_BUFFER, at::MAIN_PALETTE_BUFFER] {
-                self.set_palette(base, offset + 0x9c + i, color);
-            }
+            self.memory.colors_mut().set(offset + 0x9c + i, color);
         }
     }
 
@@ -1427,9 +1379,9 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     }
 
     pub fn overworld_load_all_palettes(&mut self) {
-        self.memory
-            .fill_field(at::AUX_PALETTE_BUFFER + 0x180, 0x80, 0);
-        self.memory.fill_field(at::MAIN_PALETTE_BUFFER, 512, 0);
+        let colors = self.memory.colors_mut();
+        colors.goal[0xc0..].fill(0);
+        colors.shown.fill(0);
         for (address, value) in [
             (at::OVERWORLD_PALETTE_MODE, 5),
             (at::OVERWORLD_PALETTE_AUX1_BP2TO4_HI, 3),
@@ -1452,11 +1404,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         self.palette_load_sprite_environment_dungeon();
         self.palette_load_hud();
         for i in 0..8 {
-            self.set_palette(
-                at::MAIN_PALETTE_BUFFER,
-                0xd8 + i,
-                self.palette(at::AUX_PALETTE_BUFFER, 0xe8 + i),
-            );
+            self.memory.colors_mut().shown[0xd8 + i] = self.memory.colors().goal[0xe8 + i];
         }
     }
 
@@ -1596,17 +1544,13 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_filter_whirlpool_blue(&mut self) {
         if self.memory.scene().frame & 1 != 0 {
             for i in 0x20..0x100 {
-                let mut color = self.palette(at::MAIN_PALETTE_BUFFER, i);
+                let mut color = self.memory.colors().shown[i];
                 if color & 0x7c00 != 0x7c00 {
                     color = color.wrapping_add(0x400);
                 }
-                self.set_palette(at::MAIN_PALETTE_BUFFER, i, color);
+                self.memory.colors_mut().shown[i] = color;
             }
-            self.set_palette(
-                at::MAIN_PALETTE_BUFFER,
-                0,
-                self.palette(at::MAIN_PALETTE_BUFFER, 32),
-            );
+            self.memory.colors_mut().shown[0] = self.memory.colors().shown[32];
             let countdown = self.memory.look().countdown;
             if countdown & 1 == 0 {
                 self.memory.display_mut().mosaic_level =
@@ -1626,20 +1570,16 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_filter_isolate_whirlpool_blue(&mut self) {
         for i in 0x20..0x100 {
-            let mut color = self.palette(at::MAIN_PALETTE_BUFFER, i);
+            let mut color = self.memory.colors().shown[i];
             if color & 0x3e0 != 0 {
                 color = color.wrapping_sub(0x20);
             }
             if color & 0x1f != 0 {
                 color = color.wrapping_sub(1);
             }
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, color);
+            self.memory.colors_mut().shown[i] = color;
         }
-        self.set_palette(
-            at::MAIN_PALETTE_BUFFER,
-            0,
-            self.palette(at::MAIN_PALETTE_BUFFER, 32),
-        );
+        self.memory.colors_mut().shown[0] = self.memory.colors().shown[32];
         let countdown = self.memory.look().countdown.wrapping_add(1);
         self.memory.look_mut().countdown = countdown;
         if countdown == 31 {
@@ -1655,18 +1595,14 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
     pub fn palette_filter_whirlpool_restore_blue(&mut self) {
         if self.memory.scene().frame & 1 != 0 {
             for i in 0x20..0x100 {
-                let target = self.palette(at::AUX_PALETTE_BUFFER, i) & 0x7c00;
-                let mut color = self.palette(at::MAIN_PALETTE_BUFFER, i);
+                let target = self.memory.colors().goal[i] & 0x7c00;
+                let mut color = self.memory.colors().shown[i];
                 if color & 0x7c00 != target {
                     color = color.wrapping_sub(0x400);
                 }
-                self.set_palette(at::MAIN_PALETTE_BUFFER, i, color);
+                self.memory.colors_mut().shown[i] = color;
             }
-            self.set_palette(
-                at::MAIN_PALETTE_BUFFER,
-                0,
-                self.palette(at::MAIN_PALETTE_BUFFER, 32),
-            );
+            self.memory.colors_mut().shown[0] = self.memory.colors().shown[32];
             let countdown = self.memory.look().countdown;
             if countdown & 1 == 0 {
                 self.memory.display_mut().mosaic_level =
@@ -1686,21 +1622,17 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 
     pub fn palette_filter_whirlpool_restore_red_green(&mut self) {
         for i in 0x20..0x100 {
-            let target = self.palette(at::AUX_PALETTE_BUFFER, i);
-            let mut color = self.palette(at::MAIN_PALETTE_BUFFER, i);
+            let target = self.memory.colors().goal[i];
+            let mut color = self.memory.colors().shown[i];
             if color & 0x3e0 != target & 0x3e0 {
                 color = color.wrapping_add(0x20);
             }
             if color & 0x1f != target & 0x1f {
                 color = color.wrapping_add(1);
             }
-            self.set_palette(at::MAIN_PALETTE_BUFFER, i, color);
+            self.memory.colors_mut().shown[i] = color;
         }
-        self.set_palette(
-            at::MAIN_PALETTE_BUFFER,
-            0,
-            self.palette(at::MAIN_PALETTE_BUFFER, 32),
-        );
+        self.memory.colors_mut().shown[0] = self.memory.colors().shown[32];
         let countdown = self.memory.look().countdown.wrapping_add(1);
         self.memory.look_mut().countdown = countdown;
         if countdown == 31 {

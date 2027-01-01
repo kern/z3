@@ -17,6 +17,7 @@ pub mod canvas;
 pub mod cast;
 pub mod cel;
 pub mod characters;
+pub mod colors;
 pub mod companion;
 pub mod content;
 pub mod cues;

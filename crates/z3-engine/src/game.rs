@@ -5,6 +5,7 @@ use crate::area::Area;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
 use crate::cast::Cast;
+use crate::colors::Colors;
 use crate::companion::Companion;
 use crate::dialogue::Dialogue;
 use crate::display::Display;
@@ -275,6 +276,15 @@ impl<'a> Game<'a> {
 
     pub fn spark_mut(&mut self) -> &mut Spark {
         self.bytes.spark_mut()
+    }
+
+    #[must_use]
+    pub fn colors(&self) -> &Colors {
+        self.bytes.colors()
+    }
+
+    pub fn colors_mut(&mut self) -> &mut Colors {
+        self.bytes.colors_mut()
     }
 
     #[must_use]
