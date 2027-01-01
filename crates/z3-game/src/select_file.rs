@@ -152,7 +152,9 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         match self.game.scene().step {
             0 => self.initialize_file_select(),
             1 => {
-                self.game.bytes_at_mut(at::SELECTFILE_ARR1, 6).fill(0);
+                for slot in 0..3 {
+                    self.set_arr1(slot, 0);
+                }
                 self.erase_triforce();
             }
             2 => self.build_file_select_screen(),

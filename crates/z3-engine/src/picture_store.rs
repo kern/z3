@@ -1,8 +1,11 @@
 //! Pictures on their way from the asset file to the screen.
 
+use crate::fields as at;
 use crate::fields::store::{Row, stored};
+use crate::game::Game;
 use crate::load_gfx::{convert_3_to_4, expand_pair};
 use core::ops::Range;
+use std::borrow::Cow;
 
 /// The size of a pack of 64 tiles as the asset file has it.
 pub(crate) const PACK: usize = 0x600;
@@ -28,21 +31,8 @@ stored! { PictureStore, "picture store";
 }
 
 impl PictureStore {
-    /// The numbers that stored cursors have for the packs and for `moving`.
-    const FIRST_PACK: usize = 0x6000;
-    const FIRST_MOVING: usize = 0x9000;
     /// Where the text of a message begins in `prepared`.
     const TEXT: usize = 0x1200;
-
-    /// A picture by the number that the animation has for it.
-    #[must_use]
-    pub(crate) fn picture(&self, cursor: u16, length: usize) -> &[u8] {
-        let cursor = usize::from(cursor);
-        match cursor.checked_sub(Self::FIRST_MOVING) {
-            Some(start) => &self.moving.0[start..start + length],
-            None => &self.packs.0[cursor - Self::FIRST_PACK..][..length],
-        }
-    }
 
     /// Makes `count` unpacked tiles ready for the animation.
     pub(crate) fn keep(&mut self, target: usize, source: usize, count: usize) {
@@ -101,5 +91,28 @@ impl PictureStore {
 
     pub(crate) fn text_mut(&mut self) -> &mut [u8] {
         &mut self.prepared.0[Self::TEXT..]
+    }
+}
+
+impl Game<'_> {
+    /// A picture by the number that the animation has for it.
+    #[must_use]
+    pub(crate) fn moving_picture(&self, cursor: u16, length: usize) -> Cow<'_, [u8]> {
+        /// The numbers of the first picture, and of the memory around them.
+        const FIRST: u16 = 0x9000;
+        const AROUND: u16 = 0x8000;
+        let ready = cursor.checked_sub(FIRST).map(usize::from);
+        if let Some(picture) = ready.and_then(|start| {
+            let moving = &self.picture_store().moving.0;
+            moving.get(start..start + length)
+        }) {
+            return Cow::Borrowed(picture);
+        }
+        // Now and then a cursor is left from something else. The original then
+        // shows what it finds there.
+        let start = at::ANIMATED_PICTURES.unbounded().numbered(AROUND, cursor);
+        (0..length)
+            .map(|offset| self.get_u8(start + offset))
+            .collect()
     }
 }

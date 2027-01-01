@@ -1697,6 +1697,18 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         }
     }
 
+    /// The pool can reach below the last line. The original then changes the
+    /// colors kept for the return, which follow.
+    fn set_line_or_beyond(&mut self, line: usize, value: u16) {
+        match self.memory.display_mut().lines.get_mut(line) {
+            Some(place) => *place = value,
+            None => {
+                let beyond = at::RASTER_LINES.unbounded() + line * 2;
+                self.memory.set_u16(beyond, value);
+            }
+        }
+    }
+
     pub fn flood_dam_prep_flood_raster(&mut self) {
         self.memory.window_mut().top = self
             .memory
@@ -1713,7 +1725,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
         let mut line = 0usize;
         let upper = usize::from(self.memory.window().bottom);
         loop {
-            self.memory.display_mut().set_line(line as u16, 0xff00);
+            self.set_line_or_beyond(line, 0xff00);
             line += 1;
             if line == upper {
                 break;
@@ -1730,7 +1742,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
             ^ 1;
         loop {
             if line >= usize::from(end) {
-                self.memory.display_mut().set_line(line as u16, 0xff);
+                self.set_line_or_beyond(line, 0xff);
             } else {
                 let mut mapped = (line as u16).wrapping_mul(2);
                 while mapped >= 480 {

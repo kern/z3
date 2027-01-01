@@ -223,19 +223,19 @@ pub fn do_updates(
             (0x4300, motion.companion[1], 0x40),
             (0x4320, motion.companion_below[1], 0x40),
         ] {
-            write_bytes(screen, dst, game.picture_store().picture(source, len))?;
+            write_bytes(screen, dst, &game.moving_picture(source, len))?;
         }
         for (dst, source) in [(0x4240, 0xbd40), (0x4340, 0xbd80)] {
-            write_bytes(screen, dst, game.picture_store().picture(source, 0x40))?;
+            write_bytes(screen, dst, &game.moving_picture(source, 0x40))?;
         }
         if game.motion().bird_picture.to_le_bytes()[0] != 0 {
             for (dst, source) in [(0x40e0, motion.bird[0]), (0x41e0, motion.bird[1])] {
-                write_bytes(screen, dst, game.picture_store().picture(source, 0x40))?;
+                write_bytes(screen, dst, &game.moving_picture(source, 0x40))?;
             }
         }
         let source = game.motion().tiles;
         let dst = usize::from(game.motion().tiles_target);
-        write_bytes(screen, dst, game.picture_store().picture(source, 0x400))?;
+        write_bytes(screen, dst, &game.moving_picture(source, 0x400))?;
     }
     if game.display().hud_changed != 0 {
         let dst = usize::from(game.status().target);
