@@ -152,7 +152,9 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         match self.game.scene().step {
             0 => self.initialize_file_select(),
             1 => {
-                self.game.bytes_at_mut(at::SELECTFILE_ARR1, 6).fill(0);
+                for slot in 0..3 {
+                    self.set_arr1(slot, 0);
+                }
                 self.erase_triforce();
             }
             2 => self.build_file_select_screen(),
@@ -200,9 +202,9 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     }
 
     pub fn trigger_file_select_stripes(&mut self) {
-        self.game.set_u8(
-            at::SEQUENCE_COUNTER,
+        at::put_low(
             self.game.get_u8(at::PREVIOUS_SELECTION),
+            &mut self.game.sequence_mut().counter,
         );
         self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
         self.game.display_mut().pending_map_stripes = 6;
@@ -220,7 +222,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         self.game.scene_mut().module = 1;
         self.game.scene_mut().step = 1;
         self.game.scene_mut().substep = 0;
-        self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+        at::put_low(0, &mut self.game.sequence_mut().counter);
     }
 
     pub fn draw_fairy(&mut self, x: u8, y: u8) {
@@ -371,7 +373,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
 
     pub fn file_select_main(&mut self) {
         const FY: [u8; 5] = [0x4a, 0x6a, 0x8a, 0xaf, 0xbf];
-        let selected = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
+        let selected = usize::from(self.game.sequence().counter.to_le_bytes()[0]);
         if selected < 3 {
             self.game.set_u8(at::PREVIOUS_SELECTION, selected as u8);
         }
@@ -383,26 +385,26 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.draw_name_and_health(slot);
             }
         }
-        let selected = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
+        let selected = usize::from(self.game.sequence().counter.to_le_bytes()[0]);
         self.draw_fairy(0x1c, FY[selected]);
         self.game.display_mut().pending_map_stripes = 1;
         let a = self.joy(0xfc);
         if a & 0x2c != 0 {
-            let k = self.game.get_u8(at::SEQUENCE_COUNTER);
-            self.game.set_u8(
-                at::SEQUENCE_COUNTER,
+            let k = self.game.sequence().counter.to_le_bytes()[0];
+            at::put_low(
                 if a & 8 != 0 {
                     if k == 0 { 4 } else { k - 1 }
                 } else {
                     (k + 1) % 5
                 },
+                &mut self.game.sequence_mut().counter,
             );
             self.sound2(0x20);
         } else if a != 0 {
             self.sound1(0x2c);
-            let selected = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
+            let selected = usize::from(self.game.sequence().counter.to_le_bytes()[0]);
             if selected < 3 {
-                self.game.set_u8(at::SEQUENCE_COUNTER + 0x1, 0);
+                at::put_high(0, &mut self.game.sequence_mut().counter);
                 if self.arr1(selected) == 0 {
                     self.game.scene_mut().module = 4;
                     self.game.scene_mut().step = 0;
@@ -417,7 +419,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 }
             } else if (0..3).any(|slot| self.arr1(slot) != 0) {
                 self.game.scene_mut().module = if selected == 3 { 2 } else { 3 };
-                self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+                at::put_low(0, &mut self.game.sequence_mut().counter);
                 self.game.scene_mut().step = 0;
                 self.game.scene_mut().substep = 0;
             } else {
@@ -436,11 +438,11 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.draw_picker_name(slot, [0x3c, 0x64, 0x8c][slot]);
             }
         }
-        let selected = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
+        let selected = usize::from(self.game.sequence().counter.to_le_bytes()[0]);
         self.draw_fairy(X[selected], Y[selected]);
         let a = self.joy(0xfc);
         if a & 0x2c != 0 {
-            let mut k = self.game.get_u8(at::SEQUENCE_COUNTER);
+            let mut k = self.game.sequence().counter.to_le_bytes()[0];
             loop {
                 k = if a & 8 == 0 {
                     if k >= 3 { 0 } else { k + 1 }
@@ -453,16 +455,16 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                     break;
                 }
             }
-            self.game.set_u8(at::SEQUENCE_COUNTER, k);
+            at::put_low(k, &mut self.game.sequence_mut().counter);
             self.sound2(0x20);
         } else if a != 0 {
             self.sound1(0x2c);
-            let k = self.game.get_u8(at::SEQUENCE_COUNTER);
+            let k = self.game.sequence().counter.to_le_bytes()[0];
             if k == 3 {
                 self.return_to_file_select();
                 return;
             }
-            self.game.set_u16(at::R20, u16::from(k) * 2);
+            self.game.sequence_mut().source = u16::from(k) * 2;
             self.write_stripe_hex(52, "6167400ea9006187400ea90061c7400ea90061e7400ea900113000018335113140148535113c000184351150c00e8635115cc00e9635125000019335125140149535125c00019435ff");
             if k != 2 {
                 let offset = usize::from(k) * 12;
@@ -470,12 +472,12 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.game.edits_mut().set_word(offset + 58, 0x4762);
             }
             self.game.scene_mut().step = self.game.scene().step + 1;
-            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().counter);
         }
     }
 
     pub fn choose_copy_target(&mut self) {
-        let source = self.game.get_u16(at::R20);
+        let source = self.game.sequence().source;
         let mut targets = [0_u8; 2];
         let mut j = 0;
         for t in [0_u8, 2, 4] {
@@ -484,8 +486,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 j += 1;
             }
         }
-        self.game.set_u8(at::SEQUENCE_TIMER, targets[0]);
-        self.game.set_u8(at::SEQUENCE_TIMER + 1, targets[1]);
+        at::put_low(targets[0], &mut self.game.sequence_mut().timer);
+        at::put_high(targets[1], &mut self.game.sequence_mut().timer);
         self.write_stripe_hex(0, "61510015851823180e18a91826180718af18021807186f18861861710015951833181e18b91836181718bf18121817187f18961861b4000fa918a918a918a918a918a918a918a91861d4000fa9189118a918a918a918a918a918a9186214000fa918a918a918a918a918a918a918a9186234000fa9189118a918a918a918a918a918a918ff");
         for (j, slot) in (0..3).filter(|&slot| slot as u16 * 2 != source).enumerate() {
             let dst = [0x38, 0x60][j];
@@ -497,56 +499,55 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             }
         }
         self.game.edits_mut().set_length(132);
-        let selected = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
+        let selected = usize::from(self.game.sequence().counter.to_le_bytes()[0]);
         self.draw_fairy([0x8c, 0x8c, 0x1c][selected], [0x67, 0x7f, 0xbf][selected]);
         let a = self.joy(0xfc);
         if a & 0x2c != 0 {
-            let k = self.game.get_u8(at::SEQUENCE_COUNTER);
-            self.game.set_u8(
-                at::SEQUENCE_COUNTER,
+            let k = self.game.sequence().counter.to_le_bytes()[0];
+            at::put_low(
                 if a & 8 != 0 {
                     if k == 0 { 2 } else { k - 1 }
                 } else {
                     (k + 1) % 3
                 },
+                &mut self.game.sequence_mut().counter,
             );
             self.sound2(0x20);
         } else if a != 0 {
             self.sound1(0x2c);
-            let k = self.game.get_u8(at::SEQUENCE_COUNTER);
+            let k = self.game.sequence().counter.to_le_bytes()[0];
             if k == 2 {
                 self.return_to_file_select();
                 return;
             }
-            self.game
-                .set_u16(at::SEQUENCE_TIMER, u16::from(targets[usize::from(k)]));
+            self.game.sequence_mut().timer = u16::from(targets[usize::from(k)]);
             self.write_stripe_hex(52, "61b4400ea90061d4400ea90062c6000d02180e180f182818a9180e180a1862e6000d12181e181f183818a9181e181a18ff");
             if k == 0 {
                 self.game.edits_mut().set_word(52, 0x1462);
                 self.game.edits_mut().set_word(58, 0x3462);
             }
             self.game.scene_mut().step = self.game.scene().step + 1;
-            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().counter);
         }
     }
 
     pub fn confirm_copy(&mut self) {
         self.draw_fairy(
             0x1c,
-            [0xaf, 0xbf][usize::from(self.game.get_u8(at::SEQUENCE_COUNTER))],
+            [0xaf, 0xbf][usize::from(self.game.sequence().counter.to_le_bytes()[0])],
         );
         let a = self.joy(0xfc);
         if a & 0x2c != 0 {
-            self.game.set_u8(
-                at::SEQUENCE_COUNTER,
-                self.game.get_u8(at::SEQUENCE_COUNTER) ^ 1,
+            at::put_low(
+                self.game.sequence().counter.to_le_bytes()[0] ^ 1,
+                &mut self.game.sequence_mut().counter,
             );
             self.sound2(0x20);
         } else if a != 0 {
             self.sound1(0x2c);
-            if self.game.get_u8(at::SEQUENCE_COUNTER) == 0 {
-                let source = usize::from(self.game.get_u16(at::R20) >> 1);
-                let target = usize::from(self.game.get_u16(at::SEQUENCE_TIMER) >> 1);
+            if self.game.sequence().counter.to_le_bytes()[0] == 0 {
+                let source = usize::from(self.game.sequence().source >> 1);
+                let target = usize::from(self.game.sequence().timer >> 1);
                 copy_save(self.save_file, source, target);
                 self.set_arr1(target, 1);
                 self.runtime.persist_save_file(self.save_file);
@@ -558,18 +559,18 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     pub fn confirm_erase(&mut self) {
         self.draw_fairy(
             0x1c,
-            [175, 191][usize::from(self.game.get_u8(at::SEQUENCE_COUNTER))],
+            [175, 191][usize::from(self.game.sequence().counter.to_le_bytes()[0])],
         );
         if self.game.buttons().pressed & 0x2c != 0 {
-            self.game.set_u8(
-                at::SEQUENCE_COUNTER,
-                self.game.get_u8(at::SEQUENCE_COUNTER) ^ 1,
+            at::put_low(
+                self.game.sequence().counter.to_le_bytes()[0] ^ 1,
+                &mut self.game.sequence_mut().counter,
             );
             self.sound2(0x20);
         }
         if self.joy(0xd0) != 0 {
             self.sound1(0x2c);
-            if self.game.get_u8(at::SEQUENCE_COUNTER) == 0 {
+            if self.game.sequence().counter.to_le_bytes()[0] == 0 {
                 self.sound2(0x22);
                 self.sound1(0);
                 let slot = usize::from(self.game.scene().substep);
@@ -591,7 +592,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.draw_name_and_health(slot);
             }
         }
-        let mut k = self.game.get_u8(at::SEQUENCE_COUNTER);
+        let mut k = self.game.sequence().counter.to_le_bytes()[0];
         self.draw_fairy(X[usize::from(k)], Y[usize::from(k)]);
         if self.game.buttons().pressed & 0x2c != 0 {
             if self.game.buttons().pressed & 0x24 == 0 {
@@ -618,7 +619,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             }
             self.sound2(0x20);
         }
-        self.game.set_u8(at::SEQUENCE_COUNTER, k);
+        at::put_low(k, &mut self.game.sequence_mut().counter);
         if self.joy(0xd0) != 0 {
             self.sound1(0x2c);
             if k == 3 {
@@ -633,7 +634,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 self.game.edits_mut().set_word(offset + 6, 0x8762);
             }
             self.game.scene_mut().substep = k;
-            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().counter);
         }
     }
 
@@ -666,10 +667,10 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             1 => self.build_file_select_screen(),
             2 => self.setup_picker(8),
             3 => {
-                if self.game.get_u8(at::SEQUENCE_COUNTER) < 3 {
+                if self.game.sequence().counter.to_le_bytes()[0] < 3 {
                     self.game.set_u8(
                         at::PREVIOUS_SELECTION,
-                        self.game.get_u8(at::SEQUENCE_COUNTER),
+                        self.game.sequence().counter.to_le_bytes()[0],
                     );
                 }
                 self.choose_erase_target();
@@ -689,7 +690,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         self.game.display_mut().brightness = 0xf;
         self.game.display_mut().hold_updates = 0;
         let slot = (0..3).find(|&slot| self.arr1(slot) != 0).unwrap_or(0);
-        self.game.set_u8(at::SEQUENCE_COUNTER, slot as u8);
+        at::put_low(slot as u8, &mut self.game.sequence_mut().counter);
     }
 
     pub fn delete_picker_header_stripe(&mut self) {
@@ -716,12 +717,12 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         self.game.set_u8(at::NAME_COLUMN, 0);
         self.game.set_u8(at::NAME_POSITION, 0);
         self.game.set_u8(at::NAME_ROW, 0);
-        self.game.set_u8(at::SEQUENCE_TIMER, 0);
-        self.game.set_u8(at::R20, 0);
+        at::put_low(0, &mut self.game.sequence_mut().timer);
+        at::put_low(0, &mut self.game.sequence_mut().source);
         self.game.set_u8(at::NAME_CURSOR_Y, 0x83);
         self.game.set_u16(at::NAME_SCROLL_X, 0x1f0);
         self.game.camera_mut().text_x = 0;
-        let offset = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER)) * SAVE_SIZE;
+        let offset = usize::from(self.game.sequence().counter.to_le_bytes()[0]) * SAVE_SIZE;
         self.game.set_u16(at::NAME_SAVE_OFFSET, offset as u16);
         self.save_file[offset..offset + SAVE_SIZE].fill(0);
         for i in 0..6 {
@@ -903,12 +904,12 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     pub fn name_scroll_input_y(&mut self) {
         let input = self.game.buttons().held & 0x0c;
         if input == 0 {
-            self.game.set_u8(at::SEQUENCE_TIMER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().timer);
             return;
         }
         let row = self.game.get_u8(at::NAME_ROW);
         if ((input * 2) | row) == 0x10 || ((input * 4) | row) == 0x13 {
-            self.game.set_u8(at::SEQUENCE_TIMER + 1, input);
+            at::put_high(input, &mut self.game.sequence_mut().timer);
             return;
         }
         let direction = (input >> 2) - 1;
@@ -924,7 +925,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             at::NAME_Y_MOTION,
             self.game.get_u8(at::NAME_Y_MOTION).wrapping_add(1),
         );
-        self.game.set_u8(at::SEQUENCE_TIMER + 1, direction + 1);
+        at::put_high(direction + 1, &mut self.game.sequence_mut().timer);
     }
 
     pub fn draw_selected_character(&mut self, position: usize, chr: u16) {
@@ -947,7 +948,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     }
 
     pub fn finish_name(&mut self) -> bool {
-        let slot = usize::from(self.game.get_u8(at::SEQUENCE_COUNTER));
+        let slot = usize::from(self.game.sequence().counter.to_le_bytes()[0]);
         let save = slot * SAVE_SIZE;
         if (0..6).all(|i| read_u16(self.save_file, save + SAVE_FILE_NAME + i * 2) == 0xa9) {
             self.sound1(0x3c);
@@ -1059,7 +1060,7 @@ mod tests {
         f.game.buttons_mut().held = 8;
         f.name_scroll_input_y();
         assert_eq!(f.game.get_u8(at::NAME_ROW), 0);
-        assert_eq!(f.game.get_u8(at::SEQUENCE_TIMER + 1), 8);
+        assert_eq!(f.game.sequence().timer.to_le_bytes()[1], 8);
     }
 
     #[test]
@@ -1111,15 +1112,15 @@ mod tests {
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
         let mut rt = TestRuntime::default();
-        r.set_u16(at::R20, 2);
+        r.sequence_mut().source = 2;
         let mut f = FileSelect {
             game: &mut r,
             save_file: &mut s,
             runtime: &mut rt,
         };
         f.choose_copy_target();
-        assert_eq!(f.game.get_u8(at::SEQUENCE_TIMER), 0);
-        assert_eq!(f.game.get_u8(at::SEQUENCE_TIMER + 1), 4);
+        assert_eq!(f.game.sequence().timer.to_le_bytes()[0], 0);
+        assert_eq!(f.game.sequence().timer.to_le_bytes()[1], 4);
     }
 
     #[test]
@@ -1185,7 +1186,7 @@ mod tests {
         assert_eq!(f.game.edits().queue()[252], 0xff);
 
         f.game.set_u16(at::SELECTFILE_ARR1, 1);
-        f.game.set_u8(at::SEQUENCE_COUNTER, 0);
+        at::put_low(0, &mut f.game.sequence_mut().counter);
         f.choose_copy_source();
         assert_eq!(f.game.edits().queue()[..4], [0x61, 0x04, 0, 0x15]);
         assert_eq!(f.game.edits().queue()[172], 0xff);
@@ -1197,7 +1198,7 @@ mod tests {
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
         let mut rt = TestRuntime::default();
-        r.set_u8(at::SEQUENCE_COUNTER, 2);
+        at::put_low(2, &mut r.sequence_mut().counter);
         write_u16(&mut s, 2 * SAVE_SIZE + SAVE_FILE_NAME, 6);
         let mut f = FileSelect {
             game: &mut r,

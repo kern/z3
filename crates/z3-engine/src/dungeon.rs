@@ -5,6 +5,7 @@
 //! are exposed through [`DungeonHooks`].
 
 use crate::camera::Camera;
+use crate::cel;
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::game_state::GameState;
@@ -16,6 +17,7 @@ use crate::stairs::StairKind;
 use crate::swim_state::SwimAxis;
 use crate::tile_map::{DUNGEON_BG1, DUNGEON_BG2, DungeonAttributes, TileWordIndex, Tiles};
 use z3_core::artwork::*;
+use z3_core::c_types::CelEnt;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DungeonEntrance {
@@ -286,7 +288,7 @@ pub(crate) fn leave_keys(game: &mut Game<'_>, slot: usize) {
     if let Some(keys) = game.keys() {
         game.set_amount(left, keys);
     } else {
-        game.set_u8(at::LINK_KEYS_EARNED_PER_DUNGEON + slot, NO_KEYS);
+        game.pack_mut().dungeon_keys[slot] = NO_KEYS;
     }
 }
 
@@ -415,7 +417,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     #[must_use]
     pub fn dsto_ptr(&self, offset: u16) -> usize {
-        let first = self.game.get_u16(at::DUNG_LINE_PTRS_ROW0) - FIRST_ROOM_TILE;
+        let first = self.game.sequence().rows[0] - FIRST_ROOM_TILE;
         usize::from(first / 2) + usize::from(offset)
     }
 
@@ -1401,7 +1403,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
             }
             0xdc => {
-                if self.game.get_u16(at::DUNG_LINE_PTRS_ROW0) == 0x4000 {
+                if self.game.sequence().rows[0] == 0x4000 {
                     dsto |= 0x1000;
                 }
                 let object_width = self.game.room().object_width.wrapping_add(1);
@@ -1829,7 +1831,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     /// The bit that says an object is drawn on the front layer.
     fn object_layer(&self) -> u16 {
-        if self.game.get_u16(at::DUNG_LINE_PTRS_ROW0) == 0x4000 {
+        if self.game.sequence().rows[0] == 0x4000 {
             0x1000
         } else {
             0
@@ -2094,9 +2096,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn room_draw_draw_floors(&mut self, level_data: &[u8]) {
         let offset = usize::from(self.game.room().read_at);
         assert!(offset < level_data.len());
-        for (index, &value) in DUNGEON_DRAW_OBJECT_OFFSETS_BG2.iter().enumerate() {
-            self.game.set_u8(at::DUNG_LINE_PTRS_ROW0 + index, value);
-        }
+        self.game
+            .sequence_mut()
+            .overwrite(&DUNGEON_DRAW_OBJECT_OFFSETS_BG2);
         let floor_types = level_data[offset];
         self.game.room_mut().read_at = self.game.room().read_at.wrapping_add(1);
         let floor1 = floor_types & 0xf0;
@@ -2107,9 +2109,9 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         tiles.copy_from_slice(&source[..8]);
         self.room_draw_floor_chunks(&tiles);
 
-        for (index, &value) in DUNGEON_DRAW_OBJECT_OFFSETS_BG1.iter().enumerate() {
-            self.game.set_u8(at::DUNG_LINE_PTRS_ROW0 + index, value);
-        }
+        self.game
+            .sequence_mut()
+            .overwrite(&DUNGEON_DRAW_OBJECT_OFFSETS_BG1);
         let floor2 = (floor_types & 0x0f) << 4;
         self.game.room_mut().second_floor_tiles = u16::from(floor2);
         let source = self.hooks.dungeon_object_data(usize::from(floor2) / 2);
@@ -2254,14 +2256,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.room_mut().read_at = old_offset.wrapping_add(1);
         self.room_draw_draw_all_objects(&room_layout);
         self.game.room_mut().read_at = self.game.room().read_at.wrapping_add(2);
-        for (index, &value) in DUNGEON_DRAW_OBJECT_OFFSETS_BG2.iter().enumerate() {
-            self.game.set_u8(at::DUNG_LINE_PTRS_ROW0 + index, value);
-        }
+        self.game
+            .sequence_mut()
+            .overwrite(&DUNGEON_DRAW_OBJECT_OFFSETS_BG2);
         self.room_draw_draw_all_objects(&room_layout);
         self.game.room_mut().read_at = self.game.room().read_at.wrapping_add(2);
-        for (index, &value) in DUNGEON_DRAW_OBJECT_OFFSETS_BG1.iter().enumerate() {
-            self.game.set_u8(at::DUNG_LINE_PTRS_ROW0 + index, value);
-        }
+        self.game
+            .sequence_mut()
+            .overwrite(&DUNGEON_DRAW_OBJECT_OFFSETS_BG1);
         self.room_draw_draw_all_objects(&room_layout);
 
         for index in 0..Lists::BLOCKS {
@@ -2392,7 +2394,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     pub fn moving_wall_fill_replacement_buffer(&mut self, destination: u16) {
         for index in 0..64 {
-            self.game.set_u16(at::MOVING_WALL_ARR1 + index * 2, 0x1ec);
+            self.game.room_mut().behind_wall[index] = 0x1ec;
         }
         self.game.room_mut().wall_target =
             (destination & 0x1f) | if destination & 0x20 != 0 { 0x400 } else { 0 } | 0x1000;
@@ -2799,7 +2801,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             }
             ChestGame::OneGrandPrize { prizes } => {
                 choice = random & 7;
-                if choice >= 2 && choice == self.game.get_u8(at::SEQUENCE_COUNTER) {
+                if choice >= 2 && choice == self.game.sequence().counter.to_le_bytes()[0] {
                     choice = choice.wrapping_add(1) & 7;
                 }
                 if choice == 7 {
@@ -2812,7 +2814,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 prizes[usize::from(choice)]
             }
         };
-        self.game.set_u8(at::SEQUENCE_COUNTER, choice);
+        at::put_low(choice, &mut self.game.sequence_mut().counter);
         self.game.display_mut().pending_map_stripes = 1;
         self.game.sounds_mut().effect_b = 14;
         prize
@@ -7028,7 +7030,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().recoil = 0;
             self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().speed_z = -1;
-            self.game.set_u8(at::DUNG_LINE_PTRS_ROW0 + 0x8, 0xff);
+            self.game.sequence_mut().thrown_up = 0xff;
             self.game.hero_mut().swing_delay = 0;
             self.game.hero_mut().gait = 0;
             self.game.set_swim_mode_low(SwimAxis::Vertical, 0);
@@ -8827,15 +8829,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let y = y.wrapping_sub(self.game.camera().back_y.wrapping_add(1));
         let x = x.wrapping_sub(self.game.camera().back_x);
         if self.game.movables().fall_step < 3 {
-            let cel = at::CEL_BUF.numbered(crate::cel::FIRST_ENTRY, cel);
-            self.w8(cel, x as u8);
-            self.w8(cel + 1, y as u8);
-            self.w8(cel + 2, 12);
-            self.w8(cel + 3, 0x20);
-            self.w8(
-                at::BYTEWISE_EXTENDED_CEL.numbered(crate::cel::FIRST_EXTENDED, ext),
-                2,
-            );
+            let block = CelEnt {
+                x: x as u8,
+                y: y as u8,
+                charnum: 12,
+                flags: 0x20,
+            };
+            cel::change(&mut self.game, cel::index_of(cel), |entry| *entry = block);
+            let size = cel::current_size_index(&self.game);
+            cel::set_size(&mut self.game, size, 2);
         }
     }
 
@@ -9084,8 +9086,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .y
             .wrapping_add_signed(i16::from(DUNGEON_QUERY_IF_TILE_LIFTABLE_Y[direction]));
         *point = (x, y);
-        self.game.set_u16(at::SEQUENCE_COUNTER, y);
-        self.game.set_u16(at::SEQUENCE_TIMER, x);
+        self.game.sequence_mut().counter = y;
+        self.game.sequence_mut().timer = x;
         let position = usize::from(
             ((y & 0x1f8) << 3)
                 | ((x & 0x1f8) >> 3)
@@ -9393,9 +9395,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let theme = usize::from(self.game.look().more_tiles);
         let source = self.hooks.dungeon_custom_tile_attributes(theme);
         assert!(source.len() >= 0x80);
-        self.game
-            .bytes_at_mut(at::ATTRIBUTES_FOR_TILE + 0x140, 0x80)
-            .copy_from_slice(&source[..0x80]);
+        self.game.room_mut().tile_kinds.0[0x140..0x1c0].copy_from_slice(&source[..0x80]);
     }
 
     pub fn dungeon_inter_room_trans_not_dark_room(&mut self) {
@@ -10041,7 +10041,7 @@ mod tests {
         hooks.words[0x149c / 2..0x149c / 2 + 4].copy_from_slice(&[1, 2, 3, 4]);
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
         dungeon.game.room_mut().tags[0] = 0x27;
-        dungeon.game.set_u16(at::DUNG_LINE_PTRS_ROW0, 0x4000);
+        dungeon.game.sequence_mut().rows[0] = 0x4000;
         dungeon.load_type1_object_subtype3(0x19, 0, 0x20);
         assert_eq!(dungeon.game.room().chests_end, 2);
         assert_eq!(dungeon.game.room().big_locks_end, 2);
@@ -10063,7 +10063,7 @@ mod tests {
             *word = 0x300 + index as u16;
         }
         let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
-        dungeon.game.set_u16(at::DUNG_LINE_PTRS_ROW0, 0x4000);
+        dungeon.game.sequence_mut().rows[0] = 0x4000;
         dungeon.game.stairs_mut().ends[StairKind::UpStraightNorth as usize] = 4;
         for row in 0..4 {
             dungeon.set_bg2(0x40 + xy(0, row), 0x123);

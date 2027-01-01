@@ -7,10 +7,11 @@
 //! pictures is kept beside the original's bytes.
 
 use crate::cel::CEL_ENTRY_COUNT;
-use crate::fields::{self as at, Field};
+use crate::fields::Field;
 use crate::game::Game;
 use crate::game_state::GameState;
 use crate::screen::Margins;
+use z3_core::c_types::CelEnt;
 
 /// The largest picture the original's numbers are enough for.
 pub const ORIGINAL_MOST: Margins = Margins::new(96, 96, 16);
@@ -128,22 +129,24 @@ impl GameState {
     #[must_use]
     pub fn drawn_cels(&self) -> Vec<DrawnCel> {
         const MOST_RIGHT: i32 = 0x100 + ORIGINAL_MOST.right as i32;
-        let own = (
-            self.bytes_at(at::CEL_BUF, CEL_ENTRY_COUNT * 4),
-            self.bytes_at(at::BYTEWISE_EXTENDED_CEL, CEL_ENTRY_COUNT),
-        );
         let groups = self.other_groups().iter();
-        let groups = groups.map(|group| (group.cel_bytes(), group.places()));
-        let lists = std::iter::once((own, &self.cel_places)).chain(groups);
-        let entries = lists.flat_map(|((entries, more), places)| {
-            let entries = entries.as_chunks::<4>().0.iter().zip(more);
+        let groups = groups.map(|group| (group.pictures(), group.places()));
+        let lists = std::iter::once((&self.cels, &self.cel_places)).chain(groups);
+        let entries = lists.flat_map(|(pictures, places)| {
+            let entries = pictures.entries.0.iter().zip(&pictures.sizes.0);
             entries
                 .enumerate()
                 .map(move |(entry, cel)| (places, entry, cel))
         });
-        type Listed<'a> = (&'a Places, usize, (&'a [u8; 4], &'a u8));
+        type Listed<'a> = (&'a Places, usize, (&'a CelEnt, &'a u8));
         let cel = |(index, listed): (usize, Listed<'_>)| {
-            let (places, entry, (&[x, y, number, flags], &more)) = listed;
+            let (places, entry, (&cel, &more)) = listed;
+            let CelEnt {
+                x,
+                y,
+                charnum: number,
+                flags,
+            } = cel;
             let x = u16::from(x) | u16::from(more & 1) << 8;
             let place = places.spot(entry, (x, u16::from(y)));
             if place.is_none() && u16::from(y) == HIDDEN {

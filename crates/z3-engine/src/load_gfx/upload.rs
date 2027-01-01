@@ -1,8 +1,8 @@
 //! Hook-free graphics uploads with disjoint memory, canvas, and asset borrows.
 
 use super::*;
-use crate::fields::{self as at, Field};
 use crate::game_state::GameState;
+use crate::picture_store::PACK;
 
 /// Uploads never borrow the gameplay callback owner.
 pub struct GraphicsUpload<'a, A: GfxAssets> {
@@ -12,17 +12,6 @@ pub struct GraphicsUpload<'a, A: GfxAssets> {
 }
 
 impl<A: GfxAssets> GraphicsUpload<'_, A> {
-    fn decomp_spr_to_memory(&mut self, offset: Field, gfx: usize) -> usize {
-        decode_sprite(self.memory.bytes_from_mut(offset), self.assets, gfx)
-    }
-
-    fn decomp_bg_to_memory(&mut self, offset: Field, gfx: usize) -> usize {
-        decompress(
-            self.memory.bytes_from_mut(offset),
-            self.assets.background(gfx),
-        )
-    }
-
     pub fn erase_tile_maps(&mut self, high: u16, low: u16) {
         self.canvas[..0x2000].fill(low);
         self.canvas[0x6000..0x6800].fill(high);
@@ -46,17 +35,31 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         if high {
             // C's `Do3To4High` uses this memory range as an eight-word
             // temporary, so the final converted tile remains observable.
-            self.memory
-                .bytes_at_mut(at::DUNG_LINE_PTRS_ROW0, 16)
-                .copy_from_slice(&high_plane_scratch(source));
+            let scratch = high_plane_scratch(source);
+            self.memory.sequence_mut().overwrite(&scratch);
         }
     }
 
-    fn convert_buffer_to_canvas(&mut self, canvas_offset: usize, source: Field, high: bool) {
-        // These are separate memory owners, so neither conversion input nor
-        // output needs an intermediate buffer. Release the immutable memory
-        // source before committing the final low-memory scratch result.
-        let input = self.memory.bytes_at(source, 0x600);
+    /// Where a pack is unpacked to: with the packs in use if it is `kept`.
+    fn unpacked(&mut self, kept: Option<usize>) -> &mut [u8] {
+        let artwork = self.memory.picture_store_mut();
+        match kept {
+            Some(index) => &mut artwork.packs.0[index * PACK..],
+            None => &mut artwork.unpacked.0,
+        }
+    }
+
+    fn convert_unpacked_to_canvas(
+        &mut self,
+        canvas_offset: usize,
+        kept: Option<usize>,
+        high: bool,
+    ) {
+        let artwork = self.memory.picture_store();
+        let input = match kept {
+            Some(index) => &artwork.packs.0[index * PACK..][..PACK],
+            None => &artwork.unpacked.0[..PACK],
+        };
         convert_words(
             &mut self.canvas[canvas_offset..canvas_offset + 0x400],
             input,
@@ -65,17 +68,16 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         );
         if high {
             let scratch = high_plane_scratch(input);
-            self.memory
-                .bytes_at_mut(at::DUNG_LINE_PTRS_ROW0, 16)
-                .copy_from_slice(&scratch);
+            self.memory.sequence_mut().overwrite(&scratch);
         }
     }
 
-    pub fn load_sprite_graphics(&mut self, canvas_offset: usize, pack: usize, temp: Field) {
-        self.decomp_spr_to_memory(temp, pack);
-        self.convert_buffer_to_canvas(
+    pub fn load_sprite_graphics(&mut self, canvas_offset: usize, pack: usize, kept: Option<usize>) {
+        let assets = self.assets;
+        decode_sprite(self.unpacked(kept), assets, pack);
+        self.convert_unpacked_to_canvas(
             canvas_offset,
-            temp,
+            kept,
             matches!(pack, 0x52 | 0x53 | 0x5a | 0x5b | 0x5c | 0x5e | 0x5f),
         );
     }
@@ -85,15 +87,16 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
         canvas_offset: usize,
         pack: usize,
         slot: usize,
-        temp: Field,
+        kept: Option<usize>,
     ) {
-        self.decomp_bg_to_memory(temp, pack);
+        let assets = self.assets;
+        decompress(self.unpacked(kept), assets.background(pack));
         let high = if self.memory.look().main_tiles >= 0x20 {
             matches!(slot, 7 | 2 | 3 | 4)
         } else {
             slot >= 4
         };
-        self.convert_buffer_to_canvas(canvas_offset, temp, high);
+        self.convert_unpacked_to_canvas(canvas_offset, kept, high);
     }
 
     pub fn load_common_sprites(&mut self) {
@@ -105,8 +108,8 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
                 self.convert_to_canvas(canvas, assets.sprite(pack), false);
             }
         } else {
-            self.load_sprite_graphics(0x4800, 94, at::UNPACKED_PICTURES);
-            self.load_sprite_graphics(0x4c00, 95, at::UNPACKED_PICTURES);
+            self.load_sprite_graphics(0x4800, 94, None);
+            self.load_sprite_graphics(0x4c00, 95, None);
         }
     }
 
@@ -118,48 +121,24 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
                 self.memory.look_mut().character_packs[i] = selected;
             }
             let pack = usize::from(self.memory.look().character_packs[i]);
-            self.load_sprite_graphics(
-                0x5000 + i * 0x400,
-                pack,
-                at::BACKGROUND_PICTURES + 0x1800 + i * 0x600,
-            );
+            self.load_sprite_graphics(0x5000 + i * 0x400, pack, Some(4 + i));
         }
         let main = MAIN_TILESETS[usize::from(self.memory.look().main_tiles)];
         let aux = AUX_TILESETS[usize::from(self.memory.look().more_tiles)];
         for i in 0..4 {
             self.memory.look_mut().tile_packs[i] = if aux[i] != 0 { aux[i] } else { main[i + 3] };
         }
-        for (canvas, pack, slot, temp) in [
-            (0x2000, main[0], 7, at::UNPACKED_PICTURES),
-            (0x2400, main[1], 6, at::UNPACKED_PICTURES),
-            (0x2800, main[2], 5, at::UNPACKED_PICTURES),
-            (
-                0x2c00,
-                self.memory.look().tile_packs[0],
-                4,
-                at::BACKGROUND_PICTURES,
-            ),
-            (
-                0x3000,
-                self.memory.look().tile_packs[1],
-                3,
-                at::BACKGROUND_PICTURES + 0x600,
-            ),
-            (
-                0x3400,
-                self.memory.look().tile_packs[2],
-                2,
-                at::BACKGROUND_PICTURES + 0xc00,
-            ),
-            (
-                0x3800,
-                self.memory.look().tile_packs[3],
-                1,
-                at::BACKGROUND_PICTURES + 0x1200,
-            ),
-            (0x3c00, main[7], 0, at::UNPACKED_PICTURES),
+        for (canvas, pack, slot, kept) in [
+            (0x2000, main[0], 7, None),
+            (0x2400, main[1], 6, None),
+            (0x2800, main[2], 5, None),
+            (0x2c00, self.memory.look().tile_packs[0], 4, Some(0)),
+            (0x3000, self.memory.look().tile_packs[1], 3, Some(1)),
+            (0x3400, self.memory.look().tile_packs[2], 2, Some(2)),
+            (0x3800, self.memory.look().tile_packs[3], 1, Some(3)),
+            (0x3c00, main[7], 0, None),
         ] {
-            self.load_background_graphics(canvas, usize::from(pack), slot, temp);
+            self.load_background_graphics(canvas, usize::from(pack), slot, kept);
         }
     }
 
@@ -189,17 +168,15 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
     }
 
     pub fn load_file_select_graphics(&mut self) {
-        self.decomp_spr_to_memory(at::UNPACKED_PICTURES, 0x5e);
-        self.convert_buffer_to_canvas(0x5000, at::UNPACKED_PICTURES, true);
-
-        self.decomp_spr_to_memory(at::UNPACKED_PICTURES, 0x5f);
-        self.convert_buffer_to_canvas(0x5400, at::UNPACKED_PICTURES, true);
-
+        for (canvas, pack) in [(0x5000, 0x5e), (0x5400, 0x5f)] {
+            self.load_sprite_graphics(canvas, pack, None);
+        }
         self.transfer_font_to_canvas();
 
-        self.decomp_spr_to_memory(at::UNPACKED_PICTURES, 0x6b);
+        let assets = self.assets;
+        decode_sprite(self.unpacked(None), assets, 0x6b);
         for index in 0..0x300 {
-            self.canvas[0x7800 + index] = self.memory.get_u16(at::UNPACKED_PICTURES + index * 2);
+            self.canvas[0x7800 + index] = self.memory.picture_store().unpacked_word(index * 2);
         }
     }
 }
@@ -207,7 +184,7 @@ impl<A: GfxAssets> GraphicsUpload<'_, A> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::z3_mapping::{OriginalImage, OriginalPlace};
+    use crate::z3_mapping::OriginalImage;
 
     struct RawAssets(Vec<u8>);
     impl GfxAssets for RawAssets {
@@ -233,7 +210,7 @@ mod tests {
                 .collect(),
         );
         for (pack, high) in [(12, false), (0x52, true)] {
-            for source in [0x7800, 0x14000] {
+            for (source, kept) in [(0x7800, Some(4)), (0x14000, None)] {
                 let mut memory = GameState::filled(0xa5);
                 let mut expected_memory = memory.to_image();
                 expected_memory[source..source + 0x600].copy_from_slice(&assets.0);
@@ -250,9 +227,9 @@ mod tests {
                     canvas: &mut canvas,
                     assets: &assets,
                 }
-                .load_sprite_graphics(0x4400, pack, at::Field::original(source));
+                .load_sprite_graphics(0x4400, pack, kept);
                 let mut expected_planes = [0; 0x800];
-                convert_3_to_4(&mut expected_planes, &assets.0, 64, high, true);
+                convert_3_to_4(&mut expected_planes, &assets.0, 64, high);
                 let expected_words = expected_planes
                     .as_chunks::<2>()
                     .0

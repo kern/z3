@@ -37,6 +37,10 @@ pub struct Dialogue {
     pub choice_before: u8,
     /// Where each letter of a line ends.
     pub letter_ends: Row<u8, 200>,
+    /// Where each message begins, as the original counts.
+    pub places: Row<[u8; 3], 398>,
+    /// The same, written again by the last scenes.
+    pub last_places: Row<[u8; 3], 398>,
 }
 
 stored! { Dialogue, "dialogue";
@@ -62,4 +66,6 @@ stored! { Dialogue, "dialogue";
     DIALOGUE_NUMBER: digits, [u8; 2];
     CHOICE_IN_MULTISELECT_BOX_BAK: choice_before, u8;
     VWF_ARR: letter_ends, [u8; 200];
+    DIALOGUE_OFFSETS: places, [[u8; 3]; 398];
+    KTEXTDIALOGUEPOINTERS: last_places, [[u8; 3]; 398];
 }

@@ -106,6 +106,7 @@ impl<T: Bytes, const N: usize> Bytes for Row<T, N> {
 }
 
 /// Pairs each field of a struct with its place in saved states.
+#[macro_export]
 macro_rules! stored {
     ($owner:ident, $name:literal; $($place:ident $(+ $offset:literal)?: $($field:ident).+ $([$index:literal])?, $kind:ty;)*) => {
         impl $crate::fields::store::Stored for $owner {
@@ -301,38 +302,6 @@ impl Memory {
 
     pub fn bytes_mut(&mut self, field: Field, length: usize) -> &mut [u8] {
         &mut self.bytes[field.start()..][..length]
-    }
-
-    /// Everything from here on, for data whose length only its contents tell.
-    #[must_use]
-    pub fn bytes_from(&self, field: Field) -> &[u8] {
-        &self.bytes[field.start()..]
-    }
-
-    pub fn bytes_from_mut(&mut self, field: Field) -> &mut [u8] {
-        &mut self.bytes[field.start()..]
-    }
-
-    /// Runs `operation` on a destination and a source buffer. If they overlap
-    /// it is given a copy of the source.
-    pub fn with_buffers<T>(
-        &mut self,
-        source: Place,
-        destination: Place,
-        operation: impl FnOnce(&mut [u8], &[u8]) -> T,
-    ) -> T {
-        let range = |place: Place| place.field.start()..place.field.start() + place.length;
-        let (source, destination) = (range(source), range(destination));
-        if source.end <= destination.start {
-            let (before, after) = self.bytes.split_at_mut(destination.start);
-            operation(&mut after[..destination.len()], &before[source])
-        } else if destination.end <= source.start {
-            let (before, after) = self.bytes.split_at_mut(source.start);
-            operation(&mut before[destination], &after[..source.len()])
-        } else {
-            let copy = self.bytes[source].to_vec();
-            operation(&mut self.bytes[destination], &copy)
-        }
     }
 }
 

@@ -306,7 +306,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     pub fn credits_load_scene_overworld_load_map(&mut self) {
         self.external(EndingCall::OverworldLoadAndBuildScreen);
         self.credits_prep_and_load_sprites();
-        self.game.set_u16(at::SEQUENCE_COUNTER, 0);
+        self.game.sequence_mut().counter = 0;
         self.game.scene_mut().substep = 0;
     }
 
@@ -352,7 +352,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.look_mut().character_colors_6_indoors = 10;
         self.external(EndingCall::DungeonLoadPalettes);
         self.game.display_mut().layer_mode = 9;
-        self.game.set_u16(at::SEQUENCE_COUNTER, 0);
+        self.game.sequence_mut().counter = 0;
         self.game.display_mut().brightness = 0;
         at::count(&mut self.game.scene_mut().step);
         self.credits_prep_and_load_sprites();
@@ -564,7 +564,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.dialogue_mut().number = 0x173;
                 self.external(EndingCall::MainShowTextMessage);
                 self.external(EndingCall::RenderText);
-                self.game.set_u8(at::SEQUENCE_COUNTER, 0x80);
+                at::put_low(0x80, &mut self.game.sequence_mut().counter);
                 self.game.scene_mut().module = 25;
                 at::count(&mut self.game.scene_mut().substep);
             }
@@ -597,7 +597,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             12 => {
                 self.advance_polyhedral();
-                if self.dec8(at::SEQUENCE_COUNTER) == 0 {
+                if at::count_low_down(&mut self.game.sequence_mut().counter) == 0 {
                     self.external(EndingCall::PaletteAnimGetMasterSword2);
                     at::count(&mut self.game.scene_mut().step);
                 }
@@ -691,8 +691,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         for i in 0..17 {
             self.runtime.canvas_write_word(0x27f0 + i, 0);
         }
-        self.game.set_u16(at::SEQUENCE_COUNTER, 0x1ffe);
-        self.game.set_u16(at::SEQUENCE_TIMER, 0x1bfe);
+        self.game.sequence_mut().counter = 0x1ffe;
+        self.game.sequence_mut().timer = 0x1bfe;
     }
     pub fn intro_load_text_pointers_and_palettes(&mut self) {
         self.external(EndingCall::TextGenerateMessagePointers);
@@ -745,8 +745,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn intro_clear_startup_blocks(&mut self) {
-        let mut i = self.game.get_u16(at::SEQUENCE_COUNTER);
-        let stop = self.game.get_u16(at::SEQUENCE_TIMER);
+        let mut i = self.game.sequence().counter;
+        let stop = self.game.sequence().timer;
         loop {
             for j in 0..15 {
                 self.game.clear_startup_block(j, i);
@@ -756,8 +756,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 break;
             }
         }
-        self.game.set_u16(at::SEQUENCE_COUNTER, i);
-        self.game.set_u16(at::SEQUENCE_TIMER, i.wrapping_sub(0x400));
+        self.game.sequence_mut().counter = i;
+        self.game.sequence_mut().timer = i.wrapping_sub(0x400);
     }
     pub fn intro_initialize_memory_darken(&mut self) {
         self.external(EndingCall::EnableForceBlank);
@@ -774,8 +774,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         at::put_low(0, &mut self.game.area_mut().number);
         self.game.look_mut().room_colors = 0;
         self.game.look_mut().last_colors = 0;
-        self.game.set_u16(at::SEQUENCE_COUNTER, 0);
-        self.game.set_u16(at::SEQUENCE_TIMER, 0);
+        self.game.sequence_mut().counter = 0;
+        self.game.sequence_mut().timer = 0;
         self.game.look_mut().direction = 2;
         self.game.look_mut().countdown = 31;
         self.game.look_mut().target = 0;
@@ -1356,15 +1356,15 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn intro_setup_sword_and_intro_flash(&mut self) {
-        self.game.set_u8(at::SEQUENCE_TIMER + 1, 7);
+        at::put_high(7, &mut self.game.sequence_mut().timer);
         self.game.set_u8(at::INTRO_SWORD_20, 0);
         self.game.set_u8(at::INTRO_SWORD_21, 0);
-        self.game.set_u16(at::SEQUENCE_COUNTER, (-130i16) as u16);
+        self.game.sequence_mut().counter = (-130i16) as u16;
         self.intro_periodic_sword_and_intro_flash(0)
     }
     pub fn intro_periodic_sword_and_intro_flash(&mut self, features: u32) {
-        if self.game.get_u8(at::SEQUENCE_TIMER) != 0 {
-            self.dec8(at::SEQUENCE_TIMER);
+        if self.game.sequence().timer.to_le_bytes()[0] != 0 {
+            at::count_low_down(&mut self.game.sequence_mut().timer);
         }
         self.external(EndingCall::SetBackdropcolorBlack);
         let flashes = self.game.look().flashes;
@@ -1381,7 +1381,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             at::count_down(&mut self.game.look_mut().flashes);
         }
-        let yp = self.game.get_u16(at::SEQUENCE_COUNTER);
+        let yp = self.game.sequence().counter;
         const CH: [u8; 10] = [0, 2, 0x20, 0x22, 4, 6, 8, 0xa, 0xc, 0xe];
         const X: [u8; 10] = [0x40, 0x40, 0x30, 0x50, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40];
         const Y: [u16; 10] = [0x10, 0x20, 0x28, 0x28, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80];
@@ -1405,34 +1405,34 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 self.game.look_mut().flashes = 0x20;
                 self.game.sounds_mut().effect_a = 0x2c
             }
-            self.game.set_u16(at::SEQUENCE_COUNTER, yp.wrapping_add(16))
+            self.game.sequence_mut().counter = yp.wrapping_add(16)
         }
         match self.game.get_u8(at::INTRO_SWORD_20) >> 1 {
             0 => {
-                if self.game.look().flashes == 0 && self.game.get_u16(at::SEQUENCE_COUNTER) == 30 {
+                if self.game.look().flashes == 0 && self.game.sequence().counter == 30 {
                     self.add8(at::INTRO_SWORD_20, 2);
                 }
             }
             1 => {
                 const WAIT: [u8; 7] = [4, 4, 6, 6, 6, 4, 4];
                 const TILE: [u8; 7] = [0x28, 0x37, 0x27, 0x36, 0x27, 0x37, 0x28];
-                if self.game.get_u8(at::SEQUENCE_TIMER) == 0 {
-                    let k = self.game.get_u8(at::SEQUENCE_TIMER + 1).wrapping_sub(1);
-                    self.game.set_u8(at::SEQUENCE_TIMER + 1, k);
+                if self.game.sequence().timer.to_le_bytes()[0] == 0 {
+                    let k = self.game.sequence().timer.to_le_bytes()[1].wrapping_sub(1);
+                    at::put_high(k, &mut self.game.sequence_mut().timer);
                     if (k as i8) < 0 {
-                        self.game.set_u8(at::SEQUENCE_TIMER + 1, 0);
-                        self.game.set_u8(at::SEQUENCE_TIMER, 2);
+                        at::put_high(0, &mut self.game.sequence_mut().timer);
+                        at::put_low(2, &mut self.game.sequence_mut().timer);
                         self.add8(at::INTRO_SWORD_20, 2);
                         return;
                     }
-                    self.game.set_u8(at::SEQUENCE_TIMER, WAIT[k as usize])
+                    at::put_low(WAIT[k as usize], &mut self.game.sequence_mut().timer)
                 }
-                let k = self.game.get_u8(at::SEQUENCE_TIMER + 1) as usize;
+                let k = self.game.sequence().timer.to_le_bytes()[1] as usize;
                 cel::set_plain(self.game, 0x50, 0x44, 0x43, TILE[k], 0x25, 0)
             }
             2 => {
                 const TILE: [u8; 8] = [0x26, 0x20, 0x24, 0x34, 0x25, 0x20, 0x35, 0x20];
-                let k = self.game.get_u8(at::SEQUENCE_TIMER + 1) as usize;
+                let k = self.game.sequence().timer.to_le_bytes()[1] as usize;
                 if k >= 7 {
                     return;
                 }
@@ -1440,7 +1440,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     .game
                     .get_u8(at::INTRO_SWORD_21)
                     .min(0x4f)
-                    .wrapping_add(self.game.get_u16(at::SEQUENCE_COUNTER) as u8)
+                    .wrapping_add(self.game.sequence().counter as u8)
                     .wrapping_add(0x31);
                 cel::set_plain(self.game, 0x50, 0x42, y, TILE[k], 0x23, 0);
                 cel::set_plain(
@@ -1452,11 +1452,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     0x23,
                     0,
                 );
-                if self.game.get_u8(at::SEQUENCE_TIMER) == 0 {
+                if self.game.sequence().timer.to_le_bytes()[0] == 0 {
                     let p = self.game.get_u8(at::INTRO_SWORD_21).wrapping_add(4);
                     self.game.set_u8(at::INTRO_SWORD_21, p);
                     if matches!(p, 4 | 0x48 | 0x4c | 0x58) {
-                        self.add8(at::SEQUENCE_TIMER + 1, 2);
+                        self.game.sequence_mut().timer =
+                            self.game.sequence().timer.wrapping_add(0x200);
                     }
                 }
             }
@@ -1592,7 +1593,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         let i = (self.game.scene().step >> 1) as usize;
         self.game.hero_mut().step_x = 0;
         self.game.hero_mut().step_y = 0;
-        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
+        let r = self.game.sequence().counter;
         if r >= 0x40 && r & 1 == 0 {
             if self.game.camera().back_y != ENDING_TARGET_Y[i] {
                 self.game.hero_mut().step_y = ENDING_Y_VEL[i]
@@ -1611,7 +1612,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
         }
         let i = (self.game.scene().step >> 1) as usize;
-        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
+        let r = self.game.sequence().counter;
         if r >= 0x40 && r & 1 == 0 {
             if self.game.camera().back_y != ENDING_TARGET_Y[i] {
                 self.game.camera_mut().back_y = self
@@ -1637,25 +1638,25 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         ];
         self.credits_draw_scene_sprites();
         let k = (self.game.scene().step >> 1) as usize;
-        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
+        let r = self.game.sequence().counter;
         if r >= LIMIT[k] {
             if r & 1 == 0 && at::count_down(&mut self.game.display_mut().brightness) == 0 {
                 at::count(&mut self.game.scene_mut().step);
             } else {
-                self.game.set_u16(at::SEQUENCE_COUNTER, r.wrapping_add(1))
+                self.game.sequence_mut().counter = r.wrapping_add(1)
             }
         } else {
             if r & 1 == 0 && self.game.display().brightness != 15 {
                 at::count(&mut self.game.display_mut().brightness);
             }
-            self.game.set_u16(at::SEQUENCE_COUNTER, r.wrapping_add(1))
+            self.game.sequence_mut().counter = r.wrapping_add(1)
         }
         self.copy_scroll()
     }
     fn credits_draw_scene_sprites(&mut self) {
         let scene = (self.game.scene().step >> 1) as usize;
         let frame = self.game.scene().frame;
-        let r = self.game.get_u16(at::SEQUENCE_COUNTER);
+        let r = self.game.sequence().counter;
         match scene {
             0 => {
                 const F: [u8; 12] = [
@@ -2435,8 +2436,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.colors_mut().set(0, 0);
         self.game.display_mut().visible_layers = 0x16;
         self.game.display_mut().blend_layers = 0;
-        self.game.set_u16(at::SEQUENCE_COUNTER, 0x6800);
-        self.game.set_u16(at::SEQUENCE_TIMER, 0);
+        self.game.sequence_mut().counter = 0x6800;
+        self.game.sequence_mut().timer = 0;
         self.game.set_u16(at::INTRO_SWORD_20, 0);
         self.game.camera_mut().back_y = (-0x48i16) as u16;
         self.game.camera_mut().back_x = 0x90;
@@ -2476,13 +2477,13 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             self.game.camera_mut().bounds_y[3] = a1 >> 1;
             let y = self.game.camera().text_y;
             if y == 3288 {
-                self.game.set_u16(at::SEQUENCE_COUNTER, 0x80);
+                self.game.sequence_mut().counter = 0x80;
                 at::count(&mut self.game.scene_mut().step);
             } else {
                 let y = y.wrapping_add(1);
                 self.game.camera_mut().text_y = y;
                 if y & 7 == 0 {
-                    self.game.set_u16(at::SEQUENCE_TIMER, y >> 3);
+                    self.game.sequence_mut().timer = y >> 3;
                     self.credits_add_next_attribution();
                 }
             }
@@ -2503,8 +2504,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             return;
         }
         let mut d = usize::from(self.game.edits().length());
-        let r16 = self.game.get_u16(at::SEQUENCE_COUNTER);
-        let r18 = self.game.get_u16(at::SEQUENCE_TIMER) as usize;
+        let r16 = self.game.sequence().counter;
+        let r18 = self.game.sequence().timer as usize;
         self.game.edits_mut().set_word(d, r16.swap_bytes());
         self.game.edits_mut().set_word(d + 2, 0x3e40);
         self.game.edits_mut().set_word(d + 4, map[159]);
@@ -2555,7 +2556,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         if next & 0x3ff == 0 {
             next = (next & 0x6800) ^ 0x800
         }
-        self.game.set_u16(at::SEQUENCE_COUNTER, next);
+        self.game.sequence_mut().counter = next;
         self.game.edits_mut().set_length(d as u16);
         self.game.edits_mut().queue_mut()[d] = 0xff;
         self.game.display_mut().pending_map_stripes = 1;
@@ -2615,27 +2616,27 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.credits_animate_the_triangles()
     }
     pub fn credits_stop_credits_scroll(&mut self) {
-        if self.dec8(at::SEQUENCE_COUNTER) == 0 {
+        if at::count_low_down(&mut self.game.sequence_mut().counter) == 0 {
             self.game.look_mut().direction = 0;
             self.game.look_mut().countdown = 0;
             self.game.set_u16(at::MOSAIC_TARGET_LEVEL, 0x1f);
             at::count(&mut self.game.scene_mut().step);
-            self.game.set_u16(at::SEQUENCE_COUNTER, 0xc0);
-            self.game.set_u16(at::SEQUENCE_TIMER, 0)
+            self.game.sequence_mut().counter = 0xc0;
+            self.game.sequence_mut().timer = 0
         }
         self.credits_animate_the_triangles()
     }
     pub fn credits_fade_and_disperse_triangles(&mut self) {
-        self.dec8(at::SEQUENCE_COUNTER);
-        if self.game.get_u8(at::SEQUENCE_TIMER) == 0 {
+        at::count_low_down(&mut self.game.sequence_mut().counter);
+        if self.game.sequence().timer.to_le_bytes()[0] == 0 {
             self.external(EndingCall::ApplyPaletteFilterBounce);
             if self.game.look().countdown.to_le_bytes()[0] != 0 {
                 self.credits_animate_the_triangles();
                 return;
             }
-            self.inc8(at::SEQUENCE_TIMER);
+            at::count_low(&mut self.game.sequence_mut().timer);
         }
-        if self.game.get_u8(at::SEQUENCE_COUNTER) != 0 {
+        if self.game.sequence().counter.to_le_bytes()[0] != 0 {
             self.credits_animate_the_triangles();
             return;
         }
@@ -3185,9 +3186,12 @@ mod tests {
             is_shown: 0xaa,
             resume_point: 0x1f31,
             time: 0xaa,
+            // The last picture stays.
+            picture: game.solid().picture,
             ..Solid::default()
         };
         assert_eq!(*game.solid(), expected);
+        assert!(expected.picture.iter().all(|dots| *dots == 0xaaaa));
     }
     #[test]
     fn fade_uses_wrapping_countdown() {

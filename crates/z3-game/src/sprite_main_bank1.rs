@@ -8,6 +8,7 @@ use crate::fields as at;
 use crate::game::Game;
 use crate::sprite_main_bank0::SPRITE_SIMPLIFIED_TILE_ATTRIBUTE;
 use crate::story_state::StoryAccess;
+use z3_core::c_types::CelEnt;
 use z3_engine::sprite::Sprite;
 use z3_kit::natives::Mind;
 use z3_kit::natives::gifts::{Player, Secret, Tune};
@@ -2514,8 +2515,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
                 SIZE[i],
             );
             if ch == 0 {
-                self.game
-                    .set_u8(at::CEL_BUF + (cel_base + piece) * 4 + 1, 240);
+                crate::cel::change(self.game, cel_base + piece, |piece| piece.y = 240);
             }
         }
         self.runtime.draw_shadow(self.game, k);
@@ -2768,16 +2768,15 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             (-117, -112, 0x57, 1, 2),
         ];
         for (i, &(x, y, character, flags, _)) in O.iter().enumerate() {
-            let address = at::CEL_BUF + (76 + i) * 4;
-            self.game.set_u8(address, x as u8);
-            self.game.set_u8(address + 1, y as u8);
-            self.game.set_u8(address + 2, character);
-            self.game.set_u8(address + 3, flags);
+            self.game.cels_mut().entries.0[76 + i] = CelEnt {
+                x: x as u8,
+                y: y as u8,
+                charnum: character,
+                flags,
+            };
         }
         // C writes nine bytewise-extended entries, but only eight base entries.
-        self.game
-            .bytes_at_mut(at::BYTEWISE_EXTENDED_CEL + 76, 9)
-            .fill(2);
+        self.game.cels_mut().sizes.0[76..85].fill(2);
     }
 
     pub fn bat_crash_spawn_debris(&mut self, k: usize) {
@@ -5148,9 +5147,9 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         let cel_ptr = self.game.drawing().cursor;
         let cel_ext_ptr = self.game.drawing().size_cursor;
         self.sprite_draw_pikit_tongue_at(k, x, y, flags);
-        let cel_address = at::CEL_BUF + crate::cel::index_of(cel_ptr) * 4;
-        self.game.cast_mut().counter = self.game.get_u8(cel_address);
-        self.game.cast_mut().temporary = self.game.get_u8(cel_address + 1);
+        let piece = crate::cel::read(self.game, crate::cel::index_of(cel_ptr));
+        self.game.cast_mut().counter = piece.x;
+        self.game.cast_mut().temporary = piece.y;
         self.game.drawing_mut().cursor = cel_ptr.wrapping_add(24);
         self.game.drawing_mut().size_cursor = cel_ext_ptr.wrapping_add(6);
         let g = usize::from(self.game.sprite(k).graphics()) * 2;

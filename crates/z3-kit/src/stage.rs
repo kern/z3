@@ -9,7 +9,6 @@ use z3_engine::buttons::Buttons;
 use z3_engine::cel::CelCursor;
 use z3_engine::content::{ContentPack, POINTER, POINTER_MESSAGES};
 use z3_engine::cues::Cue;
-use z3_engine::fields as at;
 use z3_engine::frame_support::main_show_text_message;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
@@ -460,7 +459,7 @@ fn show_posed_hero(state: &mut GameState, hero: &Hero) {
     // The first piece is in front.
     for index in (first..first + HERO_PIECES).rev() {
         let piece = CelCursor::from_index(index).read(&game);
-        let beyond = game.get_u8(at::BYTEWISE_EXTENDED_CEL + index);
+        let beyond = z3_engine::cel::size(&game, index);
         if piece.y >= 0xf0 {
             continue;
         }

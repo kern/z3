@@ -1,6 +1,5 @@
 //! Visual effects that belong to particular characters of the original adventure.
 
-use crate::fields as at;
 use crate::sprite::*;
 
 pub trait GarnishScenes {
@@ -154,7 +153,7 @@ impl<H: SpriteHooks> GarnishScenes for Sprite<'_, '_, H> {
         // The C routine writes the cel x byte before testing whether y is visible.
         // Preserve that partial write when the debris exits the bottom of the screen.
         let cel_index = self.current_cel_index();
-        self.game.set_u8(at::CEL_BUF + cel_index * 4, screen_x);
+        crate::cel::change(&mut self.game, cel_index, |piece| piece.x = screen_x);
         let screen_y = self
             .game
             .garnish_y_low(slot)

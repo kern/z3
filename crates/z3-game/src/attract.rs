@@ -928,8 +928,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     pub fn control_map_zoom(&mut self) {
         let z = u32::from(self.game.maps().zoom_timer);
         for (i, &v) in MAP_MODE_ZOOMS1.iter().enumerate() {
-            self.game
-                .set_u16(at::RASTER_LINES + i * 2, ((u32::from(v) * z) >> 8) as u16);
+            self.game.display_mut().lines[i] = ((u32::from(v) * z) >> 8) as u16;
         }
     }
     pub fn build_backgrounds(&mut self) {
@@ -1207,6 +1206,7 @@ const LEGEND_3: [u8; 266] = [
 mod tests {
     use super::*;
     use z3_console::console_screen::ConsoleScreen;
+    use z3_core::c_types::CelEnt;
     use z3_mapping::{OriginalImage, OriginalPlace};
     use z3_snes::{dma::Dma, ppu::Ppu};
 
@@ -1248,8 +1248,8 @@ mod tests {
         with_attract(|a| {
             a.game.maps_mut().zoom_timer = 255;
             a.control_map_zoom();
-            assert_eq!(a.game.get_u16(at::RASTER_LINES), 373);
-            assert_eq!(a.game.get_u16(at::RASTER_LINES + 478), 256);
+            assert_eq!(a.game.display().lines[0], 373);
+            assert_eq!(a.game.display().lines[239], 256);
         });
     }
     #[test]
@@ -1258,9 +1258,15 @@ mod tests {
             a.game.set_u8(at::ATTRACT_X_BASE, 10);
             a.game.set_u8(at::ATTRACT_Y_BASE, 20);
             a.draw_sprite_set2(&[oi(1, 2, 3, 4, 0), oi(5, 6, 7, 8, 2)]);
+            let piece = |x, y, charnum, flags| CelEnt {
+                x,
+                y,
+                charnum,
+                flags,
+            };
             assert_eq!(
-                a.game.bytes_at(at::CEL_BUF + 0x100, 8),
-                &[15, 26, 7, 8, 11, 22, 3, 4]
+                a.game.cels().entries.0[64..66],
+                [piece(15, 26, 7, 8), piece(11, 22, 3, 4)]
             );
             assert_eq!(a.game.get_u8(at::ATTRACT_CEL_IDX), 2);
         });

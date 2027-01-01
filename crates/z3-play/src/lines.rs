@@ -1,6 +1,5 @@
 //! Changes of the picture from line to line, as [`LineEffect`]s ask for them.
 
-use z3_engine::fields as at;
 use z3_engine::game::Game;
 use z3_engine::screen::{LineEffect, MAP_MODE_ZOOMS1, MAP_MODE_ZOOMS2};
 
@@ -74,7 +73,7 @@ impl Lines {
 impl Change {
     fn apply(self, game: &Game<'_>, line: usize, state: &mut LineState) {
         const HIDDEN: (u8, u8) = (0xff, 0);
-        let given = |line: usize| game.get_u16(at::RASTER_LINES + line * 2);
+        let given = |line: usize| game.display().lines[line];
         let scale = |scale| {
             let line = line.min(MAP_LINES - 1);
             let value = match scale {

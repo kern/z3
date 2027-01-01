@@ -41,6 +41,8 @@ pub struct Camera {
     pub since_strip: [u16; 4],
     /// How far the camera moved this turn: down, then across.
     pub last_step: [u8; 2],
+    /// How far the text is moved across in the lower half of a split picture.
+    pub text_x_below: u16,
 }
 
 impl Camera {
@@ -76,6 +78,7 @@ stored! { Camera, "camera";
     CAMERA_X_COORD_SCROLL_HI: follow_x_high, u16;
     OVERWORLD_UNK1: since_strip, [u16; 4];
     CAMERA_STEP: last_step, [u8; 2];
+    SCENE_MARK_A: text_x_below, u16;
 }
 
 impl Camera {

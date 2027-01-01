@@ -5,9 +5,9 @@
 //! the code needs no change. With one group nothing is ever swapped.
 
 use crate::fields::store::Stored;
-use crate::fields::{self as at, CHARACTER_COPIES, FAR_ORIGINS, Place};
+use crate::fields::{CHARACTER_COPIES, FAR_ORIGINS, Place};
 
-use crate::cel::CEL_ENTRY_COUNT;
+use crate::cels::Cels;
 use crate::delays::{Delay, LargeDelays};
 use crate::game::Game;
 use crate::game_state::GameState;
@@ -28,10 +28,6 @@ const TABLES: [Place; 4] = [
     CHARACTER_COPIES[2],
     FAR_ORIGINS,
 ];
-const CELS: Place = Place::new(at::CEL_BUF, EXTENDED + CEL_ENTRY_COUNT);
-/// Where the second part of each cel starts.
-const EXTENDED: usize = at::BYTEWISE_EXTENDED_CEL.offset_from(at::CEL_BUF);
-const HIDDEN: u8 = 0xf0;
 
 const fn health(slot: usize) -> Amount {
     Amount::CharacterHealth(slot as u8)
@@ -47,13 +43,21 @@ fn character_bytes() -> usize {
 }
 
 /// Every place of the characters and every slot of it.
-fn all_places(characters: &Characters) -> impl Iterator<Item = (usize, usize)> + use<> {
+fn all_places(characters: &dyn Stored) -> impl Iterator<Item = (usize, usize)> + use<> {
     let places = characters.places().iter().enumerate();
     places.flat_map(|(place, table)| (0..table.length).map(move |slot| (place, slot)))
 }
 
+fn picture_bytes() -> usize {
+    Cels::default()
+        .places()
+        .iter()
+        .map(|place| place.length)
+        .sum()
+}
+
 fn all_bytes() -> usize {
-    character_bytes() + table_bytes() + CELS.length
+    character_bytes() + table_bytes() + picture_bytes()
 }
 
 /// Where pictures were drawn next before another group took its turn.
@@ -69,7 +73,7 @@ pub(crate) struct PictureCursor {
 pub struct CharacterGroup {
     characters: Characters,
     tables: Vec<u8>,
-    pictures: Vec<u8>,
+    pictures: Cels,
     health: LargeAmounts,
     delays: LargeDelays,
     places: Places,
@@ -85,19 +89,13 @@ impl CharacterGroup {
         let mut group = Self {
             characters: Characters::default(),
             tables: vec![0; table_bytes()],
-            pictures: vec![0; CELS.length],
+            pictures: Cels::default(),
             health: LargeAmounts::new(),
             delays: LargeDelays::new(),
             places: Places::default(),
         };
-        group.hide_pictures();
+        group.pictures.hide_all();
         group
-    }
-
-    fn hide_pictures(&mut self) {
-        for picture in 0..CEL_ENTRY_COUNT {
-            self.pictures[picture * 4 + 1] = HIDDEN;
-        }
     }
 
     #[must_use]
@@ -110,10 +108,8 @@ impl CharacterGroup {
         self.character(slot).state
     }
 
-    /// This group's pictures, four bytes each, and the size bytes.
-    pub(crate) fn cel_bytes(&self) -> (&[u8], &[u8]) {
-        let (pictures, sizes) = self.pictures.split_at(EXTENDED);
-        (&pictures[..CEL_ENTRY_COUNT * 4], sizes)
+    pub(crate) const fn pictures(&self) -> &Cels {
+        &self.pictures
     }
 
     pub(crate) const fn places(&self) -> &Places {
@@ -123,16 +119,7 @@ impl CharacterGroup {
     /// This group's pictures in the graphics chip's format.
     #[must_use]
     pub fn picture_words(&self) -> [u16; 0x110] {
-        let mut words = [0; 0x110];
-        let (pairs, _) = self.pictures[..CEL_ENTRY_COUNT * 4].as_chunks::<2>();
-        for (word, &pair) in words.iter_mut().zip(pairs) {
-            *word = u16::from_le_bytes(pair);
-        }
-        let extended = &self.pictures[EXTENDED..];
-        for (picture, bits) in extended.iter().enumerate() {
-            words[0x100 + picture / 8] |= u16::from(bits & 3) << (picture % 8 * 2);
-        }
-        words
+        self.pictures.current_words()
     }
 }
 
@@ -156,7 +143,7 @@ impl GameState {
             CharacterGroup {
                 characters: Characters::default(),
                 tables: Vec::new(),
-                pictures: Vec::new(),
+                pictures: Cels::default(),
                 health: LargeAmounts::new(),
                 delays: LargeDelays::new(),
                 places: Places::default(),
@@ -214,7 +201,7 @@ impl GameState {
 
     pub fn hide_group_pictures(&mut self) {
         for group in &mut self.groups {
-            group.hide_pictures();
+            group.pictures.hide_all();
             group.places.clear();
         }
     }
@@ -232,8 +219,10 @@ impl GameState {
             .flat_map(|group| {
                 let characters = all_places(&group.characters)
                     .map(|(place, slot)| group.characters.byte(place, slot));
-                let rest = group.tables.iter().chain(&group.pictures);
-                characters.chain(rest.copied()).collect::<Vec<_>>()
+                let pictures = all_places(&group.pictures)
+                    .map(|(place, offset)| group.pictures.byte(place, offset));
+                let tables = group.tables.iter().copied();
+                characters.chain(tables).chain(pictures).collect::<Vec<_>>()
             })
             .collect()
     }
@@ -253,7 +242,9 @@ impl GameState {
             }
             let (tables, pictures) = rest.split_at(table_bytes());
             group.tables.copy_from_slice(tables);
-            group.pictures.copy_from_slice(pictures);
+            for ((place, offset), &byte) in all_places(&group.pictures).zip(pictures) {
+                group.pictures.set_byte(place, offset, byte);
+            }
         }
     }
 }
@@ -308,10 +299,8 @@ impl Game<'_> {
     /// Gives an entered group its own picture list to draw on.
     pub(crate) fn exchange_pictures(&mut self, group: EnteredGroup) {
         let memory = self.bytes_mut();
-        let mut pictures = core::mem::take(&mut memory.groups[group.number - 1].pictures);
-        memory.buffer_mut(CELS).swap_with_slice(&mut pictures);
         let stored = &mut memory.groups[group.number - 1];
-        stored.pictures = pictures;
+        core::mem::swap(&mut memory.cels, &mut stored.pictures);
         core::mem::swap(&mut memory.cel_places, &mut stored.places);
     }
 
@@ -337,6 +326,7 @@ impl Game<'_> {
 mod tests {
     use super::*;
     use crate::z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
+    use z3_core::c_types::CelEnt;
 
     const DEFEATED: core::ops::Range<usize> = 0x1df80..0x1e200;
     const INDOORS: usize = 0x1b;
@@ -601,8 +591,13 @@ mod tests {
                 .step_by(2)
                 .all(|word| *word == 0xf000)
         );
-        group.pictures[4..8].copy_from_slice(&[1, 2, 3, 4]);
-        group.pictures[EXTENDED_START - CEL_START + 9] = 2;
+        group.pictures.entries.0[1] = CelEnt {
+            x: 1,
+            y: 2,
+            charnum: 3,
+            flags: 4,
+        };
+        group.pictures.sizes.0[9] = 2;
         let words = group.picture_words();
         assert_eq!(words[2..4], [0x0201, 0x0403]);
         assert_eq!(words[0x101], 2 << 2);

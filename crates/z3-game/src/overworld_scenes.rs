@@ -36,8 +36,8 @@ pub fn animate_entrance_palace_of_darkness(game: &mut Game<'_>, assets: &impl Ov
     if state > 4 {
         return;
     }
-    let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
-    game.set_u8(at::SEQUENCE_COUNTER, counter);
+    let counter = game.sequence().counter.to_le_bytes()[0].wrapping_add(1);
+    at::put_low(counter, &mut game.sequence_mut().counter);
     let target = if state == 0 { 0x40 } else { 0x20 };
     if counter != target {
         return;
@@ -73,13 +73,13 @@ pub fn animate_entrance_skull_woods(game: &mut Game<'_>, assets: &impl Overworld
     if state > 4 {
         return;
     }
-    let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
-    game.set_u8(at::SEQUENCE_COUNTER, counter);
+    let counter = game.sequence().counter.to_le_bytes()[0].wrapping_add(1);
+    at::put_low(counter, &mut game.sequence_mut().counter);
     let target = if state == 0 { 4 } else { 12 };
     if counter != target {
         return;
     }
-    game.set_u8(at::SEQUENCE_COUNTER, 0);
+    at::put_low(0, &mut game.sequence_mut().counter);
     game.scene_mut().substep = state.wrapping_add(1);
     let updates: &[(u16, u16)] = match state {
         0 => {
@@ -145,8 +145,8 @@ pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl Overworld
     if state > 5 {
         return;
     }
-    let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
-    game.set_u8(at::SEQUENCE_COUNTER, counter);
+    let counter = game.sequence().counter.to_le_bytes()[0].wrapping_add(1);
+    at::put_low(counter, &mut game.sequence_mut().counter);
     if state == 0 {
         if counter < 32 {
             return;
@@ -154,7 +154,7 @@ pub fn animate_entrance_misery_mire(game: &mut Game<'_>, assets: &impl Overworld
         let bit = counter.wrapping_sub(32);
         if bit == 207 {
             game.scene_mut().substep = 1;
-            game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut game.sequence_mut().counter);
         }
         let enabled = MISERY_MIRE_ENTRANCE_BITS[usize::from(bit >> 3)] & (0x80 >> (bit & 7)) != 0;
         game.display_mut().blend_layers = u8::from(enabled);
@@ -245,12 +245,12 @@ pub fn animate_entrance_turtle_rock(
                     break;
                 }
             }
-            game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut game.sequence_mut().counter);
             game.scene_mut().substep = 6;
         }
         6 => {
             if game.scene().frame & 1 == 0 {
-                let counter = game.get_u8(at::SEQUENCE_COUNTER);
+                let counter = game.sequence().counter.to_le_bytes()[0];
                 if counter & 7 == 0 {
                     restore_additive_palette(game, 0xb0, 0xc0);
                     restore_subtractive_palette(game, 0xd0, 0xe0);
@@ -259,20 +259,20 @@ pub fn animate_entrance_turtle_rock(
                     game.sounds_mut().effect_b = 2;
                 }
                 let counter = counter.wrapping_sub(1);
-                game.set_u8(at::SEQUENCE_COUNTER, counter);
+                at::put_low(counter, &mut game.sequence_mut().counter);
                 if counter == 0 {
-                    game.set_u8(at::SEQUENCE_COUNTER, 0x30);
+                    at::put_low(0x30, &mut game.sequence_mut().counter);
                     game.scene_mut().substep = 7;
                 }
             }
         }
         7 => {
-            let counter = game.get_u8(at::SEQUENCE_COUNTER);
+            let counter = game.sequence().counter.to_le_bytes()[0];
             if game.scene().frame & 1 == 0 && counter & 7 == 0 {
                 game.sounds_mut().effect_b = 2;
             }
             let counter = counter.wrapping_sub(1);
-            game.set_u8(at::SEQUENCE_COUNTER, counter);
+            at::put_low(counter, &mut game.sequence_mut().counter);
             if counter == 0 {
                 entrance_draw_many_turtle_rock(game, assets);
                 game.display_mut().blend_layers = 0;
@@ -315,10 +315,10 @@ pub fn animate_entrance_ganons_tower(
             entrance_flash(game);
             if game.display().blend_layers == 0 {
                 game.display_mut().blend_layers = 1;
-                let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
-                game.set_u8(at::SEQUENCE_COUNTER, counter);
+                let counter = game.sequence().counter.to_le_bytes()[0].wrapping_add(1);
+                at::put_low(counter, &mut game.sequence_mut().counter);
                 if counter == 3 {
-                    game.set_u8(at::SEQUENCE_COUNTER, 0);
+                    at::put_low(0, &mut game.sequence_mut().counter);
                     game.sounds_mut().ambient = 7;
                 } else {
                     game.scene_mut().substep = 0;
@@ -327,8 +327,8 @@ pub fn animate_entrance_ganons_tower(
         }
         3..=11 => {
             let threshold = [48u8, 48, 52, 32, 32, 32, 32, 32, 32][usize::from(state - 3)];
-            let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
-            game.set_u8(at::SEQUENCE_COUNTER, counter);
+            let counter = game.sequence().counter.to_le_bytes()[0].wrapping_add(1);
+            at::put_low(counter, &mut game.sequence_mut().counter);
             if counter != threshold {
                 return;
             }
@@ -390,13 +390,13 @@ pub fn animate_entrance_ganons_tower(
             game.display_mut().pending_map_stripes = 1;
         }
         12 => {
-            let counter = game.get_u8(at::SEQUENCE_COUNTER).wrapping_add(1);
-            game.set_u8(at::SEQUENCE_COUNTER, counter);
+            let counter = game.sequence().counter.to_le_bytes()[0].wrapping_add(1);
+            at::put_low(counter, &mut game.sequence_mut().counter);
             if counter != 72 {
                 return;
             }
             entrance_play_jingle(game);
-            game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut game.sequence_mut().counter);
             game.sounds_mut().song = 13;
             game.sounds_mut().ambient = 9;
         }
@@ -555,7 +555,7 @@ pub fn entrance_play_jingle(game: &mut Game<'_>) {
 
 pub fn entrance_advance_and_boom(game: &mut Game<'_>) {
     game.scene_mut().substep = game.scene().substep.wrapping_add(1);
-    game.set_u8(at::SEQUENCE_COUNTER, 0);
+    at::put_low(0, &mut game.sequence_mut().counter);
     game.sounds_mut().effect_a = 12;
     game.sounds_mut().effect_b = 7;
 }
@@ -844,7 +844,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         let data = assets();
         game.scene_mut().substep = 12;
-        game.set_u8(at::SEQUENCE_COUNTER, 71);
+        at::put_low(71, &mut game.sequence_mut().counter);
         game.area_mut().special_entrance = 5;
         game.display_mut().hold_updates = 5;
         game.hero_mut().is_held = 5;
@@ -852,7 +852,7 @@ mod tests {
         game.camera_mut().shake_x = 0x1234;
         animate_entrance_ganons_tower(&mut game, &data, |_| panic!());
         assert_eq!(game.scene().substep, 0);
-        assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
+        assert_eq!(game.sequence().counter.to_le_bytes()[0], 0);
         assert_eq!(game.area().special_entrance, 0);
         assert_eq!(game.display().hold_updates, 0);
         assert_eq!(game.camera().shake_x, 0);
@@ -927,10 +927,10 @@ mod tests {
         data.map16.resize(0x4000, 0);
         let mut bytes = crate::new_memory();
         let mut game = Game::new(&mut bytes);
-        game.set_u8(at::SEQUENCE_COUNTER, 0x3f);
+        at::put_low(0x3f, &mut game.sequence_mut().counter);
         animate_entrance_palace_of_darkness(&mut game, &data);
         assert_eq!(game.scene().substep, 1);
-        assert_eq!(game.get_u8(at::SEQUENCE_COUNTER), 0);
+        assert_eq!(game.sequence().counter.to_le_bytes()[0], 0);
         assert_eq!(game.history().screens[0x5e], 0x20);
         assert_eq!(game.tiles().words[0xf3], 0xe31);
         assert_eq!(game.tiles().words[0x175], 0xe27);

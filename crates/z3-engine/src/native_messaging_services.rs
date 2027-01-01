@@ -179,7 +179,7 @@ pub fn death_step<Q: QuestScenes>(
             game.display_mut().visible_layers = 20;
             game.display_mut().blend_layers = 0;
             game.display_mut().blend_mode = 32;
-            game.set_u8(at::SEQUENCE_COUNTER, 64);
+            at::put_low(64, &mut game.sequence_mut().counter);
             at::put_low(0, &mut game.look_mut().countdown);
             at::put_low(0, &mut game.look_mut().direction);
             death_prep_faint(services, game);
@@ -198,7 +198,7 @@ pub fn death_step<Q: QuestScenes>(
             for i in 0..4 {
                 if game.pack().bottles[i] == 6 {
                     game.pack_mut().bottles[i] = 2;
-                    game.set_u8(at::SEQUENCE_COUNTER, 12);
+                    at::put_low(12, &mut game.sequence_mut().counter);
                     game.look_mut().half_slot = 15;
                     services.with_load_gfx(game, |gfx| gfx.graphics_load_chr_half_slot());
                     game.look_mut().half_slot = 0;
@@ -213,7 +213,7 @@ pub fn death_step<Q: QuestScenes>(
             game.scene_mut().step = game.scene().step.wrapping_add(1);
         }
         6 => {
-            game.set_u8(at::SEQUENCE_COUNTER, 12);
+            at::put_low(12, &mut game.sequence_mut().counter);
             game.look_mut().half_slot = 15;
             services.with_load_gfx(game, |gfx| gfx.graphics_load_chr_half_slot());
             game.look_mut().half_slot = 0;

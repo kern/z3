@@ -62,7 +62,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             self.game.hero_mut().holds_sword_up = 1;
             self.game.hero_mut().tool_buttons = 0;
             self.game.hero_mut().sword_step = 0;
-            self.game.set_u16(at::SEQUENCE_COUNTER, 0x364);
+            self.game.sequence_mut().counter = 0x364;
         }
     }
 
@@ -187,14 +187,14 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
 
     fn module07_1a_room_draw_open_triforce_door_bounce(&mut self) {
         self.game.hero_mut().is_held = 1;
-        if self.game.get_u16(at::SEQUENCE_COUNTER) != 0 {
-            let low = self.game.get_u8(at::SEQUENCE_COUNTER).wrapping_sub(1);
-            self.game.set_u8(at::SEQUENCE_COUNTER, low);
+        if self.game.sequence().counter != 0 {
+            let low = self.game.sequence().counter.to_le_bytes()[0].wrapping_sub(1);
+            at::put_low(low, &mut self.game.sequence_mut().counter);
             if low != 0 {
                 return;
             }
-            let high = self.game.get_u8(at::SEQUENCE_COUNTER + 0x1).wrapping_sub(1);
-            self.game.set_u8(at::SEQUENCE_COUNTER + 0x1, high);
+            let high = self.game.sequence().counter.to_le_bytes()[1].wrapping_sub(1);
+            at::put_high(high, &mut self.game.sequence_mut().counter);
             if high != 0 {
                 return;
             }

@@ -1,7 +1,7 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
+use z3_mapping::{OriginalAccess, OriginalImage};
 
 use z3_game::{game::Game, overworld};
 
@@ -288,14 +288,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ram.write_u16(0x84, 0x410);
     ram.write_u16(0x86, 31);
     ram.write_u16(0x88, 0x12);
-    overworld::copy_map16_to_buffer(
-        &mut ram,
-        &map_assets,
-        &map_source,
-        0x1000,
-        0,
-        z3_game::fields::Field::original(0x14000),
-    );
+    overworld::copy_map16_to_buffer(&mut ram, &map_assets, &map_source, 0x1000, 0, 0);
     actual.extend_from_slice(&hash(&ram.read_bytes(0x500, 0x40)).to_le_bytes());
     actual.extend_from_slice(&hash(&ram.read_bytes(0x12000, 0x100)).to_le_bytes());
     actual.extend_from_slice(&hash(&ram.read_bytes(0x14000, 4)).to_le_bytes());

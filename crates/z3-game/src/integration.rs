@@ -1,6 +1,5 @@
 //! The original adventure's title, file selection, demo and ending modules.
 
-use crate::fields as at;
 use crate::palette_scenes::{BackdropScenes, PaletteScenes};
 use crate::scenes::OriginalScenes;
 use crate::screen::{Layer, LayerMap, LineEffect, Screen};
@@ -303,9 +302,8 @@ impl<S: StoryServices> EndingRuntime for EndingAdapter<'_, '_, '_, S> {
                     if index == 359 {
                         pointer = 0x0e_df40;
                     }
-                    let destination = at::KTEXTDIALOGUEPOINTERS + index * 3;
-                    game.set_u16(destination, pointer as u16);
-                    game.set_u8(destination + 2, (pointer >> 16) as u8);
+                    let [low, high, bank, _] = u32::to_le_bytes(pointer);
+                    game.dialogue_mut().last_places[index] = [low, high, bank];
                     if let Some(message) = self.messaging_assets.messages.get(index) {
                         pointer = pointer.wrapping_add(message.len() as u32 + 1);
                     } else {
@@ -587,6 +585,7 @@ pub fn run_attract_module<R: AttractRuntime>(
 mod tests {
     use super::*;
     use crate::dungeon::DungeonHooks;
+    use crate::fields as at;
     use crate::messaging::MessagingRuntime;
     use crate::misc::MiscHooks;
     use z3_console::console_screen::ConsoleScreen;
@@ -1223,7 +1222,7 @@ mod tests {
         assert_eq!(game.scene().step, 1);
         assert_eq!(game.scene().substep, 1);
         assert!(
-            game.bytes_at(at::WIDE_PICTURES, 0x400)
+            game.picture_store().prepared[0x1000..0x1400]
                 .iter()
                 .any(|&byte| byte != 0)
         );

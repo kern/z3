@@ -302,7 +302,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         entry.charnum = charnum;
         entry.flags = flags;
         cel::write(self.game, index, entry);
-        self.game.set_u8(at::BYTEWISE_EXTENDED_CEL + index, big);
+        cel::set_size(self.game, index, big);
         self.game.note_exact_cel(index, x, y);
     }
 

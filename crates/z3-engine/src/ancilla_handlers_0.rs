@@ -3599,7 +3599,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             entry.flags =
                 (CHAR_FLAGS[frame * 2 + 1] & !0x30) | (self.game.drawing().priority >> 8) as u8;
             cel::write(self.game, index, entry);
-            self.game.set_u8(at::BYTEWISE_EXTENDED_CEL + index, 0);
+            cel::set_size(self.game, index, 0);
             index = self.allocate_cel_from_custom_region(index + 1);
             frame += 1;
         }
@@ -4394,8 +4394,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_cel(index, x, y, TRAIL_CHAR[usize::from(trail)], 4 | priority, 0);
         }
         if self.item_to_link(k) == 7 {
-            self.game
-                .set_u8(at::BYTEWISE_EXTENDED_CEL + original + 3, 1);
+            cel::set_size(self.game, original + 3, 1);
         }
     }
 
@@ -6692,7 +6691,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.game.area_mut().special_entrance = entrance;
             self.game.scene_mut().substep = 0;
-            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().counter);
         }
         if self.game.hero().action != 25 {
             self.game.hero_mut().action = 0;
@@ -7385,7 +7384,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         {
             self.game.area_mut().special_entrance = entrance;
             self.game.scene_mut().substep = 0;
-            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+            at::put_low(0, &mut self.game.sequence_mut().counter);
         }
         self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
             self.game.buttons().held & 0x80
@@ -8148,7 +8147,7 @@ pub(crate) fn somarian_block_check_empty<R: AncillaRuntime>(
     first: usize,
 ) -> bool {
     let any_visible = (0..4).any(|i| cel::read(ctx.game, first + i).y != 0xf0);
-    !any_visible || (0..4).all(|i| ctx.game.get_u8(at::BYTEWISE_EXTENDED_CEL + first + i) & 1 != 0)
+    !any_visible || (0..4).all(|i| cel::size(ctx.game, first + i) & 1 != 0)
 }
 
 pub(super) fn dispatch<R: AncillaRuntime>(
@@ -8354,7 +8353,7 @@ mod tests {
         cel::set_plain(ctx.game, 0, 0, 10, 0, 0, 0);
         assert!(!somarian_block_check_empty(&ctx, 0));
         for i in 0..4 {
-            ctx.game.set_u8(at::BYTEWISE_EXTENDED_CEL + i, 1);
+            cel::set_size(ctx.game, i, 1);
         }
         assert!(somarian_block_check_empty(&ctx, 0));
     }
@@ -8629,7 +8628,7 @@ mod tests {
             ctx.game.set_u8(at::QUAKE_ARR2, 0);
             ctx.game.set_u16(at::QUAKE_VAR1, 0);
             ctx.game.set_u16(at::QUAKE_VAR2, 0x100);
-            ctx.game.set_u8(at::CEL_BUF + 0xc, 0x47);
+            cel::change(ctx.game, 3, |piece| piece.x = 0x47);
             let mut expected = ctx.game.memory().to_image();
             ctx.draw_quake_initial_bolts(0);
             expected[0x80c..0x810].copy_from_slice(&[0x47, 0xf0, 0x40, 0x3c]);
@@ -8669,9 +8668,7 @@ mod tests {
             ctx.set_x_velocity(2, 0x44);
             ctx.game.set_u8(at::QUAKE_ARR2 + 0x3, 40);
             ctx.game.set_u8(at::ETHER_VAR1, 10);
-            ctx.game
-                .bytes_at_mut(at::ENEMY_DAMAGE_DATA + 0x42c, 8)
-                .fill(0xa5);
+            ctx.game.cast_mut().damage_classes.fill([0xa5; 16]);
             for i in 0..8 {
                 ctx.game.set_u8(at::QUAKE_ARR1 + i, 0x3f - i as u8);
             }
@@ -8681,10 +8678,7 @@ mod tests {
                 &[0, 63, 62, 61, 60, 59, 58, 57]
             );
             assert_eq!(ctx.x_velocity(2), 0x44);
-            assert_eq!(
-                ctx.game.bytes_at(at::ENEMY_DAMAGE_DATA + 0x42c, 8),
-                &[0xa5; 8]
-            );
+            assert_eq!(ctx.game.cast().damage_classes.0, [[0xa5; 16]; 256]);
         });
     }
 

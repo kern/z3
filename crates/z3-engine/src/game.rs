@@ -5,6 +5,7 @@ use crate::area::Area;
 use crate::buttons::Buttons;
 use crate::camera::Camera;
 use crate::cast::Cast;
+use crate::cels::Cels;
 use crate::colors::Colors;
 use crate::companion::Companion;
 use crate::dialogue::Dialogue;
@@ -25,10 +26,12 @@ use crate::motion::Motion;
 use crate::movables::Movables;
 use crate::outdoors::Outdoors;
 use crate::pack::Pack;
+use crate::picture_store::PictureStore;
 use crate::residents::Residents;
 use crate::returns::Returns;
 use crate::room::Room;
 use crate::scene::Scene;
+use crate::sequence::Sequence;
 use crate::settings::Settings;
 use crate::solid::Solid;
 use crate::sounds::Sounds;
@@ -351,6 +354,24 @@ impl<'a> Game<'a> {
     }
 
     #[must_use]
+    pub fn picture_store(&self) -> &PictureStore {
+        self.bytes.picture_store()
+    }
+
+    pub fn picture_store_mut(&mut self) -> &mut PictureStore {
+        self.bytes.picture_store_mut()
+    }
+
+    #[must_use]
+    pub fn cels(&self) -> &Cels {
+        self.bytes.cels()
+    }
+
+    pub fn cels_mut(&mut self) -> &mut Cels {
+        self.bytes.cels_mut()
+    }
+
+    #[must_use]
     pub fn residents(&self) -> &Residents {
         self.bytes.residents()
     }
@@ -375,6 +396,15 @@ impl<'a> Game<'a> {
 
     pub fn status_mut(&mut self) -> &mut Status {
         self.bytes.status_mut()
+    }
+
+    #[must_use]
+    pub fn sequence(&self) -> &Sequence {
+        self.bytes.sequence()
+    }
+
+    pub fn sequence_mut(&mut self) -> &mut Sequence {
+        self.bytes.sequence_mut()
     }
 
     #[must_use]

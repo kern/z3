@@ -2,7 +2,6 @@
 //! colors and view go to the [`Screen`], and its songs and effects are played.
 
 use crate::assets::RuntimeAssets;
-use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::screen::{Screen, View};
 use crate::sound::SoundPort;
@@ -12,11 +11,6 @@ use crate::transfers::{
     TransferLayout,
 };
 use core::fmt;
-
-/// Decompressed pictures. Animation picks what to show by a stored position here.
-const GRAPHICS: Field = at::ANIMATED_PICTURES;
-/// The number that stored cursors have for its first byte.
-const FIRST_PICTURE: u16 = 0x8000;
 
 const MAP_TARGETS: [u8; 35] = [
     0, 0, 4, 8, 12, 8, 12, 0, 4, 0, 8, 4, 12, 4, 12, 0, 8, 16, 20, 24, 28, 24, 28, 16, 20, 16, 24,
@@ -115,11 +109,6 @@ fn write_low(screen: &mut dyn Screen, word_addr: usize, src: &[u8]) -> Result<()
         bytes: src,
     }
     .apply(screen.pictures_mut())
-}
-
-fn read_words<const N: usize>(game: &Game<'_>, address: Field) -> [u16; N] {
-    let (pairs, _) = game.bytes_at(address, N * 2).as_chunks::<2>();
-    core::array::from_fn(|index| u16::from_le_bytes(pairs[index]))
 }
 
 const MISC_BUG_FIXES: u32 = 4096;
@@ -234,21 +223,19 @@ pub fn do_updates(
             (0x4300, motion.companion[1], 0x40),
             (0x4320, motion.companion_below[1], 0x40),
         ] {
-            let source = GRAPHICS.numbered(FIRST_PICTURE, source);
-            write_bytes(screen, dst, game.bytes_at(source, len))?;
+            write_bytes(screen, dst, &game.moving_picture(source, len))?;
         }
-        for (dst, offset) in [(0x4240, 0x3d40), (0x4340, 0x3d80)] {
-            write_bytes(screen, dst, game.bytes_at(GRAPHICS + offset, 0x40))?;
+        for (dst, source) in [(0x4240, 0xbd40), (0x4340, 0xbd80)] {
+            write_bytes(screen, dst, &game.moving_picture(source, 0x40))?;
         }
         if game.motion().bird_picture.to_le_bytes()[0] != 0 {
             for (dst, source) in [(0x40e0, motion.bird[0]), (0x41e0, motion.bird[1])] {
-                let source = GRAPHICS.numbered(FIRST_PICTURE, source);
-                write_bytes(screen, dst, game.bytes_at(source, 0x40))?;
+                write_bytes(screen, dst, &game.moving_picture(source, 0x40))?;
             }
         }
-        let source = GRAPHICS.numbered(FIRST_PICTURE, game.motion().tiles);
+        let source = game.motion().tiles;
         let dst = usize::from(game.motion().tiles_target);
-        write_bytes(screen, dst, game.bytes_at(source, 0x400))?;
+        write_bytes(screen, dst, &game.moving_picture(source, 0x400))?;
     }
     if game.display().hud_changed != 0 {
         let dst = usize::from(game.status().target);
@@ -261,7 +248,7 @@ pub fn do_updates(
     game.display_mut().colors_changed = 0;
     let groups = game.memory().other_groups().iter();
     let others = groups.map(|group| group.picture_words()).collect();
-    let first = read_words(game, at::CEL_BUF);
+    let first = game.cels().shown_words();
     screen.set_cels(&first, others);
     if game.memory().reach().is_some() {
         screen.place_cels(game.memory().cel_spots(&first));
@@ -293,11 +280,11 @@ pub fn do_updates(
     }
     let tile_dst = game.display().pending_map_target;
     if tile_dst != 0 {
-        let source = at::TILE_STAGING + usize::from(game.display().map_source);
+        let source = usize::from(game.display().map_source);
         write_bytes(
             screen,
             usize::from(tile_dst) * 256,
-            game.bytes_at(source, 0x200),
+            &game.picture_store().prepared.0[source..source + 0x200],
         )?;
         game.display_mut().pending_map_target = 0;
     }
@@ -330,7 +317,7 @@ pub fn dispatch_update(
         0 | 6 => Ok(()),
         1 => upload_tilemap(game, screen),
         2 => {
-            copy_buffer(game, screen, 0x7c00, at::TILE_STAGING, 0x7e0)?;
+            copy_buffer(game, screen, 0x7c00, 0..0x7e0)?;
             game.display_mut().hold_updates = 0;
             Ok(())
         }
@@ -338,22 +325,25 @@ pub fn dispatch_update(
         4 => arbitrary(game, screen, 0, 0, 0x80),
         5 => {
             let dst = usize::from(game.display().picture_target);
-            copy_column(game, screen, dst, at::MOVING_WALL_ARR1, 0x40)?;
-            copy_column(game, screen, dst + 0x800, at::MOVING_WALL_ARR1 + 0x40, 0x40)
+            let (near, far) = game.room().behind_wall.0.split_at(32);
+            let bytes = |tiles: &[u16]| -> Vec<u8> {
+                tiles.iter().flat_map(|tile| tile.to_le_bytes()).collect()
+            };
+            write_vertical(screen, dst, &bytes(near))?;
+            write_vertical(screen, dst + 0x800, &bytes(far))
         }
         7 => light_map(screen, assets.light_overworld_tilemap),
         8 => {
-            copy_buffer(game, screen, 0, at::TILE_STAGING, 0x800)?;
-            copy_buffer(game, screen, 0x800, at::BLASTWALL_VAR12 + 0x7c0, 0x800)
+            copy_buffer(game, screen, 0, 0..0x800)?;
+            copy_buffer(game, screen, 0x800, 0x800..0x1000)
         }
-        9 => copy_and_enable(game, screen, 0x2c00, at::TILE_STAGING, 0x1000),
-        10 => copy_and_enable(game, screen, 0x3400, at::WIDE_PICTURES, 0x1000),
+        9 => copy_and_enable(game, screen, 0x2c00, 0..0x1000),
+        10 => copy_and_enable(game, screen, 0x3400, 0x1000..0x2000),
         11 => copy_buffer(
             game,
             screen,
             usize::from(game.display().picture_target.to_le_bytes()[0]) * 256,
-            at::WIDE_PICTURES,
-            0x400,
+            0x1000..0x1400,
         ),
         12 => arbitrary(game, screen, Tiles::FRONT, 0x40, 0x80),
         13 => arbitrary(game, screen, 0, 0, 0x40),
@@ -361,19 +351,18 @@ pub fn dispatch_update(
             game,
             screen,
             0x2000 + usize::from(index - 14) * 0x800,
-            at::TILE_STAGING,
-            0x1000,
+            0..0x1000,
         ),
-        18 => copy_and_enable(game, screen, 0x4400, at::TILE_STAGING, 0x800),
-        19 => copy_and_enable(game, screen, 0x5000, at::TILE_STAGING, 0x1000),
-        20 => copy_and_enable(game, screen, 0x5800, at::TILE_STAGING, 0x1000),
+        18 => copy_and_enable(game, screen, 0x4400, 0..0x800),
+        19 => copy_and_enable(game, screen, 0x5000, 0..0x1000),
+        20 => copy_and_enable(game, screen, 0x5800, 0..0x1000),
         21 => dark_map(game, screen),
         22 => {
             copy_tiles(game, screen, 0x7800, 0..0x400)?;
             copy_tiles(game, screen, 0x7d00, 0xa00..0xd00)
         }
-        23 => copy_buffer(game, screen, 0x3d00, at::TILE_STAGING, 0x100),
-        24 => copy_buffer(game, screen, 0x3ed0, at::TILE_STAGING, 0x40),
+        23 => copy_buffer(game, screen, 0x3d00, 0..0x100),
+        24 => copy_buffer(game, screen, 0x3ed0, 0..0x40),
         other => Err(PublishError::InvalidJob(other)),
     }
 }
@@ -382,10 +371,9 @@ fn copy_buffer(
     game: &Game<'_>,
     screen: &mut dyn Screen,
     dst: usize,
-    src: Field,
-    len: usize,
+    prepared: core::ops::Range<usize>,
 ) -> Result<(), PublishError> {
-    write_bytes(screen, dst, game.bytes_at(src, len))
+    write_bytes(screen, dst, &game.picture_store().prepared.0[prepared])
 }
 fn copy_tiles(
     game: &Game<'_>,
@@ -397,23 +385,13 @@ fn copy_tiles(
     let bytes: Vec<u8> = tiles.flat_map(|tile| tile.to_le_bytes()).collect();
     write_bytes(screen, dst, &bytes)
 }
-fn copy_column(
-    game: &Game<'_>,
-    screen: &mut dyn Screen,
-    dst: usize,
-    src: Field,
-    len: usize,
-) -> Result<(), PublishError> {
-    write_vertical(screen, dst, game.bytes_at(src, len))
-}
 fn copy_and_enable(
     game: &mut Game<'_>,
     screen: &mut dyn Screen,
     dst: usize,
-    src: Field,
-    len: usize,
+    prepared: core::ops::Range<usize>,
 ) -> Result<(), PublishError> {
-    copy_buffer(game, screen, dst, src, len)?;
+    copy_buffer(game, screen, dst, prepared)?;
     game.display_mut().hold_updates = 0;
     Ok(())
 }
@@ -451,7 +429,7 @@ fn arbitrary(
     end: usize,
 ) -> Result<(), PublishError> {
     loop {
-        let dst = usize::from(game.get_u16(at::UNPACKED_PICTURES + i));
+        let dst = usize::from(game.picture_store().unpacked_word(i));
         // Some transitions leave a place beyond the end of the picture store.
         // What lies there is never shown.
         let data = &game.tiles().kinds[src..src + 0x80];
@@ -507,7 +485,9 @@ pub fn apply_stripes(screen: &mut dyn Screen, data: &[u8]) -> Result<(), Publish
 
 pub fn publish_solids(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), PublishError> {
     if game.solid().has_changed != 0 {
-        copy_buffer(game, screen, 0x5800, at::POLYHEDRAL_BUFFER, 0x800)?;
+        let words = game.solid().picture.iter();
+        let bytes: Vec<u8> = words.flat_map(|word| word.to_le_bytes()).collect();
+        write_bytes(screen, 0x5800, &bytes)?;
         game.solid_mut().has_changed = 0;
     }
     Ok(())

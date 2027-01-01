@@ -1,7 +1,7 @@
 //! The game in which the hero digs for prizes against the clock.
 
-use crate::fields as at;
 use crate::player::{Player, PlayerRuntime};
+use crate::story_state::StoryAccess;
 
 pub trait DiggingGame {
     fn digging_game_guy_attempt_prize_spawn(&mut self);
@@ -12,10 +12,7 @@ impl<R: PlayerRuntime> DiggingGame for Player<'_, '_, R> {
         const X_VEL: [i8; 2] = [-16, 16];
         const X_OFF: [i8; 2] = [0, 19];
         const ITEMS: [u8; 4] = [0xdb, 0xda, 0xd9, 0xdf];
-        self.game.set_u8(
-            at::SCENE_TABLE + 0xff,
-            self.game.get_u8(at::SCENE_TABLE + 0xff).wrapping_add(1),
-        );
+        crate::fields::count(&mut self.game.story_mut().holes_dug);
         if self.game.hero().y >= 0xb18 {
             return;
         }
@@ -23,13 +20,13 @@ impl<R: PlayerRuntime> DiggingGame for Player<'_, '_, R> {
         let item = if roll < 4 {
             ITEMS[usize::from(roll)]
         } else if roll == 4 {
-            if self.game.get_u8(at::SCENE_TABLE + 0xff) < 25
-                || self.game.get_u8(at::SCENE_TABLE + 0xfe) != 0
+            if self.game.story().holes_dug < 25
+                || self.game.story().dug_up_prize != 0
                 || self.runtime.random_number(self.game) & 3 != 0
             {
                 return;
             }
-            self.game.set_u8(at::SCENE_TABLE + 0xfe, 0xeb);
+            self.game.story_mut().dug_up_prize = 0xeb;
             0xeb
         } else {
             return;

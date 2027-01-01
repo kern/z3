@@ -7,7 +7,6 @@
 
 use crate::ancilla_scenes::AncillaScenes;
 use crate::dungeon_scenes::DungeonScenes;
-use crate::fields as at;
 use crate::palette_scenes::PaletteScenes;
 use crate::pond_scenes::PondScenes;
 use crate::{
@@ -872,8 +871,8 @@ impl crate::sprite_main_bank1::SpriteMainBank1Runtime for NativeGameServices<'_>
     fn hide_cel_piece_if_small(&mut self, game: &mut Game<'_>, piece: usize) {
         let base = crate::cel::current_index(game);
         let entry = base + piece;
-        if game.get_u8(at::BYTEWISE_EXTENDED_CEL + entry) & 2 == 0 {
-            game.set_u8(at::CEL_BUF + entry * 4 + 1, 0xf0);
+        if crate::cel::size(game, entry) & 2 == 0 {
+            crate::cel::change(game, entry, |piece| piece.y = 0xf0);
         }
     }
 
@@ -1478,7 +1477,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         crate::tagalong::sprite_become_follower(game, self, k);
     }
     fn set_enemy_damage(&mut self, game: &mut Game<'_>, index: usize, value: u8) {
-        game.set_u8(at::ENEMY_DAMAGE_DATA + index, value);
+        game.cast_mut().set_damage_class(index, value);
     }
     fn update_common_tile(&mut self, game: &mut Game<'_>, x: u16, y: u16, tile: u8) {
         with_dungeon(self, game, |dungeon| {
@@ -1555,9 +1554,7 @@ impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for NativeGameServices<'
         .pipe_validate_entry()
     }
     fn agahnim_warp_shadow_filter(&mut self, game: &mut Game<'_>, index: usize) {
-        with_gfx(self, game, |gfx| {
-            gfx.agahnim_warp_shadow_filter(index, at::SCENE_PALETTE_SETTING)
-        });
+        with_gfx(self, game, |gfx| gfx.agahnim_warp_shadow_filter(index));
     }
     fn agahnim_apply_motion_blur(&mut self, game: &mut Game<'_>, k: usize) -> Option<usize> {
         let slot = crate::sprite_main_bank2a::SpriteMainBank2a {
@@ -2537,6 +2534,7 @@ impl SpriteMainBank0Runtime for NativeGameServices<'_> {
 
 #[cfg(test)]
 mod tests {
+    use crate::fields as at;
     use z3_mapping::OriginalPlace;
 
     use std::collections::BTreeSet;

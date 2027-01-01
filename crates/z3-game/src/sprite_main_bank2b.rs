@@ -844,20 +844,19 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             (0, 24, 0x00a8, 2),
         ];
         let turbulent = self.game.sprite(k).ai_state() == 5;
-        let cel = crate::cel::current_entry(self.game);
+        let first = cel::current_index(self.game);
         self.runtime.draw_multiple(self.game, k, &D);
         // Out of sight nothing is drawn, but what is there changes all the same.
         for piece in 0..4 {
-            let picture = cel + piece * 4 + 2;
-            let changed = self.game.get_u8(picture).wrapping_add(add);
-            self.game.set_u8(picture, changed);
+            cel::change(self.game, first + piece, |piece| {
+                piece.charnum = piece.charnum.wrapping_add(add);
+            });
         }
         if turbulent {
-            self.game.set_u8(cel + 4 * 4 + 1, 0xf0);
+            cel::change(self.game, first + 4, |piece| piece.y = 0xf0);
         }
         if self.game.sprite(k).subtype2() & 8 != 0 {
-            self.game
-                .set_u8(cel + 4 * 4 + 3, self.game.get_u8(cel + 4 * 4 + 3) | 0x40);
+            cel::change(self.game, first + 4, |piece| piece.flags |= 0x40);
         }
         if !turbulent {
             self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(4);
@@ -1562,7 +1561,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
                         .set_sprite_signed_field(k, SpriteField::VelocityY, 0);
                     self.game.area_mut().special_entrance = 1;
                     self.game.scene_mut().substep = 0;
-                    self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+                    at::put_low(0, &mut self.game.sequence_mut().counter);
                     self.game.set_sprite_scratch_d(k, 0);
                     self.game.hero_mut().is_held = 0;
                 }
@@ -3088,7 +3087,7 @@ impl<R: SpriteMainBank2bRuntime> SpriteMainBank2b<'_, '_, R> {
             let ly = self.game.hero().y;
             for index in first..first + 4 {
                 let piece = cel::read(self.game, index);
-                if self.game.get_u8(at::BYTEWISE_EXTENDED_CEL + index) & 1 == 0
+                if cel::size(self.game, index) & 1 == 0
                     && (u16::from(piece.x)
                         .wrapping_add(self.game.camera().back_x)
                         .wrapping_sub(lx)

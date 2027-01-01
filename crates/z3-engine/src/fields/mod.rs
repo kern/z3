@@ -103,32 +103,6 @@ impl GameState {
         self.buffer_mut(Place::new(place, length))
     }
 
-    /// A buffer whose length only its contents tell.
-    #[must_use]
-    pub fn bytes_from(&self, place: Field) -> &[u8] {
-        self.unowned().bytes_from(place)
-    }
-
-    pub fn bytes_from_mut(&mut self, place: Field) -> &mut [u8] {
-        self.unowned_mut().bytes_from_mut(place)
-    }
-
-    /// Runs `operation` on a destination and a source buffer. If they overlap
-    /// it is given a copy of the source.
-    pub(crate) fn with_buffers<T>(
-        &mut self,
-        (source, source_length): (Field, usize),
-        (destination, destination_length): (Field, usize),
-        operation: impl FnOnce(&mut [u8], &[u8]) -> T,
-    ) -> T {
-        let source = Place::new(source, source_length);
-        let destination = Place::new(destination, destination_length);
-        self.check_buffer(source);
-        self.check_buffer(destination);
-        self.unowned_mut()
-            .with_buffers(source, destination, operation)
-    }
-
     /// The part a saved game keeps, including state the engine owns.
     pub fn save_block(&self) -> [u8; SAVE_BLOCK_SIZE] {
         let mut block = [0; SAVE_BLOCK_SIZE];
@@ -179,6 +153,25 @@ pub const fn count(number: &mut u8) -> u8 {
 /// Changes the low half of a number, as some of the original's rules do.
 pub const fn put_low(low: u8, number: &mut u16) {
     *number = *number & 0xff00 | low as u16;
+}
+
+/// Changes the high half of a number.
+pub const fn put_high(high: u8, number: &mut u16) {
+    *number = *number & 0xff | (high as u16) << 8;
+}
+
+/// Counts the low half of a number up, and gives the new one.
+pub const fn count_low(number: &mut u16) -> u8 {
+    let [low, high] = number.to_le_bytes();
+    *number = u16::from_le_bytes([low.wrapping_add(1), high]);
+    low.wrapping_add(1)
+}
+
+/// Counts the low half of a number down, and gives the new one.
+pub const fn count_low_down(number: &mut u16) -> u8 {
+    let [low, high] = number.to_le_bytes();
+    *number = u16::from_le_bytes([low.wrapping_sub(1), high]);
+    low.wrapping_sub(1)
 }
 
 /// Counts a number down, over from 0 to 255, and gives the new one.

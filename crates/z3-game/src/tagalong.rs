@@ -547,7 +547,7 @@ fn set_cel_follower(
             flags,
         },
     );
-    r.set_u8(at::BYTEWISE_EXTENDED_CEL + index, big);
+    cel::set_size(r, index, big);
 }
 
 pub fn blind_spawn_from_maiden<H: TagalongHooks>(r: &mut Game<'_>, hooks: &mut H, x: u16, y: u16) {

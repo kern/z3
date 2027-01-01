@@ -1687,6 +1687,11 @@ pub fn decompress_bank02(destination: &mut [u8], source: &[u8]) -> usize {
     }
 }
 
+/// Where the map blocks that were decoded last are among what is unpacked, and
+/// which group of eight they are of.
+const DECODED: usize = 0x400;
+const DECODED_GROUP: usize = 0x440;
+
 /// Decodes one map32 cell into its four map16 quadrants in memory.
 ///
 /// `destination` is the number of the upper left one.
@@ -1698,38 +1703,29 @@ pub fn parse_map32_definition(
     input: u16,
 ) {
     let aligned = input & !7;
-    if aligned != game.get_u16(at::MAP16_DECODE_LAST) {
-        game.set_u16(at::MAP16_DECODE_LAST, aligned);
-        game.set_u16(at::MAP16_DECODE_TMP, aligned >> 1);
+    if aligned != game.picture_store().unpacked_word(DECODED_GROUP) {
+        game.picture_store_mut()
+            .set_unpacked_word(DECODED_GROUP, aligned);
+        game.picture_store_mut()
+            .set_unpacked_word(DECODED_GROUP + 2, aligned >> 1);
         let asset_offset = usize::from((aligned >> 1) + (aligned >> 2));
-        for (decode, table) in [
-            at::MAP16_DECODE_0,
-            at::MAP16_DECODE_1,
-            at::MAP16_DECODE_2,
-            at::MAP16_DECODE_3,
-        ]
-        .into_iter()
-        .zip(map32_to_map16)
-        {
+        for (quarter, table) in map32_to_map16.into_iter().enumerate() {
             let packed = &table[asset_offset..asset_offset + 6];
-            game.set_u8(decode, packed[0]);
-            game.set_u8(decode + 2, packed[1]);
-            game.set_u8(decode + 4, packed[2]);
-            game.set_u8(decode + 6, packed[3]);
-            game.set_u8(decode + 1, packed[4] >> 4);
-            game.set_u8(decode + 3, packed[4] & 0x0f);
-            game.set_u8(decode + 5, packed[5] >> 4);
-            game.set_u8(decode + 7, packed[5] & 0x0f);
+            let blocks = [
+                [packed[0], packed[4] >> 4],
+                [packed[1], packed[4] & 0x0f],
+                [packed[2], packed[5] >> 4],
+                [packed[3], packed[5] & 0x0f],
+            ];
+            let decoded = &mut game.picture_store_mut().unpacked[DECODED + quarter * 16..][..8];
+            decoded.copy_from_slice(blocks.as_flattened());
         }
     }
     let index = usize::from(input & 7);
-    for (decode, offset) in [
-        (at::MAP16_DECODE_0, 0),
-        (at::MAP16_DECODE_2, 64),
-        (at::MAP16_DECODE_1, 1),
-        (at::MAP16_DECODE_3, 65),
-    ] {
-        let block = game.get_u16(decode + index);
+    for (quarter, offset) in [(0, 0), (2, 64), (1, 1), (3, 65)] {
+        let block = game
+            .picture_store()
+            .unpacked_word(DECODED + quarter * 16 + index);
         game.tiles_mut().words[destination + offset] = block;
     }
 }
@@ -2383,7 +2379,7 @@ pub fn copy_map16_to_buffer(
     source: &[u16],
     r20: u16,
     mut r14: usize,
-    mut header_address: Field,
+    mut header_address: usize,
 ) {
     let mut source_offset = usize::from((game.strip().source.wrapping_sub(0x410) & 0x1fff) / 2);
     let mut destination_offset = usize::from(game.strip().target);
@@ -2406,7 +2402,8 @@ pub fn copy_map16_to_buffer(
     tilemap_address = tilemap_address.wrapping_add(offset * 64);
     let mut row_buffer = at::DUNG_REPLACEMENT_TILE_STATE;
     for _ in 0..2 {
-        game.set_u16(header_address, tilemap_address | r20);
+        game.picture_store_mut()
+            .set_unpacked_word(header_address, tilemap_address | r20);
         header_address += 2;
         for _ in 0..16 {
             let map16 = usize::from(game.get_u16(row_buffer));
@@ -2426,7 +2423,7 @@ pub fn copy_map16_to_buffer(
 pub fn map16_to_map8(game: &mut Game<'_>, assets: &impl OverworldAssets, source: &[u16], r20: u16) {
     game.strip_mut().source = game.strip().source.wrapping_add(0x1000);
     let mut r14 = 0usize;
-    let mut header_address = at::MAP16_STRIPE_HEADERS;
+    let mut header_address = 0;
     for _ in 0..32 {
         copy_map16_to_buffer(game, assets, source, r20, r14, header_address);
         r14 += 0x100;
@@ -2444,25 +2441,23 @@ pub fn decompress_and_draw_one_quadrant(
 ) {
     let mut decoded = [0u8; 4096];
     let length = decompress_bank02(&mut decoded, assets.overworld_hibytes(screen));
-    for (index, &value) in decoded[..length].iter().enumerate() {
-        game.set_u8(at::MAP16_DECODE_0 + index, value);
-    }
+    game.picture_store_mut().unpacked[DECODED..][..length].copy_from_slice(&decoded[..length]);
     for (index, &value) in decoded[..256].iter().enumerate() {
-        game.set_u8(at::UNPACKED_PICTURES + 0x1 + index * 2, value);
+        game.picture_store_mut().unpacked[index * 2 + 1] = value;
     }
     let length = decompress_bank02(&mut decoded, assets.overworld_lobytes(screen));
-    for (index, &value) in decoded[..length].iter().enumerate() {
-        game.set_u8(at::MAP16_DECODE_0 + index, value);
-    }
+    game.picture_store_mut().unpacked[DECODED..][..length].copy_from_slice(&decoded[..length]);
     for (index, &value) in decoded[..256].iter().enumerate() {
-        game.set_u8(at::UNPACKED_PICTURES + index * 2, value);
+        game.picture_store_mut().unpacked[index * 2] = value;
     }
-    game.set_u16(at::MAP16_DECODE_LAST, 0xffff);
+    game.picture_store_mut()
+        .set_unpacked_word(DECODED_GROUP, 0xffff);
     let tables = assets.map32_to_map16();
     for row in 0..16 {
         for column in 0..16 {
             let input = game
-                .get_u16(at::UNPACKED_PICTURES + (row * 16 + column) * 2)
+                .picture_store()
+                .unpacked_word((row * 16 + column) * 2)
                 .wrapping_mul(2);
             parse_map32_definition(game, tables, destination + row * 128 + column * 2, input);
         }
@@ -3386,18 +3381,16 @@ pub fn initialize_mirror_raster(game: &mut Game<'_>, mut line_effect: impl FnMut
     game.stairs_mut().places = [0, 21, 8, 8];
     line_effect(LineEffect::Ripple);
     let horizontal_scroll = game.camera().back_x;
-    for scanline in 0..240 {
-        game.set_u16(at::RASTER_LINES + scanline * 2, horizontal_scroll);
-    }
+    game.display_mut().lines.0.fill(horizontal_scroll);
     game.display_mut().raster_effects = 0xc0;
 }
 
 fn shift_mirror_raster_table(game: &mut Game<'_>) {
     let mut y = 232usize;
     loop {
-        let value = game.get_u16(at::RASTER_LINES + (y - 8) * 2);
+        let value = game.display().lines[y - 8];
         for offset in [0, 2, 4, 6] {
-            game.set_u16(at::RASTER_LINES + (y + offset) * 2, value);
+            game.display_mut().lines[y + offset] = value;
         }
         y -= 8;
         if y == 0 {
@@ -3425,7 +3418,7 @@ pub fn mirror_warp_build_waving_raster_table(
     ripple.keep(game);
     let value = game.camera().back_x.wrapping_add(offset as u16);
     for index in [0, 2, 4, 6] {
-        game.set_u16(at::RASTER_LINES + index * 2, value);
+        game.display_mut().lines[index] = value;
     }
 }
 
@@ -3441,9 +3434,7 @@ pub fn mirror_warp_build_dewaving_raster_table(
     shift_mirror_raster_table(game);
     let value = [0xc0usize, 0xc8, 0xd0, 0xd8]
         .into_iter()
-        .fold(0, |value, index| {
-            value | game.get_u16(at::RASTER_LINES + index * 2)
-        });
+        .fold(0, |value, index| value | game.display().lines[index]);
     if value != game.camera().back_x {
         return;
     }
@@ -3948,14 +3939,14 @@ pub fn recover_mirror_bonk_changed_tiles(game: &mut Game<'_>) {
 
 pub fn decompress_enemy_damage_subclasses(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     let compressed = assets.enemy_damage_data();
-    game.bytes_at_mut(at::ENEMY_DAMAGE_SCRATCH, compressed.len())
-        .copy_from_slice(compressed);
+    game.picture_store_mut().unpacked[..compressed.len()].copy_from_slice(compressed);
     // C reads 0x800 bytes from scratch even when the asset payload is shorter.
     // The remaining bytes retain their previous memory contents.
     for index in 0..0x800 {
-        let packed = game.get_u8(at::ENEMY_DAMAGE_SCRATCH + index);
-        game.set_u8(at::ENEMY_DAMAGE_DATA + index * 2, packed >> 4);
-        game.set_u8(at::ENEMY_DAMAGE_DATA + index * 2 + 1, packed & 0x0f);
+        let packed = game.picture_store().unpacked[index];
+        let cast = game.cast_mut();
+        cast.set_damage_class(index * 2, packed >> 4);
+        cast.set_damage_class(index * 2 + 1, packed & 0x0f);
     }
 }
 
@@ -4758,7 +4749,8 @@ mod tests {
     fn map32_definition_expands_packed_high_nibbles_and_caches_group() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.set_u16(at::MAP16_DECODE_LAST, 0xffff);
+        game.picture_store_mut()
+            .set_unpacked_word(DECODED_GROUP, 0xffff);
         let tables = [
             [0x10, 0x11, 0x12, 0x13, 0x45, 0x67],
             [0x20, 0x21, 0x22, 0x23, 0x89, 0xab],
@@ -4775,7 +4767,7 @@ mod tests {
         assert_eq!(game.tiles().words[0x1], 0x0a22);
         assert_eq!(game.tiles().words[0x40], 0x0e32);
         assert_eq!(game.tiles().words[0x41], 0x0342);
-        assert_eq!(game.get_u16(at::MAP16_DECODE_TMP), 0);
+        assert_eq!(game.picture_store().unpacked_word(DECODED_GROUP + 2), 0);
 
         // Same eight-entry group uses the cached bytes instead of rereading assets.
         let replacement = [[0xff; 6]; 4];
@@ -4937,8 +4929,8 @@ mod tests {
         assert_eq!(game.room().star_switches[3].cast_signed(), -0x40);
         assert_eq!(game.room().star_switches[4], 0x40);
         assert_eq!(game.stairs().places, [0, 21, 8, 8]);
-        assert_eq!(game.get_u16(at::RASTER_LINES), 0x778);
-        assert_eq!(game.get_u16(at::RASTER_LINES + 239 * 2), 0x778);
+        assert_eq!(game.display().lines[0], 0x778);
+        assert_eq!(game.display().lines[239], 0x778);
         assert_eq!(setup, Some(LineEffect::Ripple));
     }
 
@@ -4947,7 +4939,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         for index in 0..240 {
-            game.set_u16(at::RASTER_LINES + index * 2, index as u16);
+            game.display_mut().lines[index] = index as u16;
         }
         game.camera_mut().back_x = 0x778;
         game.room_mut().star_switches[1] = (-0x200i16) as u16;
@@ -4955,13 +4947,11 @@ mod tests {
         let mut animation_calls = 0;
         mirror_warp_build_waving_raster_table(&mut game, |_| animation_calls += 1);
         assert_eq!(animation_calls, 1);
-        assert_eq!(game.get_u16(at::RASTER_LINES + 232 * 2), 224);
-        assert_eq!(game.get_u16(at::RASTER_LINES), 0x777);
-        assert_eq!(game.get_u16(at::RASTER_LINES + 2 * 2), 0x777);
+        assert_eq!(game.display().lines[232], 224);
+        assert_eq!(game.display().lines[0], 0x777);
+        assert_eq!(game.display().lines[2], 0x777);
 
-        for index in 0..240 {
-            game.set_u16(at::RASTER_LINES + index * 2, 0x778);
-        }
+        game.display_mut().lines.0.fill(0x778);
         game.camera_mut().back_y = 0x456;
         game.display_mut().raster_effects = 0xc0;
         let mut fixed_calls = 0;
@@ -5122,18 +5112,11 @@ mod tests {
         game.strip_mut().source = 0x410;
         game.strip_mut().target = 31;
         game.strip_mut().position = 0x12;
-        copy_map16_to_buffer(
-            &mut game,
-            &data,
-            &source,
-            0x1000,
-            0,
-            at::MAP16_STRIPE_HEADERS,
-        );
+        copy_map16_to_buffer(&mut game, &data, &source, 0x1000, 0, 0);
         assert_eq!(game.get_u16(at::DUNG_REPLACEMENT_TILE_STATE), 1);
         assert_eq!(game.get_u16(at::DUNG_REPLACEMENT_TILE_STATE + 31 * 2), 0);
-        assert_eq!(game.get_u16(at::MAP16_STRIPE_HEADERS), 0x1880);
-        assert_eq!(game.get_u16(at::MAP16_STRIPE_HEADERS + 2), 0x1c80);
+        assert_eq!(game.picture_store().unpacked_word(0), 0x1880);
+        assert_eq!(game.picture_store().unpacked_word(2), 0x1c80);
         assert_eq!(game.get_u16(at::DUNG_BG2_ATTR_TABLE), 4);
         assert_eq!(game.get_u16(at::DUNG_BG2_ATTR_TABLE + 2), 5);
         assert_eq!(game.get_u16(at::DUNG_BG2_ATTR_TABLE + 64), 6);
@@ -5160,7 +5143,7 @@ mod tests {
         assert_eq!(game.tiles().words[0x40], 0x10d);
         assert_eq!(game.tiles().words[0x41], 0x313);
         assert_eq!(game.tiles().words[0x80], 0x501);
-        assert_eq!(game.get_u16(at::MAP16_DECODE_LAST), 0);
+        assert_eq!(game.picture_store().unpacked_word(DECODED_GROUP), 0);
     }
 
     #[test]
@@ -5557,9 +5540,9 @@ mod tests {
         data.enemy_damage[1] = 0x3c;
         data.enemy_damage[0x7ff] = 0xe1;
         decompress_enemy_damage_subclasses(&mut game, &data);
-        assert_eq!(game.bytes_at(at::ENEMY_DAMAGE_SCRATCH, 2), &[0xa5, 0x3c]);
-        assert_eq!(game.bytes_at(at::ENEMY_DAMAGE_DATA, 4), &[0xa, 5, 3, 0xc]);
-        assert_eq!(game.bytes_at(at::ENEMY_DAMAGE_DATA + 0xffe, 2), &[0xe, 1]);
+        assert_eq!(game.picture_store().unpacked[..2], [0xa5, 0x3c]);
+        assert_eq!(game.cast().damage_classes[0][..4], [0xa, 5, 3, 0xc]);
+        assert_eq!(game.cast().damage_classes[255][14..], [0xe, 1]);
     }
 
     #[test]

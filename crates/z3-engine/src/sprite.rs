@@ -180,9 +180,6 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
     pub fn r8(&self, address: Field) -> u8 {
         self.game.get_u8(address)
     }
-    fn w8(&mut self, address: Field, value: u8) {
-        self.game.set_u8(address, value);
-    }
     pub fn r16(&self, address: Field) -> u16 {
         self.game.get_u16(address)
     }
@@ -2482,7 +2479,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
                     ),
                     PERISH_OVERLAY_CHAR[frame],
                     info.flags & 0x30 | PERISH_OVERLAY_FLAGS[frame],
-                    self.r8(at::BYTEWISE_EXTENDED_CEL + first + output),
+                    cel::size(&self.game, first + output),
                 );
             }
             // Not used again when it was the first.
@@ -2640,10 +2637,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             entry.flags = info.flags;
         }
         cel::write(&mut self.game, index, entry);
-        self.w8(
-            at::BYTEWISE_EXTENDED_CEL + index,
-            2 | u8::from(info.x >= 256),
-        );
+        cel::set_size(&mut self.game, index, 2 | u8::from(info.x >= 256));
         if self.game.sprite(slot).flags3() & 0x10 != 0 {
             let mut shadow_info = *info;
             self.sprite_draw_shadow(slot, &mut shadow_info);
@@ -2729,7 +2723,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             entry.flags = info.flags;
         }
         cel::write(&mut self.game, index, entry);
-        self.w8(at::BYTEWISE_EXTENDED_CEL + index, u8::from(info.x >= 256));
+        cel::set_size(&mut self.game, index, u8::from(info.x >= 256));
         if self.game.sprite(slot).flags3() & 0x10 != 0 {
             self.sprite_draw_shadow_custom(slot, &mut info, 2);
         }
@@ -3344,7 +3338,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
 
     pub fn sprite_correct_cel_entries(&mut self, slot: usize, count: usize, is_large: u8) {
         let first = self.current_cel_index();
-        let first_ext = cel::current_size(&self.game);
+        let first_ext = cel::current_size_index(&self.game);
         let sprite_x = self.sprite_get_x(slot);
         let sprite_y = self.sprite_get_y(slot);
         let scroll_x = sprite_x.wrapping_sub(self.game.camera().back_x) as u8;
@@ -3354,16 +3348,15 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             let mut entry = cel::read(&self.game, index);
             let x = sprite_x.wrapping_add((entry.x.wrapping_sub(scroll_x) as i8) as i16 as u16);
             let y = sprite_y.wrapping_add((entry.y.wrapping_sub(scroll_y) as i8) as i16 as u16);
-            let ext_address = first_ext + offset;
+            let size_index = first_ext + offset;
             let ext = if (is_large as i8) < 0 {
-                self.r8(ext_address) & 2
+                cel::size(&self.game, size_index) & 2
             } else {
                 is_large
             };
-            self.w8(
-                ext_address,
-                ext.wrapping_add(u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100)),
-            );
+            let size =
+                ext.wrapping_add(u8::from(x.wrapping_sub(self.game.camera().back_x) >= 0x100));
+            cel::set_size(&mut self.game, size_index, size);
             if y.wrapping_add(0x10).wrapping_sub(self.game.camera().back_y) >= 0x100 {
                 entry.y = 0xf0;
                 cel::write(&mut self.game, index, entry);
@@ -4197,8 +4190,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
         self.game.hero_mut().speed_x = projected.x.cast_signed();
         self.game.hero_mut().speed_y = projected.y.cast_signed();
         self.game.hero_mut().speed_z = (velocity >> 1).cast_signed();
-        self.game
-            .set_u8(at::DUNG_LINE_PTRS_ROW0 + 0x8, velocity >> 1);
+        self.game.sequence_mut().thrown_up = velocity >> 1;
         self.game.hero_mut().z = 0;
     }
 
@@ -4568,11 +4560,8 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             return;
         }
         let damage_type = self.game.cast().damage_kind;
-        let enemy_class = self.game.get_u8(
-            at::ENEMY_DAMAGE_DATA
-                + usize::from(self.game.sprite(slot).kind()) * 16
-                + usize::from(damage_type),
-        );
+        let enemy_class = self.game.cast().damage_classes
+            [usize::from(self.game.sprite(slot).kind())][usize::from(damage_type)];
         let damage = ENEMY_DAMAGES[(usize::from(damage_type) * 8) | usize::from(enemy_class)];
         self.sprite_give_damage(slot, damage, hit_timer);
     }
@@ -5423,6 +5412,7 @@ pub const BOMBS_ABSORPTION: [u8; 3] = [1, 4, 8];
 mod tests {
     use super::*;
     use crate::z3_mapping::{OriginalImage, OriginalPlace};
+    use z3_core::c_types::CelEnt;
 
     struct Hooks;
     impl SpriteHooks for Hooks {}
@@ -5535,8 +5525,13 @@ mod tests {
         assert_eq!(sprite.game.garnish_countdown(14), 2);
         assert_eq!(sprite.game.cast().slot, 0);
         assert_eq!(
-            sprite.game.bytes_at(at::CEL_BUF + 0x30, 4),
-            &[16, 32, 0x80, 0x30]
+            cel::read(&sprite.game, 12),
+            CelEnt {
+                x: 16,
+                y: 32,
+                charnum: 0x80,
+                flags: 0x30
+            }
         );
         assert_eq!(hooks.tile_slots, [10]);
         assert_eq!(hooks.flashes, 0);

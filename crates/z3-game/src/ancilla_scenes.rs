@@ -217,7 +217,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
                         if timer == 0 {
                             self.game.area_mut().special_entrance = 5;
                             self.game.scene_mut().substep = 0;
-                            self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+                            at::put_low(0, &mut self.game.sequence_mut().counter);
                             self.set_step(k, self.step(k).wrapping_add(1));
                         }
                     }
@@ -1063,7 +1063,7 @@ impl<R: AncillaRuntime> AncillaScenes for Ancilla<'_, '_, R> {
         self.game.set_u16(at::SKULLWOODSFIRE_VAR12, 0x98);
         self.game.area_mut().special_entrance = 2;
         self.game.scene_mut().substep = 0;
-        self.game.set_u8(at::SEQUENCE_COUNTER, 0);
+        at::put_low(0, &mut self.game.sequence_mut().counter);
         self.set_floor(0, self.game.hero().layer);
         self.set_floor2(0, self.game.hero().collision_layer);
         self.set_item_to_link(0, 0);
