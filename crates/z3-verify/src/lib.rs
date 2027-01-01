@@ -1,6 +1,7 @@
 //! Differential comparison support for the pinned C oracle and Rust port.
 
 pub mod c_oracle;
+pub mod fingerprint;
 pub mod image_session;
 pub mod legacy_replay;
 pub mod legacy_snapshot;

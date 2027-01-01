@@ -30,6 +30,8 @@ int z3c_import_core_state(const uint8_t *source, size_t length);
 int z3c_import_snapshot(const uint8_t *source, size_t length);
 
 // Renders the current PPU state into a caller-owned ARGB buffer.
+int z3c_render_scale(uint32_t render_flags);
+size_t z3c_save_snapshot(uint8_t *destination, size_t capacity);
 void z3c_render(uint8_t *pixels, size_t pitch, uint32_t render_flags);
 void z3c_export_cgram(uint8_t *destination);
 // Advance the C APU by one 534-sample stereo game frame.

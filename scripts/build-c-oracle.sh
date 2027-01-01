@@ -22,6 +22,7 @@ clang -dynamiclib -o $out/libz3c_oracle.dylib $out/c_oracle.o \
 # Programs that ask the whole game.
 for name in smoke_oracle \
   stream_oracle \
+  replay_fingerprints \
   audio_passive_oracle \
   recorder_file_oracle \
   recorder_replay_oracle \

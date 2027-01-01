@@ -193,6 +193,14 @@ void z3c_render(uint8_t *pixels, size_t pitch, uint32_t render_flags) {
     ZeldaDrawPpuFrame(pixels, pitch, render_flags);
 }
 
+int z3c_render_scale(uint32_t render_flags) {
+  return g_initialized ? PpuGetCurrentRenderScale(g_zenv.ppu, render_flags) : 1;
+}
+
+size_t z3c_save_snapshot(uint8_t *destination, size_t capacity) {
+  return g_initialized ? ZeldaSaveSnapshotForTest(destination, capacity) : 0;
+}
+
 void z3c_export_cgram(uint8_t *destination) {
   for (int i = 0; i < 256; i++) {
     destination[i * 2] = (uint8_t)g_zenv.ppu->cgram[i];

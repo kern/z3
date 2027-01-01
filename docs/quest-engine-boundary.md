@@ -411,8 +411,8 @@ and the asset file. It never touches the `saves` folder of the person who runs i
 
 | Check | What it shows |
 | --- | --- |
-| `test-recording-sweeps.sh` | All 13 recordings, whole: state, picture and sound equal C's, also in the two further ways of listening |
-| `check_native_player` | The player without any parity system gives the same state and picture for the same recordings, and larger pictures agree with it. Turtle Rock's entrance is excepted while it opens, as the original fades it in on another layer |
+| `check_recordings` | All 13 recordings, whole, three times: in the original's size; wide, where `z3-play`, which has no part of the console, must give the same state and picture, and larger pictures must agree with it; and with the state saved, compared and loaded again every 500 frames. Each frame's memory, picture, sound and sound chip equal C's. Turtle Rock's entrance is excepted in the larger pictures while it opens, as the original fades it in on another layer |
+| `test-recording-sweeps.sh` | Not part of `test-parity.sh`: the same recordings against a running C, slower, with every detail of a difference |
 | `check_rules` | Every row of every rule table the original quest answers matters and equals C's: in play where a wrong row makes play go wrong, otherwise by asking C's own table |
 | `check_scenes` | Every character, effect, controller, garnish, hero state, item, room rule, room step and land step acts as in C from random moments, for 48 turns with random buttons |
 | The other `check_*` programs | Single parts, such as tile detection and the sound processor, on their own |
