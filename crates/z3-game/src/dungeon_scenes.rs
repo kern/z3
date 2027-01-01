@@ -2,7 +2,7 @@
 //! boss's rooms, and the rescue after each crystal.
 
 use crate::dungeon::*;
-use crate::fields::{self as at, Field};
+use crate::fields as at;
 use crate::game::Game;
 use crate::world_data::BOSS_ROOMS;
 
@@ -35,7 +35,7 @@ pub trait DungeonScenes {
     fn load_subtype3_agahnim_altar(&mut self, dsto: u16);
     fn room_draw_agahnims_windows(&mut self, destination: usize);
     fn room_draw_fortune_teller_room(&mut self, destination: usize);
-    fn load_sanctuary_wall(&mut self, source: &[u16], dst: Field, dsto: u16);
+    fn load_sanctuary_wall(&mut self, source: &[u16], dst: usize, dsto: u16);
 }
 
 impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
@@ -393,9 +393,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
         }
         for column in 14..18 {
             for row in [28, 29] {
-                let address = at::DUNG_BG2 + (destination + xy(column, row)) * 2;
-                self.game
-                    .set_u16(address, self.game.get_u16(address) | 0x2000);
+                self.raise_tile(destination + xy(column, row));
             }
         }
     }
@@ -439,7 +437,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
         }
     }
 
-    fn load_sanctuary_wall(&mut self, source: &[u16], dst: Field, dsto: u16) {
+    fn load_sanctuary_wall(&mut self, source: &[u16], dst: usize, dsto: u16) {
         let mut p = usize::from(dsto);
         for row in 0..6 {
             for o in [0, 4, 8, 14, 18, 22] {
@@ -456,7 +454,7 @@ impl<H: DungeonHooks + CrystalHooks> DungeonScenes for Dungeon<'_, '_, H> {
             }
             p += xy(0, 1);
         }
-        self.room_draw_1x3_rightwards(4, &source[12..], dst + 20);
+        self.room_draw_1x3_rightwards(4, &source[12..], dst + 10);
     }
 }
 

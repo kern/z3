@@ -12,7 +12,7 @@ use crate::quest::{Drift, Embers, Haze, Moment, Overlay, OverlayLook, Veil};
 use crate::returns::UnderOverlay;
 use crate::screen::LineEffect;
 use crate::tile_map::{
-    DUNGEON_BG1, DungeonAttributes, OVERWORLD_MAP16, TileByteOffset, TileWordIndex,
+    DUNGEON_BG1, DungeonAttributes, OVERWORLD_MAP16, TileByteOffset, TileWordIndex, Tiles,
 };
 use z3_core::artwork::*;
 
@@ -1696,12 +1696,12 @@ pub fn decompress_bank02(destination: &mut [u8], source: &[u8]) -> usize {
 
 /// Decodes one map32 cell into its four map16 quadrants in memory.
 ///
-/// `destination` is the byte address corresponding to the C `uint16 *dst`.
+/// `destination` is the number of the upper left one.
 /// The four lookup tables are assets 34 through 37 from `assets.h`.
 pub fn parse_map32_definition(
     game: &mut Game<'_>,
     map32_to_map16: [&[u8]; 4],
-    destination: Field,
+    destination: usize,
     input: u16,
 ) {
     let aligned = input & !7;
@@ -1730,10 +1730,15 @@ pub fn parse_map32_definition(
         }
     }
     let index = usize::from(input & 7);
-    game.set_u16(destination, game.get_u16(at::MAP16_DECODE_0 + index));
-    game.set_u16(destination + 128, game.get_u16(at::MAP16_DECODE_2 + index));
-    game.set_u16(destination + 2, game.get_u16(at::MAP16_DECODE_1 + index));
-    game.set_u16(destination + 130, game.get_u16(at::MAP16_DECODE_3 + index));
+    for (decode, offset) in [
+        (at::MAP16_DECODE_0, 0),
+        (at::MAP16_DECODE_2, 64),
+        (at::MAP16_DECODE_1, 1),
+        (at::MAP16_DECODE_3, 65),
+    ] {
+        let block = game.get_u16(decode + index);
+        game.tiles_mut().words[destination + offset] = block;
+    }
 }
 
 #[must_use]
@@ -1762,7 +1767,7 @@ pub fn area_tile(state: &crate::game_state::GameState, blocks: &[u16], x: u16, y
     let down =
         y.wrapping_sub(word(at::OVERWORLD_OFFSET_BASE_Y)) & word(at::OVERWORLD_OFFSET_MASK_Y);
     let place = usize::from(across | down << 3) & !1;
-    let block = usize::from(word(at::DUNG_BG2 + place));
+    let block = usize::from(state.tiles().words[place / 2]);
     let part = usize::from(y >> 3 & 1) * 2 + usize::from(x >> 3 & 1);
     blocks.get(block * 4 + part).copied().unwrap_or(0)
 }
@@ -2383,21 +2388,21 @@ pub fn flute_menu_load_selected_screen_palettes(
 pub fn copy_map16_to_buffer(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    source: &[u8],
+    source: &[u16],
     r20: u16,
     mut r14: usize,
     mut header_address: Field,
 ) {
-    let mut source_offset = usize::from(game.strip().source.wrapping_sub(0x410) & 0x1fff);
+    let mut source_offset = usize::from((game.strip().source.wrapping_sub(0x410) & 0x1fff) / 2);
     let mut destination_offset = usize::from(game.strip().target);
     for _ in 0..32 {
-        let value = u16::from_le_bytes([source[source_offset], source[source_offset + 1]]);
+        let value = source[source_offset];
         game.set_u16(
             at::DUNG_REPLACEMENT_TILE_STATE + destination_offset * 2,
             value,
         );
         destination_offset = (destination_offset + 1) & 0x1f;
-        source_offset = (source_offset + 2) & 0x1fff;
+        source_offset = (source_offset + 1) & 0xfff;
     }
 
     let mut offset = game.strip().position;
@@ -2426,7 +2431,7 @@ pub fn copy_map16_to_buffer(
     }
 }
 
-pub fn map16_to_map8(game: &mut Game<'_>, assets: &impl OverworldAssets, source: &[u8], r20: u16) {
+pub fn map16_to_map8(game: &mut Game<'_>, assets: &impl OverworldAssets, source: &[u16], r20: u16) {
     game.strip_mut().source = game.strip().source.wrapping_add(0x1000);
     let mut r14 = 0usize;
     let mut header_address = at::MAP16_STRIPE_HEADERS;
@@ -2442,7 +2447,7 @@ pub fn map16_to_map8(game: &mut Game<'_>, assets: &impl OverworldAssets, source:
 pub fn decompress_and_draw_one_quadrant(
     game: &mut Game<'_>,
     assets: &impl OverworldAssets,
-    destination: Field,
+    destination: usize,
     screen: usize,
 ) {
     let mut decoded = [0u8; 4096];
@@ -2467,31 +2472,26 @@ pub fn decompress_and_draw_one_quadrant(
             let input = game
                 .get_u16(at::UNPACKED_PICTURES + (row * 16 + column) * 2)
                 .wrapping_mul(2);
-            parse_map32_definition(game, tables, destination + row * 256 + column * 4, input);
+            parse_map32_definition(game, tables, destination + row * 128 + column * 2, input);
         }
     }
 }
 
 pub fn decompress_and_draw_all_quadrants(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     let screen = usize::from(game.area().number);
-    for (destination, screen_offset) in [(0, 0), (0x40, 1), (0x1000, 8), (0x1040, 9)] {
-        decompress_and_draw_one_quadrant(
-            game,
-            assets,
-            at::DUNG_BG2 + destination,
-            screen + screen_offset,
-        );
+    for (destination, screen_offset) in [(0, 0), (0x20, 1), (0x800, 8), (0x820, 9)] {
+        decompress_and_draw_one_quadrant(game, assets, destination, screen + screen_offset);
     }
 }
 
 pub fn load_suboverlay_map32(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     let screen = usize::from(game.area().number);
-    decompress_and_draw_one_quadrant(game, assets, at::DUNG_BG1, screen);
+    decompress_and_draw_one_quadrant(game, assets, Tiles::FRONT, screen);
 }
 
 pub fn load_overworld_overlay(game: &mut Game<'_>, assets: &impl OverworldAssets) {
     load_suboverlay_map32(game, assets);
-    let source = game.bytes_at(at::DUNG_BG1, 0x2001).to_vec();
+    let source = game.tiles().words[Tiles::FRONT..].to_vec();
     map16_to_map8(game, assets, &source, 0x1000);
     game.display_mut().hold_updates = 4;
     game.display_mut().pending_picture_job = 4;
@@ -3269,7 +3269,7 @@ pub fn load_ambient_overlay(
     if load_map_data {
         draw_quadrants_and_overlays(game);
     }
-    let source = game.bytes_at(at::DUNG_BG2, 0x2001).to_vec();
+    let source = game.tiles().words[..Tiles::FRONT].to_vec();
     map16_to_map8(game, assets, &source, 0);
     game.strip_mut().position = saved_var2;
     game.strip_mut().target = saved_destination;
@@ -3538,7 +3538,7 @@ pub fn mirror_warp_load_sprites_and_colors(
         game.strip_mut().position = 0x1f;
         game.strip_mut().target = 0;
     }
-    let source = game.bytes_at(at::DUNG_BG2, 0x2001).to_vec();
+    let source = game.tiles().words[..Tiles::FRONT].to_vec();
     map16_to_map8(game, assets, &source, 0);
     game.strip_mut().position = variable;
     game.strip_mut().target = destination_offset;
@@ -4273,7 +4273,6 @@ pub fn scroll_and_check_for_sow_exit(game: &mut Game<'_>, assets: &impl Overworl
 mod tests {
     use super::*;
     use crate::game_state::GameState;
-    use crate::z3_mapping::OriginalPlace;
 
     struct Assets {
         areas: [u16; 129],
@@ -4709,13 +4708,13 @@ mod tests {
         parse_map32_definition(
             &mut game,
             [&tables[0], &tables[1], &tables[2], &tables[3]],
-            at::Field::original(0x2000),
+            0,
             4,
         );
-        assert_eq!(game.get_u16(at::DUNG_BG2), 0x0612);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x2), 0x0a22);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x80), 0x0e32);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x82), 0x0342);
+        assert_eq!(game.tiles().words[0], 0x0612);
+        assert_eq!(game.tiles().words[0x1], 0x0a22);
+        assert_eq!(game.tiles().words[0x40], 0x0e32);
+        assert_eq!(game.tiles().words[0x41], 0x0342);
         assert_eq!(game.get_u16(at::MAP16_DECODE_TMP), 0);
 
         // Same eight-entry group uses the cached bytes instead of rereading assets.
@@ -4728,11 +4727,11 @@ mod tests {
                 &replacement[2],
                 &replacement[3],
             ],
-            at::Field::original(0x2100),
+            0x80,
             6,
         );
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x100), 0x0713);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x102), 0x0b23);
+        assert_eq!(game.tiles().words[0x80], 0x0713);
+        assert_eq!(game.tiles().words[0x81], 0x0b23);
     }
 
     #[test]
@@ -4745,7 +4744,7 @@ mod tests {
         game.area_mut().mask_y = 0x003f;
         // (4 - 0xfff8) wraps to 12; (0x103 - 0x100) is 3. Combined byte
         // offset is 12 | (3 << 3) = 28.
-        game.set_u16(at::DUNG_BG2 + 28, 5);
+        game.tiles_mut().words[14] = 5;
         assert_eq!(
             read_tile_attribute(&game, &[0, 1, 2, 3, 4, 0xa7], 4, 0x103),
             0xa7
@@ -4779,7 +4778,7 @@ mod tests {
         game.area_mut().mask_x = 0x3f;
         game.area_mut().mask_y = 0x3f;
         // x probe = 0x26, y delta = 0x20, so position = 0x106.
-        game.set_u16(at::DUNG_BG2 + 0x106, 2);
+        game.tiles_mut().words[0x83] = 2;
         let mut data = assets();
         data.map16[8..12].copy_from_slice(&[0x10, 0x11, 0x12, 0x13]);
         assert_eq!(
@@ -4816,7 +4815,7 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         game.area_mut().mask_x = 0xffff;
         game.area_mut().mask_y = 0xffff;
-        game.set_u16(at::DUNG_BG2, 0x36);
+        game.tiles_mut().words[0] = 0x36;
 
         let terrain = Cell::new(None);
         let poof = Cell::new(None);
@@ -4830,7 +4829,7 @@ mod tests {
         );
 
         assert_eq!(result, 0x51);
-        assert_eq!(game.get_u16(at::DUNG_BG2), 0xdc7);
+        assert_eq!(game.tiles().words[0], 0xdc7);
         assert_eq!(game.lists().change(0).1, 0xdc7);
         assert_eq!(game.room().remembered_tiles_end, 2);
         assert_eq!(game.display().pending_map_stripes, 1);
@@ -4853,7 +4852,7 @@ mod tests {
         assert_eq!(game.room().remembered_tiles_end, 2);
 
         draw_map16_persist(&mut game, &data, 0x0822, 3);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x0822), 3);
+        assert_eq!(game.tiles().words[0x411], 3);
         assert_eq!(game.edits().length(), 16);
         assert_eq!(
             game.edits().queue()[..18],
@@ -5056,10 +5055,9 @@ mod tests {
         data.map16 = (0..32u16)
             .flat_map(|tile| [tile * 4, tile * 4 + 1, tile * 4 + 2, tile * 4 + 3])
             .collect();
-        let mut source = vec![0u8; 0x2000];
+        let mut source = vec![0; Tiles::FRONT];
         for tile in 0..32u16 {
-            source[usize::from(tile) * 2..usize::from(tile) * 2 + 2]
-                .copy_from_slice(&tile.to_le_bytes());
+            source[usize::from(tile)] = tile;
         }
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
@@ -5098,12 +5096,12 @@ mod tests {
         data.lobytes = vec![zeros];
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        decompress_and_draw_one_quadrant(&mut game, &data, at::Field::original(0x2000), 0);
-        assert_eq!(game.get_u16(at::DUNG_BG2), 0x501);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x2), 0xb07);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x80), 0x10d);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x82), 0x313);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x100), 0x501);
+        decompress_and_draw_one_quadrant(&mut game, &data, 0, 0);
+        assert_eq!(game.tiles().words[0], 0x501);
+        assert_eq!(game.tiles().words[0x1], 0xb07);
+        assert_eq!(game.tiles().words[0x40], 0x10d);
+        assert_eq!(game.tiles().words[0x41], 0x313);
+        assert_eq!(game.tiles().words[0x80], 0x501);
         assert_eq!(game.get_u16(at::MAP16_DECODE_LAST), 0);
     }
 
@@ -5214,7 +5212,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         for index in 0..32 {
-            game.set_u16(at::DUNG_BG2 + index * 128, index as u16);
+            game.tiles_mut().words[index * 64] = index as u16;
         }
         at::put_low(1, &mut game.area_mut().scrolls_towards);
         game.strip_mut().source = 0x3d0;
@@ -5227,7 +5225,7 @@ mod tests {
         assert_eq!(game.edits().strip_word(70), 3);
 
         for index in 0..32 {
-            game.set_u16(at::DUNG_BG2 + index * 2, index as u16);
+            game.tiles_mut().words[index] = index as u16;
         }
         at::put_low(4, &mut game.area_mut().scrolls_towards);
         game.strip_mut().source = 0xf410;
@@ -5248,7 +5246,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
         for index in 0..32 {
-            game.set_u16(at::DUNG_BG2 + index * 128, index as u16);
+            game.tiles_mut().words[index * 64] = index as u16;
         }
         at::put_low(1, &mut game.area_mut().scrolls_towards);
         game.strip_mut().source = 0x3d0;
@@ -5467,12 +5465,12 @@ mod tests {
         data.map16.resize(0xdc9 * 4, 0);
         game.area_mut().mask_x = 0x3f;
         game.area_mut().mask_y = 0x3f0;
-        game.set_u16(at::DUNG_BG2 + 2, 0x36);
+        game.tiles_mut().words[1] = 0x36;
         let mut spawned = None;
         bomb_tile(&mut game, &data, 16, 0, |_, kind, x, y| {
             spawned = Some((kind, x, y));
         });
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 2), 0xdc7);
+        assert_eq!(game.tiles().words[1], 0xdc7);
         assert_eq!(game.room().remembered_tiles_end, 2);
         assert_eq!(game.lists().change(0), (2, 0xdc7));
         assert_eq!(spawned, Some((2, 16, 0)));
@@ -5487,8 +5485,8 @@ mod tests {
         game.lists_mut().remember_change(0, 0x20, 0x1234);
         game.lists_mut().remember_change(1, 0x42, 0xabcd);
         recover_mirror_bonk_changed_tiles(&mut game);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x20), 0x1234);
-        assert_eq!(game.get_u16(at::DUNG_BG2 + 0x42), 0xabcd);
+        assert_eq!(game.tiles().words[0x10], 0x1234);
+        assert_eq!(game.tiles().words[0x21], 0xabcd);
     }
 
     #[test]

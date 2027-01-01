@@ -6,6 +6,7 @@ use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::screen::{Screen, View};
 use crate::sound::SoundPort;
+use crate::tile_map::Tiles;
 use crate::transfers::{
     PacketStream, PictureAddress, ScrollStream, StripeStream, Transfer, TransferBounds,
     TransferLayout,
@@ -336,7 +337,7 @@ pub fn dispatch_update(
             Ok(())
         }
         3 => update_ow_scroll(game, screen),
-        4 => arbitrary(game, screen, at::DUNG_BG2_ATTR_TABLE, 0, 0x80),
+        4 => arbitrary(game, screen, 0, 0, 0x80),
         5 => {
             let dst = usize::from(game.get_u16(at::PENDING_PICTURE_TARGET));
             copy_column(game, screen, dst, at::MOVING_WALL_ARR1, 0x40)?;
@@ -356,8 +357,8 @@ pub fn dispatch_update(
             at::WIDE_PICTURES,
             0x400,
         ),
-        12 => arbitrary(game, screen, at::DUNG_BG1_ATTR_TABLE, 0x40, 0x80),
-        13 => arbitrary(game, screen, at::DUNG_BG2_ATTR_TABLE, 0, 0x40),
+        12 => arbitrary(game, screen, Tiles::FRONT, 0x40, 0x80),
+        13 => arbitrary(game, screen, 0, 0, 0x40),
         14..=17 => copy_and_enable(
             game,
             screen,
@@ -370,8 +371,8 @@ pub fn dispatch_update(
         20 => copy_and_enable(game, screen, 0x5800, at::TILE_STAGING, 0x1000),
         21 => dark_map(game, screen),
         22 => {
-            copy_buffer(game, screen, 0x7800, at::DUNG_BG2, 0x800)?;
-            copy_buffer(game, screen, 0x7d00, at::DUNG_BG2 + 0x1400, 0x600)
+            copy_tiles(game, screen, 0x7800, 0..0x400)?;
+            copy_tiles(game, screen, 0x7d00, 0xa00..0xd00)
         }
         23 => copy_buffer(game, screen, 0x3d00, at::TILE_STAGING, 0x100),
         24 => copy_buffer(game, screen, 0x3ed0, at::TILE_STAGING, 0x40),
@@ -387,6 +388,16 @@ fn copy_buffer(
     len: usize,
 ) -> Result<(), PublishError> {
     write_bytes(screen, dst, game.bytes_at(src, len))
+}
+fn copy_tiles(
+    game: &Game<'_>,
+    screen: &mut dyn Screen,
+    dst: usize,
+    tiles: core::ops::Range<usize>,
+) -> Result<(), PublishError> {
+    let tiles = game.tiles().words[tiles].iter();
+    let bytes: Vec<u8> = tiles.flat_map(|tile| tile.to_le_bytes()).collect();
+    write_bytes(screen, dst, &bytes)
 }
 fn copy_column(
     game: &Game<'_>,
@@ -437,7 +448,7 @@ fn update_ow_scroll(game: &mut Game<'_>, screen: &mut dyn Screen) -> Result<(), 
 fn arbitrary(
     game: &mut Game<'_>,
     screen: &mut dyn Screen,
-    mut src: Field,
+    mut src: usize,
     mut i: usize,
     end: usize,
 ) -> Result<(), PublishError> {
@@ -445,7 +456,7 @@ fn arbitrary(
         let dst = usize::from(game.get_u16(at::UNPACKED_PICTURES + i));
         // Some transitions leave a place beyond the end of the picture store.
         // What lies there is never shown.
-        let data = game.bytes_at(src, 0x80);
+        let data = &game.tiles().kinds[src..src + 0x80];
         Transfer {
             destination: PictureAddress::new(dst),
             layout: TransferLayout::PackedBytes,

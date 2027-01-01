@@ -52,6 +52,7 @@ use crate::spark::Spark;
 use crate::sprite_state::Characters;
 use crate::stairs::Stairs;
 use crate::strip::Strip;
+use crate::tile_map::Tiles;
 use crate::window::Window;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
@@ -93,6 +94,7 @@ pub struct GameState {
     pub(crate) history: History,
     pub(crate) outdoors: Outdoors,
     pub(crate) lists: Lists,
+    pub(crate) tiles: Tiles,
     pub(crate) garnish: GarnishPool,
     quest_state: Box<dyn QuestState>,
     pub(crate) world: WorldState,
@@ -149,6 +151,7 @@ impl PartialEq for GameState {
             && self.history == other.history
             && self.outdoors == other.outdoors
             && self.lists == other.lists
+            && self.tiles == other.tiles
             && self.garnish == other.garnish
             && self.world == other.world
             && self.groups == other.groups
@@ -224,6 +227,7 @@ impl GameState {
             history: History::default(),
             outdoors: Outdoors::default(),
             lists: Lists::default(),
+            tiles: Tiles::default(),
             garnish: GarnishPool::default(),
             quest_state: quest.rules().new_state(),
             world: WorldState::default(),
@@ -286,7 +290,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 36] = [
+        let owners: [&dyn Stored; 37] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -321,6 +325,7 @@ impl GameState {
             &self.history,
             &self.outdoors,
             &self.lists,
+            &self.tiles,
             &self.garnish,
             &self.world,
         ];
@@ -328,7 +333,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 36] = [
+        let owners: [&mut dyn Stored; 37] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -363,6 +368,7 @@ impl GameState {
             &mut self.history,
             &mut self.outdoors,
             &mut self.lists,
+            &mut self.tiles,
             &mut self.garnish,
             &mut self.world,
         ];
@@ -619,6 +625,15 @@ impl GameState {
 
     pub fn lists_mut(&mut self) -> &mut Lists {
         &mut self.lists
+    }
+
+    #[must_use]
+    pub fn tiles(&self) -> &Tiles {
+        &self.tiles
+    }
+
+    pub fn tiles_mut(&mut self) -> &mut Tiles {
+        &mut self.tiles
     }
 
     #[must_use]

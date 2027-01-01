@@ -3494,7 +3494,7 @@ impl<'a, 'h, H: SpriteHooks> Sprite<'a, 'h, H> {
             let mut index = if floor >= 1 { 0x1000 } else { 0 };
             index += usize::from((*x & 0x1f8) >> 3);
             index += usize::from((y & 0x1f8) << 3);
-            self.game.get_u8(at::DUNG_BG2_ATTR_TABLE + index)
+            self.game.tiles().kinds[index]
         } else {
             *x >>= 3;
             self.hooks.tile_attribute(&mut self.game, floor, x, y)

@@ -61,6 +61,16 @@ impl<T: Bytes, const N: usize> Bytes for [T; N] {
     }
 }
 
+impl<T: Bytes> Bytes for Box<T> {
+    fn byte(&self, offset: usize) -> u8 {
+        (**self).byte(offset)
+    }
+
+    fn set_byte(&mut self, offset: usize, value: u8) {
+        (**self).set_byte(offset, value);
+    }
+}
+
 /// Pairs each field of a struct with its place in saved states.
 macro_rules! stored {
     ($owner:ident, $name:literal; $($place:ident $(+ $offset:literal)?: $($field:ident).+ $([$index:literal])?, $kind:ty;)*) => {

@@ -32,6 +32,7 @@ use crate::sounds::Sounds;
 use crate::spark::Spark;
 use crate::stairs::Stairs;
 use crate::strip::Strip;
+use crate::tile_map::Tiles;
 use crate::window::Window;
 
 pub struct Game<'a> {
@@ -325,6 +326,15 @@ impl<'a> Game<'a> {
 
     pub fn lists_mut(&mut self) -> &mut Lists {
         self.bytes.lists_mut()
+    }
+
+    #[must_use]
+    pub fn tiles(&self) -> &Tiles {
+        self.bytes.tiles()
+    }
+
+    pub fn tiles_mut(&mut self) -> &mut Tiles {
+        self.bytes.tiles_mut()
     }
 
     #[must_use]

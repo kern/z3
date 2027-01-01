@@ -5465,11 +5465,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 + usize::from((y & 0x1f8) << 3)
                 + if floor >= 1 { 0x1000 } else { 0 };
             let mut direction = 0;
-            if self.game.get_u8(at::DUNG_BG2_ATTR_TABLE + position - 64) & 0xf0 != 0xb0 {
+            if self.game.tiles().kinds[position - 64] & 0xf0 != 0xb0 {
                 direction += 1;
-                if self.game.get_u8(at::DUNG_BG2_ATTR_TABLE + position + 64) & 0xf0 != 0xb0 {
+                if self.game.tiles().kinds[position + 64] & 0xf0 != 0xb0 {
                     direction += 1;
-                    if self.game.get_u8(at::DUNG_BG2_ATTR_TABLE + position - 1) & 0xf0 != 0xb0 {
+                    if self.game.tiles().kinds[position - 1] & 0xf0 != 0xb0 {
                         direction += 1;
                     }
                 }

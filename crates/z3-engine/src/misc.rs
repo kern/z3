@@ -11,6 +11,7 @@ use crate::game::Game;
 use crate::inventory_receipt::{InventoryAccess, InventoryTarget, ReceiptItem, new_item};
 use crate::quest::Celebration;
 use crate::sound::{SoundPort, SoundRequest};
+use crate::tile_map::{DUNGEON_BG2, TileWordIndex};
 
 pub const RECEIVE_ITEM_TAB1: [u8; 76] = [
     0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 2, 0, 2, 2, 0, 2, 2, 2, 2, 2, 2, 2,
@@ -181,10 +182,10 @@ pub fn dungeon_prep_overlay_transfer_watergate(
         let values = [
             (r8 & 0x40) << 4 | (r8 & 0x303f) >> 1 | (r8 & 0xf80) >> 2,
             r6,
-            r.get_u16(at::DUNG_BG2 + x * 2),
-            r.get_u16(at::DUNG_BG2 + (x + if r6 & 1 == 0 { 1 } else { 64 }) * 2),
-            r.get_u16(at::DUNG_BG2 + (x + if r6 & 1 == 0 { 2 } else { 128 }) * 2),
-            r.get_u16(at::DUNG_BG2 + (x + if r6 & 1 == 0 { 3 } else { 192 }) * 2),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x)),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x + if r6 & 1 == 0 { 1 } else { 64 })),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x + if r6 & 1 == 0 { 2 } else { 128 })),
+            DUNGEON_BG2.read(r, TileWordIndex::new(x + if r6 & 1 == 0 { 3 } else { 192 })),
         ];
         for (i, value) in values.into_iter().enumerate() {
             r.edits_mut().set_strip_word((dst + i) * 2, value);
@@ -210,10 +211,8 @@ pub fn room_draw_adjust_torch_lighting_change<H: MiscHooks>(
     let src = src_ptr(y);
     let x = usize::from(x >> 1);
     for (off, si) in [(0, 0), (64, 1), (1, 2), (65, 3)] {
-        r.set_u16(
-            at::DUNG_BG2 + (x + off) * 2,
-            hooks.predefined_tile_word(src + si),
-        );
+        let tile = hooks.predefined_tile_word(src + si);
+        DUNGEON_BG2.write(r, TileWordIndex::new(x + off), tile);
     }
     dungeon_prep_overlay_transfer_next_prep(r, 0, r8);
 }
@@ -854,7 +853,7 @@ mod tests {
         let mut bytes = GameState::default();
         let mut r = Game::new(&mut bytes);
         for i in 0..256 {
-            r.set_u16(at::DUNG_BG2 + i * 2, i as u16);
+            r.tiles_mut().words[i] = i as u16;
         }
         assert_eq!(
             dungeon_prep_overlay_transfer_watergate(&mut r, 0, 0, 0x880, 1),

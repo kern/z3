@@ -4,8 +4,41 @@
 //! sometimes deliberately read unaligned words. The dungeon BG2 and overworld
 //! map16 layouts alias the same bytes; neither view owns or caches a map.
 
-use crate::fields::{self as at, Field};
+use crate::fields as at;
+use crate::fields::store::stored;
 use crate::game::Game;
+
+/// The tiles of the room or area that the hero is in, and what each is like.
+/// A room has two layers of 64 by 64 tiles. An area has one such layer, of
+/// blocks of four tiles.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Tiles {
+    /// The back layer, then the front one.
+    pub words: Box<[u16; Tiles::COUNT]>,
+    /// How each tile behaves, in the same order. Outdoors this is room for the
+    /// tiles that are about to be shown.
+    pub kinds: Box<[u8; Tiles::COUNT]>,
+}
+
+impl Tiles {
+    /// Where the front layer begins.
+    pub const FRONT: usize = 0x1000;
+    pub const COUNT: usize = 0x2000;
+}
+
+impl Default for Tiles {
+    fn default() -> Self {
+        Self {
+            words: Box::new([0; Self::COUNT]),
+            kinds: Box::new([0; Self::COUNT]),
+        }
+    }
+}
+
+stored! { Tiles, "tiles";
+    DUNG_BG2: words, [u16; Tiles::COUNT];
+    DUNG_BG2_ATTR_TABLE: kinds, [u8; Tiles::COUNT];
+}
 
 /// An index measured in tile words, not a memory address or byte count.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -45,74 +78,101 @@ impl TileByteOffset {
     }
 }
 
-/// A live layout view, retaining historical accesses beyond a logical row or
-/// layer boundary when they still address the live game state.
+/// A view of the tiles from one of the layers on. The original sometimes runs
+/// past the end of a layer, or even of both, into what follows.
 #[derive(Clone, Copy, Debug)]
 pub struct TileMap {
-    base: Field,
+    first: usize,
 }
 
-pub const DUNGEON_BG2: TileMap = TileMap {
-    base: at::DUNG_BG2.unbounded(),
-};
+pub const DUNGEON_BG2: TileMap = TileMap { first: 0 };
 pub const DUNGEON_BG1: TileMap = TileMap {
-    base: at::DUNG_BG1.unbounded(),
+    first: Tiles::FRONT,
 };
 pub const OVERWORLD_MAP16: TileMap = DUNGEON_BG2;
 
 impl TileMap {
     #[must_use]
     pub fn read(self, game: &Game<'_>, index: TileWordIndex) -> u16 {
-        self.read_at_byte(game, TileByteOffset::new(index.0 * 2))
+        match game.tiles().words.get(self.first + index.0) {
+            Some(&tile) => tile,
+            None => self.read_bytes(game, index.0 * 2),
+        }
     }
 
     pub fn write(self, game: &mut Game<'_>, index: TileWordIndex, tile: u16) {
-        self.write_at_byte(game, TileByteOffset::new(index.0 * 2), tile);
+        match game.tiles_mut().words.get_mut(self.first + index.0) {
+            Some(place) => *place = tile,
+            None => self.write_bytes(game, index.0 * 2, tile),
+        }
     }
 
     #[must_use]
     pub fn read_at_byte(self, game: &Game<'_>, offset: TileByteOffset) -> u16 {
-        game.get_u16(self.base + offset.0)
+        if offset.0.is_multiple_of(2) {
+            self.read(game, TileWordIndex(offset.0 / 2))
+        } else {
+            self.read_bytes(game, offset.0)
+        }
     }
 
     pub fn write_at_byte(self, game: &mut Game<'_>, offset: TileByteOffset, tile: u16) {
-        game.set_u16(self.base + offset.0, tile);
+        if offset.0.is_multiple_of(2) {
+            self.write(game, TileWordIndex(offset.0 / 2), tile);
+        } else {
+            self.write_bytes(game, offset.0, tile);
+        }
+    }
+
+    fn read_bytes(self, game: &Game<'_>, offset: usize) -> u16 {
+        game.get_u16(at::DUNG_BG2.unbounded() + self.first * 2 + offset)
+    }
+
+    fn write_bytes(self, game: &mut Game<'_>, offset: usize, tile: u16) {
+        game.set_u16(at::DUNG_BG2.unbounded() + self.first * 2 + offset, tile);
     }
 }
 
-/// Like the maps, read and written past its end where the original does.
-const ATTRIBUTES: Field = at::DUNG_BG2_ATTR_TABLE.unbounded();
-
-/// Collision bytes use the same cell index as the corresponding tile word.
-/// The lower dungeon floor is an explicit index offset, not another allocation.
+/// How the tiles of a room behave, by the same numbers as the tiles. Like the
+/// maps, read and written past the end where the original does.
 #[derive(Clone, Copy, Debug)]
 pub struct DungeonAttributes;
 
 impl DungeonAttributes {
     #[must_use]
     pub fn read(game: &Game<'_>, index: TileWordIndex) -> u8 {
-        game.get_u8(ATTRIBUTES + index.0)
+        match game.tiles().kinds.get(index.0) {
+            Some(&kind) => kind,
+            None => game.get_u8(at::DUNG_BG2_ATTR_TABLE.unbounded() + index.0),
+        }
     }
 
     /// Reads a tile that may lie just before the first or behind the last.
     #[must_use]
     pub fn read_near(game: &Game<'_>, index: i32) -> u8 {
-        game.get_u8(ATTRIBUTES.offset_by(index as isize))
+        let start = at::DUNG_BG2_ATTR_TABLE.unbounded();
+        game.get_u8(start.offset_by(index as isize))
     }
 
     pub fn write(game: &mut Game<'_>, index: TileWordIndex, attribute: u8) {
-        game.set_u8(ATTRIBUTES + index.0, attribute);
+        match game.tiles_mut().kinds.get_mut(index.0) {
+            Some(kind) => *kind = attribute,
+            None => game.set_u8(at::DUNG_BG2_ATTR_TABLE.unbounded() + index.0, attribute),
+        }
     }
 
-    /// Reads two adjacent attributes without aligning their cell index.
+    /// Reads a tile and the next one.
     #[must_use]
     pub fn read_pair(game: &Game<'_>, index: TileWordIndex) -> u16 {
-        game.get_u16(ATTRIBUTES + index.0)
+        let next = TileWordIndex(index.0 + 1);
+        u16::from_le_bytes([Self::read(game, index), Self::read(game, next)])
     }
 
-    /// Preserves legacy paired writes and their overlap with neighboring cells.
+    /// Writes a tile and the next one.
     pub fn write_pair(game: &mut Game<'_>, index: TileWordIndex, attributes: u16) {
-        game.set_u16(ATTRIBUTES + index.0, attributes);
+        let [kind, next_kind] = attributes.to_le_bytes();
+        Self::write(game, index, kind);
+        Self::write(game, TileWordIndex(index.0 + 1), next_kind);
     }
 }
 
@@ -140,8 +200,7 @@ mod tests {
     fn byte_offsets_preserve_unaligned_reads_and_explicit_alignment() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.bytes_at_mut(at::DUNG_BG2, 4)
-            .copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
+        game.tiles_mut().words[..2].copy_from_slice(&[0x2211, 0x4433]);
         assert_eq!(
             OVERWORLD_MAP16.read_at_byte(&game, TileByteOffset::new(1)),
             0x3322

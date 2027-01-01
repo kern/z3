@@ -6,7 +6,6 @@
 //! so a quest only writes the ones it needs.
 
 use crate::characters::DeathStart;
-use crate::fields::Field;
 use crate::game::Game;
 use crate::integration::{IntegratedGame, NativeGameServices};
 
@@ -65,7 +64,7 @@ pub trait QuestScenes: Default + Sized + 'static {
         _game: &mut Game<'_>,
         _object: u8,
         _tiles: &[u16],
-        _address: Field,
+        _first_tile: usize,
         _position: u16,
     ) {
     }

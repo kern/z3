@@ -1,7 +1,7 @@
 //! Production cross-module service composition for the native runtime.
 
 use crate::dungeon::DungeonHooks;
-use crate::fields::{self as at, Field};
+use crate::fields::{self as at};
 use crate::game::Game;
 use crate::game_state::GameState;
 use crate::hud::{Hud, HudRenderOp, HudRuntime};
@@ -732,10 +732,10 @@ impl<Q: QuestScenes> DungeonHooks for NativeGameServices<'_, Q> {
         game: &mut Game<'_>,
         object: u8,
         tiles: &[u16],
-        address: Field,
+        first_tile: usize,
         position: u16,
     ) {
-        Q::draw_scene_object(self, game, object, tiles, address, position);
+        Q::draw_scene_object(self, game, object, tiles, first_tile, position);
     }
     fn run_scene_layer_effect(&mut self, game: &mut Game<'_>, effect: u8) {
         Q::run_layer_effect(self, game, effect);

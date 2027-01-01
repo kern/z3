@@ -621,8 +621,8 @@ mod tests {
         let mut game = Game::new(&mut bytes);
         let hooks = Hooks { map8: 0, attr: 1 };
         game.scene_mut().indoors = 1;
-        game.set_u8(at::DUNG_BG2_ATTR_TABLE, 0x08);
-        game.set_u8(at::DUNG_BG2_ATTR_TABLE + 0x1000, 0x09);
+        game.tiles_mut().kinds[0] = 0x08;
+        game.tiles_mut().kinds[0x1000] = 0x09;
         game.hero_mut().layer = 1;
         execute(&mut game, &hooks, 0, 0, 1);
         assert_eq!(game.hero().tile_below, 0x09);

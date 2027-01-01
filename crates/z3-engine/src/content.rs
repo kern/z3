@@ -634,7 +634,6 @@ fn encode_text(text: &str) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::assets::RuntimeAssets;
-    use crate::z3_mapping::{OriginalAccess, OriginalPlace};
 
     fn base() -> Vec<u8> {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../zelda3_assets.dat");
@@ -713,7 +712,6 @@ mod tests {
         use crate::game::Game;
         use crate::game_state::GameState;
         use crate::overworld::decompress_and_draw_one_quadrant;
-        const MAP: usize = 0x2000;
         let base = base();
         let mut pack = ContentPack::new(&base).unwrap();
         let screens = entries(&pack.payloads[SCREENS_LOW]).len();
@@ -735,15 +733,10 @@ mod tests {
             let expected = if screen == 0 { &drawn } else { blocks };
             let mut memory = GameState::filled(0);
             let mut game = Game::new(&mut memory);
-            decompress_and_draw_one_quadrant(
-                &mut game,
-                &assets,
-                crate::fields::Field::original(MAP),
-                screen,
-            );
+            decompress_and_draw_one_quadrant(&mut game, &assets, 0, screen);
             for (y, row) in expected.iter().enumerate() {
                 for (x, &block) in row.iter().enumerate() {
-                    let loaded = game.read_u16(MAP + y * 128 + x * 2);
+                    let loaded = game.tiles().words[y * 64 + x];
                     assert_eq!(loaded, block, "screen {screen} at {x}, {y}");
                 }
             }
