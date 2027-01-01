@@ -6,6 +6,7 @@
 use crate::boss_state::*;
 use crate::fields as at;
 use crate::game::Game;
+use crate::scene_data::Rescue;
 use crate::sprite_main_bank0::SPRITE_SIMPLIFIED_TILE_ATTRIBUTE;
 use crate::story_state::StoryAccess;
 use z3_core::c_types::CelEnt;
@@ -14,6 +15,7 @@ use z3_kit::natives::Mind;
 use z3_kit::natives::gifts::{Player, Secret, Tune};
 use z3_kit::natives::ponds::{Pond, WellSays};
 use z3_kit::natives::trades::{Offer, Smith, SmithSays, Smithy};
+use z3_kit::natives::trails;
 
 pub const DASH_TREE_TOP_CHAR_FLAGS: [u16; 16] = [
     0x3100, 0x3102, 0x7102, 0x7100, 0x3120, 0x3122, 0x7122, 0x7120, 0x3104, 0x3106, 0x7106, 0x7104,
@@ -668,8 +670,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         };
         let x = x.wrapping_sub(0x20);
         let y = y.wrapping_sub(0x20);
-        self.game.set_u8(at::DUNGMAP_VAR7, x);
-        self.game.set_u8(at::DUNGMAP_VAR7 + 0x1, y);
+        self.game.work_mut().drawn_at[0] = x;
+        self.game.work_mut().drawn_at[1] = y;
         let phase = self.game.sprite(k).subtype2();
         let first = crate::cel::current_index(self.game);
         for offset in 0..16 {
@@ -1452,8 +1454,9 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         }
         self.game.set_sprite_main_delay(k, INITIAL_DELAY[k]);
         self.game.set_sprite_z(k, 0xff);
-        for i in 0..64 {
-            self.game.set_u8(at::BEAMOS_X_HI + k * 0x40 + i, 0xff);
+        for place in k * 64..(k + 1) * 64 {
+            let [x, y, _, angle] = trails::SAND_WORMS.get(self.game, place);
+            trails::SAND_WORMS.keep(self.game, place, [x, y, 0xff, angle]);
         }
         self.game.set_garnish_y_low(k, 7);
     }
@@ -1567,24 +1570,15 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
     }
 
     pub fn sprite_prep_mini_moldorm_bounce(&mut self, k: usize) {
-        let xlo = self.game.sprite(k).x_low();
-        let xhi = self.game.sprite(k).x_high();
-        let ylo = self.game.sprite(k).y_low();
-        let yhi = self.game.sprite(k).y_high();
-        for i in k * 32..k * 32 + 32 {
-            self.game.set_u8(at::MOLDORM_X_LO + i, xlo);
-            self.game.set_u8(at::MOLDORM_X_HI + i, xhi);
-            self.game.set_u8(at::MOLDORM_Y_LO + i, ylo);
-            self.game.set_u8(at::BEAMOS_X_LO + i, yhi);
+        for place in k * 32..(k + 1) * 32 {
+            trails::WORMS.keep_sprite(self.game, place, k);
         }
     }
 
     pub fn sprite_prep_chainchomp_bounce(&mut self, k: usize) {
-        let x = self.game.cast().x;
-        let y = self.game.cast().y;
-        for i in k * 8..k * 8 + 6 {
-            self.game.set_u16(at::MOLDORM_X_LO + i * 2, x);
-            self.game.set_u16(at::MOLDORM_Y_LO + i * 2, y);
+        let spot = (self.game.cast().x, self.game.cast().y);
+        for link in k * 8..k * 8 + 6 {
+            trails::set_chain_link(self.game, link, spot);
         }
         self.game
             .set_sprite_scratch_a(k, self.game.sprite(k).x_low());
@@ -1668,8 +1662,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.game.set_sprite_kind(i, 0x65);
             self.game.set_sprite_state(i, 9);
             self.body().sprite_prep_load_properties(i);
-            self.game
-                .set_sprite_x_high(i, self.game.get_u8(at::ATTRACT_SEQUENCE));
+            self.game.set_sprite_x_high(i, self.game.hero().x_high());
             self.game.set_sprite_x_low(i, X[i]);
             self.game.set_sprite_y_high(i, self.game.hero().y_high());
             self.game.set_sprite_y_low(i, Y[i]);
@@ -2602,8 +2595,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         };
         // The C loop advances a local cel pointer, leaving the global cel
         // pointer unchanged for SpriteDraw_Shadow. Its coordinates are 16-bit.
-        let x = self.game.get_u16(at::WORK);
-        let y = self.game.get_u16(at::WORK + 2);
+        let x = self.game.work().first;
+        let y = self.game.work().second;
         let base = crate::cel::current_index(self.game);
         for i in (0..4).rev() {
             let j = d + i;
@@ -2901,7 +2894,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         };
         self.game.set_sprite_cel_flags(k, flags);
         let r1 = self.game.sprite(k).scratch_b() >> 2 & 3;
-        let map = self.game.get_u16(at::DUNGMAP_VAR7);
+        let map = u16::from_le_bytes(self.game.work().drawn_at);
         let xv = (map as u8).wrapping_sub(r1);
         let yv = (map >> 8) as u8 - (r1 >> 1);
         // C reserves one cel entry, then writes five entries starting at the
@@ -5272,8 +5265,8 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
         // position, which the shadow starts from again.
         let flags = self.game.sprite(k).cel_flags() ^ self.game.sprite(k).object_priority();
         let _ = self.runtime.prep_cel_with_flags(self.game, k);
-        let x = self.game.get_u8(at::WORK);
-        let y = self.game.get_u8(at::WORK + 2);
+        let x = self.game.work().first as u8;
+        let y = self.game.work().second as u8;
         let g = usize::from(self.game.sprite(k).graphics());
         let first = crate::cel::current_index(self.game);
         for (offset, i) in (0..3).rev().enumerate() {
@@ -6725,7 +6718,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
             self.set_sprite_x(k, x);
             self.set_sprite_y(k, y);
             self.sprite_prep_ignore_projectiles(k);
-            self.game.set_u8(at::BEAMOS_X_HI + 0x1, 0);
+            self.game.change(|data: &mut Rescue| data.stage = 0);
         } else if room == 4 {
             if self.game.story().events & 0x10 == 0 {
                 self.game
@@ -7074,14 +7067,14 @@ mod tests {
         let mut rt = Rt;
         game.set_sprite_ai_state(0, 2);
         game.set_sprite_scratch_a(0, 62);
-        game.set_u16(at::BEAMOS_X_HI, 0xffff);
+        game.set_u16(at::TRAIL_SCRATCH + 0x3a4, 0xffff);
         let mut bank = SpriteMainBank1 {
             game: &mut game,
             runtime: &mut rt,
         };
         bank.sprite_maze_game_lady(0);
         assert_eq!(bank.game.sprite(0).scratch_a(), 0);
-        assert_eq!(bank.game.get_u16(at::BEAMOS_X_HI), 0);
-        assert_eq!(bank.game.get_u16(at::BEAMOS_X_HI + 0x2), 1);
+        assert_eq!(bank.game.get_u16(at::TRAIL_SCRATCH + 0x3a4), 0);
+        assert_eq!(bank.game.get_u16(at::TRAIL_SCRATCH + 0x3a6), 1);
     }
 }

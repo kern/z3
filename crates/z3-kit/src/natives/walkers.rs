@@ -1,4 +1,5 @@
-use super::{CHAIN_X, CHAIN_Y, Mind, RING_X, RING_Y};
+use super::trails::{chain_link, set_chain_link};
+use super::{Mind, RING_X, RING_Y};
 use z3_engine::hero::Hero;
 use z3_engine::sprite::SpriteHooks;
 use z3_engine::sprite_state::SpriteField;
@@ -1956,19 +1957,21 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     }
 
     fn set_chain_hist_x(&mut self, p: usize, v: u16) {
-        self.game.set_u16(CHAIN_X + p * 2, v)
+        let (_, y) = chain_link(self.game, p);
+        set_chain_link(self.game, p, (v, y));
     }
 
     fn set_chain_hist_y(&mut self, p: usize, v: u16) {
-        self.game.set_u16(CHAIN_Y + p * 2, v)
+        let (x, _) = chain_link(self.game, p);
+        set_chain_link(self.game, p, (x, v));
     }
 
     fn chain_hist_x(&self, p: usize) -> u16 {
-        self.game.get_u16(CHAIN_X + p * 2)
+        chain_link(self.game, p).0
     }
 
     fn chain_hist_y(&self, p: usize) -> u16 {
-        self.game.get_u16(CHAIN_Y + p * 2)
+        chain_link(self.game, p).1
     }
 
     /// Walks up and down or along a wall, looks around, and chases the hero once it sees them.

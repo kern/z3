@@ -12,6 +12,7 @@ use crate::garnish_scenes::GarnishScenes;
 use crate::integration::{IntegratedGame, NativeGameServices, StoryModule};
 use crate::load_gfx::LoadGfx;
 use crate::pond_scenes::PondScenes;
+use crate::scene_data::Opening;
 use crate::sprite::{PrepCelCoordsRet, Sprite, SpriteSpawnInfo};
 use crate::{overworld_scenes, tagalong};
 use z3_engine::native_services::NoGfxHooks;
@@ -58,7 +59,7 @@ impl QuestScenes for OriginalScenes {
         maps.center_y = 0;
         maps.center_x = 0;
         game.sounds_mut().song = 0xf1;
-        game.set_u8(at::ATTRACT_SEQUENCE, 0);
+        game.change(|data: &mut Opening| data.scene = 0);
         game.scene_mut().module = 0;
         game.scene_mut().step = 10;
         game.scene_mut().substep = 10;

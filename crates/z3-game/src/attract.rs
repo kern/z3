@@ -4,7 +4,8 @@
 //! Arithmetic uses wrapping operations wherever the C code relied on 8/16-bit
 //! machine overflow.
 
-use crate::fields::{self as at, Field};
+use crate::fields as at;
+use crate::scene_data::{Legend, Opening};
 use crate::screen::MAP_MODE_ZOOMS1;
 use crate::screen::{Layer, LayerMap, LineEffect, Screen};
 use crate::{cel, game::Game, messaging::MessagingAssets};
@@ -88,26 +89,28 @@ pub struct Attract<'a, 'r, 'p, 'm, R: AttractRuntime> {
 }
 
 impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
-    fn inc8(&mut self, a: Field) -> u8 {
-        let v = self.game.get_u8(a).wrapping_add(1);
-        self.game.set_u8(a, v);
-        v
+    fn story(&self) -> Opening {
+        self.game.shared()
     }
-    fn dec8(&mut self, a: Field) -> u8 {
-        let v = self.game.get_u8(a).wrapping_sub(1);
-        self.game.set_u8(a, v);
-        v
+    fn change_story<V>(&mut self, change: impl FnOnce(&mut Opening) -> V) -> V {
+        self.game.change(change)
+    }
+    /// The story lies where the hero's place is, which a room sets.
+    fn load_room_beside_story(&mut self, entrance: u8) {
+        let kept = self.story();
+        self.dungeon_load_and_draw_entrance_room(entrance);
+        self.change_story(|data| {
+            data.step = kept.step;
+            data.scene = kept.scene;
+            data.scroll_y = kept.scroll_y;
+        });
     }
     pub fn draw_sprite_set2(&mut self, p: &[AttractCelInfo]) {
-        let mut index = 64 + usize::from(self.game.get_u8(at::ATTRACT_CEL_IDX));
-        self.game.set_u8(
-            at::ATTRACT_CEL_IDX,
-            self.game
-                .get_u8(at::ATTRACT_CEL_IDX)
-                .wrapping_add(p.len() as u8),
-        );
-        let xb = self.game.get_u8(at::ATTRACT_X_BASE);
-        let yb = self.game.get_u8(at::ATTRACT_Y_BASE);
+        let mut index = 64 + usize::from(self.story().drawn);
+        let value = self.story().drawn.wrapping_add(p.len() as u8);
+        self.change_story(|data| data.drawn = value);
+        let xb = self.story().x;
+        let yb = self.story().y;
         for e in p.iter().rev() {
             cel::set_plain(
                 self.game,
@@ -123,7 +126,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
 
     pub fn module14_attract(&mut self) {
-        let mut st = self.game.get_u8(at::ATTRACT_STATE);
+        let mut st = self.story().step;
         if self.game.display().brightness != 0
             && self.game.display().brightness != 128
             && st != 0
@@ -132,7 +135,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             && self.game.buttons().pressed & 0x90 != 0
         {
             st = 9;
-            self.game.set_u8(at::ATTRACT_STATE, 9);
+            self.change_story(|data| data.step = 9);
         }
         match st {
             0 => self.fade(),
@@ -158,12 +161,12 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.display_mut().split_line_flag = 255;
         self.game.solid_mut().is_shown = 0;
         self.game.solid_mut().has_changed = 0;
-        self.inc8(at::ATTRACT_STATE);
+        self.change_story(|data| at::count(&mut data.step));
     }
     pub fn init_graphics(&mut self) {
         self.game
             .bytes_mut()
-            .fill_field(at::ATTRACT_VAR12.unbounded(), 0x51, 0);
+            .fill_field(at::PLAYER_SCRATCH.unbounded(), 0x51, 0);
         self.runtime.erase_tile_maps(self.game);
         self.runtime.load_bg3_gfx(self.game);
         self.game.look_mut().main_colors = 4;
@@ -181,11 +184,9 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.dialogue_mut().step = 0;
         self.game.dialogue_mut().number = 0x112;
         self.game.camera_mut().back_y = 0;
-        self.game.set_u16(at::ATTRACT_LEGEND_CTR, 0x1010);
-        self.game.set_u8(
-            at::ATTRACT_STATE,
-            self.game.get_u8(at::ATTRACT_STATE).wrapping_add(3),
-        );
+        self.game.change(|data: &mut Legend| data.time = 0x1010);
+        let value = self.story().step.wrapping_add(3);
+        self.change_story(|data| data.step = value);
         self.screen.set_line_effect(LineEffect::StoryFrame);
         self.game.display_mut().raster_effects = 0xc0;
         self.game.display_mut().scenery_window = 0;
@@ -199,7 +200,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.display_mut().blend_control = 0x10;
         self.game.display_mut().blend_mode = 0xa3;
         self.game.sounds_mut().song = 6;
-        self.inc8(at::ATTRACT_LEGEND_FLAG);
+        self.change_story(|data| at::count(&mut data.picture_is_due));
     }
     pub fn fade_in_step(&mut self) {
         if self.game.display().brightness != 15 {
@@ -208,7 +209,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
                 self.game.hero_mut().gait = 1;
             }
         } else {
-            self.inc8(at::ATTRACT_VAR18);
+            self.change_story(|data| at::count(&mut data.is_lit));
         }
     }
     pub fn fade_in_sequence(&mut self) {
@@ -218,7 +219,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
                 self.game.hero_mut().gait = 1;
             }
         } else {
-            self.inc8(at::ATTRACT_STATE);
+            self.change_story(|data| at::count(&mut data.step));
         }
     }
     pub fn fade_out_sequence(&mut self) {
@@ -230,11 +231,11 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         } else {
             self.runtime.force_blank(self.game);
             self.runtime.erase_tile_maps(self.game);
-            self.inc8(at::ATTRACT_STATE);
+            self.change_story(|data| at::count(&mut data.step));
         }
     }
     pub fn load_new_scene(&mut self) {
-        match self.game.get_u8(at::ATTRACT_SEQUENCE) {
+        match self.story().scene {
             0 => self.scene_polka_dots(),
             1 => self.scene_world_map(),
             2 => self.scene_throne_room(),
@@ -245,8 +246,10 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         }
     }
     pub fn scene_polka_dots(&mut self) {
-        self.game.set_u8(at::ATTRACT_NEXT_LEGEND_GFX, 0);
-        self.inc8(at::ATTRACT_STATE);
+        self.change_story(|data| {
+            data.next_picture = 0;
+            at::count(&mut data.step);
+        });
         self.game.display_mut().brightness = 0;
     }
     pub fn scene_world_map(&mut self) {
@@ -264,8 +267,10 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.camera_mut().shown_front_y = 0xc0;
         self.game.maps_mut().zoom_timer = 255;
         self.control_map_zoom();
-        self.game.set_u8(at::ATTRACT_VAR10, 1);
-        self.inc8(at::ATTRACT_STATE);
+        self.change_story(|data| {
+            data.time = 1;
+            at::count(&mut data.step);
+        });
         self.game.display_mut().brightness = 0;
     }
     pub fn dungeon_load_and_draw_entrance_room(&mut self, a: u8) {
@@ -303,11 +308,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.display_mut().blend_mode = 0x20;
         self.game.look_mut().more_characters = 10;
         self.runtime.load_common_sprites(self.game);
-        let b0 = self.game.get_u16(at::ATTRACT_VAR12);
-        let b1 = self.game.get_u16(at::ATTRACT_STATE);
-        self.dungeon_load_and_draw_entrance_room(0x74);
-        self.game.set_u16(at::ATTRACT_STATE, b1);
-        self.game.set_u16(at::ATTRACT_VAR12, b0);
+        self.load_room_beside_story(0x74);
         self.game.look_mut().room_colors = 0;
         self.game.look_mut().character_colors_0 = 0;
         self.game.look_mut().character_colors_5 = 14;
@@ -316,13 +317,15 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.colors_mut().shown[0x1d] = 0x3800;
         self.game.dialogue_mut().step = 0;
         self.game.dialogue_mut().number = 0x113;
-        self.game.set_u8(at::ATTRACT_VAR10, 2);
-        self.game.set_u8(at::ATTRACT_VAR13, 0xe0);
+        self.change_story(|data| {
+            data.time = 2;
+            data.throne_time = 0xe0;
+        });
         self.game.drawing_mut().priority = 0x210;
         self.prep_finish();
     }
     pub fn prep_finish(&mut self) {
-        self.inc8(at::ATTRACT_STATE);
+        self.change_story(|data| at::count(&mut data.step));
         self.game.display_mut().brightness = 0;
         self.game.set_u8(at::TEXT_SCROLL_Y, 0);
         for a in [
@@ -337,11 +340,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     pub fn prep_zelda_prison(&mut self) {
         self.game.display_mut().blend_control = 0;
         self.game.display_mut().blend_mode = 0;
-        let b0 = self.game.get_u16(at::ATTRACT_VAR12);
-        let b1 = self.game.get_u16(at::ATTRACT_STATE);
-        self.dungeon_load_and_draw_entrance_room(0x73);
-        self.game.set_u16(at::ATTRACT_STATE, b1);
-        self.game.set_u16(at::ATTRACT_VAR12, b0);
+        self.load_room_beside_story(0x73);
         self.game.look_mut().room_colors = 2;
         self.game.look_mut().character_colors_0 = 0;
         self.game.look_mut().character_colors_5 = 14;
@@ -350,27 +349,21 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.colors_mut().shown[0x1d] = 0x3800;
         self.game.dialogue_mut().step = 0;
         self.game.dialogue_mut().number = 0x114;
-        for (a, v) in [
-            (at::ATTRACT_VAR9, 148),
-            (at::ATTRACT_VAR1, 0),
-            (at::ATTRACT_VAR3, 0),
-            (at::ATTRACT_X_BASE_HI, 0),
-            (at::ATTRACT_VAR17, 0),
-            (at::ATTRACT_VAR18, 0),
-            (at::ATTRACT_VAR10, 255),
-        ] {
-            self.game.set_u8(a, v);
-        }
-        self.game.set_u16(at::ATTRACT_CANVAS_DST, 0x68);
+        self.change_story(|data| {
+            data.prisoner_y = 148;
+            data.walk_time = 0;
+            data.walk_frame = 0;
+            data.x_high = 0;
+            data.clock = 0;
+            data.is_lit = 0;
+            data.time = 255;
+        });
+        self.change_story(|data| data.moved = 0x68);
         self.game.drawing_mut().priority = 0x240;
         self.prep_finish();
     }
     pub fn prep_maiden_warp(&mut self) {
-        let b0 = self.game.get_u16(at::ATTRACT_VAR12);
-        let b1 = self.game.get_u16(at::ATTRACT_STATE);
-        self.dungeon_load_and_draw_entrance_room(0x75);
-        self.game.set_u16(at::ATTRACT_STATE, b1);
-        self.game.set_u16(at::ATTRACT_VAR12, b0);
+        self.load_room_beside_story(0x75);
         self.game.look_mut().room_colors = 0;
         self.game.look_mut().character_colors_0 = 0;
         self.game.look_mut().character_colors_5 = 14;
@@ -382,21 +375,21 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         self.game.colors_mut().shown[0x1d] = 0x3800;
         self.game.dialogue_mut().step = 0;
         self.game.dialogue_mut().number = 0x115;
-        self.game.set_u8(at::ATTRACT_VAR10, 255);
-        self.game.set_u8(at::ATTRACT_CANVAS_DST, 112);
-        for (a, v) in [
-            (at::ATTRACT_VAR19, 112),
-            (at::ATTRACT_VAR20, 112),
-            (at::ATTRACT_VAR1, 8),
-            (at::ATTRACT_VAR17, 0),
-            (at::ATTRACT_VAR21, 0),
-            (at::ATTRACT_VAR15, 0),
-            (at::ATTRACT_VAR18, 0),
-            (at::ATTRACT_VAR5, 0),
-            (at::ATTRACT_VAR11, 0),
-        ] {
-            self.game.set_u8(a, v);
-        }
+        self.change_story(|data| {
+            data.time = 255;
+            at::put_low(112, &mut data.moved);
+        });
+        self.change_story(|data| {
+            data.pause = 112;
+            data.spell_time = 112;
+            data.walk_time = 8;
+            data.clock = 0;
+            data.warp_time = 0;
+            data.is_done = 0;
+            data.is_lit = 0;
+            data.part = 0;
+            data.is_raised = 0;
+        });
         self.game.drawing_mut().priority = 0xc0;
         self.prep_finish();
     }
@@ -418,13 +411,13 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         maps.center_y = 0;
         maps.center_x = 0;
         self.game.sounds_mut().song = 0xf1;
-        self.game.set_u8(at::ATTRACT_SEQUENCE, 0);
+        self.change_story(|data| data.scene = 0);
         self.game.scene_mut().module = 0;
         self.game.scene_mut().step = 10;
         self.game.scene_mut().substep = 10;
     }
     pub fn enact_story(&mut self) {
-        match self.game.get_u8(at::ATTRACT_SEQUENCE) {
+        match self.story().scene {
             0 => self.dramatize_polka_dots(),
             1 => self.dramatize_world_map(),
             2 => self.throne_room(),
@@ -442,18 +435,18 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             oi(0, 16, 0xa4, 0x3b, 2),
             oi(16, 16, 0xa4, 0x7b, 2),
         ];
-        if self.game.get_u8(at::ATTRACT_VAR4) == 0 {
-            self.inc8(at::ATTRACT_VAR5);
+        if self.story().guard_x == 0 {
+            self.change_story(|data| at::count(&mut data.part));
         }
         if self.game.scene().frame & 1 != 0 {
-            let v = self.game.get_u16(at::ATTRACT_CANVAS_DST).wrapping_sub(1);
-            self.game.set_u16(at::ATTRACT_CANVAS_DST, v);
+            let v = self.story().moved.wrapping_sub(1);
+            self.change_story(|data| data.moved = v);
         }
-        self.game.set_u8(at::ATTRACT_X_BASE, 0x58);
-        self.game
-            .set_u8(at::ATTRACT_Y_BASE, self.game.get_u8(at::ATTRACT_VAR9));
+        self.change_story(|data| data.x = 0x58);
+        let value = self.story().prisoner_y;
+        self.change_story(|data| data.y = value);
         self.draw_sprite_set2(&A);
-        self.game.set_u16(at::ATTRACT_VAR7, 0xf8d9);
+        self.change_story(|data| *data.unused_mut() = 0xf8d9);
     }
     pub fn zelda_prison_case1(&mut self) {
         const A: [AttractCelInfo; 30] = [
@@ -489,12 +482,12 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             oi(16, 16, 0xa0, 0x7b, 2),
         ];
         let k;
-        if self.game.get_u8(at::ATTRACT_VAR10) < 0x80 {
+        if self.story().time < 0x80 {
             self.show_timed_text_message();
             if self.game.drawing().priority != 0 {
                 k = 4;
-            } else if self.game.get_u8(at::ATTRACT_VAR9) != 0x6e {
-                self.dec8(at::ATTRACT_VAR9);
+            } else if self.story().prisoner_y != 0x6e {
+                self.change_story(|data| at::count_down(&mut data.prisoner_y));
                 k = 0;
             } else {
                 k = self.prison_case1_countdown();
@@ -502,8 +495,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
                     return;
                 }
             }
-        } else if self.game.get_u8(at::ATTRACT_VAR9) != 0x6e {
-            self.dec8(at::ATTRACT_VAR9);
+        } else if self.story().prisoner_y != 0x6e {
+            self.change_story(|data| at::count_down(&mut data.prisoner_y));
             k = 0;
         } else {
             k = self.prison_case1_countdown();
@@ -512,28 +505,24 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             }
         }
         if self.game.scene().frame & 1 != 0 {
-            self.game.set_u16(
-                at::ATTRACT_CANVAS_DST,
-                self.game.get_u16(at::ATTRACT_CANVAS_DST).wrapping_sub(1),
-            );
+            let value = self.story().moved.wrapping_sub(1);
+            self.change_story(|data| data.moved = value);
         }
-        self.game.set_u8(at::ATTRACT_X_BASE, 0x58);
-        self.game
-            .set_u8(at::ATTRACT_Y_BASE, self.game.get_u8(at::ATTRACT_VAR9));
+        self.change_story(|data| data.x = 0x58);
+        let value = self.story().prisoner_y;
+        self.change_story(|data| data.y = value);
         self.draw_sprite_set2(&A[k * 6..k * 6 + 6]);
     }
     fn prison_case1_countdown(&mut self) -> usize {
-        let v = self.game.get_u8(at::ATTRACT_VAR10);
+        let v = self.story().time;
         if v < 31 && v & 1 == 0 {
             at::count_down(&mut self.game.display_mut().brightness);
         }
-        let n = self.dec8(at::ATTRACT_VAR10);
+        let n = self.change_story(|data| at::count_down(&mut data.time));
         if n == 0 {
-            self.inc8(at::ATTRACT_SEQUENCE);
-            self.game.set_u8(
-                at::ATTRACT_STATE,
-                self.game.get_u8(at::ATTRACT_STATE).wrapping_sub(2),
-            );
+            self.change_story(|data| at::count(&mut data.scene));
+            let value = self.story().step.wrapping_sub(2);
+            self.change_story(|data| data.step = value);
             return usize::MAX;
         }
         if n >= 0xc0 {
@@ -549,15 +538,11 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         }
     }
     pub fn zelda_prison_draw_a(&mut self) {
-        let i = 64 + usize::from(self.game.get_u8(at::ATTRACT_CEL_IDX));
-        let ext = if self.game.get_u8(at::ATTRACT_X_BASE_HI) != 0 {
-            3
-        } else {
-            2
-        };
-        let j = (self.game.get_u8(at::ATTRACT_VAR1) >> 3) & 1;
-        let x = self.game.get_u8(at::ATTRACT_X_BASE);
-        let y = self.game.get_u8(at::ATTRACT_Y_BASE);
+        let i = 64 + usize::from(self.story().drawn);
+        let ext = if self.story().x_high != 0 { 3 } else { 2 };
+        let j = (self.story().walk_time >> 3) & 1;
+        let x = self.story().x;
+        let y = self.story().y;
         cel::set_plain(self.game, i, x, y.wrapping_add(j), 6, 0x3d, ext);
         cel::set_plain(
             self.game,
@@ -568,55 +553,56 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             0x3d,
             ext,
         );
-        self.game.set_u8(
-            at::ATTRACT_CEL_IDX,
-            self.game.get_u8(at::ATTRACT_CEL_IDX).wrapping_add(2),
-        );
+        let value = self.story().drawn.wrapping_add(2);
+        self.change_story(|data| data.drawn = value);
     }
     pub fn maiden_warp_case0(&mut self) {
-        if self.game.get_u8(at::ATTRACT_VAR11) != 0 {
-            self.inc8(at::ATTRACT_VAR5);
+        if self.story().is_raised != 0 {
+            self.change_story(|data| at::count(&mut data.part));
         }
     }
     pub fn maiden_warp_case1(&mut self) {
         const A: [AttractCelInfo; 28] = WARP_CEL;
         const N: [usize; 8] = [2, 2, 2, 6, 6, 10, 10, 14];
         let k = usize::from(self.game.scene().frame >> 2 & 1);
-        let n = N[usize::from(self.game.get_u8(at::ATTRACT_VAR21) >> 1 & 7)];
-        self.game.set_u8(at::ATTRACT_X_BASE, 110);
-        self.game.set_u8(at::ATTRACT_Y_BASE, 72);
+        let n = N[usize::from(self.story().warp_time >> 1 & 7)];
+        self.change_story(|data| {
+            data.x = 110;
+            data.y = 72;
+        });
         self.draw_sprite_set2(&A[k * 14..k * 14 + n]);
-        if self.game.get_u8(at::ATTRACT_VAR21) == 0 && self.game.get_u8(at::ATTRACT_VAR20) == 0x70 {
+        if self.story().warp_time == 0 && self.story().spell_time == 0x70 {
             self.game.sounds_mut().effect_b = 0x27;
         }
-        if self.game.get_u8(at::ATTRACT_VAR21) == 15 {
-            self.inc8(at::ATTRACT_VAR5);
+        if self.story().warp_time == 15 {
+            self.change_story(|data| at::count(&mut data.part));
         } else {
-            if self.game.get_u8(at::ATTRACT_VAR21) == 6 {
+            if self.story().warp_time == 6 {
                 self.game.look_mut().flashes = 0x90;
                 self.game.sounds_mut().effect_b = 0x2b;
             }
             // Preserve the duplicated nested condition from the C source. The
             // inner `else` is unreachable whenever the outer condition runs.
-            if self.game.get_u8(at::ATTRACT_VAR20) != 0 && self.game.get_u8(at::ATTRACT_VAR20) != 0
-            {
-                self.dec8(at::ATTRACT_VAR20);
+            if self.story().spell_time != 0 && self.story().spell_time != 0 {
+                self.change_story(|data| at::count_down(&mut data.spell_time));
             }
         }
     }
     pub fn maiden_warp_case2(&mut self) {
         const N: [usize; 8] = [4, 4, 8, 8, 12, 12, 14, 14];
-        self.game.set_u8(at::ATTRACT_X_BASE, 110);
-        self.game.set_u8(at::ATTRACT_Y_BASE, 72);
+        self.change_story(|data| {
+            data.x = 110;
+            data.y = 72;
+        });
         let k = usize::from(self.game.scene().frame >> 2 & 1);
-        let n = N[usize::from(self.game.get_u8(at::ATTRACT_VAR21) >> 1 & 7)];
+        let n = N[usize::from(self.story().warp_time >> 1 & 7)];
         self.draw_sprite_set2(&WARP_CEL[k * 14 + 14 - n..k * 14 + 14]);
-        if self.game.get_u8(at::ATTRACT_VAR21) == 0 {
-            if self.dec8(at::ATTRACT_VAR19) == 0 {
-                self.inc8(at::ATTRACT_VAR5);
+        if self.story().warp_time == 0 {
+            if self.change_story(|data| at::count_down(&mut data.pause)) == 0 {
+                self.change_story(|data| at::count(&mut data.part));
             }
         } else {
-            self.dec8(at::ATTRACT_VAR21);
+            self.change_story(|data| at::count_down(&mut data.warp_time));
         }
     }
     pub fn maiden_warp_case3(&mut self) {
@@ -625,30 +611,34 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             oi(0, 0, 0x24, 0x35, 2),
             oi(16, 0, 0x24, 0x75, 2),
         ];
-        let v = self.game.get_u8(at::ATTRACT_VAR21);
+        let v = self.story().warp_time;
         if v == 6 {
-            self.inc8(at::ATTRACT_VAR15);
+            self.change_story(|data| at::count(&mut data.is_done));
             self.game.sounds_mut().effect_a = 51;
         } else if v == 0x40 {
-            self.game.set_u8(at::ATTRACT_VAR21, 224);
-            self.inc8(at::ATTRACT_VAR5);
+            self.change_story(|data| {
+                data.warp_time = 224;
+                at::count(&mut data.part);
+            });
         } else if v < 0xf {
             let k = usize::from(v >> 3 & 1);
-            self.game.set_u8(at::ATTRACT_X_BASE, [0x78, 0x70][k]);
-            self.game.set_u8(at::ATTRACT_Y_BASE, 0x60);
+            self.change_story(|data| {
+                data.x = [0x78, 0x70][k];
+                data.y = 0x60;
+            });
             self.draw_sprite_set2(if k != 0 { &A[1..3] } else { &A[0..1] });
         }
-        self.inc8(at::ATTRACT_VAR21);
+        self.change_story(|data| at::count(&mut data.warp_time));
     }
     pub fn maiden_warp_case4(&mut self) {
         self.show_timed_text_message();
         if self.game.drawing().priority == 0 {
-            let v = self.game.get_u8(at::ATTRACT_VAR21);
+            let v = self.story().warp_time;
             if v < 31 && v & 1 == 0 {
                 at::count_down(&mut self.game.display_mut().brightness);
             }
-            if self.dec8(at::ATTRACT_VAR21) == 0 {
-                self.inc8(at::ATTRACT_VAR22);
+            if self.change_story(|data| at::count_down(&mut data.warp_time)) == 0 {
+                self.change_story(|data| at::count(&mut data.has_ended));
             }
         }
     }
@@ -667,29 +657,23 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
                 self.game.camera().shown_back_x.to_le_bytes()[0].wrapping_sub(1),
             );
         }
-        if self.game.get_u8(at::ATTRACT_LEGEND_FLAG) != 0 {
+        if self.story().picture_is_due != 0 {
             self.build_next_image_tile_map();
-            self.game.set_u8(at::ATTRACT_LEGEND_FLAG, 0);
-            self.game.set_u8(
-                at::ATTRACT_NEXT_LEGEND_GFX,
-                self.game
-                    .get_u8(at::ATTRACT_NEXT_LEGEND_GFX)
-                    .wrapping_add(2),
-            );
+            self.change_story(|data| data.picture_is_due = 0);
+            let value = self.story().next_picture.wrapping_add(2);
+            self.change_story(|data| data.next_picture = value);
         }
         self.game.buttons_mut().held_more = 0;
         self.game.buttons_mut().pressed_more = 0;
         self.game.buttons_mut().pressed = 0;
         self.runtime
             .render_text(self.game, self.save_file, self.messaging_assets);
-        let ctr = self.game.get_u16(at::ATTRACT_LEGEND_CTR).wrapping_sub(1);
-        self.game.set_u16(at::ATTRACT_LEGEND_CTR, ctr);
+        let ctr = self.game.shared::<Legend>().time.wrapping_sub(1);
+        self.game.change(|data: &mut Legend| data.time = ctr);
         if ctr == 0 {
-            self.inc8(at::ATTRACT_SEQUENCE);
-            self.game.set_u8(
-                at::ATTRACT_STATE,
-                self.game.get_u8(at::ATTRACT_STATE).wrapping_sub(3),
-            );
+            self.change_story(|data| at::count(&mut data.scene));
+            let value = self.story().step.wrapping_sub(3);
+            self.change_story(|data| data.step = value);
         } else if ctr < 0x18 && ctr & 1 != 0 {
             at::count_down(&mut self.game.display_mut().brightness);
         }
@@ -699,8 +683,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             if self.game.maps().zoom_timer < 15 {
                 at::count_down(&mut self.game.display_mut().brightness);
             }
-            if self.dec8(at::ATTRACT_VAR10) == 0 {
-                self.game.set_u8(at::ATTRACT_VAR10, 1);
+            if self.change_story(|data| at::count_down(&mut data.time)) == 0 {
+                self.change_story(|data| data.time = 1);
                 at::count_down(&mut self.game.maps_mut().zoom_timer);
                 self.control_map_zoom();
             }
@@ -708,11 +692,9 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             self.runtime.force_blank(self.game);
             self.game.display_mut().layer_mode = 9;
             self.runtime.erase_tile_maps(self.game);
-            self.inc8(at::ATTRACT_SEQUENCE);
-            self.game.set_u8(
-                at::ATTRACT_STATE,
-                self.game.get_u8(at::ATTRACT_STATE).wrapping_sub(2),
-            );
+            self.change_story(|data| at::count(&mut data.scene));
+            let value = self.story().step.wrapping_sub(2);
+            self.change_story(|data| data.step = value);
         }
     }
     pub fn throne_room(&mut self) {
@@ -729,24 +711,26 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             oi(32, 16, 0x2c, 0x71, 2),
         ];
         const OFF: [usize; 3] = [0, 4, 10];
-        self.game.set_u8(at::ATTRACT_CEL_IDX, 0);
-        if self.game.get_u8(at::ATTRACT_VAR15) == 0 {
+        self.change_story(|data| data.drawn = 0);
+        if self.story().is_done == 0 {
             if self.game.display().brightness != 15 {
                 at::count(&mut self.game.display_mut().brightness);
             } else {
-                self.inc8(at::ATTRACT_VAR15);
+                self.change_story(|data| at::count(&mut data.is_done));
             }
         }
         if self.game.camera().shown_back_y == 0 {
             self.show_timed_text_message();
             if self.game.drawing().priority == 0 {
-                let v = self.game.get_u8(at::ATTRACT_VAR13);
+                let v = self.story().throne_time;
                 if v < 31 && v & 1 == 0 {
                     at::count_down(&mut self.game.display_mut().brightness);
                 }
-                if self.dec8(at::ATTRACT_VAR13) == 0 {
-                    self.inc8(at::ATTRACT_SEQUENCE);
-                    self.inc8(at::ATTRACT_STATE);
+                if self.change_story(|data| at::count_down(&mut data.throne_time)) == 0 {
+                    self.change_story(|data| {
+                        at::count(&mut data.scene);
+                        at::count(&mut data.step);
+                    });
                     return;
                 }
             }
@@ -757,88 +741,88 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         for i in (0..=1).rev() {
             let y = ([88_u16, 32][i]).wrapping_sub(self.game.camera().shown_back_y);
             if (y.wrapping_add(32) as i16) >= 0 {
-                self.game.set_u8(at::ATTRACT_X_BASE, [80, 104][i]);
-                self.game.set_u8(at::ATTRACT_Y_BASE, y as u8);
+                self.change_story(|data| {
+                    data.x = [80, 104][i];
+                    data.y = y as u8;
+                });
                 self.draw_sprite_set2(&A[OFF[i]..OFF[i + 1]]);
             }
         }
-        self.game.set_u16(at::ATTRACT_VAR7, 0xf8a7);
+        self.change_story(|data| *data.unused_mut() = 0xf8a7);
     }
     pub fn dramatize_prison(&mut self) {
         const TAB: [u8; 16] = [0, 1, 2, 3, 4, 5, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1];
-        self.game.set_u8(at::ATTRACT_CEL_IDX, 0);
-        if self.game.get_u8(at::ATTRACT_VAR18) == 0 {
+        self.change_story(|data| data.drawn = 0);
+        if self.story().is_lit == 0 {
             self.fade_in_step();
         }
-        self.game.set_u8(at::ATTRACT_X_BASE, 56);
+        self.change_story(|data| data.x = 56);
         self.draw_zelda();
-        if self.game.get_u8(at::ATTRACT_VAR10) >= 192 {
-            self.game.set_u8(at::ATTRACT_Y_BASE, 112);
-            if (self.dec8(at::ATTRACT_VAR17) as i8) < 0 {
-                self.game.set_u8(at::ATTRACT_VAR17, 0xf);
+        if self.story().time >= 192 {
+            self.change_story(|data| data.y = 112);
+            if (self.change_story(|data| at::count_down(&mut data.clock)) as i8) < 0 {
+                self.change_story(|data| data.clock = 0xf);
             }
             let t = self
-                .game
-                .get_u16(at::ATTRACT_CANVAS_DST)
-                .wrapping_add(u16::from(
-                    TAB[usize::from(self.game.get_u8(at::ATTRACT_VAR17))],
-                ));
-            self.game.set_u8(at::ATTRACT_X_BASE_HI, (t >> 8) as u8);
-            self.game.set_u8(at::ATTRACT_X_BASE, t as u8);
+                .story()
+                .moved
+                .wrapping_add(u16::from(TAB[usize::from(self.story().clock)]));
+            self.change_story(|data| {
+                data.x_high = (t >> 8) as u8;
+                data.x = t as u8;
+            });
             self.zelda_prison_draw_a();
             for k in (0..=1).rev() {
                 self.runtime.sprite_prep_reset_properties(self.game, k * 2);
                 let x = ([32_i16, -12][k] as u16)
-                    .wrapping_add(self.game.get_u16(at::ATTRACT_CANVAS_DST))
+                    .wrapping_add(self.story().moved)
                     .wrapping_add(0x100);
-                self.game.set_u8(at::ATTRACT_VAR4, x as u8);
+                self.change_story(|data| data.guard_x = x as u8);
                 self.sprite_simulate_soldier(
                     k * 2,
                     x,
                     112 + 24,
                     1,
                     [9, 7][k],
-                    self.game.get_u8(at::ATTRACT_VAR3),
+                    self.story().walk_frame,
                 );
             }
-            let a = self.inc8(at::ATTRACT_VAR1);
+            let a = self.change_story(|data| at::count(&mut data.walk_time));
             if a & 7 == 0 {
-                if self.game.get_u8(at::ATTRACT_VAR3) == 2 {
-                    self.game.set_u8(at::ATTRACT_VAR3, 0xff);
-                    if self.game.get_u8(at::ATTRACT_CANVAS_DST + 1) == 0 && a & 8 != 0 {
+                if self.story().walk_frame == 2 {
+                    self.change_story(|data| data.walk_frame = 0xff);
+                    if self.story().moved < 0x100 && a & 8 != 0 {
                         self.game.sounds_mut().effect_b = 4;
                     }
                 }
-                self.inc8(at::ATTRACT_VAR3);
+                self.change_story(|data| at::count(&mut data.walk_frame));
             }
         }
-        match self.game.get_u8(at::ATTRACT_VAR5) {
+        match self.story().part {
             0 => self.zelda_prison_case0(),
             1 => self.zelda_prison_case1(),
             _ => {}
         }
     }
     pub fn dramatize_agahnim_altar(&mut self) {
-        if self.game.get_u8(at::ATTRACT_VAR22) != 0 {
-            self.inc8(at::ATTRACT_SEQUENCE);
-            self.game.set_u8(
-                at::ATTRACT_STATE,
-                self.game.get_u8(at::ATTRACT_STATE).wrapping_sub(2),
-            );
+        if self.story().has_ended != 0 {
+            self.change_story(|data| at::count(&mut data.scene));
+            let value = self.story().step.wrapping_sub(2);
+            self.change_story(|data| data.step = value);
             return;
         }
-        self.game.set_u8(at::ATTRACT_CEL_IDX, 0);
+        self.change_story(|data| data.drawn = 0);
         self.runtime.handle_screen_flash(self.game);
-        if self.game.get_u8(at::ATTRACT_VAR18) == 0 {
+        if self.story().is_lit == 0 {
             self.fade_in_step();
         }
-        if self.game.get_u8(at::ATTRACT_VAR17) != 255 {
-            self.inc8(at::ATTRACT_VAR17);
+        if self.story().clock != 255 {
+            self.change_story(|data| at::count(&mut data.clock));
         }
         if self.game.look().flashes & 4 != 0 {
             self.game.sounds_mut().effect_b = 0x2b;
         }
-        match self.game.get_u8(at::ATTRACT_VAR5) {
+        match self.story().part {
             0 => self.maiden_warp_case0(),
             1 => self.maiden_warp_case1(),
             2 => self.maiden_warp_case2(),
@@ -854,44 +838,49 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             self.runtime.sprite_prep_reset_properties(self.game, k);
             self.sprite_simulate_soldier(k, X[k], Y[k], D[k], F[k], 0);
         }
-        if self.game.get_u8(at::ATTRACT_VAR17) >= 0xa0 {
-            if self.game.get_u8(at::ATTRACT_CANVAS_DST) != 0x60 {
-                if self.dec8(at::ATTRACT_VAR1) == 0 {
-                    self.dec8(at::ATTRACT_CANVAS_DST);
-                    self.game.set_u8(at::ATTRACT_VAR1, 8);
+        if self.story().clock >= 0xa0 {
+            if self.story().moved.to_le_bytes()[0] != 0x60 {
+                if self.change_story(|data| at::count_down(&mut data.walk_time)) == 0 {
+                    self.change_story(|data| {
+                        at::count_low_down(&mut data.moved);
+                        data.walk_time = 8;
+                    });
                 }
             } else {
-                self.inc8(at::ATTRACT_VAR11);
+                self.change_story(|data| at::count(&mut data.is_raised));
             }
         }
-        if self.game.get_u8(at::ATTRACT_VAR15) == 0 {
+        if self.story().is_done == 0 {
             const Z0: [AttractCelInfo; 4] = [
                 oi(0, 0, 3, 0x3d, 2),
                 oi(8, 0, 4, 0x3d, 2),
                 oi(0, 0, 0, 0x3d, 2),
                 oi(8, 0, 1, 0x3d, 2),
             ];
-            self.game.set_u8(at::ATTRACT_X_BASE, 116);
-            self.game
-                .set_u8(at::ATTRACT_Y_BASE, self.game.get_u8(at::ATTRACT_CANVAS_DST));
-            let off = if self.game.get_u8(at::ATTRACT_CANVAS_DST) == 0x70 {
+            self.change_story(|data| data.x = 116);
+            let value = self.story().moved.to_le_bytes()[0];
+            self.change_story(|data| data.y = value);
+            let off = if self.story().moved.to_le_bytes()[0] == 0x70 {
                 0
             } else {
                 2
             };
             self.draw_sprite_set2(&Z0[off..off + 2]);
             let mut k = 7usize;
-            if self.game.get_u8(at::ATTRACT_CANVAS_DST) < 0x68 {
-                k = usize::from(self.game.get_u8(at::ATTRACT_CANVAS_DST).wrapping_sub(0x68) & 7);
+            if self.story().moved.to_le_bytes()[0] < 0x68 {
+                k = usize::from(self.story().moved.to_le_bytes()[0].wrapping_sub(0x68) & 7);
             }
-            self.game
-                .set_u8(at::ATTRACT_X_BASE, 0x74 + [4, 4, 3, 3, 2, 2, 1, 0][k]);
-            self.game.set_u8(at::ATTRACT_Y_BASE, 0x76);
+            self.change_story(|data| {
+                data.x = 0x74 + [4, 4, 3, 3, 2, 2, 1, 0][k];
+                data.y = 0x76;
+            });
             self.draw_sprite_set2(&WARP_SPARK[k * 2..k * 2 + 2]);
         }
-        let k = usize::from(self.game.get_u8(at::ATTRACT_VAR17) >> 5 & 7);
-        self.game.set_u8(at::ATTRACT_X_BASE, 112);
-        self.game.set_u8(at::ATTRACT_Y_BASE, 70);
+        let k = usize::from(self.story().clock >> 5 & 7);
+        self.change_story(|data| {
+            data.x = 112;
+            data.y = 70;
+        });
         self.draw_sprite_set2(&MAIDEN[k * 6..k * 6 + 6]);
     }
     pub fn skip_to_file_select(&mut self) {
@@ -914,8 +903,8 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
             .fade_music_and_reset_save_file_mirror(self.game);
     }
     pub fn show_timed_text_message(&mut self) {
-        self.game
-            .set_u16(at::ATTRACT_VAR12, self.game.camera().back_y);
+        let value = self.game.camera().back_y;
+        self.change_story(|data| data.scroll_y = value);
         self.game.buttons_mut().held_more = 0;
         self.game.buttons_mut().pressed_more = 0;
         self.game.buttons_mut().pressed = 0;
@@ -955,7 +944,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
                 .set_word(0x4 + k * 2, T1[((k & 0x20) >> 4) + (k & 1)]);
         }
         self.trigger_bg_transfer(0);
-        self.game.set_u16(at::ATTRACT_CANVAS_DST, 0);
+        self.change_story(|data| data.moved = 0);
     }
     pub fn trigger_bg_transfer(&mut self, dst: usize) {
         for block in 0..8 {
@@ -975,19 +964,15 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         n: usize,
     ) {
         let count = n + 1;
-        let mut oi = 64 + usize::from(self.game.get_u8(at::ATTRACT_CEL_IDX));
-        self.game.set_u8(
-            at::ATTRACT_CEL_IDX,
-            self.game
-                .get_u8(at::ATTRACT_CEL_IDX)
-                .wrapping_add(count as u8),
-        );
+        let mut oi = 64 + usize::from(self.story().drawn);
+        let value = self.story().drawn.wrapping_add(count as u8);
+        self.change_story(|data| data.drawn = value);
         for j in (0..=n).rev() {
             cel::set_plain(
                 self.game,
                 oi,
-                self.game.get_u8(at::ATTRACT_X_BASE).wrapping_add(xp[j]),
-                self.game.get_u8(at::ATTRACT_Y_BASE).wrapping_add(yp[j]),
+                self.story().x.wrapping_add(xp[j]),
+                self.story().y.wrapping_add(yp[j]),
                 cp[j],
                 fp[j],
                 ep[j],
@@ -996,14 +981,12 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
         }
     }
     pub fn draw_zelda(&mut self) {
-        let i = 64 + usize::from(self.game.get_u8(at::ATTRACT_CEL_IDX));
-        let y = self.game.get_u8(at::ATTRACT_X_BASE);
+        let i = 64 + usize::from(self.story().drawn);
+        let y = self.story().x;
         cel::set_plain(self.game, i, 0x60, y, 0x28, 0x29, 2);
         cel::set_plain(self.game, i + 1, 0x60, y.wrapping_add(10), 0x2a, 0x29, 2);
-        self.game.set_u8(
-            at::ATTRACT_CEL_IDX,
-            self.game.get_u8(at::ATTRACT_CEL_IDX).wrapping_add(2),
-        );
+        let value = self.story().drawn.wrapping_add(2);
+        self.change_story(|data| data.drawn = value);
     }
     pub fn sprite_simulate_soldier(
         &mut self,
@@ -1035,7 +1018,7 @@ impl<R: AttractRuntime> Attract<'_, '_, '_, '_, R> {
     }
     pub fn build_next_image_tile_map(&mut self) {
         let legends: [&[u8]; 4] = [&LEGEND_0, &LEGEND_1, &LEGEND_2, &LEGEND_3];
-        let src = legends[usize::from(self.game.get_u8(at::ATTRACT_NEXT_LEGEND_GFX) >> 1)];
+        let src = legends[usize::from(self.story().next_picture >> 1)];
         self.game.edits_mut().queue_mut()[..src.len()].copy_from_slice(src);
         self.game.display_mut().pending_map_stripes = 1;
     }
@@ -1255,8 +1238,10 @@ mod tests {
     #[test]
     fn draw_set_is_reverse_order_like_c_loop() {
         with_attract(|a| {
-            a.game.set_u8(at::ATTRACT_X_BASE, 10);
-            a.game.set_u8(at::ATTRACT_Y_BASE, 20);
+            a.game.change(|data: &mut Opening| {
+                data.x = 10;
+                data.y = 20;
+            });
             a.draw_sprite_set2(&[oi(1, 2, 3, 4, 0), oi(5, 6, 7, 8, 2)]);
             let piece = |x, y, charnum, flags| CelEnt {
                 x,
@@ -1268,13 +1253,13 @@ mod tests {
                 a.game.cels().entries.0[64..66],
                 [piece(15, 26, 7, 8), piece(11, 22, 3, 4)]
             );
-            assert_eq!(a.game.get_u8(at::ATTRACT_CEL_IDX), 2);
+            assert_eq!(a.game.shared::<Opening>().drawn, 2);
         });
     }
     #[test]
     fn legend_copies_exact_size_and_sets_upload_flag() {
         with_attract(|a| {
-            a.game.set_u8(at::ATTRACT_NEXT_LEGEND_GFX, 6);
+            a.game.change(|data: &mut Opening| data.next_picture = 6);
             a.build_next_image_tile_map();
             assert_eq!(a.game.edits().queue()[..LEGEND_3.len()], LEGEND_3);
             assert_eq!(a.game.display().pending_map_stripes, 1);
@@ -1289,21 +1274,23 @@ mod tests {
             assert_eq!(a.game.hero().gait, 1);
             a.game.display_mut().brightness = 15;
             a.fade_in_step();
-            assert_eq!(a.game.get_u8(at::ATTRACT_VAR18), 1);
+            assert_eq!(a.game.shared::<Opening>().is_lit, 1);
         });
     }
 
     #[test]
     fn maiden_case1_preserves_duplicated_conditional_quirk() {
         with_attract(|a| {
-            a.game.set_u8(at::ATTRACT_VAR20, 0);
-            a.game.set_u8(at::ATTRACT_VAR21, 2);
+            a.game.change(|data: &mut Opening| {
+                data.spell_time = 0;
+                data.warp_time = 2;
+            });
             a.maiden_warp_case1();
-            assert_eq!(a.game.get_u8(at::ATTRACT_VAR21), 2);
-            a.game.set_u8(at::ATTRACT_VAR20, 1);
+            assert_eq!(a.game.shared::<Opening>().warp_time, 2);
+            a.game.change(|data: &mut Opening| data.spell_time = 1);
             a.maiden_warp_case1();
-            assert_eq!(a.game.get_u8(at::ATTRACT_VAR20), 0);
-            assert_eq!(a.game.get_u8(at::ATTRACT_VAR21), 2);
+            assert_eq!(a.game.shared::<Opening>().spell_time, 0);
+            assert_eq!(a.game.shared::<Opening>().warp_time, 2);
         });
     }
 

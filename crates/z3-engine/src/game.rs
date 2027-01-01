@@ -41,6 +41,7 @@ use crate::status::Status;
 use crate::strip::Strip;
 use crate::tile_map::Tiles;
 use crate::window::Window;
+use crate::work::Work;
 
 pub struct Game<'a> {
     bytes: &'a mut GameState,
@@ -351,6 +352,15 @@ impl<'a> Game<'a> {
 
     pub fn motion_mut(&mut self) -> &mut Motion {
         self.bytes.motion_mut()
+    }
+
+    #[must_use]
+    pub fn work(&self) -> &Work {
+        self.bytes.work()
+    }
+
+    pub fn work_mut(&mut self) -> &mut Work {
+        self.bytes.work_mut()
     }
 
     #[must_use]

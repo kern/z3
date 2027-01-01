@@ -4,6 +4,7 @@
 //! original, and every arithmetic operation that was byte/word sized in C is explicitly wrapping here.
 
 use crate::fields::{self as at, Field};
+use crate::scene_data::{DeathList, Title, TitleSword};
 use crate::screen::{Layer, LayerMap};
 use crate::{cel, game::Game, sprite_state::SpriteField};
 use z3_engine::numbers::Amount;
@@ -207,10 +208,11 @@ pub struct Ending<'a, 'r, R: EndingRuntime> {
 }
 
 impl<R: EndingRuntime> Ending<'_, '_, R> {
-    fn inc8(&mut self, a: Field) -> u8 {
-        let v = self.game.get_u8(a).wrapping_add(1);
-        self.game.set_u8(a, v);
-        v
+    fn title(&self) -> Title {
+        self.game.shared()
+    }
+    fn change_title<V>(&mut self, change: impl FnOnce(&mut Title) -> V) -> V {
+        self.game.change(change)
     }
     fn dec8(&mut self, a: Field) -> u8 {
         let v = self.game.get_u8(a).wrapping_sub(1);
@@ -672,7 +674,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.solid_mut().shape = 1;
         self.game.solid_mut().is_shown = 1;
         self.game.solid_mut().is_due = 1;
-        self.game.bytes_at_mut(at::INTRO_STEP_INDEX, 112).fill(0);
+        self.game.bytes_mut().fill_field(at::TITLE_SCRATCH, 112, 0);
     }
     pub fn intro_setup_screen(&mut self) {
         self.game.display_mut().hold_updates = 0x80;
@@ -852,21 +854,23 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
         for k in 0..3 {
-            self.game.set_u8(at::INTRO_INITED + k, 1);
-            self.game.set_u8(at::INTRO_SUBTYPE + k, 0)
+            self.change_title(|data| data.stages[k] = 1);
+            self.change_title(|data| data.kinds[k] = 0)
         }
-        self.game.set_u8(at::INTRO_INITED + 4, 1);
-        self.game.set_u8(at::INTRO_SUBTYPE + 4, 2);
+        self.change_title(|data| {
+            data.stages[4] = 1;
+            data.kinds[4] = 2;
+        });
         self.game.display_mut().brightness = 15;
         at::count(&mut self.game.scene_mut().step);
     }
     pub fn intro_handle_all_triforce_animations(&mut self) {
-        self.inc8(at::INTRO_FRAME_CTR);
+        self.change_title(|data| at::count(&mut data.frame));
         self.intro_animate_triforce();
         self.scene_animate_every_sprite();
     }
     pub fn scene_animate_every_sprite(&mut self) {
-        self.game.set_u16(at::INTRO_SPRITE_ALLOC, 0x800);
+        self.change_title(|data| data.next_picture = 0x800);
         for k in (0..8).rev() {
             self.intro_anim_one_obj(k)
         }
@@ -879,10 +883,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn intro_run_step(&mut self) {
-        match self.game.get_u8(at::INTRO_STEP_INDEX) {
+        match self.title().step {
             0 => {
-                if self.inc8(at::INTRO_STEP_TIMER) == 64 {
-                    self.inc8(at::INTRO_STEP_INDEX);
+                if self.change_title(|data| at::count(&mut data.step_time)) == 64 {
+                    self.change_title(|data| at::count(&mut data.step));
                 }
                 at::add(&mut self.game.solid_mut().turn_b, 5);
                 at::add(&mut self.game.solid_mut().turn_a, 3)
@@ -890,8 +894,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             1 => {
                 if self.game.solid().distance < 2 {
                     self.game.solid_mut().distance = 0;
-                    self.inc8(at::INTRO_STEP_INDEX);
-                    self.game.set_u8(at::INTRO_STEP_TIMER, 64);
+                    self.change_title(|data| {
+                        at::count(&mut data.step);
+                        data.step_time = 64;
+                    });
                     return;
                 }
                 at::add(&mut self.game.solid_mut().distance, 254);
@@ -906,8 +912,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 }
             }
             2 => {
-                if self.dec8(at::INTRO_STEP_TIMER) == 0 {
-                    self.inc8(at::INTRO_STEP_INDEX);
+                if self.change_title(|data| at::count_down(&mut data.step_time)) == 0 {
+                    self.change_title(|data| at::count(&mut data.step));
                 } else {
                     at::add(&mut self.game.solid_mut().turn_b, 5);
                     at::add(&mut self.game.solid_mut().turn_a, 3)
@@ -915,8 +921,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             3 => {
                 if self.game.solid().turn_b >= 250 && self.game.solid().turn_a >= 252 {
-                    self.inc8(at::INTRO_STEP_INDEX);
-                    self.game.set_u8(at::INTRO_STEP_TIMER, 32)
+                    self.change_title(|data| at::count(&mut data.step));
+                    self.change_title(|data| data.step_time = 32)
                 } else {
                     at::add(&mut self.game.solid_mut().turn_b, 5);
                     at::add(&mut self.game.solid_mut().turn_a, 3)
@@ -925,10 +931,12 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             4 => {
                 self.game.solid_mut().turn_b = 0;
                 self.game.solid_mut().turn_a = 0;
-                if self.dec8(at::INTRO_STEP_TIMER) == 0 {
-                    self.inc8(at::INTRO_STEP_INDEX);
-                    self.game.set_u8(at::INTRO_INITED + 5, 1);
-                    self.game.set_u8(at::INTRO_SUBTYPE + 5, 3);
+                if self.change_title(|data| at::count_down(&mut data.step_time)) == 0 {
+                    self.change_title(|data| {
+                        at::count(&mut data.step);
+                        data.stages[5] = 1;
+                        data.kinds[5] = 3;
+                    });
                     self.game.display_mut().visible_layers = 0x10;
                     self.game.display_mut().blend_layers = 5;
                     self.game.display_mut().blend_control = 2;
@@ -943,10 +951,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         }
     }
     pub fn intro_anim_one_obj(&mut self, k: usize) {
-        match (
-            self.game.get_u8(at::INTRO_INITED + k),
-            self.game.get_u8(at::INTRO_SUBTYPE + k),
-        ) {
+        match (self.title().stages[k], self.title().kinds[k]) {
             (1, 0) => self.intro_sprite_type_a_0(k),
             (1, 2) => self.initialize_scene_sprite_copyright(k),
             (1, 3) => self.initialize_scene_sprite_sparkle(k),
@@ -965,33 +970,35 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         const Y: [i16; 3] = [200, -67, 200];
         const XV: [i8; 3] = [1, 0, -1];
         const YV: [i8; 3] = [-1, 1, -1];
-        self.game.set_u8(at::INTRO_X_LO + k, X[k] as u8);
-        self.game.set_u8(at::INTRO_X_HI + k, (X[k] >> 8) as u8);
-        self.game.set_u8(at::INTRO_Y_LO + k, Y[k] as u8);
-        self.game.set_u8(at::INTRO_Y_HI + k, (Y[k] >> 8) as u8);
-        self.game.set_i8(at::INTRO_X_VEL + k, XV[k]);
-        self.game.set_i8(at::INTRO_Y_VEL + k, YV[k]);
-        self.inc8(at::INTRO_INITED + k);
+        self.change_title(|data| {
+            data.x.low[k] = X[k] as u8;
+            data.x.high[k] = (X[k] >> 8) as u8;
+            data.y.low[k] = Y[k] as u8;
+            data.y.high[k] = (Y[k] >> 8) as u8;
+            data.x.speed[k] = (XV[k]) as u8;
+            data.y.speed[k] = (YV[k]) as u8;
+            at::count(&mut data.stages[k]);
+        });
     }
     pub fn intro_sprite_type_b_0(&mut self, k: usize) {
         const XL: [u8; 3] = [75, 95, 117];
         const YL: [u8; 3] = [88, 48, 88];
         self.animate_scene_sprite_draw_triangle(k);
         self.animate_scene_sprite_move_triangle(k);
-        if self.game.get_u8(at::INTRO_STEP_INDEX) != 5 {
-            if self.game.get_u8(at::INTRO_FRAME_CTR) & 31 == 0 {
-                self.add8(at::INTRO_X_VEL + k, [1, 0, 255][k]);
-                self.add8(at::INTRO_Y_VEL + k, [255, 1, 255][k])
+        if self.title().step != 5 {
+            if self.title().frame & 31 == 0 {
+                self.change_title(|data| at::add(&mut data.x.speed[k], [1, 0, 255][k]));
+                self.change_title(|data| at::add(&mut data.y.speed[k], [255, 1, 255][k]))
             }
-            if self.game.get_u8(at::INTRO_X_LO + k) == XL[k] {
-                self.game.set_u8(at::INTRO_X_VEL + k, 0)
+            if self.title().x.low[k] == XL[k] {
+                self.change_title(|data| data.x.speed[k] = 0)
             }
-            if self.game.get_u8(at::INTRO_Y_LO + k) == YL[k] {
-                self.game.set_u8(at::INTRO_Y_VEL + k, 0)
+            if self.title().y.low[k] == YL[k] {
+                self.change_title(|data| data.y.speed[k] = 0)
             }
         } else {
-            self.game.set_u8(at::INTRO_X_VEL + k, 0);
-            self.game.set_u8(at::INTRO_Y_VEL + k, 0)
+            self.change_title(|data| data.x.speed[k] = 0);
+            self.change_title(|data| data.y.speed[k] = 0)
         }
     }
     pub fn animate_scene_sprite_draw_triangle(&mut self, k: usize) {
@@ -1002,11 +1009,9 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         k: usize,
         entries: &[IntroSpriteEnt],
     ) {
-        let x = u16::from(self.game.get_u8(at::INTRO_X_LO + k))
-            | u16::from(self.game.get_u8(at::INTRO_X_HI + k)) << 8;
-        let y = u16::from(self.game.get_u8(at::INTRO_Y_LO + k))
-            | u16::from(self.game.get_u8(at::INTRO_Y_HI + k)) << 8;
-        let allocation = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
+        let x = self.title().x.place(k);
+        let y = self.title().y.place(k);
+        let allocation = self.title().next_picture;
         let base = cel::index_of(allocation);
         for (i, e) in entries.iter().enumerate() {
             cel::set_helper0(
@@ -1019,21 +1024,16 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 e.ext,
             );
         }
-        self.game.set_u16(
-            at::INTRO_SPRITE_ALLOC,
-            allocation + entries.len() as u16 * 4,
-        );
+        self.change_title(|data| data.next_picture = allocation + entries.len() as u16 * 4);
     }
     pub fn exit_0cca90(&mut self, _k: usize) {}
     pub fn intro_copy_sprite_type4_to_cel(&mut self, k: usize) {
         self.draw_triangle(k, true)
     }
     fn draw_triangle(&mut self, k: usize, pal4: bool) {
-        let base = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
-        let x = u16::from(self.game.get_u8(at::INTRO_X_LO + k))
-            | u16::from(self.game.get_u8(at::INTRO_X_HI + k)) << 8;
-        let y = u16::from(self.game.get_u8(at::INTRO_Y_LO + k))
-            | u16::from(self.game.get_u8(at::INTRO_Y_HI + k)) << 8;
+        let base = self.title().next_picture;
+        let x = self.title().x.place(k);
+        let y = self.title().y.place(k);
         for n in 0..16 {
             let col = if k == 2 { 3 - n % 4 } else { n % 4 };
             let row = n / 4;
@@ -1058,22 +1058,24 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 2,
             )
         }
-        self.game.set_u16(at::INTRO_SPRITE_ALLOC, base + 64)
+        self.change_title(|data| data.next_picture = base + 64)
     }
     pub fn initialize_scene_sprite_copyright(&mut self, k: usize) {
-        self.game.set_u8(at::INTRO_X_LO + k, 76);
-        self.game.set_u8(at::INTRO_X_HI + k, 0);
-        self.game.set_u8(at::INTRO_Y_LO + k, 184);
-        self.game.set_u8(at::INTRO_Y_HI + k, 0);
-        self.inc8(at::INTRO_INITED + k);
+        self.change_title(|data| {
+            data.x.low[k] = 76;
+            data.x.high[k] = 0;
+            data.y.low[k] = 184;
+            data.y.high[k] = 0;
+            at::count(&mut data.stages[k]);
+        });
     }
     pub fn animate_scene_sprite_copyright(&mut self, k: usize) {
         const C: [u8; 13] = [
             0x40, 0x41, 0x42, 0x68, 0x41, 0x42, 0x43, 0x44, 0x50, 0x51, 0x52, 0x53, 0x54,
         ];
-        let x = self.game.get_u8(at::INTRO_X_LO + k);
-        let y = self.game.get_u8(at::INTRO_Y_LO + k);
-        let allocation = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
+        let x = self.title().x.low[k];
+        let y = self.title().y.low[k];
+        let allocation = self.title().next_picture;
         let base = cel::index_of(allocation);
         for (n, &c) in C.iter().enumerate() {
             cel::set_helper0(
@@ -1086,22 +1088,23 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 0,
             )
         }
-        self.game
-            .set_u16(at::INTRO_SPRITE_ALLOC, allocation + 13 * 4)
+        self.change_title(|data| data.next_picture = allocation + 13 * 4)
     }
     pub fn initialize_scene_sprite_sparkle(&mut self, k: usize) {
         const X: [u8; 4] = [0xc2, 0x98, 0x6f, 0x34];
         const Y: [u8; 4] = [0x7c, 0x54, 0x7c, 0x57];
-        let j = (self.game.get_u8(at::INTRO_FRAME_CTR) >> 5 & 3) as usize;
-        self.game.set_u8(at::INTRO_X_LO + k, X[j]);
-        self.game.set_u8(at::INTRO_X_HI + k, 0);
-        self.game.set_u8(at::INTRO_Y_LO + k, Y[j]);
-        self.game.set_u8(at::INTRO_Y_HI + k, 0);
-        self.inc8(at::INTRO_INITED + k);
+        let j = (self.title().frame >> 5 & 3) as usize;
+        self.change_title(|data| {
+            data.x.low[k] = X[j];
+            data.x.high[k] = 0;
+            data.y.low[k] = Y[j];
+            data.y.high[k] = 0;
+            at::count(&mut data.stages[k]);
+        });
     }
     pub fn animate_scene_sprite_sparkle(&mut self, k: usize) {
         const ST: [u8; 8] = [0, 1, 2, 3, 2, 1, 255, 255];
-        let s = self.game.get_u8(at::INTRO_STATE + k);
+        let s = self.title().states[k];
         if s < 4 {
             let d = [
                 (0, 0, 0x80, 0x34, 0),
@@ -1109,143 +1112,120 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 (-4i8, -3i8, 0x64, 0x38, 2),
                 (-4, -3, 0x62, 0x34, 2),
             ][s as usize];
-            let allocation = self.game.get_u16(at::INTRO_SPRITE_ALLOC);
+            let allocation = self.title().next_picture;
             let i = cel::index_of(allocation);
             cel::set_helper0(
                 self.game,
                 i,
-                self.game.get_u8(at::INTRO_X_LO + k).wrapping_add(d.0 as u8) as u16,
-                self.game.get_u8(at::INTRO_Y_LO + k).wrapping_add(d.1 as u8) as u16,
+                self.title().x.low[k].wrapping_add(d.0 as u8) as u16,
+                self.title().y.low[k].wrapping_add(d.1 as u8) as u16,
                 d.2,
                 d.3,
                 d.4,
             );
-            self.game.set_u16(at::INTRO_SPRITE_ALLOC, allocation + 4)
+            self.change_title(|data| data.next_picture = allocation + 4)
         }
-        let f = self.game.get_u8(at::INTRO_FRAME_CTR);
-        self.game
-            .set_u8(at::INTRO_STATE + k, ST[(f >> 2 & 7) as usize]);
+        let f = self.title().frame;
+        self.change_title(|data| data.states[k] = ST[(f >> 2 & 7) as usize]);
         let j = (f >> 5 & 3) as usize;
-        self.game
-            .set_u8(at::INTRO_X_LO + k, [0xc2, 0x98, 0x6f, 0x34][j]);
-        self.game
-            .set_u8(at::INTRO_Y_LO + k, [0x7c, 0x54, 0x7c, 0x57][j]);
+        self.change_title(|data| {
+            data.x.low[k] = [0xc2, 0x98, 0x6f, 0x34][j];
+            data.y.low[k] = [0x7c, 0x54, 0x7c, 0x57][j];
+        });
     }
     pub fn animate_scene_sprite_move_triangle(&mut self, k: usize) {
-        for (s, l, h, v) in [
-            (
-                at::INTRO_X_SUB,
-                at::INTRO_X_LO,
-                at::INTRO_X_HI,
-                at::INTRO_X_VEL,
-            ),
-            (
-                at::INTRO_Y_SUB,
-                at::INTRO_Y_LO,
-                at::INTRO_Y_HI,
-                at::INTRO_Y_VEL,
-            ),
-        ] {
-            let vel = self.game.get_i8(v + k);
-            if vel != 0 {
-                let old = u32::from(self.game.get_u8(s + k))
-                    | (u32::from(self.game.get_u8(l + k)) << 8)
-                    | (u32::from(self.game.get_u8(h + k)) << 16);
-                let t = old.wrapping_add(((vel as i32) << 4) as u32);
-                self.game.set_u8(s + k, t as u8);
-                self.game.set_u8(l + k, (t >> 8) as u8);
-                self.game.set_u8(h + k, (t >> 16) as u8)
-            }
-        }
+        self.change_title(|data| {
+            data.x.go_on(k);
+            data.y.go_on(k);
+        });
     }
     pub fn initialize_scene_sprite_triforce_room_triangle(&mut self, k: usize) {
-        self.game.set_u8(at::INTRO_X_LO + k, [0x4e, 0x5f, 0x72][k]);
-        self.game.set_u8(at::INTRO_X_HI + k, 0);
-        self.game.set_u8(at::INTRO_Y_LO + k, 0x9c);
-        self.game.set_u8(at::INTRO_Y_HI + k, 0);
-        self.game.set_i8(at::INTRO_X_VEL + k, [-2, 0, 2][k]);
-        self.game.set_i8(at::INTRO_Y_VEL + k, [4, -4, 4][k]);
-        self.inc8(at::INTRO_INITED + k);
+        self.change_title(|data| {
+            data.x.low[k] = [0x4e, 0x5f, 0x72][k];
+            data.x.high[k] = 0;
+            data.y.low[k] = 0x9c;
+            data.y.high[k] = 0;
+            data.x.speed[k] = [254, 0, 2][k];
+            data.y.speed[k] = [4, 252, 4][k];
+            at::count(&mut data.stages[k]);
+        });
     }
     pub fn animate_triforce_room_triangle_handle_contracting(&mut self, k: usize) {
-        for (v, p, t) in [
-            (at::INTRO_X_VEL, at::INTRO_X_LO, [0x59, 0x5f, 0x67][k]),
-            (at::INTRO_Y_VEL, at::INTRO_Y_LO, [0x74, 0x68, 0x74][k]),
-        ] {
-            let nv = self
-                .game
-                .get_u8(v + k)
-                .wrapping_add(if self.game.get_u8(p + k) <= t { 1 } else { 255 });
-            self.game.set_u8(
-                v + k,
-                if nv == 0x11 {
-                    0x10
-                } else if nv == 0xef {
-                    0xf0
-                } else {
-                    nv
-                },
-            )
-        }
+        const X: [u8; 3] = [0x59, 0x5f, 0x67];
+        const Y: [u8; 3] = [0x74, 0x68, 0x74];
+        self.change_title(|data| {
+            for (way, goal) in [(&mut data.x, X[k]), (&mut data.y, Y[k])] {
+                way.speed_up(k, if way.low[k] <= goal { 1 } else { 255 });
+                way.speed[k] = match way.speed[k] {
+                    0x11 => 0x10,
+                    0xef => 0xf0,
+                    speed => speed,
+                };
+            }
+        });
     }
     pub fn intro_sprite_type_b_456(&mut self, k: usize) {
         self.intro_copy_sprite_type4_to_cel(k);
-        if self.game.get_u8(at::INTRO_WANT_DOUBLE_RET) != 0 {
+        if self.title().ends_turn != 0 {
             return;
         }
         self.animate_scene_sprite_move_triangle(k);
-        match self.game.get_u8(at::INTRO_STEP_INDEX) {
+        match self.title().step {
             0 => {
-                if self.game.get_u8(at::INTRO_FRAME_CTR) & 7 == 0 {
-                    self.add8(at::INTRO_X_VEL + k, [255, 0, 1][k])
+                if self.title().frame & 7 == 0 {
+                    self.change_title(|data| at::add(&mut data.x.speed[k], [255, 0, 1][k]))
                 }
-                if self.game.get_u8(at::INTRO_FRAME_CTR) & 3 == 0 {
-                    self.add8(at::INTRO_Y_VEL + k, 255)
+                if self.title().frame & 3 == 0 {
+                    self.change_title(|data| at::add(&mut data.y.speed[k], 255))
                 }
             }
             1 => {
-                self.game.set_u8(at::INTRO_X_VEL + k, 0);
-                self.game.set_u8(at::INTRO_Y_VEL + k, 0)
+                self.change_title(|data| data.x.speed[k] = 0);
+                self.change_title(|data| data.y.speed[k] = 0)
             }
             2 => {
-                if self.game.get_u8(at::INTRO_FRAME_CTR) & 3 == 0 {
+                if self.title().frame & 3 == 0 {
                     self.animate_triforce_room_triangle_handle_contracting(k)
                 }
-                if self.game.get_u8(at::INTRO_X_LO + k) == [0x59, 0x5f, 0x67][k] {
-                    self.game.set_u8(at::INTRO_X_VEL + k, 0)
+                if self.title().x.low[k] == [0x59, 0x5f, 0x67][k] {
+                    self.change_title(|data| data.x.speed[k] = 0)
                 }
-                if self.game.get_u8(at::INTRO_Y_LO + k) == [0x74, 0x68, 0x74][k] {
-                    self.game.set_u8(at::INTRO_Y_VEL + k, 0)
+                if self.title().y.low[k] == [0x74, 0x68, 0x74][k] {
+                    self.change_title(|data| data.y.speed[k] = 0)
                 }
             }
             3 | 4 => {
-                let t = self.game.get_u16(at::TRIFORCE_CTR);
+                let t = self.title().wait;
                 if t == 0 {
-                    self.game.set_u8(at::INTRO_Y_LO + k, [0x72, 0x66, 0x72][k])
+                    self.change_title(|data| data.y.low[k] = [0x72, 0x66, 0x72][k])
                 } else {
-                    self.game.set_u16(at::TRIFORCE_CTR, t - 1)
+                    self.change_title(|data| data.wait = t - 1)
                 }
             }
             _ => {}
         }
     }
     pub fn initialize_scene_sprite_credits_triangle(&mut self, k: usize) {
-        self.game.set_u8(at::INTRO_X_LO + k, [0x29, 0x5f, 0x97][k]);
-        self.game.set_u8(at::INTRO_X_HI + k, 0);
-        self.game.set_u8(at::INTRO_Y_LO + k, [0x70, 0x20, 0x70][k]);
-        self.game.set_u8(at::INTRO_Y_HI + k, 0);
-        self.inc8(at::INTRO_INITED + k);
+        self.change_title(|data| {
+            data.x.low[k] = [0x29, 0x5f, 0x97][k];
+            data.x.high[k] = 0;
+            data.y.low[k] = [0x70, 0x20, 0x70][k];
+            data.y.high[k] = 0;
+            at::count(&mut data.stages[k]);
+        });
     }
     pub fn animate_scene_sprite_credits_triangle(&mut self, k: usize) {
         self.load_triforce_sprite_palette();
         self.intro_copy_sprite_type4_to_cel(k);
         self.animate_scene_sprite_move_triangle(k);
         if self.game.scene().step != 36 {
-            self.game.set_u8(at::INTRO_STATE + k, 0)
-        } else if self.game.get_u8(at::INTRO_STATE + k) != 80 {
-            self.inc8(at::INTRO_STATE + k);
-            self.add8(at::INTRO_X_VEL + k, [255, 0, 1][k]);
-            self.add8(at::INTRO_Y_VEL + k, [1, 255, 1][k])
+            self.change_title(|data| data.states[k] = 0)
+        } else if self.title().states[k] != 80 {
+            self.change_title(|data| {
+                at::count(&mut data.states[k]);
+                at::add(&mut data.x.speed[k], [255, 0, 1][k]);
+            });
+            self.change_title(|data| at::add(&mut data.y.speed[k], [1, 255, 1][k]))
         }
     }
     pub fn triforce_room_prep_gfx_slot_for_poly(&mut self) {
@@ -1253,8 +1233,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.external(EndingCall::LoadCommonSprites);
         self.intro_init_gfx_helper();
         for k in 0..3 {
-            self.game.set_u8(at::INTRO_INITED + k, 1);
-            self.game.set_u8(at::INTRO_SUBTYPE + k, (4 + k) as u8)
+            self.change_title(|data| data.stages[k] = 1);
+            self.change_title(|data| data.kinds[k] = (4 + k) as u8)
         }
         self.game.display_mut().brightness = 15;
         at::count(&mut self.game.scene_mut().step);
@@ -1265,8 +1245,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.intro_init_gfx_helper();
         self.game.solid_mut().distance = 0;
         for k in 0..3 {
-            self.game.set_u8(at::INTRO_INITED + k, 1);
-            self.game.set_u8(at::INTRO_SUBTYPE + k, 7)
+            self.change_title(|data| data.stages[k] = 1);
+            self.change_title(|data| data.kinds[k] = 7)
         }
         self.game.display_mut().brightness = 15;
         at::count(&mut self.game.scene_mut().step);
@@ -1277,16 +1257,16 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn triforce_room_handle_poly(&mut self) {
         self.game.solid_mut().is_shown = 1;
-        self.game.set_u8(at::INTRO_WANT_DOUBLE_RET, 1);
+        self.change_title(|data| data.ends_turn = 1);
         if self.game.solid().is_due != 0 {
             return;
         }
-        match self.game.get_u8(at::INTRO_STEP_INDEX) {
+        match self.title().step {
             0 => {
                 at::add(&mut self.game.solid_mut().distance, 254);
                 if self.game.solid().distance < 2 {
                     self.game.solid_mut().distance = 0;
-                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.change_title(|data| at::count(&mut data.step));
                     at::count(&mut self.game.scene_mut().substep);
                 }
                 at::add(&mut self.game.solid_mut().turn_b, 2);
@@ -1294,14 +1274,14 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             }
             1 => {
                 if self.game.scene().substep >= 10 {
-                    self.inc8(at::INTRO_STEP_INDEX);
-                    self.game.set_u8(at::INTRO_Y_VEL + 1, 5)
+                    self.change_title(|data| at::count(&mut data.step));
+                    self.change_title(|data| data.y.speed[1] = 5)
                 }
                 at::add(&mut self.game.solid_mut().turn_b, 2);
                 at::add(&mut self.game.solid_mut().turn_a, 1)
             }
             2 => {
-                self.game.set_u16(at::TRIFORCE_CTR, 0x1c0);
+                self.change_title(|data| data.wait = 0x1c0);
                 let mut finished = false;
                 if self.game.solid().distance < 128 {
                     at::count(&mut self.game.solid_mut().distance);
@@ -1311,11 +1291,11 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     self.game.solid_mut().turn_a = 0;
                     self.game.solid_mut().turn_b = 0;
                     at::count(&mut self.game.scene_mut().substep);
-                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.change_title(|data| at::count(&mut data.step));
                     self.game.sounds_mut().effect_a = 44;
                     self.game.colors_mut().shown[215] = 0x7fff;
                     at::count(&mut self.game.display_mut().colors_changed);
-                    self.game.set_u8(at::INTRO_STEP_TIMER, 6);
+                    self.change_title(|data| data.step_time = 6);
                     finished = true;
                 }
                 if !finished {
@@ -1324,20 +1304,22 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 }
             }
             3 => {
-                if self.dec8(at::INTRO_STEP_TIMER) == 0 {
+                if self.change_title(|data| at::count_down(&mut data.step_time)) == 0 {
                     self.game.colors_mut().shown[215] = POLYHEDRAL_PALETTE[7];
                     at::count(&mut self.game.display_mut().colors_changed);
-                    self.inc8(at::INTRO_STEP_INDEX);
+                    self.change_title(|data| at::count(&mut data.step));
                 }
             }
             _ => {}
         }
         self.game.solid_mut().is_due = 1;
-        self.game.set_u8(at::INTRO_WANT_DOUBLE_RET, 0);
-        self.inc8(at::INTRO_FRAME_CTR);
+        self.change_title(|data| {
+            data.ends_turn = 0;
+            at::count(&mut data.frame);
+        });
     }
     pub fn credits_animate_the_triangles(&mut self) {
-        self.inc8(at::INTRO_FRAME_CTR);
+        self.change_title(|data| at::count(&mut data.frame));
         self.game.solid_mut().is_shown = 1;
         if self.game.solid().is_due == 0 {
             at::add(&mut self.game.solid_mut().turn_b, 3);
@@ -1357,8 +1339,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
     }
     pub fn intro_setup_sword_and_intro_flash(&mut self) {
         at::put_high(7, &mut self.game.sequence_mut().timer);
-        self.game.set_u8(at::INTRO_SWORD_20, 0);
-        self.game.set_u8(at::INTRO_SWORD_21, 0);
+        self.game.change(|data: &mut TitleSword| {
+            data.step = 0;
+            data.place = 0;
+        });
         self.game.sequence_mut().counter = (-130i16) as u16;
         self.intro_periodic_sword_and_intro_flash(0)
     }
@@ -1370,14 +1354,15 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         let flashes = self.game.look().flashes;
         if flashes != 0 {
             if flashes & 3 != 0 {
-                let i = self.game.get_u8(at::INTRO_SWORD_24) as usize;
+                let i = self.game.shared::<TitleSword>().sparkle.to_le_bytes()[0] as usize;
                 self.game.set_u8(
                     at::TINT_RED + i,
                     self.game.get_u8(at::TINT_RED + i)
                         | if features & 65536 != 0 { 5 } else { 0x1f },
                 );
-                self.game
-                    .set_u8(at::INTRO_SWORD_24, if i == 2 { 0 } else { i as u8 + 1 })
+                self.game.change(|data: &mut TitleSword| {
+                    at::put_low(if i == 2 { 0 } else { i as u8 + 1 }, &mut data.sparkle)
+                })
             }
             at::count_down(&mut self.game.look_mut().flashes);
         }
@@ -1401,16 +1386,17 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
             if yp == 0xffbe {
                 self.game.sounds_mut().effect_a = 1
             } else if yp == 14 {
-                self.game.set_u16(at::INTRO_SWORD_24, 0);
+                self.game.change(|data: &mut TitleSword| data.sparkle = 0);
                 self.game.look_mut().flashes = 0x20;
                 self.game.sounds_mut().effect_a = 0x2c
             }
             self.game.sequence_mut().counter = yp.wrapping_add(16)
         }
-        match self.game.get_u8(at::INTRO_SWORD_20) >> 1 {
+        match self.game.shared::<TitleSword>().step >> 1 {
             0 => {
                 if self.game.look().flashes == 0 && self.game.sequence().counter == 30 {
-                    self.add8(at::INTRO_SWORD_20, 2);
+                    self.game
+                        .change(|data: &mut TitleSword| at::add(&mut data.step, 2));
                 }
             }
             1 => {
@@ -1422,7 +1408,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     if (k as i8) < 0 {
                         at::put_high(0, &mut self.game.sequence_mut().timer);
                         at::put_low(2, &mut self.game.sequence_mut().timer);
-                        self.add8(at::INTRO_SWORD_20, 2);
+                        self.game
+                            .change(|data: &mut TitleSword| at::add(&mut data.step, 2));
                         return;
                     }
                     at::put_low(WAIT[k as usize], &mut self.game.sequence_mut().timer)
@@ -1438,7 +1425,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 }
                 let y = self
                     .game
-                    .get_u8(at::INTRO_SWORD_21)
+                    .shared::<TitleSword>()
+                    .place
                     .min(0x4f)
                     .wrapping_add(self.game.sequence().counter as u8)
                     .wrapping_add(0x31);
@@ -1453,8 +1441,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     0,
                 );
                 if self.game.sequence().timer.to_le_bytes()[0] == 0 {
-                    let p = self.game.get_u8(at::INTRO_SWORD_21).wrapping_add(4);
-                    self.game.set_u8(at::INTRO_SWORD_21, p);
+                    let p = self.game.shared::<TitleSword>().place.wrapping_add(4);
+                    self.game.change(|data: &mut TitleSword| data.place = p);
                     if matches!(p, 4 | 0x48 | 0x4c | 0x58) {
                         self.game.sequence_mut().timer =
                             self.game.sequence().timer.wrapping_add(0x200);
@@ -2438,7 +2426,7 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
         self.game.display_mut().blend_layers = 0;
         self.game.sequence_mut().counter = 0x6800;
         self.game.sequence_mut().timer = 0;
-        self.game.set_u16(at::INTRO_SWORD_20, 0);
+        self.game.change(|data: &mut DeathList| data.palace = 0);
         self.game.camera_mut().back_y = (-0x48i16) as u16;
         self.game.camera_mut().back_x = 0x90;
         self.game.camera_mut().text_y = 0;
@@ -2529,10 +2517,10 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                     s += 1;
                 }
             }
-            let which = self.game.get_u16(at::INTRO_SWORD_20) as usize;
+            let which = self.game.shared::<DeathList>().palace as usize;
             if which & 1 != 0 || which / 2 < SCROLL.len() && r18 as u16 * 2 == SCROLL[which / 2] {
                 let t = [0x3ce6, 0x3cf6][which & 1];
-                self.game.set_u16(at::INTRO_SWORD_22, t);
+                self.game.change(|data: &mut DeathList| data.deaths = t);
                 self.game
                     .edits_mut()
                     .set_word(d, r16.wrapping_add(0x19).swap_bytes());
@@ -2549,7 +2537,8 @@ impl<R: EndingRuntime> Ending<'_, '_, R> {
                 deaths /= 10;
                 self.game.edits_mut().set_word(d + 4, t + deaths);
                 d += 10;
-                self.game.set_u16(at::INTRO_SWORD_20, (which + 1) as u16);
+                self.game
+                    .change(|data: &mut DeathList| data.palace = (which + 1) as u16);
             }
         }
         let mut next = r16.wrapping_add(0x20);
@@ -3127,8 +3116,10 @@ mod tests {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::INTRO_X_LO, 0);
-        game.set_u8(at::INTRO_X_VEL, 0xff);
+        game.change(|data: &mut Title| {
+            data.x.low[0] = 0;
+            data.x.speed[0] = 0xff;
+        });
         {
             let mut e = Ending {
                 game: &mut game,
@@ -3136,17 +3127,19 @@ mod tests {
             };
             e.animate_scene_sprite_move_triangle(0)
         }
-        assert_eq!(game.get_u8(at::INTRO_X_LO), 0xff);
-        assert_eq!(game.get_u8(at::INTRO_X_SUB), 0xf0);
-        assert_eq!(game.get_u8(at::INTRO_X_HI), 0xff)
+        assert_eq!(game.shared::<Title>().x.low[0], 0xff);
+        assert_eq!(game.shared::<Title>().x.fraction[0], 0xf0);
+        assert_eq!(game.shared::<Title>().x.high[0], 0xff)
     }
     #[test]
     fn contraction_clamps_at_signed_nibble_limits() {
         let mut b = crate::new_memory();
         let mut game = Game::new(&mut b);
         let mut rt = Rt;
-        game.set_u8(at::INTRO_X_LO, 0);
-        game.set_u8(at::INTRO_X_VEL, 0x10);
+        game.change(|data: &mut Title| {
+            data.x.low[0] = 0;
+            data.x.speed[0] = 0x10;
+        });
         {
             let mut e = Ending {
                 game: &mut game,
@@ -3154,9 +3147,11 @@ mod tests {
             };
             e.animate_triforce_room_triangle_handle_contracting(0)
         }
-        assert_eq!(game.get_u8(at::INTRO_X_VEL), 0x10);
-        game.set_u8(at::INTRO_X_LO, 0xff);
-        game.set_u8(at::INTRO_X_VEL, 0xf0);
+        assert_eq!(game.shared::<Title>().x.speed[0], 0x10);
+        game.change(|data: &mut Title| {
+            data.x.low[0] = 0xff;
+            data.x.speed[0] = 0xf0;
+        });
         {
             let mut e = Ending {
                 game: &mut game,
@@ -3164,7 +3159,7 @@ mod tests {
             };
             e.animate_triforce_room_triangle_handle_contracting(0)
         }
-        assert_eq!(game.get_u8(at::INTRO_X_VEL), 0xf0)
+        assert_eq!(game.shared::<Title>().x.speed[0], 0xf0)
     }
     #[test]
     fn poly_thread_init_matches_memory_image() {

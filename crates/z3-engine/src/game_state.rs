@@ -61,6 +61,7 @@ use crate::status::Status;
 use crate::strip::Strip;
 use crate::tile_map::Tiles;
 use crate::window::Window;
+use crate::work::Work;
 use crate::world_state::WorldState;
 use crate::worlds::Worlds;
 
@@ -103,6 +104,7 @@ pub struct GameState {
     pub(crate) lists: Lists,
     pub(crate) tiles: Tiles,
     pub(crate) motion: Motion,
+    pub(crate) work: Work,
     pub(crate) picture_store: PictureStore,
     pub(crate) cels: Cels,
     pub(crate) residents: Residents,
@@ -167,6 +169,7 @@ impl PartialEq for GameState {
             && self.lists == other.lists
             && self.tiles == other.tiles
             && self.motion == other.motion
+            && self.work == other.work
             && self.picture_store == other.picture_store
             && self.cels == other.cels
             && self.residents == other.residents
@@ -250,6 +253,7 @@ impl GameState {
             lists: Lists::default(),
             tiles: Tiles::default(),
             motion: Motion::default(),
+            work: Work::default(),
             picture_store: PictureStore::default(),
             cels: Cels::default(),
             residents: Residents::default(),
@@ -318,7 +322,7 @@ impl GameState {
     }
 
     pub(crate) fn owners(&self) -> impl Iterator<Item = &dyn Stored> {
-        let owners: [&dyn Stored; 44] = [
+        let owners: [&dyn Stored; 45] = [
             &*self.quest_state,
             &self.hero,
             &self.pack,
@@ -355,6 +359,7 @@ impl GameState {
             &self.lists,
             &self.tiles,
             &self.motion,
+            &self.work,
             &self.picture_store,
             &self.cels,
             &self.residents,
@@ -368,7 +373,7 @@ impl GameState {
     }
 
     fn split(&mut self) -> (&mut Memory, impl Iterator<Item = &mut dyn Stored>) {
-        let owners: [&mut dyn Stored; 44] = [
+        let owners: [&mut dyn Stored; 45] = [
             &mut *self.quest_state,
             &mut self.hero,
             &mut self.pack,
@@ -405,6 +410,7 @@ impl GameState {
             &mut self.lists,
             &mut self.tiles,
             &mut self.motion,
+            &mut self.work,
             &mut self.picture_store,
             &mut self.cels,
             &mut self.residents,
@@ -685,6 +691,15 @@ impl GameState {
 
     pub fn motion_mut(&mut self) -> &mut Motion {
         &mut self.motion
+    }
+
+    #[must_use]
+    pub fn work(&self) -> &Work {
+        &self.work
+    }
+
+    pub fn work_mut(&mut self) -> &mut Work {
+        &mut self.work
     }
 
     #[must_use]

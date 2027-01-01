@@ -1134,8 +1134,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.dungeon_map_draw_border(0x300, !0x1000);
         self.dungeon_map_draw_layout(0x300);
         self.game.menu_mut().map_floor = self.game.menu().map_floor.wrapping_add(1);
-        self.game.set_u16(at::WORK + 6, 0);
-        self.game.set_u16(at::WORK + 10, 0);
+        self.game.work_mut().map_part = 0;
+        self.game.work_mut().map_buttons = 0;
         self.game.display_mut().pending_picture_job = 8;
         at::put_low(0x22, &mut self.game.display_mut().picture_target);
         self.game.menu_mut().map_step = self.game.menu().map_step.wrapping_add(1);
@@ -1434,7 +1434,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let input = self.game.buttons().held;
         let mut floor = u16::from(self.game.menu().map_floor.to_le_bytes()[0]);
         self.game.menu_mut().map_floor = floor;
-        let mut r6 = self.game.get_u16(at::WORK + 6);
+        let mut r6 = self.game.work().map_part;
         if input & 8 != 0 {
             // Without floors above, nothing stops the way up.
             if up.checked_sub(1).map(u16::from) == Some(floor) {
@@ -1454,7 +1454,7 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         self.dungeon_map_draw_border(r6, !0x1000);
         self.dungeon_map_draw_layout(r6);
         self.game.maps_mut().is_scrolling = self.game.maps().is_scrolling.wrapping_add(1);
-        self.game.set_u16(at::WORK + 10, u16::from(input));
+        self.game.work_mut().map_buttons = u16::from(input);
         let x = usize::from((input >> 3) & 1);
         self.game.maps_mut().scrolls_to =
             self.game.camera().back_y.wrapping_add([0x60u16, 0xffa0][x]);
@@ -1462,19 +1462,17 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             r6 = r6.wrapping_sub(0x300) & 0xfff;
             self.game.menu_mut().map_floor = floor.wrapping_add(1);
         }
-        self.game.set_u16(at::WORK + 6, r6);
+        self.game.work_mut().map_part = r6;
         self.game.display_mut().pending_picture_job = 8;
     }
     pub fn dungeon_map_scroll_floors(&mut self) {
-        let x = usize::from((self.game.get_u16(at::WORK + 10) >> 3) & 1);
+        let x = usize::from((self.game.work().map_buttons >> 3) & 1);
         let delta = [-4i16, 4][x];
         let scroll = [4i16, -4][x];
         self.game.maps_mut().hero_y =
             (self.game.maps().hero_y.cast_signed().wrapping_add(delta)).cast_unsigned();
-        self.game.set_i16(
-            at::DUNGMAP_VAR8,
-            self.game.get_i16(at::DUNGMAP_VAR8).wrapping_add(delta),
-        );
+        self.game.work_mut().part_offset =
+            i16::to_le_bytes(i16::from_le_bytes(self.game.work().part_offset).wrapping_add(delta));
         self.game.camera_mut().back_y =
             (self.game.camera().back_y.cast_signed().wrapping_add(scroll)).cast_unsigned();
         if self.game.camera().back_y == self.game.maps().scrolls_to {
@@ -2539,8 +2537,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
     }
     pub fn world_map_calculate_cel_coordinates(&mut self) -> bool {
         if let Some((x, y)) = self.world_map_cel_coordinates() {
-            self.game.set_u16(at::WORK, x);
-            self.game.set_u16(at::WORK + 2, y);
+            self.game.work_mut().first = x;
+            self.game.work_mut().second = y;
             true
         } else {
             false
@@ -2622,9 +2620,8 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
         let (boss_x, boss_y) = boss_position.map_or((0x40, 0xf0), |position| {
             ((position % 5 * 16) as u16, (position / 5 * 16) as u16)
         });
-        self.game.set_u16(at::DUNGMAP_VAR7, boss_x);
-        self.game.set_u16(
-            at::DUNGMAP_VAR8,
+        self.game.work_mut().drawn_at = u16::to_le_bytes(boss_x);
+        self.game.work_mut().part_offset = u16::to_le_bytes(
             boss_y
                 .wrapping_add_signed(
                     i16::from(
@@ -2813,10 +2810,10 @@ impl<R: MessagingRuntime> Messaging<'_, '_, '_, '_, R> {
             self.game,
             sprite,
             (xy >> 8)
-                .wrapping_add(self.game.get_u16(at::DUNGMAP_VAR7))
+                .wrapping_add(u16::from_le_bytes(self.game.work().drawn_at))
                 .wrapping_add(0x90) as u8,
-            if self.game.get_u16(at::DUNGMAP_VAR8) < 256 {
-                (xy as u8).wrapping_add(self.game.get_u8(at::DUNGMAP_VAR8))
+            if u16::from_le_bytes(self.game.work().part_offset) < 256 {
+                (xy as u8).wrapping_add(self.game.work().part_offset[0])
             } else {
                 0xf0
             },

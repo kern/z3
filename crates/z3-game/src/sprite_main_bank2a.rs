@@ -26,6 +26,7 @@ use z3_engine::numbers::Amount;
 use z3_engine::sprite::Sprite;
 use z3_kit::natives::gifts::GreatFish;
 use z3_kit::natives::minigames;
+use z3_kit::natives::trails;
 use z3_kit::natives::{Head, Hooded, King, KingsCast};
 use z3_kit::natives::{Mind, orbit::swing};
 
@@ -785,14 +786,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             BUGGY[k]
         };
         for _ in 0..32 {
-            self.game
-                .set_u8(at::SWAMOLA_X_LO + j, self.game.sprite(k).x_low());
-            self.game
-                .set_u8(at::SWAMOLA_X_HI + j, self.game.sprite(k).x_high());
-            self.game
-                .set_u8(at::SWAMOLA_Y_LO + j, self.game.sprite(k).y_low());
-            self.game
-                .set_u8(at::SWAMOLA_Y_HI + j, self.game.sprite(k).y_high());
+            trails::SERPENTS.keep_sprite(self.game, j, k);
             j += 1;
         }
     }
@@ -861,14 +855,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             .set_sprite_cel_flags(k, self.game.sprite(k).cel_flags() & 63 | FL[a]);
         self.runtime.draw_single_large(self.game, k);
         let mut j = (self.game.sprite(k).subtype2() & 31) as usize + k * 32;
-        self.game
-            .set_u8(at::SWAMOLA_X_LO + j, self.game.sprite(k).x_low());
-        self.game
-            .set_u8(at::SWAMOLA_X_HI + j, self.game.sprite(k).x_high());
-        self.game
-            .set_u8(at::SWAMOLA_Y_LO + j, self.game.sprite(k).y_low());
-        self.game
-            .set_u8(at::SWAMOLA_Y_HI + j, self.game.sprite(k).y_high());
+        trails::SERPENTS.keep_sprite(self.game, j, k);
         let neg = (self.game.sprite(k).velocity_y() as i8) < 0;
         let delta: i16 = if neg { -1 } else { 1 };
         if neg {
@@ -878,14 +865,9 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         for i in 0..4 {
             self.game.set_sprite_graphics(k, G2[i]);
             j = (self.game.sprite(k).subtype2().wrapping_sub(OFF[i]) & 31) as usize + k * 32;
-            self.game.cast_mut().x = u16::from_le_bytes([
-                self.game.get_u8(at::SWAMOLA_X_LO + j),
-                self.game.get_u8(at::SWAMOLA_X_HI + j),
-            ]);
-            self.game.cast_mut().y = u16::from_le_bytes([
-                self.game.get_u8(at::SWAMOLA_Y_LO + j),
-                self.game.get_u8(at::SWAMOLA_Y_HI + j),
-            ]);
+            let (x, y) = trails::SERPENTS.spot(self.game, j);
+            self.game.cast_mut().x = x;
+            self.game.cast_mut().y = y;
             self.game.drawing_mut().cursor =
                 self.game.drawing().cursor.wrapping_add_signed(delta * 4);
             self.game.drawing_mut().size_cursor =
@@ -1269,14 +1251,11 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         let radius = u16::from((self.game.sprite(k).aux1_delay() & 1) + 4);
         for entry in 0..6usize {
             let history = k * 8 + entry;
-            let x = self
-                .game
-                .get_u16(at::CHAINCHOMP_X_HIST + history * 2)
+            let (x, y) = trails::chain_link(self.game, history);
+            let x = x
                 .wrapping_add(radius)
                 .wrapping_sub(self.game.camera().back_x);
-            let y = self
-                .game
-                .get_u16(at::CHAINCHOMP_Y_HIST + history * 2)
+            let y = y
                 .wrapping_add(radius)
                 .wrapping_sub(self.game.camera().back_y);
             crate::cel::set_helper0(self.game, first + entry, x, y, 0x8b, flags, 0);
@@ -3287,28 +3266,16 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(8);
         self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_add(2);
         let j = (self.game.sprite(k).subtype2() & 0x1f) as usize + k * 32;
-        self.game
-            .set_u8(at::MOLDORM_X_LO + j, self.game.sprite(k).x_low());
-        self.game
-            .set_u8(at::MOLDORM_X_HI + j, self.game.sprite(k).x_high());
-        self.game
-            .set_u8(at::MOLDORM_Y_LO + j, self.game.sprite(k).y_low());
-        self.game
-            .set_u8(at::MOLDORM_Y_HI + j, self.game.sprite(k).y_high());
+        trails::WORMS.keep_sprite(self.game, j, k);
         for (piece, i) in (0..3).rev().enumerate() {
             let j = (self.game.sprite(k).subtype2().wrapping_add(OFF[i]) & 0x1f) as usize + k * 32;
-            let xx = u16::from_le_bytes([
-                self.game.get_u8(at::MOLDORM_X_LO + j),
-                self.game.get_u8(at::MOLDORM_X_HI + j),
-            ])
-            .wrapping_sub(self.game.camera().back_x)
-            .wrapping_add_signed(XY[i] as i16);
-            let yy = u16::from_le_bytes([
-                self.game.get_u8(at::MOLDORM_Y_LO + j),
-                self.game.get_u8(at::MOLDORM_Y_HI + j),
-            ])
-            .wrapping_sub(self.game.camera().back_y)
-            .wrapping_add_signed(XY[i] as i16);
+            let (x, y) = trails::WORMS.spot(self.game, j);
+            let xx = x
+                .wrapping_sub(self.game.camera().back_x)
+                .wrapping_add_signed(XY[i] as i16);
+            let yy = y
+                .wrapping_sub(self.game.camera().back_y)
+                .wrapping_add_signed(XY[i] as i16);
             crate::cel::set_helper0(
                 self.game,
                 cel_entry + 2 + piece,
@@ -3331,14 +3298,7 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.game.drawing_mut().cursor = self.game.drawing().cursor.wrapping_add(8);
         self.game.drawing_mut().size_cursor = self.game.drawing().size_cursor.wrapping_add(2);
         let j = (self.game.sprite(k).subtype2() & 0x7f) as usize;
-        self.game
-            .set_u8(at::MOLDORM_X_LO + j, self.game.sprite(k).x_low());
-        self.game
-            .set_u8(at::MOLDORM_X_HI + j, self.game.sprite(k).x_high());
-        self.game
-            .set_u8(at::MOLDORM_Y_LO + j, self.game.sprite(k).y_low());
-        self.game
-            .set_u8(at::MOLDORM_Y_HI + j, self.game.sprite(k).y_high());
+        trails::WORMS.keep_sprite(self.game, j, k);
         self.sprite_draw_moldorm_head(k);
         if self.game.sprite(k).scratch_b() < 4 {
             self.runtime.giant_moldorm_draw_segment_ab(self.game, k, 16);
@@ -3472,14 +3432,9 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
         self.sprite_draw_trinexx_rock_head(k, &info);
         for i in 0..self.game.sprite(k).animation_clock() as usize {
             let j = (self.game.sprite(k).subtype2().wrapping_sub(HP[i]) & 0x7f) as usize;
-            self.game.cast_mut().x = u16::from_le_bytes([
-                self.game.get_u8(at::MOLDORM_X_LO + j),
-                self.game.get_u8(at::MOLDORM_X_HI + j),
-            ]);
-            self.game.cast_mut().y = u16::from_le_bytes([
-                self.game.get_u8(at::MOLDORM_Y_LO + j),
-                self.game.get_u8(at::MOLDORM_Y_HI + j),
-            ]);
+            let (x, y) = trails::WORMS.spot(self.game, j);
+            self.game.cast_mut().x = x;
+            self.game.cast_mut().y = y;
             if self
                 .game
                 .hero()
@@ -3799,8 +3754,8 @@ impl<R: SpriteMainBank2aRuntime> SpriteMainBank2a<'_, '_, R> {
             let amp = self.game.get_u8(at::ALT_SPRITE_Y_HI + j);
             let dx = swing(r6, amp);
             let dy = swing(r6.wrapping_add(0x80), amp);
-            self.game.set_u8(at::DUNGMAP_VAR7, dx as u8);
-            self.game.set_u8(at::DUNGMAP_VAR7 + 0x1, dy as u8);
+            self.game.work_mut().drawn_at[0] = dx as u8;
+            self.game.work_mut().drawn_at[1] = dy as u8;
             if i == 0 {
                 const X: [i8; 5] = [-8, 8, -8, 8, 0];
                 const Y: [i8; 5] = [-8, -8, 8, 8, 2];

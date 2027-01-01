@@ -4,6 +4,7 @@
 //! scratch storage with variables used by other modules.
 
 use crate::fields as at;
+use crate::scene_data::{GameChoice, NameBoard};
 use crate::{cel, game::Game};
 
 pub const SAVE_SIZE: usize = 0x500;
@@ -130,10 +131,11 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         4 + 1024 * 2
     }
     fn arr1(&self, slot: usize) -> u16 {
-        self.game.get_u16(at::SELECTFILE_ARR1 + slot * 2)
+        self.game.shared::<GameChoice>().is_used[slot]
     }
     fn set_arr1(&mut self, slot: usize, value: u16) {
-        self.game.set_u16(at::SELECTFILE_ARR1 + slot * 2, value);
+        self.game
+            .change(|data: &mut GameChoice| data.is_used[slot] = value);
     }
     fn joy(&self, mask: u8) -> u8 {
         ((self.game.buttons().pressed_more & 0xc0) | self.game.buttons().pressed) & mask
@@ -203,7 +205,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
 
     pub fn trigger_file_select_stripes(&mut self) {
         at::put_low(
-            self.game.get_u8(at::PREVIOUS_SELECTION),
+            self.game.shared::<GameChoice>().previous,
             &mut self.game.sequence_mut().counter,
         );
         self.game.scene_mut().step = self.game.scene().step.wrapping_add(1);
@@ -375,7 +377,8 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         const FY: [u8; 5] = [0x4a, 0x6a, 0x8a, 0xaf, 0xbf];
         let selected = usize::from(self.game.sequence().counter.to_le_bytes()[0]);
         if selected < 3 {
-            self.game.set_u8(at::PREVIOUS_SELECTION, selected as u8);
+            self.game
+                .change(|data: &mut GameChoice| data.previous = selected as u8);
         }
         for slot in 0..3 {
             if read_u16(self.save_file, slot * SAVE_SIZE + SAVE_FILE_VALID) == 0x55aa {
@@ -412,8 +415,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 } else {
                     self.game.sounds_mut().song = 0xf1;
                     write_u16(self.save_file, SAVE_FILE_VAR1, selected as u16 * 2 + 2);
-                    self.game
-                        .set_u16(at::WORK, selected as u16 * SAVE_SIZE as u16);
+                    self.game.work_mut().first = selected as u16 * SAVE_SIZE as u16;
                     self.runtime
                         .copy_selected_save_to_memory(self.game, self.save_file, selected);
                 }
@@ -639,7 +641,7 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     }
 
     pub fn run_copy_module(&mut self) {
-        self.game.set_u8(at::PREVIOUS_SELECTION, 0);
+        self.game.change(|data: &mut GameChoice| data.previous = 0);
         let entry_submodule = self.game.scene().step;
         match entry_submodule {
             0 => self.erase_triforce(),
@@ -668,10 +670,9 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             2 => self.setup_picker(8),
             3 => {
                 if self.game.sequence().counter.to_le_bytes()[0] < 3 {
-                    self.game.set_u8(
-                        at::PREVIOUS_SELECTION,
-                        self.game.sequence().counter.to_le_bytes()[0],
-                    );
+                    let value = self.game.sequence().counter.to_le_bytes()[0];
+                    self.game
+                        .change(|data: &mut GameChoice| data.previous = value);
                 }
                 self.choose_erase_target();
                 self.game.display_mut().pending_map_stripes = 1;
@@ -714,16 +715,21 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
     pub fn erase_save_for_naming(&mut self) {
         self.erase_triforce();
         self.game.display_mut().split_line_flag = 1;
-        self.game.set_u8(at::NAME_COLUMN, 0);
-        self.game.set_u8(at::NAME_POSITION, 0);
-        self.game.set_u8(at::NAME_ROW, 0);
+        self.game.change(|data: &mut NameBoard| {
+            data.column = 0;
+            data.letter = 0;
+            data.row = 0;
+        });
         at::put_low(0, &mut self.game.sequence_mut().timer);
         at::put_low(0, &mut self.game.sequence_mut().source);
-        self.game.set_u8(at::NAME_CURSOR_Y, 0x83);
-        self.game.set_u16(at::NAME_SCROLL_X, 0x1f0);
+        self.game.change(|data: &mut NameBoard| {
+            data.cursor_y = 0x83;
+            data.scroll_x = 0x1f0;
+        });
         self.game.camera_mut().text_x = 0;
         let offset = usize::from(self.game.sequence().counter.to_le_bytes()[0]) * SAVE_SIZE;
-        self.game.set_u16(at::NAME_SAVE_OFFSET, offset as u16);
+        self.game
+            .change(|data: &mut NameBoard| data.save_place = offset as u16);
         self.save_file[offset..offset + SAVE_SIZE].fill(0);
         for i in 0..6 {
             write_u16(self.save_file, offset + SAVE_FILE_NAME + i * 2, 0xa9);
@@ -775,73 +781,74 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
         ];
 
         loop {
-            let mut j = self.game.get_u8(at::NAME_X_MOTION);
+            let mut j = self.game.shared::<NameBoard>().x_motion;
             if j == 0 {
                 self.name_scroll_input_x();
                 break;
             }
             if j != 0x31 {
-                self.game.set_u8(at::NAME_X_MOTION, j.wrapping_add(4));
+                self.game
+                    .change(|data: &mut NameBoard| data.x_motion = j.wrapping_add(4));
             }
             j = j.wrapping_sub(1);
-            let column = usize::from(self.game.get_u8(at::NAME_COLUMN));
-            if COLUMN_X[column] == self.game.get_u16(at::NAME_SCROLL_X) {
-                self.game.set_u8(
-                    at::NAME_X_MOTION,
-                    if self.game.buttons().held & 3 != 0 {
-                        0x30
-                    } else {
-                        0
-                    },
-                );
+            let column = usize::from(self.game.shared::<NameBoard>().column);
+            if COLUMN_X[column] == self.game.shared::<NameBoard>().scroll_x {
+                let value = if self.game.buttons().held & 3 != 0 {
+                    0x30
+                } else {
+                    0
+                };
+                self.game
+                    .change(|data: &mut NameBoard| data.x_motion = value);
                 self.name_scroll_input_x();
                 continue;
             }
-            if self.game.get_u8(at::NAME_X_DIRECTION) == 0 {
+            if self.game.shared::<NameBoard>().x_direction == 0 {
                 j = j.wrapping_add(2);
             }
             let step = X_STEP[usize::from(j) / 2];
-            self.game.set_u16(
-                at::NAME_SCROLL_X,
-                self.game
-                    .get_u16(at::NAME_SCROLL_X)
-                    .wrapping_add_signed(step)
-                    & 0x1ff,
-            );
+            let value = self
+                .game
+                .shared::<NameBoard>()
+                .scroll_x
+                .wrapping_add_signed(step)
+                & 0x1ff;
+            self.game
+                .change(|data: &mut NameBoard| data.scroll_x = value);
             break;
         }
 
         loop {
-            if self.game.get_u8(at::NAME_Y_MOTION) == 0 {
+            if self.game.shared::<NameBoard>().y_motion == 0 {
                 self.name_scroll_input_y();
                 break;
             }
-            let row = usize::from(self.game.get_u8(at::NAME_ROW));
-            let y = self.game.get_u8(at::NAME_CURSOR_Y);
+            let row = usize::from(self.game.shared::<NameBoard>().row);
+            let y = self.game.shared::<NameBoard>().cursor_y;
             let diff = y.wrapping_sub(ROW_Y[row]);
             if diff != 0 {
-                self.game.set_u8(
-                    at::NAME_CURSOR_Y,
-                    if (diff as i8) < 0 {
+                self.game.change(|data: &mut NameBoard| {
+                    data.cursor_y = if (diff as i8) < 0 {
                         y.wrapping_add(2)
                     } else {
                         y.wrapping_sub(2)
-                    },
-                );
+                    }
+                });
                 break;
             }
-            self.game.set_u8(at::NAME_Y_MOTION, 0);
+            self.game.change(|data: &mut NameBoard| data.y_motion = 0);
             self.name_scroll_input_y();
         }
 
-        let cursor_y = self.game.get_u8(at::NAME_CURSOR_Y);
+        let cursor_y = self.game.shared::<NameBoard>().cursor_y;
         for i in 0..26 {
             cel::set_plain(self.game, i, 0x18 + i as u8 * 8, cursor_y, 0x2e, 0x3c, 0);
         }
-        let position = usize::from(self.game.get_u8(at::NAME_POSITION));
+        let position = usize::from(self.game.shared::<NameBoard>().letter);
         cel::set_plain(self.game, 26, CURSOR_X[position], 0x58, 0x29, 0x0c, 0);
 
-        if self.game.get_u8(at::NAME_X_MOTION) | self.game.get_u8(at::NAME_Y_MOTION) != 0 {
+        if self.game.shared::<NameBoard>().x_motion | self.game.shared::<NameBoard>().y_motion != 0
+        {
             return;
         }
         if self.game.buttons().pressed & 0x10 == 0 {
@@ -851,27 +858,26 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
                 return;
             }
             self.sound1(0x2b);
-            let index = usize::from(self.game.get_u8(at::NAME_COLUMN))
-                + usize::from(self.game.get_u8(at::NAME_ROW)) * 0x20;
+            let index = usize::from(self.game.shared::<NameBoard>().column)
+                + usize::from(self.game.shared::<NameBoard>().row) * 0x20;
             let tile = CHARACTERS[index];
             match tile {
-                0x5a => self.game.set_u8(
-                    at::NAME_POSITION,
-                    if position == 0 { 5 } else { position as u8 - 1 },
-                ),
+                0x5a => self.game.change(|data: &mut NameBoard| {
+                    data.letter = if position == 0 { 5 } else { position as u8 - 1 }
+                }),
                 0x44 => self
                     .game
-                    .set_u8(at::NAME_POSITION, ((position + 1) % 6) as u8),
+                    .change(|data: &mut NameBoard| data.letter = ((position + 1) % 6) as u8),
                 0x6f => {
                     self.finish_name();
                 }
                 _ => {
                     let chr = u16::from(tile & 0xf0) * 2 + u16::from(tile & 0x0f);
-                    let offset = usize::from(self.game.get_u16(at::NAME_SAVE_OFFSET));
+                    let offset = usize::from(self.game.shared::<NameBoard>().save_place);
                     write_u16(self.save_file, offset + SAVE_FILE_NAME + position * 2, chr);
                     self.draw_selected_character(position, chr);
                     self.game
-                        .set_u8(at::NAME_POSITION, ((position + 1) % 6) as u8);
+                        .change(|data: &mut NameBoard| data.letter = ((position + 1) % 6) as u8);
                 }
             }
         } else {
@@ -885,20 +891,19 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             return;
         }
         let direction = input - 1;
-        self.game.set_u8(at::NAME_X_DIRECTION, direction);
-        self.game.set_u8(
-            at::NAME_X_MOTION,
-            self.game.get_u8(at::NAME_X_MOTION).wrapping_add(1),
-        );
-        let column = self.game.get_u8(at::NAME_COLUMN);
-        self.game.set_u8(
-            at::NAME_COLUMN,
-            if direction == 0 {
+        self.game
+            .change(|data: &mut NameBoard| data.x_direction = direction);
+        let value = self.game.shared::<NameBoard>().x_motion.wrapping_add(1);
+        self.game
+            .change(|data: &mut NameBoard| data.x_motion = value);
+        let column = self.game.shared::<NameBoard>().column;
+        self.game.change(|data: &mut NameBoard| {
+            data.column = if direction == 0 {
                 (column + 1) & 0x1f
             } else {
                 column.wrapping_sub(1) & 0x1f
-            },
-        );
+            }
+        });
     }
 
     pub fn name_scroll_input_y(&mut self) {
@@ -907,24 +912,22 @@ impl<R: FileSelectRuntime> FileSelect<'_, '_, R> {
             at::put_low(0, &mut self.game.sequence_mut().timer);
             return;
         }
-        let row = self.game.get_u8(at::NAME_ROW);
+        let row = self.game.shared::<NameBoard>().row;
         if ((input * 2) | row) == 0x10 || ((input * 4) | row) == 0x13 {
             at::put_high(input, &mut self.game.sequence_mut().timer);
             return;
         }
         let direction = (input >> 2) - 1;
-        self.game.set_u8(
-            at::NAME_ROW,
-            if direction == 0 {
+        self.game.change(|data: &mut NameBoard| {
+            data.row = if direction == 0 {
                 (row + 1) & 3
             } else {
                 row.wrapping_sub(1) & 3
-            },
-        );
-        self.game.set_u8(
-            at::NAME_Y_MOTION,
-            self.game.get_u8(at::NAME_Y_MOTION).wrapping_add(1),
-        );
+            }
+        });
+        let value = self.game.shared::<NameBoard>().y_motion.wrapping_add(1);
+        self.game
+            .change(|data: &mut NameBoard| data.y_motion = value);
         at::put_high(direction + 1, &mut self.game.sequence_mut().timer);
     }
 
@@ -1043,7 +1046,7 @@ mod tests {
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
         let mut rt = TestRuntime::default();
-        r.set_u8(at::NAME_COLUMN, 31);
+        r.change(|data: &mut NameBoard| data.column = 31);
         r.buttons_mut().held = 1;
         let mut f = FileSelect {
             game: &mut r,
@@ -1051,15 +1054,15 @@ mod tests {
             runtime: &mut rt,
         };
         f.name_scroll_input_x();
-        assert_eq!(f.game.get_u8(at::NAME_COLUMN), 0);
-        f.game.set_u8(at::NAME_ROW, 3);
+        assert_eq!(f.game.shared::<NameBoard>().column, 0);
+        f.game.change(|data: &mut NameBoard| data.row = 3);
         f.game.buttons_mut().held = 4;
         f.name_scroll_input_y();
-        assert_eq!(f.game.get_u8(at::NAME_ROW), 3);
-        f.game.set_u8(at::NAME_ROW, 0);
+        assert_eq!(f.game.shared::<NameBoard>().row, 3);
+        f.game.change(|data: &mut NameBoard| data.row = 0);
         f.game.buttons_mut().held = 8;
         f.name_scroll_input_y();
-        assert_eq!(f.game.get_u8(at::NAME_ROW), 0);
+        assert_eq!(f.game.shared::<NameBoard>().row, 0);
         assert_eq!(f.game.sequence().timer.to_le_bytes()[1], 8);
     }
 
@@ -1069,8 +1072,10 @@ mod tests {
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
         let mut rt = TestRuntime::default();
-        r.set_u8(at::NAME_COLUMN, 0);
-        r.set_u16(at::NAME_SCROLL_X, 0x1f0);
+        r.change(|data: &mut NameBoard| {
+            data.column = 0;
+            data.scroll_x = 0x1f0;
+        });
         r.buttons_mut().held = 1;
         let mut f = FileSelect {
             game: &mut r,
@@ -1081,9 +1086,9 @@ mod tests {
             f.do_the_naming();
             f.game.buttons_mut().held = 0;
         }
-        assert_eq!(f.game.get_u8(at::NAME_COLUMN), 1);
-        assert_eq!(f.game.get_u16(at::NAME_SCROLL_X), 0);
-        assert_eq!(f.game.get_u8(at::NAME_X_MOTION), 0);
+        assert_eq!(f.game.shared::<NameBoard>().column, 1);
+        assert_eq!(f.game.shared::<NameBoard>().scroll_x, 0);
+        assert_eq!(f.game.shared::<NameBoard>().x_motion, 0);
     }
 
     #[test]
@@ -1092,9 +1097,11 @@ mod tests {
         let mut r = Game::new(&mut b);
         let mut s = [0; SAVE_FILE_SIZE];
         let mut rt = TestRuntime::default();
-        r.set_u16(at::NAME_SAVE_OFFSET, SAVE_SIZE as u16);
-        r.set_u8(at::NAME_COLUMN, 0);
-        r.set_u8(at::NAME_ROW, 0);
+        r.change(|data: &mut NameBoard| {
+            data.save_place = SAVE_SIZE as u16;
+            data.column = 0;
+            data.row = 0;
+        });
         r.buttons_mut().pressed = 0x80;
         let mut f = FileSelect {
             game: &mut r,
@@ -1103,7 +1110,7 @@ mod tests {
         };
         f.do_the_naming();
         assert_eq!(read_u16(f.save_file, SAVE_SIZE + SAVE_FILE_NAME), 6);
-        assert_eq!(f.game.get_u8(at::NAME_POSITION), 1);
+        assert_eq!(f.game.shared::<NameBoard>().letter, 1);
     }
 
     #[test]
@@ -1185,7 +1192,7 @@ mod tests {
         assert_eq!(f.game.edits().queue()[..4], [0x61, 0x29, 0, 0x25]);
         assert_eq!(f.game.edits().queue()[252], 0xff);
 
-        f.game.set_u16(at::SELECTFILE_ARR1, 1);
+        f.game.change(|data: &mut GameChoice| data.is_used[0] = 1);
         at::put_low(0, &mut f.game.sequence_mut().counter);
         f.choose_copy_source();
         assert_eq!(f.game.edits().queue()[..4], [0x61, 0x04, 0, 0x15]);

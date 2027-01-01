@@ -80,6 +80,7 @@ pub mod scenes;
 pub mod screen;
 pub mod sequence;
 pub mod settings;
+pub mod shared;
 pub mod solid;
 pub mod sound;
 pub mod sounds;
@@ -99,6 +100,7 @@ pub mod velocity;
 #[cfg(any(test, feature = "layout"))]
 mod whole_state;
 pub mod window;
+pub mod work;
 pub mod world_state;
 pub mod worlds;
 

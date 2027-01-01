@@ -2053,15 +2053,15 @@ pub fn tool_and_tile_interaction(
         if game.hero().item_pose == 1 {
             return attribute;
         }
-        game.set_u16(at::SCRATCH_B, x.wrapping_mul(8).wrapping_sub(8));
-        game.set_u16(at::SCRATCH_C, y.wrapping_sub(8) & !7);
+        game.work_mut().looked_at[0] = x.wrapping_mul(8).wrapping_sub(8);
+        game.work_mut().looked_at[1] = y.wrapping_sub(8) & !7;
         game.ground_mut().number = 3;
         Some(0xdc5)
     } else if matches!(attribute, 0x36 | 0x72a) {
         let interaction = if attribute == 0x36 { 2 } else { 4 };
         if game.hero().item_pose != 1 {
-            game.set_u16(at::SCRATCH_B, (x & !1).wrapping_mul(8));
-            game.set_u16(at::SCRATCH_C, y & !0xf);
+            game.work_mut().looked_at[0] = (x & !1).wrapping_mul(8);
+            game.work_mut().looked_at[1] = y & !0xf;
             game.ground_mut().number = interaction;
             Some(if attribute == 0x72a { 0xdc8 } else { 0xdc7 })
         } else {
@@ -2090,8 +2090,8 @@ pub fn tool_and_tile_interaction(
     let result = block_kind(game, assets, attribute, quadrant);
     let interaction = game.ground().number;
     if interaction != 0 {
-        let sx = game.get_u16(at::SCRATCH_B);
-        let sy = game.get_u16(at::SCRATCH_C);
+        let sx = game.work().looked_at[0];
+        let sy = game.work().looked_at[1];
         spawn_smashed_terrain(game, interaction, sx, sy);
         add_bush_poof(game, sx, sy);
     }
@@ -3777,11 +3777,11 @@ pub fn smash_rock_pile_from_lift(
     let base = base.wrapping_mul(2);
     game.area_mut().changed_place = base;
     game.room_mut().door_counter = 40;
-    game.set_u16(at::WORK, point.y);
-    game.set_u16(at::WORK + 2, point.x);
+    game.work_mut().first = point.y;
+    game.work_mut().second = point.x;
     let secret = reveal_secret(game, assets, base);
-    point.y = game.get_u16(at::WORK);
-    point.x = game.get_u16(at::WORK + 2);
+    point.y = game.work().first;
+    point.x = game.work().second;
     if secret == 0xffff {
         let screen = usize::from(game.area().number);
         game.history_mut().change(screen);

@@ -490,7 +490,8 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         &mut |game, rt| Ending { game, runtime: rt }.intro_run_step(),
         &mut |game, rt| frozen::Ending { game, runtime: rt }.intro_run_step(),
     );
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    // The title has eight figures.
+    for k in 0..8usize {
         sweep_args(
             "intro_anim_one_obj",
             &format!("k={k}"),
@@ -499,7 +500,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "intro_sprite_type_a_0",
             &format!("k={k}"),
@@ -508,7 +509,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "intro_sprite_type_b_0",
             &format!("k={k}"),
@@ -517,7 +518,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "animate_scene_sprite_draw_triangle",
             &format!("k={k}"),
@@ -528,7 +529,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         let entries = [
             IntroSpriteEnt {
                 x: 3,
@@ -584,7 +585,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "intro_copy_sprite_type4_to_cel",
             &format!("k={k}"),
@@ -593,7 +594,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "initialize_scene_sprite_copyright",
             &format!("k={k}"),
@@ -604,7 +605,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "animate_scene_sprite_copyright",
             &format!("k={k}"),
@@ -613,7 +614,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "initialize_scene_sprite_sparkle",
             &format!("k={k}"),
@@ -622,7 +623,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "animate_scene_sprite_sparkle",
             &format!("k={k}"),
@@ -631,7 +632,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "animate_scene_sprite_move_triangle",
             &format!("k={k}"),
@@ -642,7 +643,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "initialize_scene_sprite_triforce_room_triangle",
             &format!("k={k}"),
@@ -656,7 +657,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "animate_triforce_room_triangle_handle_contracting",
             &format!("k={k}"),
@@ -670,7 +671,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "intro_sprite_type_b_456",
             &format!("k={k}"),
@@ -679,7 +680,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "initialize_scene_sprite_credits_triangle",
             &format!("k={k}"),
@@ -692,7 +693,7 @@ fn sprite_view_migration_matches_frozen_pre_migration_ending() {
         );
     }
 
-    for k in [0usize, 1, 2, 5, 7, 12, 15] {
+    for k in 0..8usize {
         sweep_args(
             "animate_scene_sprite_credits_triangle",
             &format!("k={k}"),

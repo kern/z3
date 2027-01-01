@@ -670,7 +670,7 @@ impl<Q: QuestScenes> MessagingRuntime for NativeGameServices<'_, Q> {
             } else {
                 let slot = u16::from_le_bytes([save_file[0x1ffe], save_file[0x1fff]]);
                 let offset = usize::from((slot >> 1).wrapping_sub(1)) * 0x500;
-                game.set_u16(at::WORK, offset as u16);
+                game.work_mut().first = offset as u16;
                 at::put_low(0, &mut game.scene_mut().continues);
                 Messaging {
                     game,

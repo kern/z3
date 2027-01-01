@@ -1304,7 +1304,7 @@ fn draw_extra_body_parts(
     };
     let j = usize::from(kPlayerCel_Tab6[xt + usize::from(game.hero().facing >> 1) * 7])
         + usize::from(game.ground().number.to_le_bytes()[0]);
-    game.set_u16(at::SCRATCH_C, j as u16);
+    game.work_mut().looked_at[1] = j as u16;
     let z = visible_z(game);
     let sort = usize::from(game.drawing().hero_start);
     let bank1 = kPlayerCel_Spr1Bank[j] as u8;
