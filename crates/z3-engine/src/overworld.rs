@@ -5128,6 +5128,7 @@ pub fn scroll_and_check_for_sow_exit(game: &mut Game<'_>, assets: &impl Overworl
 mod tests {
     use super::*;
     use crate::game_state::GameState;
+    use crate::z3_mapping::OriginalPlace;
 
     struct Assets {
         areas: [u16; 129],

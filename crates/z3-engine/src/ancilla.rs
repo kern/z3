@@ -5,6 +5,8 @@
 //! fixed-point behavior.
 
 use crate::fields::{self as at, Field};
+#[cfg(test)]
+use crate::z3_mapping::OriginalPlace;
 use crate::{cel, game::Game, position::SplitPosition};
 
 #[path = "ancilla_handlers_0.rs"]
@@ -413,6 +415,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 mod tests {
     use super::*;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     struct Runtime;
     impl AncillaRuntime for Runtime {}

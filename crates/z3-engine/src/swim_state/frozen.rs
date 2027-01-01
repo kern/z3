@@ -1,6 +1,7 @@
 //! Frozen methods copied verbatim from player.rs at 2dc8f79.
 //! Only the enclosing type/entry adapter is new; no migrated field APIs.
 use crate::game::Game as Ram;
+use crate::z3_mapping::OriginalAccess;
 
 const SWIMMING_TAB2: [u8; 2] = [32, 8];
 

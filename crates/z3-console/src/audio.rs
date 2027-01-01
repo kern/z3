@@ -1524,6 +1524,7 @@ mod tests {
     use std::rc::Rc;
     use std::sync::atomic::{AtomicU64, Ordering};
     use z3_engine::game_state::GameState;
+    use z3_mapping::OriginalImage;
 
     static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -1916,7 +1917,7 @@ mod tests {
         runtime.enable_msu(MSU_ENABLED_MSU, 100, 44_100);
         runtime.configure_msu_files(prefix, true);
         let mut memory = GameState::default();
-        memory[0x10] = 9;
+        memory.legacy_write(0x10, 9);
         let mut game = z3_engine::game::Game::new(&mut memory);
         let mut fallback_called = false;
         let (apu_command, actual_track) = {

@@ -299,6 +299,8 @@ fn take_keys(game: &mut Game<'_>, palace: u8) {
     }
 }
 
+/// The number that stored cursors have for the first tile of the upper floor.
+const FIRST_ROOM_TILE: u16 = 0x2000;
 const NO_KEYS: u8 = 0xff;
 
 pub struct Dungeon<'a, 'h, H: DungeonHooks> {
@@ -405,7 +407,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
 
     #[must_use]
     pub fn dsto_ptr(&self, offset: u16) -> Field {
-        at::ROOM_TILES.follow(self.game.get_u16(at::DUNG_LINE_PTRS_ROW0)) + usize::from(offset) * 2
+        at::ROOM_TILES.numbered(FIRST_ROOM_TILE, self.game.get_u16(at::DUNG_LINE_PTRS_ROW0))
+            + usize::from(offset) * 2
     }
 
     pub fn object_fill_nx1(&mut self, count: usize, tile: u16, dst: Field) {
@@ -10438,12 +10441,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let y = y.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_Y).wrapping_add(1));
         let x = x.wrapping_sub(self.game.get_u16(at::BACK_SCROLL_X));
         if self.game.get_u8(at::PUSHEDBLOCKS_SOME_INDEX) < 3 {
-            let cel = at::CEL_BUF.follow(cel);
+            let cel = at::CEL_BUF.numbered(crate::cel::FIRST_ENTRY, cel);
             self.w8(cel, x as u8);
             self.w8(cel + 1, y as u8);
             self.w8(cel + 2, 12);
             self.w8(cel + 3, 0x20);
-            self.w8(at::BYTEWISE_EXTENDED_CEL.follow(ext), 2);
+            self.w8(
+                at::BYTEWISE_EXTENDED_CEL.numbered(crate::cel::FIRST_EXTENDED, ext),
+                2,
+            );
         }
     }
 

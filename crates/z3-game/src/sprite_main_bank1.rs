@@ -6818,6 +6818,7 @@ impl<R: SpriteMainBank1Runtime> SpriteMainBank1<'_, '_, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_mapping::OriginalPlace;
 
     struct FaerieCel;
     impl crate::sprite_main_bank2b::SpriteMainBank2bRuntime for FaerieCel {}

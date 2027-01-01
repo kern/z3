@@ -457,6 +457,7 @@ int main(void) {
   static const uint8_t gfx_screens[] = {5, 0x45};
   for (size_t i = 0; i < sizeof(gfx_screens); i++) {
     memset(g_ram, 0xa5, 0x20000);
+    memset(g_ram + 0x18000, 0, 0x4000);  // the game never uses it, and only C has it
     overworld_screen_index = gfx_screens[i];
     overworld_sprite_gfx[gfx_screens[i]] = (uint8_t)(0x31 + i);
     overworld_area_is_big = 0x20a5;

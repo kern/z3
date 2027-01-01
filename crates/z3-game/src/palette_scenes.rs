@@ -179,6 +179,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> BackdropScenes for LoadGfx<'_, A, H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_mapping::{OriginalImage, OriginalPlace};
 
     struct NoHooks;
     impl LoadGfxHooks for NoHooks {}
@@ -205,9 +206,10 @@ mod tests {
         let mut canvas = vec![0u16; 0x8000];
         let assets = FixtureAssets;
         let mut hooks = NoHooks;
-        memory[(at::MAIN_PALETTE_BUFFER + 0x41 * 2).address()
-            ..(at::MAIN_PALETTE_BUFFER + 0x41 * 2 + 2).address()]
-            .copy_from_slice(&0x001eu16.to_le_bytes());
+        memory.copy_legacy_in(
+            (at::MAIN_PALETTE_BUFFER + 0x41 * 2).address(),
+            &0x001eu16.to_le_bytes(),
+        );
         let mut gfx = LoadGfx {
             memory: &mut memory,
             canvas: &mut canvas,

@@ -5,6 +5,8 @@
 use crate::fields::{self as at, Field};
 use crate::game::Game;
 use crate::game_state::GameState;
+#[cfg(test)]
+use crate::z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwimAxis {
@@ -145,6 +147,7 @@ impl Game<'_> {
 mod tests {
     use super::*;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalAccess, OriginalImage};
     #[test]
     fn all_six_fields_exhaustive_little_endian_codec_and_live_byte_aliases() {
         check_every_field_codec();
@@ -179,7 +182,7 @@ mod tests {
         for address in [
             0x32f, 0x331, 0x326, 0x328, 0x32b, 0x32d, 0x33c, 0x33e, 0x334, 0x336,
         ] {
-            expected[address..address + 2].fill(0);
+            expected.copy_legacy_in(address, &[0; 2]);
         }
         Game::new(&mut bytes).reset_swim_acceleration();
         assert_eq!(bytes, expected);
@@ -192,7 +195,7 @@ mod tests {
             let mut expected = bytes.clone();
             for base in [0x32f, 0x32b, 0x33c, 0x334] {
                 let address = base + axis.index() * 2;
-                expected[address..address + 2].fill(0);
+                expected.copy_legacy_in(address, &[0; 2]);
             }
             Game::new(&mut bytes).clear_blocked_swim_axis(axis);
             assert_eq!(bytes, expected);

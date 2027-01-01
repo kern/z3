@@ -7,9 +7,10 @@
 //! layout places there, through the stored fields.
 use crate::fields::{self as at, Field};
 
+use crate::fields::Place;
+use crate::fields::store::Stored;
 use crate::game::Game;
 use crate::game_state::GameState;
-use z3_mapping::{Place, Stored};
 
 pub const SLOT_COUNT: usize = 30;
 pub const LOWER_SLOT_COUNT: usize = 15;
@@ -362,12 +363,15 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::z3_mapping::{OriginalAccess, OriginalImage};
     use z3_core::WRAM_SIZE;
 
     fn seeded() -> Box<[u8; WRAM_SIZE]> {
-        Box::new(std::array::from_fn(|i| {
+        let mut image = Box::new(std::array::from_fn(|i| {
             (i.wrapping_mul(37) ^ (i >> 8)) as u8
-        }))
+        }));
+        crate::z3_mapping::forget_the_rest(&mut image);
+        image
     }
 
     #[test]

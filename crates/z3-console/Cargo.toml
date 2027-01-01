@@ -10,8 +10,8 @@ test-support = ["z3-engine/test-support"]
 
 [dependencies]
 z3-core = { path = "../z3-core" }
-z3-engine = { path = "../z3-engine", features = ["parity"] }
-z3-mapping = { path = "../z3-mapping", features = ["original"] }
+z3-engine = { path = "../z3-engine" }
+z3-mapping = { path = "../z3-mapping" }
 z3-opus = { path = "../z3-opus" }
 z3-snes = { path = "../z3-snes" }
 

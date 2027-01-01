@@ -4,6 +4,18 @@ use crate::fields::{self as at, Field};
 use crate::game::Game;
 use z3_core::c_types::CelEnt;
 
+/// The numbers that stored cursors have for the first cel of each list.
+pub(crate) const FIRST_ENTRY: u16 = 0x800;
+pub(crate) const FIRST_EXTENDED: u16 = 0xa20;
+
+const fn entry_number(offset: usize) -> u16 {
+    FIRST_ENTRY.wrapping_add(offset as u16)
+}
+
+const fn extended_number(index: usize) -> u16 {
+    FIRST_EXTENDED.wrapping_add(index as u16)
+}
+
 pub const CEL_ENTRY_COUNT: usize = 128;
 const MOST_PIECES_LOST: usize = 64;
 
@@ -62,8 +74,8 @@ impl CelPointers {
     #[must_use]
     pub fn for_cursor(cursor: CelCursor) -> Self {
         Self {
-            entry: (at::CEL_BUF + cursor.index * 4).pointer(),
-            extended: (at::BYTEWISE_EXTENDED_CEL + cursor.index).pointer(),
+            entry: entry_number(cursor.index * 4),
+            extended: extended_number(cursor.index),
         }
     }
 
@@ -222,8 +234,8 @@ impl<'a, 'r> CelAllocator<'a, 'r> {
             self.game.set_u16(base_address, end);
         }
         let pointers = CelPointers {
-            entry: at::CEL_BUF.pointer().wrapping_add(start),
-            extended: at::BYTEWISE_EXTENDED_CEL.pointer().wrapping_add(start >> 2),
+            entry: FIRST_ENTRY.wrapping_add(start),
+            extended: FIRST_EXTENDED.wrapping_add(start >> 2),
         };
         pointers.publish_extended_first(self.game);
         CelAllocation(pointers)
@@ -332,32 +344,32 @@ pub fn current_index(game: &Game<'_>) -> usize {
 /// The entry a stored drawing position refers to.
 #[must_use]
 pub fn index_of(position: u16) -> usize {
-    at::CEL_BUF.follow(position).offset_from(at::CEL_BUF) / 4
+    at::CEL_BUF
+        .numbered(FIRST_ENTRY, position)
+        .offset_from(at::CEL_BUF)
+        / 4
 }
 
 /// Moves drawing to an entry. The size byte's position is kept separately and
 /// does not move: see [`set_current_size_index`].
 pub fn set_current_index(game: &mut Game<'_>, index: usize) {
-    game.set_u16(at::CEL_CUR_PTR, (at::CEL_BUF + index * 4).pointer());
+    game.set_u16(at::CEL_CUR_PTR, entry_number(index * 4));
 }
 
 pub fn set_current_size_index(game: &mut Game<'_>, index: usize) {
-    game.set_u16(
-        at::CEL_EXT_CUR_PTR,
-        (at::BYTEWISE_EXTENDED_CEL + index).pointer(),
-    );
+    game.set_u16(at::CEL_EXT_CUR_PTR, extended_number(index));
 }
 
 /// First byte of the entry the next picture is drawn to.
 #[must_use]
 pub fn current_entry(game: &Game<'_>) -> Field {
-    at::CEL_BUF.follow(game.get_u16(at::CEL_CUR_PTR))
+    at::CEL_BUF.numbered(FIRST_ENTRY, game.get_u16(at::CEL_CUR_PTR))
 }
 
 /// Size byte of the entry the next picture is drawn to.
 #[must_use]
 pub fn current_size(game: &Game<'_>) -> Field {
-    at::BYTEWISE_EXTENDED_CEL.follow(game.get_u16(at::CEL_EXT_CUR_PTR))
+    at::BYTEWISE_EXTENDED_CEL.numbered(FIRST_EXTENDED, game.get_u16(at::CEL_EXT_CUR_PTR))
 }
 
 #[must_use]
@@ -471,6 +483,7 @@ pub fn clear_sprite_list(game: &mut Game<'_>) {
 mod tests {
     use super::*;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     #[test]
     fn effect_wrap_boundaries_publish_globals_only_when_the_local_cursor_wraps() {

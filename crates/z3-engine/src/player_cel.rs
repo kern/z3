@@ -1681,6 +1681,7 @@ mod tests {
     use super::*;
     use crate::cel;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
     use z3_core::c_types::CelEnt;
 
     struct Hooks;

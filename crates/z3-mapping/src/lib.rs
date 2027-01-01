@@ -1,12 +1,14 @@
-//! Where the game's state lives in the original's memory.
+//! Where the original keeps what the engine stores.
 //!
-//! The engine and quests name a [`Field`]; only this crate knows its address.
-//! With the `original` feature, which the parity layer turns on, state can also
-//! be exchanged as the memory image that the C version holds.
+//! The engine lays its fields out as it likes and knows nothing of this. Here
+//! each field is paired with its address, so that a state can be turned into the
+//! memory image that the C version holds, and back. Only the console and the
+//! comparison with C use it.
 
-pub mod field;
-pub mod memory;
+pub mod access;
+pub mod image;
 pub mod places;
 
-pub use field::{Field, Place};
-pub use memory::{Memory, Stored, VACATED};
+pub use access::{OriginalAccess, OriginalPlace};
+pub use image::{OriginalImage, address_of, field_at, forget_the_rest};
+pub use places::{PAIRS, Pair};

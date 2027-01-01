@@ -2,6 +2,7 @@
 
 use z3_core::WRAM_SIZE;
 use z3_game::{game::Game, game_state::GameState};
+use z3_mapping::OriginalImage;
 
 /// Loads an image into live game memory and writes the resulting image back
 /// when dropped, so checkers can keep comparing complete, unmasked images.
@@ -29,8 +30,7 @@ impl<'a> ImageSession<'a> {
 
 impl Drop for ImageSession<'_> {
     fn drop(&mut self) {
-        self.image
-            .copy_from_slice(self.memory.to_image().as_slice());
+        self.memory.write_image(self.image);
         if !std::thread::panicking()
             && let Err(error) = self.memory.check_vacated()
         {
@@ -42,6 +42,7 @@ impl Drop for ImageSession<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_mapping::OriginalAccess;
 
     #[test]
     fn owned_and_raw_changes_both_return_to_the_image() {
@@ -63,6 +64,9 @@ mod tests {
     fn a_write_that_bypasses_an_owned_domain_is_rejected() {
         let mut image = Box::new([0; WRAM_SIZE]);
         let mut session = ImageSession::new(&mut image);
-        session.ram().bytes_mut()[0x1f800] = 1;
+        session
+            .ram()
+            .bytes_mut()
+            .set_raw_byte(z3_engine::fields::GARNISH_KIND, 1);
     }
 }

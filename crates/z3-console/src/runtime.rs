@@ -5,6 +5,7 @@ use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::screen::{MAP_MODE_ZOOMS1, MAP_MODE_ZOOMS2, Margins};
 use z3_engine::turn::{Schedule, TurnSteps, possible_buttons, run_steps};
+use z3_mapping::{OriginalImage, OriginalPlace};
 mod recorder;
 pub use crate::snapshot::{LEGACY_SNAPSHOT_LEN, LegacySnapshotError};
 use crate::snapshot::{Snapshot, SnapshotMut, SnapshotRegion, SnapshotTemplate};
@@ -600,6 +601,7 @@ pub fn apply_patch_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_mapping::OriginalImage;
 
     #[derive(Default)]
     struct Hooks(Vec<&'static str>);
@@ -642,7 +644,7 @@ mod tests {
     #[test]
     fn owned_runtime_exports_and_imports_the_canonical_oracle_regions() {
         let mut machine = NativeRuntime::new();
-        machine.memory[3] = 0x11;
+        machine.memory.legacy_write(3, 0x11);
         machine.sram[4] = 0x22;
         machine.ppu.vram[5] = 0x4433;
         let state = machine.canonical_state();
@@ -650,7 +652,7 @@ mod tests {
         assert_eq!(state.sram[4], 0x22);
         assert_eq!(state.vram[5], 0x4433);
 
-        machine.memory.fill(0);
+        machine.memory = GameState::default();
         machine.sram.fill(0);
         machine.ppu.vram.fill(0);
         machine.import_canonical_state(&state);
@@ -660,16 +662,21 @@ mod tests {
     #[test]
     fn host_frame_entry_records_feature_patches_runs_core_and_queues_audio() {
         let mut machine = NativeRuntime::new();
-        machine.memory[at::ANIMATED_TILE_DATA_SRC.address()] = 1;
+        machine
+            .memory
+            .legacy_write(at::ANIMATED_TILE_DATA_SRC.address(), 1);
         machine.wanted_features = 0x7856_3412;
         let mut hooks = Hooks::default();
         assert_eq!(machine.run_frame(&mut hooks, 0x0031), Ok(false));
         assert_eq!(hooks.0, ["game", "sprites", "nmi"]);
-        assert_eq!(machine.memory[at::BUGS_FIXED.address()], 1);
+        assert_eq!(machine.memory.legacy_read(at::BUGS_FIXED.address()), 1);
         assert_eq!(
             u32::from_le_bytes(
-                machine.memory
-                    [at::ENHANCED_FEATURES.address()..(at::ENHANCED_FEATURES + 4).address()]
+                machine
+                    .memory
+                    .legacy_bytes(
+                        at::ENHANCED_FEATURES.address()..(at::ENHANCED_FEATURES + 4).address()
+                    )
                     .try_into()
                     .unwrap()
             ),
@@ -815,8 +822,10 @@ mod tests {
     #[test]
     fn save_and_load_restore_every_live_legacy_device_region() {
         let mut runtime = NativeRuntime::new();
-        runtime.memory[0x1234] = 0x12;
-        runtime.memory[(at::RASTER_LINES + 7).address()] = 0x34;
+        runtime.memory.legacy_write(0x1234, 0x12);
+        runtime
+            .memory
+            .legacy_write((at::RASTER_LINES + 7).address(), 0x34);
         runtime.sram[0x456] = 0x56;
         runtime.audio.player.ram[0x5678] = 0x78;
         runtime.audio.player.dsp.channels[2].pitch = 0x2345;
@@ -826,7 +835,7 @@ mod tests {
         runtime.ppu.bg_layer[1].tilemap_address = 0x6789;
         let saved = runtime.save_snes_state().unwrap();
 
-        runtime.memory.fill(0);
+        runtime.memory = GameState::default();
         runtime.sram.fill(0);
         runtime.audio.player.ram.fill(0);
         runtime.audio.player.dsp.reset();
@@ -834,8 +843,11 @@ mod tests {
         runtime.ppu.reset();
         runtime.load_snes_state(&saved).unwrap();
 
-        assert_eq!(runtime.memory[0x1234], 0x12);
-        assert_eq!(runtime.memory[(at::RASTER_LINES + 7).address()], 0x34);
+        assert_eq!(runtime.memory.legacy_read(0x1234), 0x12);
+        assert_eq!(
+            runtime.memory.legacy_read((at::RASTER_LINES + 7).address()),
+            0x34
+        );
         assert_eq!(runtime.sram[0x456], 0x56);
         assert_eq!(runtime.audio.player.ram[0x5678], 0x78);
         assert_eq!(runtime.audio.player.dsp.channels[2].pitch, 0x2345);

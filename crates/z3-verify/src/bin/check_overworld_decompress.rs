@@ -1,6 +1,7 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use z3_mapping::{OriginalAccess, OriginalImage, OriginalPlace};
 
 use z3_game::{game::Game, overworld};
 
@@ -171,15 +172,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut wram = z3_game::new_memory();
     for big in [false, true] {
         for area in 0..64 {
-            wram[0x600..0x618].fill(0);
+            wram.copy_legacy_in(0x600, &[0; 0x18]);
             let mut ram = Game::new(&mut wram);
             overworld::set_camera_boundaries(&mut ram, big, area);
-            actual.extend_from_slice(ram.slice(0x600, 0x18));
+            actual.extend_from_slice(&ram.read_bytes(0x600, 0x18));
         }
     }
     for indoors in [0u8, 1] {
         for health in 0..=u8::MAX {
-            wram[..0x10000].fill(0);
+            wram.copy_legacy_in(0, &[0; 0x10000]);
             let mut ram = Game::new(&mut wram);
             ram.write_u8(0x1b, indoors);
             ram.write_u8(0xf36d, health);
@@ -188,7 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     for feature in [0u8, 4] {
-        wram[..0x10000].fill(0xa5);
+        wram.copy_legacy_in(0, &[0xa5; 0x10000]);
         let mut ram = Game::new(&mut wram);
         ram.write_u8(0x64c, feature);
         overworld::force_nonbunny_status(&mut ram);
@@ -199,7 +200,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for completed in [false, true] {
         for progress in [0u16, 2, 4, 0xffff] {
             for position in [0x826u16, 0x5a0, 0x81a, 0x1234] {
-                wram[..0x10000].fill(0);
+                wram.copy_legacy_in(0, &[0; 0x10000]);
                 let mut ram = Game::new(&mut wram);
                 ram.write_u16(0x8a, 7);
                 ram.write_u16(0x4c8, progress);
@@ -216,7 +217,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if progress == 21 {
             continue;
         }
-        wram[..0x10000].fill(0);
+        wram.copy_legacy_in(0, &[0; 0x10000]);
         let mut ram = Game::new(&mut wram);
         ram.write_u16(0x8a, 98);
         ram.write_u16(0x4c8, progress);
@@ -234,8 +235,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ram.write_u16(0xc500, 0x1234);
     ram.write_u16(0xc540, 0xabcd);
     z3_game::overworld_scenes::palette_anim_get_master_sword2(&mut ram);
-    actual.extend_from_slice(&hash(ram.slice(0xc300, 0x400)).to_le_bytes());
-    actual.extend_from_slice(&hash(ram.slice(0x1dd80, 0x200)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0xc300, 0x400)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0x1dd80, 0x200)).to_le_bytes());
     actual.extend_from_slice(&ram.read_u16(0xc540).to_le_bytes());
     actual.extend_from_slice(&ram.read_u16(0xc007).to_le_bytes());
     actual.extend_from_slice(&ram.read_u16(0xc009).to_le_bytes());
@@ -244,7 +245,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ram.write_u16(0xc007, 31);
     ram.write_u8(0x1d, 0xa5);
     z3_game::overworld_scenes::palette_anim_get_master_sword3(&mut ram);
-    actual.extend_from_slice(&hash(ram.slice(0xc300, 0x200)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0xc300, 0x200)).to_le_bytes());
     actual.push(ram.read_u8(0x1d));
     for screen in [0x42u16, 0x43, 0x45, 0x47] {
         for frame in [3u8, 5, 7, 36, 44, 88, 90] {
@@ -260,7 +261,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ram.write_u16(0xc300 + index * 2, (index * 73 + 11) as u16);
                     }
                     overworld::highland_palette_animation(&mut ram);
-                    actual.extend_from_slice(&hash(ram.slice(0xc500, 0x200)).to_le_bytes());
+                    actual.extend_from_slice(&hash(&ram.read_bytes(0xc500, 0x200)).to_le_bytes());
                     actual.extend_from_slice(&[ram.read_u8(0x15), ram.read_u8(0x12e)]);
                 }
             }
@@ -296,18 +297,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         0,
         z3_game::fields::Field::original(0x14000),
     );
-    actual.extend_from_slice(&hash(ram.slice(0x500, 0x40)).to_le_bytes());
-    actual.extend_from_slice(&hash(ram.slice(0x12000, 0x100)).to_le_bytes());
-    actual.extend_from_slice(&hash(ram.slice(0x14000, 4)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0x500, 0x40)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0x12000, 0x100)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0x14000, 4)).to_le_bytes());
     for screen in 0u16..128 {
-        wram[..0x10000].fill(0);
+        wram.copy_legacy_in(0, &[0; 0x10000]);
         let mut ram = Game::new(&mut wram);
         ram.write_u16(0x8a, screen);
         ram.write_u8(0xf280 + usize::from(screen), 2);
         overworld::handle_overlays_and_bomb_doors(&mut ram, |_| {
             unreachable!("event-overlay bit is clear")
         });
-        actual.extend_from_slice(&hash(ram.slice(0x2000, 0x2000)).to_le_bytes());
+        actual.extend_from_slice(&hash(&ram.read_bytes(0x2000, 0x2000)).to_le_bytes());
     }
     wram = z3_game::new_memory();
     let mut ram = Game::new(&mut wram);
@@ -322,7 +323,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         z3_game::fields::Field::original(0x1100),
     );
     actual.extend_from_slice(&(((stripe_end.address() - 0x1100) / 2) as u16).to_le_bytes());
-    actual.extend_from_slice(&hash(ram.slice(0x1100, 264)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0x1100, 264)).to_le_bytes());
     wram = z3_game::new_memory();
     let mut ram = Game::new(&mut wram);
     for index in 0..32 {
@@ -336,12 +337,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         z3_game::fields::Field::original(0x1100),
     );
     actual.extend_from_slice(&(((stripe_end.address() - 0x1100) / 2) as u16).to_le_bytes());
-    actual.extend_from_slice(&hash(ram.slice(0x1100, 260)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0x1100, 260)).to_le_bytes());
     for axis in 0..4usize {
         for velocity in [1i16, -1] {
             for accumulator in [0u16, 15, 0xffff] {
                 for at_boundary in [false, true] {
-                    wram[..0x10000].fill(0);
+                    wram.copy_legacy_in(0, &[0; 0x10000]);
                     let mut ram = Game::new(&mut wram);
                     let xa = if axis < 2 { 6 } else { 0 };
                     let ya = axis * 2;
@@ -353,16 +354,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ram.write_u16(0x61a + (r8 >> 1) * 2, 0x234);
                     let result = overworld::camera_boundary_check(&mut ram, xa, ya, velocity, r8);
                     actual.extend_from_slice(&(result as u16).to_le_bytes());
-                    actual.extend_from_slice(&hash(ram.slice(0xe0, 10)).to_le_bytes());
-                    actual.extend_from_slice(&hash(ram.slice(0x600, 0x2c)).to_le_bytes());
-                    actual.extend_from_slice(&hash(ram.slice(0x416, 4)).to_le_bytes());
+                    actual.extend_from_slice(&hash(&ram.read_bytes(0xe0, 10)).to_le_bytes());
+                    actual.extend_from_slice(&hash(&ram.read_bytes(0x600, 0x2c)).to_le_bytes());
+                    actual.extend_from_slice(&hash(&ram.read_bytes(0x416, 4)).to_le_bytes());
                 }
             }
         }
     }
     for transition in 0..4usize {
         for near_threshold in [false, true] {
-            wram[..0x10000].fill(0);
+            wram.copy_legacy_in(0, &[0; 0x10000]);
             let mut ram = Game::new(&mut wram);
             ram.write_u16(0x418, transition as u16);
             ram.write_u8(
@@ -382,13 +383,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 unreachable!("the test target cannot complete")
             });
             actual.extend_from_slice(&result.to_le_bytes());
-            actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
+            actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
         }
     }
     for overlay in [0u8, 0x95, 0x97, 0x9c, 0xb5] {
         for y_velocity in [0u8, 1, 2, 0xff] {
             for x_velocity in [0u8, 1, 2, 0xff] {
-                wram[..0x10000].fill(0);
+                wram.copy_legacy_in(0, &[0; 0x10000]);
                 let mut ram = Game::new(&mut wram);
                 ram.write_u16(0x8c, u16::from(overlay));
                 ram.write_u16(0x8a, 5);
@@ -413,7 +414,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ram.write_u16(0x620, 0x4321);
                 ram.write_u16(0xe0, 0x765);
                 overworld::operate_camera_scroll(&mut ram);
-                actual.extend_from_slice(&hash(ram.slice(0, 0x700)).to_le_bytes());
+                actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x700)).to_le_bytes());
             }
         }
     }
@@ -440,21 +441,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ram.write_u8(0xc167, 0x54);
     ram.write_u16(0xa0, 0x130);
     overworld::load_cached_entrance_properties(&mut ram);
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
-    wram[..0x1000].fill(0xa5);
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     z3_game::overworld_scenes::entrance_play_jingle(&mut ram);
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
-    wram[..0x1000].fill(0xa5);
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     z3_game::overworld_scenes::entrance_advance_and_boom(&mut ram);
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
-    wram[..0x1000].fill(0xa5);
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     ram.write_u8(0x13, 14);
     overworld::overworld_func22(&mut ram);
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
-    wram[..0x1000].fill(0xa5);
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     ram.write_u8(0xb0, 2);
     ram.write_u16(0x8a, 0x40);
@@ -466,7 +467,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |_| unreachable!(),
         |_| unreachable!(),
     );
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
     for screen in [0u16, 3, 0x43, 0x5b, 0x70, 0x80, 0x81, 0x1b] {
         for submodule in [0u8, 4] {
             for direction in [0u8, 8] {
@@ -509,7 +510,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for facing in [0u8, 2] {
             for rock in [0u16, 0x1234, 0x9234] {
                 for screen in [3u16, 0x43] {
-                    wram[..0x1000].fill(0xa5);
+                    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
                     let mut ram = Game::new(&mut wram);
                     ram.write_u8(0x10, 9);
                     ram.write_u16(0xa0, room);
@@ -522,30 +523,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         |_| unreachable!(),
                         |_| unreachable!(),
                     );
-                    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
+                    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
                 }
             }
         }
     }
-    wram[..0x1000].fill(0xa5);
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     overworld::finish_transition_gfx(&mut ram);
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
-    wram[..0x1000].fill(0xa5);
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     ram.write_u8(0x690, 3);
     overworld::open_big_door_from_exit(&mut ram, |_| unreachable!());
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
-    wram[..0x1000].fill(0xa5);
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     ram.write_u8(0x690, 3);
     overworld::open_big_door(&mut ram, |_| unreachable!());
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
-    wram[..0x1000].fill(0xa5);
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
+    wram.copy_legacy_in(0, &[0xa5; 0x1000]);
     let mut ram = Game::new(&mut wram);
     ram.write_u16(0x692, 5);
     overworld::update_map_32x32_conditional(&mut ram, |_| unreachable!());
-    actual.extend_from_slice(&hash(ram.slice(0, 0x1000)).to_le_bytes());
+    actual.extend_from_slice(&hash(&ram.read_bytes(0, 0x1000)).to_le_bytes());
     let door_assets = MapAssets {
         map16: (0..0x4000u16).collect(),
         secrets: Vec::new(),

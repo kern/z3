@@ -652,6 +652,7 @@ pub fn overworld_func2f(game: &mut Game<'_>, assets: &impl OverworldAssets) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use z3_mapping::OriginalPlace;
 
     struct Assets {
         areas: [u16; 129],

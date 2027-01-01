@@ -745,6 +745,7 @@ fn inc8(r: &mut Game<'_>, address: Field) {
 /// Addresses for the frozen receipt code below.
 #[cfg(test)]
 mod frozen_addresses {
+    use crate::z3_mapping::OriginalAccess;
     pub const ABILITY_FLAGS: usize = 0xf379;
     pub const ANC_ARR1: usize = 0x3a4;
     pub const ANC_ARR3: usize = 0x39f;

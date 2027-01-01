@@ -6,17 +6,13 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-# The state as the original's memory image, for the parity layer.
-parity = ["z3-mapping/original"]
-# Access by address and flat memory, for tests of dependent crates.
-test-support = ["parity"]
+# The stored bytes by position, for whoever maps them to something else.
+layout = []
+# Flat memory and raw access, for tests of dependent crates.
+test-support = ["layout"]
 
 [dependencies]
 z3-core = { path = "../z3-core" }
-z3-mapping = { path = "../z3-mapping" }
-
-[dev-dependencies]
-z3-mapping = { path = "../z3-mapping", features = ["original"] }
 
 [lints]
 workspace = true

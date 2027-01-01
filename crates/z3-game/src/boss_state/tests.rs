@@ -1,5 +1,6 @@
 use super::*;
 use crate::game_state::GameState;
+use z3_mapping::{OriginalAccess, OriginalImage};
 fn image() -> GameState {
     crate::memory_from_image(&std::array::from_fn(|i| {
         (i.wrapping_mul(37) ^ (i >> 8)) as u8
@@ -12,8 +13,8 @@ fn every_controller_and_indexed_boss_byte_preserves_full_memory() {
             for i in [0, 7, 8, 15, 20, 31] {
                 let mut bytes = image();
                 let mut expected = bytes.clone();
-                let v = expected[$a + i] ^ 0xff;
-                expected[$a + i] = v;
+                let v = expected.legacy_read($a + i) ^ 0xff;
+                expected.legacy_write($a + i, v);
                 let mut game = Game::new(&mut bytes);
                 game.$set(i, v);
                 assert_eq!(game.$get(i), v);
@@ -55,7 +56,7 @@ fn every_boss_scalar_byte_preserves_full_memory() {
             for v in [0, 1, 0x7f, 0x80, 0xff] {
                 let mut bytes = image();
                 let mut expected = bytes.clone();
-                expected[$a] = v;
+                expected.legacy_write($a, v);
                 let mut game = Game::new(&mut bytes);
                 game.$set(v);
                 assert_eq!(game.$get(), v);
@@ -134,7 +135,7 @@ fn all_boss_words_keep_endian_odd_aliases_and_every_other_byte() {
                 for v in [b, b << 8, b | ((255 - b) << 8)] {
                     let mut bytes = image();
                     let mut expected = bytes.clone();
-                    expected[$a..$a + 2].copy_from_slice(&v.to_le_bytes());
+                    expected.copy_legacy_in($a, &v.to_le_bytes());
                     let mut game = Game::new(&mut bytes);
                     game.$set(v);
                     assert_eq!(game.$get(), v);
@@ -154,11 +155,11 @@ fn coordinate_and_source_stride_writes_preserve_full_memory_including_b58() {
         for v in [0u16, 0xff, 0x100, 0x7fff, 0x8000, 0xffff] {
             let mut bytes = image();
             let mut expected = bytes.clone();
-            expected[0xb08 + i] = v as u8;
-            expected[0xb10 + i] = (v >> 8) as u8;
-            expected[0xb18 + i] = v as u8;
-            expected[0xb20 + i] = (v >> 8) as u8;
-            expected[0xb48 + i * 2..0xb48 + i * 2 + 2].copy_from_slice(&v.to_le_bytes());
+            expected.legacy_write(0xb08 + i, v as u8);
+            expected.legacy_write(0xb10 + i, (v >> 8) as u8);
+            expected.legacy_write(0xb18 + i, v as u8);
+            expected.legacy_write(0xb20 + i, (v >> 8) as u8);
+            expected.copy_legacy_in(0xb48 + i * 2, &v.to_le_bytes());
             let mut game = Game::new(&mut bytes);
             game.controller_mut(i).set_x(v);
             game.controller_mut(i).set_y(v);
@@ -185,7 +186,7 @@ fn nominal_pool_scans_and_kind_only_reset_do_not_own_boss_payload() {
         );
         assert!(game.controllers().room_clear());
         assert_eq!(game.bytes_mut(), &expected);
-        expected[0xb00..0xb08].fill(0);
+        expected.copy_legacy_in(0xb00, &[0; 8]);
         game.clear_controller_kinds_reverse();
         assert_eq!(game.bytes_mut(), &expected);
     }

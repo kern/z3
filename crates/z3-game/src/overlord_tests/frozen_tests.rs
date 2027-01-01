@@ -2,6 +2,7 @@ use super::{frozen_boss::FrozenBoss, *};
 use crate::game_state::GameState;
 use crate::sprite_main_bank2a::{SpriteMainBank2a, SpriteMainBank2aRuntime};
 use z3_kit::natives::Mind;
+use z3_mapping::{OriginalAccess, OriginalImage};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Hooks {
@@ -99,10 +100,10 @@ fn frozen_boss_initializers_and_tail_bytes_keep_the_complete_image() {
             for bend in [0, 1, 5, 6, 255] {
                 for delay in [0, 1, 8] {
                     let mut bytes = image();
-                    bytes[0xb0a] = bend;
-                    bytes[0xb0b] = direction;
-                    bytes[0xb0c] = clock;
-                    bytes[0xb0d] = delay;
+                    bytes.legacy_write(0xb0a, bend);
+                    bytes.legacy_write(0xb0b, direction);
+                    bytes.legacy_write(0xb0c, clock);
+                    bytes.legacy_write(0xb0d, delay);
                     compare(bytes, 3, 0, false);
                 }
             }

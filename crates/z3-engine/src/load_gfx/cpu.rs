@@ -2130,6 +2130,7 @@ impl<A: GfxAssets, H: LoadGfxHooks> GraphicsCpu<'_, A, H> {
 #[cfg(test)]
 mod context_tests {
     use super::*;
+    use crate::z3_mapping::{OriginalImage, OriginalPlace};
 
     struct Assets;
     impl GfxAssets for Assets {
@@ -2176,7 +2177,12 @@ mod context_tests {
             self.nested(memory, 8);
         }
         fn handle_followers_after_mirroring(&mut self, memory: &mut GameState) {
-            assert!(memory[0x10000..0x11000].iter().all(|&byte| byte == 0));
+            assert!(
+                memory
+                    .legacy_bytes(0x10000..0x11000)
+                    .iter()
+                    .all(|&byte| byte == 0)
+            );
             self.nested(memory, 13);
         }
     }
@@ -2185,9 +2191,9 @@ mod context_tests {
     fn mirror_callbacks_reenter_cpu_graphics_without_replacing_the_canvas_owner() {
         for stage in [0, 8, 13] {
             let mut memory = GameState::default();
-            memory[0x200] = stage;
-            memory[0x6ba] = 31;
-            memory[0x10] = 21;
+            memory.legacy_write(0x200, stage);
+            memory.legacy_write(0x6ba, 31);
+            memory.legacy_write(0x10, 21);
             let mut hooks = Hooks {
                 canvas: Box::new([0xface; crate::screen::PICTURE_WORDS]),
                 calls: Vec::new(),
@@ -2203,9 +2209,12 @@ mod context_tests {
             assert_eq!(hooks.canvas.as_ptr(), canvas_address);
             assert_eq!(hooks.canvas[17], 0xface);
             assert_eq!(hooks.canvas[18], u16::from(stage));
-            assert_eq!(u16::from_le_bytes([memory[0x134], memory[0x135]]), 0x3c00);
-            assert_eq!(memory[0x200], stage + 1);
-            assert_eq!(memory[at::BRIGHTNESS.address()], 0x80);
+            assert_eq!(
+                u16::from_le_bytes([memory.legacy_read(0x134), memory.legacy_read(0x135)]),
+                0x3c00
+            );
+            assert_eq!(memory.legacy_read(0x200), stage + 1);
+            assert_eq!(memory.legacy_read(at::BRIGHTNESS.address()), 0x80);
         }
     }
 }

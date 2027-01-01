@@ -120,6 +120,7 @@ impl DungeonAttributes {
 mod tests {
     use super::*;
     use crate::game_state::GameState;
+    use crate::z3_mapping::OriginalImage;
 
     #[test]
     fn shared_map_views_and_raw_patches_are_live() {

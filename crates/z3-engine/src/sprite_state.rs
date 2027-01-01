@@ -163,7 +163,7 @@ impl Game<'_> {
     /// Clears every main character field, whether or not the slot is in use.
     pub fn clear_character_fields(&mut self) {
         self.bytes_mut()
-            .fill_field(at::SPRITE_Y_LO.unbounded(), 0x300, 0);
+            .clear_between(at::SPRITE_Y_LO, at::TILE_EDITS_LENGTH);
     }
 
     #[must_use]
@@ -583,6 +583,7 @@ impl Game<'_> {
 mod tests {
     use super::*;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalAccess, OriginalImage};
 
     #[test]
     fn action_delay_tick_preserves_other_fields_and_slots() {
@@ -724,6 +725,6 @@ mod tests {
                 game.set_sprite_scratch_n_word(slot, 0xabcd);
             }
         }
-        assert_eq!(actual.as_slice(), expected.as_slice());
+        assert_eq!(actual, expected);
     }
 }

@@ -132,6 +132,7 @@ byte_fields! {
 mod tests {
     use crate::game::Game;
     use crate::game_state::GameState;
+    use crate::z3_mapping::{OriginalAccess, OriginalImage};
 
     #[test]
     fn short_array_aliases_and_raw_patches_are_immediately_visible() {

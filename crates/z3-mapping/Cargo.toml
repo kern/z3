@@ -5,13 +5,9 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-[features]
-# Access by the original's addresses. Only the parity layer and tests that
-# compare with C turn this on; the engine and quests compile without it.
-original = []
-
 [dependencies]
 z3-core = { path = "../z3-core" }
+z3-engine = { path = "../z3-engine", features = ["layout"] }
 
 [lints]
 workspace = true

@@ -1,7 +1,7 @@
 //! Which world the player is in and where a loaded game resumes.
 
-use z3_mapping::places::{CURRENT_WORLD, RESUME_POINT};
-use z3_mapping::{Place, Stored};
+use crate::fields::store::Stored;
+use crate::fields::{CURRENT_WORLD, Place, RESUME_POINT};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct WorldState {

@@ -1,5 +1,6 @@
 use crate::game::Game;
 use crate::story_state::StoryAccess;
+use z3_mapping::OriginalAccess;
 
 const ANCILLA_TYPE: usize = 0xc4a;
 const AUX_TILE_THEME_INDEX: usize = 0xaa2;
@@ -407,11 +408,11 @@ fn mosaic_and_graphics_property_helpers_preserve_wrapping_semantics() {
     let data = assets();
     load_sprite_graphics_properties(&mut game, &data);
     assert_eq!(
-        game.slice(OVERWORLD_SPRITE_GFX, 128),
+        game.read_bytes(OVERWORLD_SPRITE_GFX, 128),
         &data.graphics[128..256]
     );
     assert_eq!(
-        game.slice(OVERWORLD_SPRITE_PALETTES, 128),
+        game.read_bytes(OVERWORLD_SPRITE_PALETTES, 128),
         &data.palettes[128..256]
     );
     assert_eq!(get_sign_text(&data, 1), 0xabcd);
@@ -594,7 +595,7 @@ fn waterfall_cleanup_only_terminates_splashes_on_screen_fifteen() {
         game.write_u8(ANCILLA_TYPE + slot, kind);
     }
     terminate_waterfall_splashes(&mut game);
-    assert_eq!(game.slice(ANCILLA_TYPE, 5), &[0, 3, 0, 0x40, 0]);
+    assert_eq!(game.read_bytes(ANCILLA_TYPE, 5), [0, 3, 0, 0x40, 0]);
 
     game.write_u16(OVERWORLD_SCREEN_INDEX, 0x10e);
     game.write_u8(ANCILLA_TYPE, 0x41);
@@ -733,13 +734,13 @@ fn mosaic_growth_and_song_bank_selection_preserve_c_wrapping_and_overwrite() {
     game.story_mut().progress = 2;
     game.write_u8(0xf359, 1);
     set_song_list(&mut game, &data);
-    assert_eq!(game.slice(OVERWORLD_MUSIC, 3), &[0x40, 0x41, 0x42]);
+    assert_eq!(game.read_bytes(OVERWORLD_MUSIC, 3), [0x40, 0x41, 0x42]);
     assert_eq!(game.read_u8(OVERWORLD_MUSIC + 128), 5);
     assert_eq!(game.read_u8(OVERWORLD_MUSIC + 159), 160);
 
     game.story_mut().progress = 3;
     set_song_list(&mut game, &data);
-    assert_eq!(game.slice(OVERWORLD_MUSIC, 3), &[0xc0, 0xc1, 0xc2]);
+    assert_eq!(game.read_bytes(OVERWORLD_MUSIC, 3), [0xc0, 0xc1, 0xc2]);
     assert_eq!(game.read_u8(OVERWORLD_MUSIC + 128), 2);
 }
 

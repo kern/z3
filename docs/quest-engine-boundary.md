@@ -8,22 +8,22 @@ console, had leaked into the engine, and what stands there now.
 
 | Crate | Knows | Must not know |
 | --- | --- | --- |
-| `z3-mapping` | The names of all stored fields, and where the original keeps each | What any of them means |
 | `z3-engine` | Movement, combat, tools, rooms, screens, menus, text | Any one adventure; addresses; the console |
 | `z3-play` | A player for any quest: a painter for pictures of any size, a mixer for recordings | Any one adventure; addresses; the console |
 | `z3-game` | The original adventure, on `z3-kit` | Addresses; the console |
 | `z3-kit` | Parts that adventures are put together from: pictures, tiles that join, isles, dungeons, foes, the original's creatures, bosses up to the very last, guards, room traps, companions, traders, gifts, minigames and ponds (`natives`), weapons, a shop, a panel, a choice of three games, credits, an autopilot | Any one adventure; addresses; the console |
 | `z3-demo` | "The Lamp Keeper", a second adventure, on `z3-kit` and `z3-play` | `z3-game`; addresses; the console |
 | `z3-quests` | Four more adventures, and the window program `z3-play` | `z3-game`; addresses; the console |
+| `z3-mapping` | Where the original keeps each of the engine's fields, and how a state becomes its memory image and back | What any of them means |
 | `z3-console` | The console: picture and sound chips, transfers, the per-frame update, memory images, recordings, save states | Any one adventure |
 | `z3-verify` | How to compare all of this with the C version | |
 
-Dependencies point one way: quest → kit → player → engine → mapping. A quest is a
+Dependencies point one way: quest → kit → player → engine. A quest is a
 small composition of those: what a second quest could use belongs in the engine,
-as a rule with a neutral default, or in `z3-kit`. `z3-console` sits
-beside the player on top of the engine. Only the original adventure's window
+as a rule with a neutral default, or in `z3-kit`. `z3-mapping` and then
+`z3-console` sit beside the player on top of the engine. Only the original adventure's window
 program and the comparison with C use it, with `z3-snes` and `z3-opus`.
-`cargo tree -p z3-quests` shows none of the three.
+`cargo tree -p z3-quests` shows none of the four.
 
 ## What the engine says instead of hardware
 
@@ -32,13 +32,20 @@ program and the comparison with C use it, with `z3-snes` and `z3-opus`.
 | `Screen` (`screen.rs`): a picture store, where each layer's map is, and one of nine named `LineEffect`s | `console_screen.rs`: VRAM, PPU registers, HDMA channels and their tables | `picture.rs`, `lines.rs` |
 | `SoundOutput` (`sound.rs`): load a song bank, which soundtrack is audible | `audio.rs`, `spc_player.rs`: sound chip, its driver, MSU and Opus playback | `sound.rs`, `sound_files.rs` |
 | `Turn` (`turn.rs`, `publish.rs`): run one turn and show it | `driver.rs`: also counts frames and keeps recordings | `player.rs` |
-| `Field` names such as `BACK_SCROLL_X` | `z3-mapping/src/places.rs`: address, length and C name | The same names, without the addresses |
+| `Field` names such as `BACK_SCROLL_X`, in a layout of its own (`fields/layout.rs`) | `z3-mapping/src/places.rs`: address, length and C name of each | Nothing more is needed |
 
+- The engine does not know a single address. It lays its fields out in areas,
+  and `z3-mapping`, which depends on the engine, pairs each field with its
+  address. The 16 KB that C has and nothing uses do not exist in the engine.
+  The order within an area, and the few spare bytes at the end of some, are part
+  of the rules: the original reads some lists past their end.
 - A `Field` cannot be turned into a number, or back, by the engine or a quest.
-  The functions that can are compiled only with the `original` feature of
-  `z3-mapping`. `cargo check -p z3-engine` and `-p z3-game`, each on its own,
-  build without it. In a build of the whole workspace Cargo turns the feature on
-  for everyone, which is why the audit runs those two builds.
+  The functions that can are compiled only with the engine's `layout` feature,
+  which `z3-mapping` turns on. `cargo check -p z3-engine` and `-p z3-game`, each
+  on its own, build without it. In a build of the whole workspace Cargo turns the
+  feature on for everyone, which is why the audit runs those two builds.
+- A few stored numbers are positions in a list, and C compares them with its
+  own. Each such list says which number its first entry has.
 - Names that came from the hardware were replaced. Hand-picked field names are
   listed with their C name in `places.rs`. For the rest each word has one fixed
   replacement: OAM is `cel`, VRAM `canvas`, HDMA `raster`, DMA `transfer`,

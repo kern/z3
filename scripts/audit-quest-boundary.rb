@@ -68,8 +68,9 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
 
 # Dependencies point one way.
 {
-  'z3-mapping' => %w[z3-core],
-  'z3-engine' => %w[z3-core z3-mapping],
+  'z3-engine' => %w[z3-core],
+  'z3-mapping' => %w[z3-core z3-engine],
+  'z3-console' => %w[z3-core z3-engine z3-mapping z3-opus z3-snes],
   'z3-play' => %w[z3-core z3-engine],
   'z3-game' => %w[z3-core z3-engine z3-kit],
   'z3-kit' => %w[png z3-core z3-engine z3-play],
@@ -80,11 +81,11 @@ puts 'Engine and quests: no hardware words, no access by address; engine: no sto
   section = manifest[/^\[dependencies\]\n(.*?)(?=^\[|\z)/m, 1].to_s
   extra = section.scan(/^([\w-]+) *=/).flatten - allowed
   abort_with("#{crate} may not depend on", extra) unless extra.empty?
-  abort_with("#{crate} turns on the parity features", [section]) if section.match?(/original|parity|test-support/)
+  abort_with("#{crate} turns on the parity features", [section]) if !%w[z3-mapping z3-console].include?(crate) && section.match?(/layout|test-support/)
 end
-puts 'Dependencies: quest -> player -> engine -> mapping; none reaches the console'
+puts 'Dependencies: quest -> player -> engine; only the console and the comparison know the mapping'
 
-# Every place pairs with a C variable at the same address.
+# Every field of the mapping pairs with a C variable at the same address.
 variables = Hash.new { |hash, key| hash[key] = [] }
 %w[c/src/variables.h c/src/features.h].each do |path|
   File.foreach(File.join(ROOT, path)) do |line|
