@@ -57,10 +57,10 @@ pub struct Words {
     pub full: u16,
 }
 
-#[derive(Debug)]
-pub struct Shop {
+#[derive(Clone, Copy, Debug)]
+pub struct Shop<'a> {
     pub gear: &'static Gear,
-    pub offers: &'static [Offer],
+    pub offers: &'a [Offer],
     pub words: Words,
 }
 
@@ -101,9 +101,12 @@ fn rejoice(state: &mut GameState) {
     stage::play(state, sounds::WON);
 }
 
-impl Shop {
+impl Shop<'_> {
     /// What is still to be had.
-    pub fn left<'a>(&'a self, state: &'a GameState) -> impl Iterator<Item = &'a Offer> {
+    pub fn left<'a>(&self, state: &'a GameState) -> impl Iterator<Item = &'a Offer>
+    where
+        Self: 'a,
+    {
         let is_left = |offer: &&Offer| match offer.goods {
             Goods::Potion(_) => true,
             Goods::Weapon(weapon) => !self.gear.has(state, weapon),

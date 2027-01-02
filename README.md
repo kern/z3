@@ -37,7 +37,7 @@ cargo run --release -- crown
 | Name | Quest | |
 | --- | --- | --- |
 | `crown` | The Hollow Crown | A whole adventure: a village, three dungeons, four weapons, four rulers |
-| `wilds` | The Endless Wilds | Explore a new world each time, without an end |
+| `wilds` | The Endless Wilds | Explore a new world each time, without an end: villages, ruins, caves and dungeons |
 | `shores` | Far Shores | Find seven pearls in an endless sea |
 | `garden` | Slime Garden | Fight your way to the slime queen |
 | `clockwork` | Clockwork Paths | Cross the bridges before time is up |

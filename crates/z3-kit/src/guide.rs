@@ -6,12 +6,14 @@ use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Ground, TilePlace, WidePlace};
 use z3_engine::state::numbers::Amount;
 
-use crate::adventure::{Adventure, Below};
+use crate::adventure::{Adventure, Below, Doors};
 use crate::dungeon::{self, ROOM, Role, Room, Works, corner, fact};
 use crate::gear::{Field, Gear};
 use crate::pilot::{self, A, B, DOWN, L, LEFT, RIGHT, UP, WAYS, Ways, X, Y};
+use crate::places;
 use crate::stage::{self, facts, middle_of_character, tile_of};
 use crate::things::{self, What};
+use crate::wilds::Wilds;
 
 #[derive(Debug)]
 pub struct Guide {
@@ -113,7 +115,9 @@ impl Guide {
     /// The ways from here. Those over what has to be opened first are longer.
     #[must_use]
     pub fn ways(&self, state: &GameState) -> Ways {
-        Ways::new(state, self.field(state).grid.size, |place| {
+        let bounds = self.field(state).land.bounds();
+        let size = bounds.map_or((0, 0), |[columns, rows]| (columns.end, rows.end));
+        Ways::new(state, size, |place| {
             let step = self.step_over(state, place)?;
             Some(if step == Step::Walk { 1 } else { 5 })
         })
@@ -167,6 +171,11 @@ impl Guide {
         if let Some(buttons) = dodge(state) {
             return buttons;
         }
+        if let Doors::Endless(wilds) = self.below().doors
+            && self.below().dungeons.current(state).is_none()
+        {
+            return self.trek(state, wilds(state), turn);
+        }
         let ways = self.ways(state);
         if let Some(buttons) = self.fight(state, &ways, turn) {
             return buttons;
@@ -177,6 +186,31 @@ impl Guide {
         match self.below().dungeons.current(state) {
             Some(dungeon) => self.explore(state, &ways, dungeon, turn),
             None => self.travel(state, &ways, turn),
+        }
+    }
+
+    /// Over an endless land to what is below it, one after the other.
+    fn trek(&self, state: &GameState, wilds: &Wilds, turn: u64) -> u16 {
+        /// Dots to someone who has to be fought.
+        const CLOSE: i64 = 40;
+        /// Turns to fight, out of so many.
+        const FIGHTING: u64 = 300;
+        const WHILE: u64 = 400;
+        let (x, y) = state.hero_place();
+        let mut near = self.adventure.cast.awake(state);
+        near.retain(|(_, _, place)| (place.0 - x).abs().max((place.1 - y).abs()) < CLOSE);
+        let is_swimming = state.hero().in_deep_water != 0;
+        // Someone may be behind a tree, so the hero goes on after a while.
+        let fights = turn % WHILE < FIGHTING && !is_swimming;
+        if let Some((_, _, place)) = near.first().filter(|_| fights) {
+            return pilot::fight(state, *place, turn);
+        }
+        let here = stage::hero_tile(state);
+        let unknown = |place: &places::Place| !places::was_below(state, place.plot);
+        let goal = wilds.nearest_below(here, unknown);
+        match goal.and_then(|place| place.door()) {
+            Some(door) => pilot::travel(state, door, turn),
+            None => pilot::roam(state, turn),
         }
     }
 
@@ -199,10 +233,13 @@ impl Guide {
                 tap(A, turn)
             };
         }
+        let Doors::Listed(doors) = self.below().doors else {
+            return 0;
+        };
         // The first dungeon whose ruler is left, or else the last.
-        let last = self.below().doors.len() - 1;
+        let last = doors.len() - 1;
         let next = (0..last).find(|&number| !state.flag(fact::fell(number)));
-        let door = self.below().doors[next.unwrap_or(last)].tiles[0];
+        let door = doors[next.unwrap_or(last)].tiles[0];
         if ways.far(door).is_none() {
             return 0;
         }
@@ -322,6 +359,8 @@ impl Guide {
         (number, works): (usize, &Works),
         turn: u64,
     ) -> u16 {
+        /// Steps that count more than all others.
+        const LAST: i64 = 1000;
         let bow = self.gear().sending(state, What::Bolt);
         let mut goals: Vec<(i64, TilePlace, Goal)> = Vec::new();
         let mut add = |place: TilePlace, goal: Goal, more: i64| {
@@ -337,7 +376,7 @@ impl Guide {
                     add((chest.0 - way.0, chest.1 - way.1), Goal::Open(way), 0);
                 }
             }
-            let land = number as u64 + 1;
+            let land = dungeon::land_of(number);
             if plan.chest() == Some(ways.from) && dungeon::is_solved(state, land, works, room) {
                 // A chest only appears where nobody stands.
                 for way in WAYS {
@@ -350,7 +389,7 @@ impl Guide {
                 }
             }
             if bow.is_some() {
-                for (place, way) in shots(state, works, room) {
+                for (place, way) in shots(state, (number, works), room) {
                     add(place, Goal::Light(way), 4);
                 }
             }
@@ -358,11 +397,16 @@ impl Guide {
                 add(place, Goal::Visit, more);
             }
         }
+        // Out of a cave, once it holds nothing more.
+        if works.plan.rooms.iter().all(|room| room.role != Role::Ruler) {
+            let (column, row) = works.plan.doorway();
+            add((column, row + 2), Goal::Visit, LAST);
+        }
         if state.flag(fact::fell(number)) {
             let mut all = works.plan.rooms.iter().flat_map(Room::places);
             let light = Some(works.tiles.light);
             if let Some((place, _)) = all.find(|(place, _)| state.land_tile(*place) == light) {
-                add(place, Goal::Visit, 1000);
+                add(place, Goal::Visit, LAST);
             }
         }
         goals.sort_by_key(|&(far, place, _)| (far, place));
@@ -397,7 +441,7 @@ impl Guide {
         room: usize,
         turn: u64,
     ) -> Option<(TilePlace, i64)> {
-        let land = number as u64 + 1;
+        let land = dungeon::land_of(number);
         let is_here = works.plan.room_at(ways.from) == Some(room);
         let seen = is_here || state.flag(fact::seen(number, room));
         if seen && !dungeon::has_foes(state, land, works, room) {
@@ -475,15 +519,16 @@ fn dodge(state: &GameState) -> Option<u16> {
 }
 
 /// Places in line with a cold brazier, and the way to shoot from there.
-fn shots(state: &GameState, works: &Works, room: usize) -> Vec<(TilePlace, (i64, i64))> {
+fn shots(
+    state: &GameState,
+    (number, works): (usize, &Works),
+    room: usize,
+) -> Vec<(TilePlace, (i64, i64))> {
     const FAR: i64 = 9;
+    let field = Field::of_dungeon(number, works);
     let is_cold = |place: TilePlace| state.land_tile(place) == Some(works.tiles.cold);
-    let is_free = |place: TilePlace| {
-        works.plan.rooms[room].has(place)
-            && state
-                .land_tile(place)
-                .is_some_and(|tile| !works.grid.stops_shots(tile))
-    };
+    let is_free =
+        |place: TilePlace| works.plan.rooms[room].has(place) && !field.stops(state, place);
     let mut shots = Vec::new();
     for (brazier, _) in works.plan.rooms[room]
         .places()

@@ -581,3 +581,41 @@ fn no_buttons_break_a_quest() {
         }
     });
 }
+
+/// From the village to a cave and a dungeon, to their ends and out again. A
+/// game that was saved down there goes on there.
+#[test]
+fn what_is_below_the_endless_wilds_can_be_won() {
+    use z3_kit::worlds;
+    const WORLD: u64 = 13;
+    const TURNS: u64 = 30_000;
+    let mut first = session("wilds");
+    first.choose_world(WORLD);
+    let mut below = None;
+    let mut ends = 0;
+    let mut before = None;
+    for turn in 0..TURNS {
+        let buttons = (first.entry.autopilot)(&first.player.state, turn);
+        let saved = first.turn(buttons);
+        let land = first.player.state.current_land();
+        let is_below = land.and_then(worlds::plot_of).is_some();
+        if let Some(saved) = saved.filter(|_| is_below) {
+            below = Some((land, saved));
+        }
+        if before == Some(true) && !is_below {
+            ends += 1;
+        }
+        before = Some(is_below);
+        if ends > 1 && first.player.state.number(facts::FELLED) > 9 {
+            break;
+        }
+    }
+    assert!(ends > 1, "the hero came out of {ends} places only");
+    let (land, saved) = below.expect("a game saved below");
+    let mut second = session("wilds");
+    assert!(second.continue_from(&saved));
+    for _ in 0..60 {
+        second.turn(0);
+    }
+    assert_eq!(second.player.state.current_land(), land);
+}

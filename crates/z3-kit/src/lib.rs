@@ -20,9 +20,12 @@
 //! - [`natives`]: what the creatures, bosses, guards, traps, companions and
 //!   traders of the original adventure do, and its minigames. It runs its own characters with them.
 //! - [`partner`]: someone who goes with the hero and fetches things.
-//! - [`cast`] and [`rulers`]: a list of everyone on a quest's lands, and the
+//! - [`cast`], [`bestiary`] and [`rulers`]: a list of everyone on a quest's
+//!   lands, creatures and rulers that are ready to put into it, and the
 //!   moves that rulers of dungeons are put together from.
 //! - [`meadow`] and [`island`]: ground outdoors, and isles from a map of letters.
+//! - [`wilds`], [`places`], [`caves`] and [`worlds`]: lands without an end, the
+//!   villages and ruins on them, what is below, and a world for each game.
 //! - [`adventure`] and [`tale`]: what a quest consists of, from the first turn
 //!   to the last, and its answers to the engine.
 //! - [`goals`] and [`sketch`]: what the hero has to do, gates and bridges that
@@ -35,9 +38,11 @@
 pub mod adventure;
 pub mod architect;
 pub mod art;
+pub mod bestiary;
 pub mod blank;
 pub mod blocks;
 pub mod cast;
+pub mod caves;
 pub mod chart;
 pub mod dice;
 mod drawings;
@@ -60,6 +65,7 @@ pub mod original;
 pub mod panel;
 pub mod partner;
 pub mod pilot;
+pub mod places;
 mod poses;
 pub mod proof;
 pub mod rides;

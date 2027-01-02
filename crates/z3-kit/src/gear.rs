@@ -3,11 +3,10 @@
 //! what each kind of shot does to people, water, thorns and walls is here.
 
 use z3_engine::game_state::GameState;
-use z3_engine::overworld::land::{TILE_SIZE, Tile, TilePlace, WidePlace};
+use z3_engine::overworld::land::{Ground, Land, TILE_SIZE, Tile, TilePlace, WidePlace};
 use z3_engine::state::numbers::Amount;
 
-use crate::dungeon::{self, Works};
-use crate::grid::Grid;
+use crate::dungeon::{self, Treasure, Works};
 use crate::sounds;
 use crate::stage::{self, facts};
 use crate::things::{self, Thing, What};
@@ -26,6 +25,43 @@ pub struct Weapon {
     /// What to say when the hero finds it.
     pub found: u16,
 }
+
+/// Its bolts burn foes and thorns, and light cold braziers.
+pub const BOW: Weapon = Weapon {
+    what: What::Bolt,
+    picture: "bow",
+    cost: 3,
+    wait: 16,
+    damage: 4,
+    found: 0,
+};
+/// It turns foes and water to ice.
+pub const STAR: Weapon = Weapon {
+    what: What::Frost,
+    picture: "frost",
+    cost: 3,
+    wait: 20,
+    damage: 2,
+    found: 0,
+};
+/// Its blow shakes all around, and breaks cracked walls.
+pub const HAMMER: Weapon = Weapon {
+    what: What::Quake,
+    picture: "hammer",
+    cost: 8,
+    wait: 34,
+    damage: 8,
+    found: 0,
+};
+/// It flies out and comes back, and brings what it finds.
+pub const DISC: Weapon = Weapon {
+    what: What::Disc,
+    picture: "disc",
+    cost: 0,
+    wait: 12,
+    damage: 1,
+    found: 0,
+};
 
 /// Which of the quest's numbers and clocks keep what the hero has.
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +86,19 @@ pub struct Gear {
     pub find: fn(&mut GameState, What),
 }
 
+/// What a quest says to what was in a chest.
+#[derive(Clone, Copy, Debug)]
+pub struct Spoils {
+    pub heart: u16,
+    pub coins: u16,
+    pub potion: u16,
+    /// The sword got sharper, which it does up to so many times.
+    pub sharper: u16,
+    pub most_edge: i64,
+    /// The coins for a weapon after that.
+    pub worth: i64,
+}
+
 /// A tile that burns.
 #[derive(Clone, Copy, Debug)]
 pub struct Fuel {
@@ -63,7 +112,9 @@ pub struct Fuel {
 /// A land as weapons see it.
 #[derive(Clone, Copy, Debug)]
 pub struct Field<'a> {
-    pub grid: &'a Grid,
+    pub land: &'a dyn Land,
+    /// Tiles that stop walkers but not what flies.
+    pub low: &'a [Tile],
     pub water: &'a [Tile],
     /// What water turns into.
     pub ice: Tile,
@@ -76,7 +127,8 @@ impl<'a> Field<'a> {
     #[must_use]
     pub fn of_dungeon(number: usize, works: &'a Works) -> Self {
         Self {
-            grid: &works.grid,
+            land: &works.grid,
+            low: &works.grid.low,
             water: &works.tiles.water,
             ice: works.tiles.ice,
             burns: &[],
@@ -84,10 +136,23 @@ impl<'a> Field<'a> {
         }
     }
 
-    fn stops(&self, state: &GameState, place: TilePlace) -> bool {
-        state
-            .land_tile(place)
-            .is_none_or(|tile| self.grid.stops_shots(tile))
+    /// Whether what flies stops at a place.
+    #[must_use]
+    pub fn stops(&self, state: &GameState, place: TilePlace) -> bool {
+        let is_solid = |tile: Tile| {
+            matches!(
+                self.land.look(tile).ground,
+                Ground::Wall | Ground::Stone | Ground::HeavyStone
+            )
+        };
+        let tile = state.land_tile(place);
+        tile.is_none_or(|tile| is_solid(tile) && !self.low.contains(&tile))
+    }
+
+    /// Whether a place is on the land, which may have no end.
+    fn is_inside(&self, (column, row): TilePlace) -> bool {
+        let bounds = self.land.bounds();
+        bounds.is_none_or(|[columns, rows]| columns.contains(&column) && rows.contains(&row))
     }
 
     /// Whether something at a place caught fire.
@@ -152,7 +217,7 @@ impl<'a> Field<'a> {
                 .land_tile(place)
                 .is_some_and(|tile| self.water.contains(&tile));
             // Nobody walks off the edge of the map.
-            if is_water && self.grid.is_inside(place) {
+            if is_water && self.is_inside(place) {
                 state.set_land_tile(land, place, self.ice);
             }
         }
@@ -216,6 +281,40 @@ impl Gear {
         state.set_number(self.numbers.chosen, i64::from(weapon));
         state.set_amount(Amount::Magic, self.magic);
         self.weapons[usize::from(weapon)].found
+    }
+
+    /// Gives the hero what was in a chest, and returns what to say. A weapon
+    /// that they have makes the sword sharper instead, or is worth coins.
+    ///
+    /// # Panics
+    /// Panics at keys and maps, which a dungeon keeps itself.
+    pub fn take(&self, state: &mut GameState, treasure: Treasure, spoils: &Spoils) -> u16 {
+        match treasure {
+            Treasure::Weapon(weapon) if !self.has(state, weapon) => self.learn(state, weapon),
+            Treasure::Weapon(_) => {
+                if state.number(self.numbers.edge) < spoils.most_edge {
+                    state.add_number(self.numbers.edge, 1);
+                    return spoils.sharper;
+                }
+                stage::earn(state, spoils.worth);
+                spoils.coins
+            }
+            Treasure::Heart => {
+                stage::grow(state);
+                spoils.heart
+            }
+            Treasure::Coins(coins) => {
+                stage::earn(state, coins);
+                spoils.coins
+            }
+            Treasure::Potion => {
+                state.add_number(self.numbers.potions, 1);
+                spoils.potion
+            }
+            Treasure::Key | Treasure::GreatKey | Treasure::Map => {
+                unreachable!("the dungeon keeps its keys")
+            }
+        }
     }
 
     /// What a blow with the sword takes.

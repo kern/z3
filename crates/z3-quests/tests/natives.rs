@@ -88,8 +88,9 @@ static FIELD: LazyLock<Grid> = LazyLock::new(|| {
 
 static ADVENTURE: LazyLock<Adventure> = LazyLock::new(|| Adventure {
     words: &["", "", "", "Hm."],
-    field: Some(|| Field {
-        grid: &FIELD,
+    field: Some(|_| Field {
+        land: &*FIELD,
+        low: &[],
         water: &[],
         ice: FIELD.outside,
         burns: &[],

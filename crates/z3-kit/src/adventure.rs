@@ -17,12 +17,14 @@ use crate::goals::{self, Devices, Goal};
 use crate::guide::Guide;
 use crate::looks;
 use crate::panel;
+use crate::places;
 use crate::seeker;
 use crate::shop::Errand;
 use crate::sounds;
 use crate::stage::{self, Beginning, Host, facts, hero_tile, standing_on};
 use crate::tale::Tale;
 use crate::things::{self, What};
+use crate::wilds::Wilds;
 use crate::worlds;
 
 /// The way into a dungeon.
@@ -32,6 +34,36 @@ pub struct Door {
     pub tiles: &'static [TilePlace],
     /// Where the hero comes out again.
     pub outside: TilePlace,
+}
+
+/// The ways into the dungeons of a land.
+#[derive(Clone, Copy, Debug)]
+pub enum Doors {
+    /// One for each dungeon.
+    Listed(&'static [Door]),
+    /// Those of the [`places`] on an endless land.
+    Endless(fn(&GameState) -> &'static Wilds),
+}
+
+impl Doors {
+    /// The dungeon that a tile outdoors leads into.
+    fn behind(&self, state: &GameState, place: TilePlace) -> Option<usize> {
+        match self {
+            Self::Listed(doors) => doors.iter().position(|door| door.tiles.contains(&place)),
+            Self::Endless(wilds) => {
+                let land = wilds(state).land_behind(place)?;
+                usize::try_from(land).ok()?.checked_sub(1)
+            }
+        }
+    }
+
+    /// Where the hero comes out of a dungeon.
+    fn outside(&self, state: &GameState, number: usize) -> Option<TilePlace> {
+        match self {
+            Self::Listed(doors) => Some(doors.get(number)?.outside),
+            Self::Endless(wilds) => wilds(state).outside(dungeon::land_of(number)),
+        }
+    }
 }
 
 /// A part of the land outdoors with a name and a song of its own.
@@ -46,8 +78,7 @@ pub struct Region {
 #[derive(Clone, Copy, Debug)]
 pub struct Below {
     pub dungeons: &'static Dungeons,
-    /// One for each dungeon.
-    pub doors: &'static [Door],
+    pub doors: Doors,
     pub song: u64,
     /// While a ruler fights the hero.
     pub ruler_song: u64,
@@ -80,7 +111,7 @@ pub struct Adventure {
     pub beginning: Beginning,
     pub cast: &'static Cast,
     /// The land outdoors as weapons see it, for a hero who has some.
-    pub field: Option<fn() -> Field<'static>>,
+    pub field: Option<fn(&GameState) -> Field<'static>>,
     pub below: Option<Below>,
     /// Whether the hero can swim from the start.
     pub swims: bool,
@@ -134,12 +165,13 @@ impl Adventure {
         if land == 0 {
             return Some((self.land)());
         }
-        if let Some(worlds) = self.worlds
-            && worlds::seed_of(land) != 0
-        {
-            return Some(worlds(worlds::seed_of(land)));
+        let works = self.below.and_then(|below| below.dungeons.land(land));
+        if let Some(works) = works {
+            return Some(&works.grid);
         }
-        Some(&self.below?.dungeons.land(land)?.grid)
+        let seed = worlds::seed_of(land);
+        (seed != 0 && worlds::plot_of(land).is_none())
+            .then(|| self.worlds.map(|make| make(seed)))?
     }
 
     /// The dungeon that the hero is in, and its number.
@@ -152,7 +184,7 @@ impl Adventure {
     pub fn field(&self, state: &GameState) -> Option<Field<'static>> {
         match self.dungeon(state) {
             Some((number, works)) => Some(Field::of_dungeon(number, works)),
-            None => self.field.map(|field| field()),
+            None => self.field.map(|field| field(state)),
         }
     }
 
@@ -201,11 +233,28 @@ impl Adventure {
             return;
         };
         let inside = self.dungeon(state).map(|(number, _)| number);
-        for (number, works) in below.dungeons.0.iter().enumerate() {
-            let changed = dungeon::settle(state, number, works);
-            if changed && inside == Some(number) {
-                place_hero(state, 0, below.doors[number].outside);
+        let mut changed = Vec::new();
+        match below.dungeons {
+            Dungeons::Listed(all) => {
+                for (number, works) in all.iter().enumerate() {
+                    if dungeon::settle(state, number, works) {
+                        changed.push(number);
+                    }
+                }
             }
+            // The others are made when the hero comes there.
+            Dungeons::Endless(_) => {
+                if let Some((number, works)) = self.dungeon(state)
+                    && dungeon::settle(state, number, works)
+                {
+                    changed.push(number);
+                }
+            }
+        }
+        if let Some(number) = inside.filter(|number| changed.contains(number))
+            && let Some(outside) = below.doors.outside(state, number)
+        {
+            place_hero(state, worlds::home(state), outside);
         }
     }
 
@@ -261,16 +310,26 @@ impl Adventure {
         };
         let Some((number, works)) = dungeon else {
             let place = hero_tile(game.memory());
-            let mut doors = below.doors.iter();
-            if let Some(number) = doors.position(|door| door.tiles.contains(&place)) {
-                let (column, row) = below.dungeons.0[number].plan.doorway();
-                enter(game.bytes_mut(), number as u64 + 1, (column, row - 1));
+            let state = game.bytes_mut();
+            if let Some(number) = below.doors.behind(state, place) {
+                let land = dungeon::land_of(number);
+                if let Some(works) = below.dungeons.land(land) {
+                    if let Some(plot) = worlds::plot_of(land) {
+                        places::note_visit(state, plot);
+                        dungeon::settle(state, number, works);
+                    }
+                    let (column, row) = works.plan.doorway();
+                    enter(state, land, (column, row - 1));
+                }
             }
             return;
         };
         dungeon::run(game, number, works);
         if stage::is_playing(game.memory()) && dungeon::leaves(game.memory(), works) {
-            enter(game.bytes_mut(), 0, below.doors[number].outside);
+            let state = game.bytes_mut();
+            if let Some(outside) = below.doors.outside(state, number) {
+                enter(state, worlds::home(state), outside);
+            }
         }
     }
 

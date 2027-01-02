@@ -211,6 +211,7 @@ static NATURE: Nature = Nature {
         residents: 6,
     },
     biomes: &[],
+    sites: z3_kit::places::NO_SITES,
 };
 /// The sea of each world. Games from before there were seeds are on the first.
 static SEAS: Made<Wilds> = Made::new(|seed| Wilds::new(&NATURE, seed));

@@ -105,6 +105,39 @@ pub fn roam(state: &GameState, turn: u64) -> u16 {
     }
 }
 
+/// The buttons to hold on a way of any length: to where the goal is closest
+/// that can be seen to have a way, and then on from there.
+#[must_use]
+pub fn travel(state: &GameState, goal: TilePlace, turn: u64) -> u16 {
+    /// So many tiles to each side are looked at.
+    const SEEN: i64 = 44;
+    let here = hero_tile(state);
+    let away = |place: TilePlace| (place.0 - goal.0).pow(2) + (place.1 - goal.1).pow(2);
+    let around = |place: i64| place - SEEN..place + SEEN + 1;
+    let occupied = state.occupied_tiles([around(here.0), around(here.1)]);
+    let mut before = HashMap::from([(here, here)]);
+    let mut waiting = VecDeque::from([here]);
+    let mut best = here;
+    while let Some(place) = waiting.pop_front() {
+        if away(place) < away(best) {
+            best = place;
+        }
+        for (across, down) in WAYS {
+            let next = (place.0 + across, place.1 + down);
+            let is_seen = (next.0 - here.0).abs().max((next.1 - here.1).abs()) <= SEEN;
+            if is_seen
+                && !before.contains_key(&next)
+                && !occupied.contains(&next)
+                && is_open(state, next)
+            {
+                before.insert(next, place);
+                waiting.push_back(next);
+            }
+        }
+    }
+    walk_to(state, best, turn)
+}
+
 /// Whether there is a way to a tile.
 #[must_use]
 pub fn can_reach(state: &GameState, goal: TilePlace) -> bool {

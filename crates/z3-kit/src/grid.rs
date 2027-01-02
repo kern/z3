@@ -34,14 +34,6 @@ impl Grid {
         tile
     }
 
-    pub fn stops_shots(&self, tile: Tile) -> bool {
-        let solid = matches!(
-            self.look(tile).ground,
-            Ground::Wall | Ground::Stone | Ground::HeavyStone
-        );
-        solid && !self.low.contains(&tile)
-    }
-
     pub fn live_at(&mut self, kind: u8, (x, y): WidePlace, returns: bool) {
         self.inhabitants.push(Inhabitant {
             number: self.inhabitants.len() as u64,
