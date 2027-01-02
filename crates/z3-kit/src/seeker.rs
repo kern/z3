@@ -1,6 +1,7 @@
 //! Plays an [`Adventure`] from its [goals](crate::goals): goes to what is left
 //! of the first that is not reached, over bridges that must be called first,
-//! and fights whoever has to be beaten. [`guide`](crate::guide) plays those with
+//! on platforms, pulls switches if nothing else is left to do, and fights
+//! whoever has to be beaten. [`guide`](crate::guide) plays those with
 //! weapons and dungeons.
 
 use std::collections::{HashMap, VecDeque};
@@ -11,8 +12,9 @@ use z3_engine::state::numbers::Amount;
 
 use crate::adventure::Adventure;
 use crate::cast::{Act, Find};
-use crate::goals::{Bridge, Goal};
+use crate::goals::{self, Bridge, Goal};
 use crate::pilot::{self, WAYS};
+use crate::rides;
 use crate::stage::{hero_tile, middle_of_character, tile_of};
 
 /// Turns that the hero takes for a tile, and a little more.
@@ -58,16 +60,20 @@ fn way_to(
             }
             return Some((far, next.place));
         }
-        for (across, down) in WAYS {
-            let place = (here.place.0 + across, here.place.1 + down);
+        let beside = WAYS.map(|way| (here.place.0 + way.0, here.place.1 + way.1));
+        let mut ends = rides::landings(state, here.place);
+        ends.retain(|&end| end != here.place);
+        for place in beside.into_iter().chain(ends) {
+            let is_ride = rides::is_track(state, place);
             let over = bridges
                 .iter()
                 .position(|bridge| bridge.places.contains(&place));
             let is_open = match over {
                 Some(number) => clocks[number] > STEP,
+                None if is_ride => rides::is_landing(state, place),
                 None => pilot::is_open(state, place),
             };
-            if !is_open || occupied.contains(&place) {
+            if !is_open || !is_ride && occupied.contains(&place) {
                 continue;
             }
             let mut clocks: Vec<u64> = clocks
@@ -89,11 +95,86 @@ fn way_to(
     None
 }
 
+/// The buttons for the next step on a way, which may be a ride.
+fn step(state: &GameState, adventure: &Adventure, next: TilePlace, turn: u64) -> u16 {
+    const RIDING: u8 = 2;
+    let here = hero_tile(state);
+    let ride = rides::track_at(state, here);
+    if state.hero().on_platform == RIDING {
+        return 0;
+    }
+    if ride.contains(&next) && ride.contains(&here) {
+        // Toward the track, which sets the platform in motion.
+        let onward = WAYS.map(|way| (here.0 + way.0, here.1 + way.1));
+        let onward = onward.into_iter().find(|place| ride.contains(place));
+        return onward.map_or(0, |place| toward(here, place));
+    }
+    let is_there = || {
+        (0..16).any(|slot| {
+            let kind = adventure.cast.get(state.sprite(slot).kind());
+            state.sprite(slot).state() == 9
+                && kind.is_some_and(|kind| matches!(kind.act, Act::Ride))
+                && tile_of(state.character_place(slot)) == next
+        })
+    };
+    if rides::is_track(state, next) && !is_there() {
+        // It comes to whoever waits for it.
+        return 0;
+    }
+    pilot::step_to(state, next, turn)
+}
+
+/// The button for the way from one tile to one beside it.
+const fn toward(from: TilePlace, to: TilePlace) -> u16 {
+    match (to.0 - from.0, to.1 - from.1) {
+        (1.., _) => pilot::RIGHT,
+        (..=-1, _) => pilot::LEFT,
+        (_, 1..) => pilot::DOWN,
+        _ => pilot::UP,
+    }
+}
+
+/// Goes to the closest switch that is not pulled, and pulls it. None if there
+/// is none that the hero can get to.
+fn pull(state: &GameState, adventure: &Adventure, turn: u64) -> Option<u16> {
+    /// How long it takes to get close, and to hold on.
+    const CLOSE: u64 = 40;
+    const HELD: u64 = 60;
+    const AROUND: u64 = 200;
+    let land = (adventure.land)();
+    land.bounds()?;
+    let is_left = |letter: u8| match adventure.cast.named(letter) {
+        Some(number) => adventure
+            .cast
+            .get(number)
+            .is_some_and(|kind| match kind.act {
+                Act::Pull(flag) => !state.flag(flag),
+                _ => false,
+            }),
+        None => false,
+    };
+    let letters: Vec<u8> = (0..=u8::MAX).filter(|&letter| is_left(letter)).collect();
+    let all = goals::everyone(land, adventure.cast, &letters);
+    let below: Vec<TilePlace> = all
+        .iter()
+        .map(|one| (one.place.0 / TILE_SIZE, one.place.1 / TILE_SIZE + 1))
+        .collect();
+    let here = hero_tile(state);
+    if !below.contains(&here) {
+        return go(state, adventure, &below, turn);
+    }
+    Some(match turn % AROUND {
+        ..CLOSE => pilot::step_to(state, here, turn) & (pilot::LEFT | pilot::RIGHT) | pilot::UP,
+        CLOSE..HELD => pilot::A,
+        _ => pilot::A | pilot::DOWN,
+    })
+}
+
 /// Goes to the closest of some tiles. None if there is no way to any.
 fn go(state: &GameState, adventure: &Adventure, goals: &[TilePlace], turn: u64) -> Option<u16> {
     if (adventure.land)().bounds().is_some() {
         let (_, next) = way_to(state, adventure, |place| goals.contains(&place))?;
-        return Some(pilot::step_to(state, next, turn));
+        return Some(step(state, adventure, next, turn));
     }
     let here = hero_tile(state);
     let far = |place: &&TilePlace| place.0.abs_diff(here.0).max(place.1.abs_diff(here.1));
@@ -149,5 +230,7 @@ pub fn buttons(adventure: &Adventure, state: &GameState, turn: u64) -> u16 {
             .flat_map(|place| WAYS.map(|way| (place.0 + way.0, place.1 + way.1)))
             .collect(),
     };
-    go(state, adventure, &places, turn).unwrap_or(0)
+    go(state, adventure, &places, turn)
+        .or_else(|| pull(state, adventure, turn))
+        .unwrap_or(0)
 }

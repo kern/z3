@@ -12,6 +12,8 @@ enum Side {
     Right,
 }
 
+/// The step of a switch that was pulled out of the wall, in its graphics.
+pub const PULLED_OUT: u8 = 13;
 const ACTION_HELD: u8 = 0x80;
 const LEFT_OR_RIGHT: u8 = 3;
 const DOWN: u8 = 4;
@@ -118,7 +120,6 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         stops_dash: &mut impl FnMut(&mut Self),
         opens: &mut impl FnMut(&mut Self, usize),
     ) {
-        const DONE: u8 = 13;
         const TURNS: u8 = 5;
         const POSE: [u8; 12] = [1, 1, 2, 2, 3, 3, 1, 1, 4, 4, 5, 5];
         const OUT: [u16; 12] = [9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14];
@@ -137,7 +138,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.beside_switch(slot, side);
         }
         let step = self.game.sprite(slot).graphics();
-        if step == 0 || step == DONE {
+        if step == 0 || step == PULLED_OUT {
             return;
         }
         let (x, y) = (self.sprite_x(slot), self.sprite_y(slot));
@@ -147,7 +148,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         hero.x = x;
         if self.game.sprite(slot).main_delay() == 0 {
             self.game.set_sprite_graphics(slot, step + 1);
-            if step + 1 == DONE {
+            if step + 1 == PULLED_OUT {
                 opens(self, slot);
             }
             self.game.set_sprite_main_delay(slot, TURNS);

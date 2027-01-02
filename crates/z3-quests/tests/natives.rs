@@ -14,7 +14,7 @@ use z3_kit::gear::{Field, Gear, Numbers};
 use z3_kit::grid::Grid;
 use z3_kit::natives::{Native, Thrower};
 use z3_kit::pilot;
-use z3_kit::session::{Session, run};
+use z3_kit::session::{Entry, Session, run};
 use z3_kit::sheet::picture;
 use z3_kit::stage::{Beginning, standing_on};
 use z3_kit::tale::{Tale, Told};
@@ -45,6 +45,16 @@ static GEAR: Gear = Gear {
 };
 static CAST: LazyLock<Cast> = LazyLock::new(|| Cast::armed(&KINDS, &GEAR, None));
 
+/// A piece of wall near someone who runs along walls.
+fn is_wall_of_spark((column, row): TilePlace) -> bool {
+    KINDS.iter().enumerate().any(|(number, kind)| {
+        let (home, middle) = home(number);
+        matches!(kind.act, Act::Like(Native::Spark))
+            && (column - home).abs() < 3
+            && (row - middle - 2).abs() < 1
+    })
+}
+
 fn home(number: usize) -> TilePlace {
     (number as i64 * APART + APART / 2, ROWS / 2)
 }
@@ -61,7 +71,13 @@ static FIELD: LazyLock<Grid> = LazyLock::new(|| {
         row < 2 || row >= rows - 2 || column % APART < 6 || column % APART >= APART - 6
     };
     grid.tiles = places
-        .map(|place| if is_wall(place) { wall } else { grass })
+        .map(|place| {
+            if is_wall(place) || is_wall_of_spark(place) {
+                wall
+            } else {
+                grass
+            }
+        })
         .collect();
     for number in 0..KINDS.len() {
         let (column, row) = home(number);
@@ -113,55 +129,62 @@ fn everyone_who_can_be_named_lives() {
     entry.quest = Told::<Everyone>::QUEST;
     entry.content = Told::<Everyone>::content;
     entry.run = run::<Told<Everyone>>;
-    let margins = Margins::default();
-    for (number, kind) in KINDS.iter().enumerate() {
-        let mut session = Session::new(entry, margins);
-        for turn in 0..90 {
-            let buttons = pilot::read_on(&session.player.state, turn);
-            session.turn(buttons.unwrap_or(0));
+    // Each has a game of their own, and they are played at the same time.
+    std::thread::scope(|scope| {
+        for (number, kind) in KINDS.iter().enumerate() {
+            scope.spawn(move || lives(entry, number, kind));
         }
-        let (column, row) = home(number);
-        session.player.state.enter_land(Arrival {
-            land: 0,
-            place: standing_on((column - 5, row)),
-        });
-        let (mut far, mut thrown) = (0, false);
-        for turn in 0..2_400_i64 {
-            // The hero wanders or walks up to them, and does not fight.
-            let chance = scatter(turn / 40, number as i64) >> 9;
-            let way = [pilot::UP, pilot::DOWN, pilot::LEFT, pilot::RIGHT][chance as usize % 4];
-            let state = &session.player.state;
-            let buttons = match (turn / 40 % 3, awake(state)) {
-                (0, _) => 0,
-                (1, Some(slot)) => {
-                    let (x, y) = state.character_place(slot);
-                    pilot::walk_to(state, (x / TILE_SIZE, y / TILE_SIZE), turn as u64)
-                }
-                _ => way,
-            };
-            session.turn(buttons);
-            let state = &mut session.player.state;
-            let full = state.amount(Amount::MaxHealth);
-            state.set_amount(Amount::Health, full);
-            thrown |= things::all(state)
-                .iter()
-                .any(|(_, thing)| thing.what == What::Rock);
-            let Some(slot) = awake(state) else {
-                continue;
-            };
-            let (x, y) = state.character_place(slot);
-            let away = (x - column * TILE_SIZE, y - row * TILE_SIZE);
-            far = far.max(away.0.abs().max(away.1.abs()));
-            // Some fly over the walls, but nobody is gone for good.
-            assert!(
-                away.0.abs() < APART * TILE_SIZE && away.1.abs() < ROWS * TILE_SIZE,
-                "{:?} left: {away:?}",
-                kind.act
-            );
-        }
-        let stays = matches!(kind.act, Act::Throws(Thrower::SandDweller, _));
-        assert!(stays || far > 32, "{:?} went only {far}", kind.act);
-        let throws = matches!(kind.act, Act::Throws(..));
-        assert_eq!(thrown, throws, "{:?}", kind.act);
+    });
+}
+
+/// Plays near one of them for a while.
+fn lives(entry: Entry, number: usize, kind: &Kind) {
+    let mut session = Session::new(entry, Margins::default());
+    for turn in 0..90 {
+        let buttons = pilot::read_on(&session.player.state, turn);
+        session.turn(buttons.unwrap_or(0));
     }
+    let (column, row) = home(number);
+    session.player.state.enter_land(Arrival {
+        land: 0,
+        place: standing_on((column - 5, row)),
+    });
+    let (mut far, mut thrown) = (0, false);
+    for turn in 0..2_400_i64 {
+        // The hero wanders or walks up to them, and does not fight.
+        let chance = scatter(turn / 40, number as i64) >> 9;
+        let way = [pilot::UP, pilot::DOWN, pilot::LEFT, pilot::RIGHT][chance as usize % 4];
+        let state = &session.player.state;
+        let buttons = match (turn / 40 % 3, awake(state)) {
+            (0, _) => 0,
+            (1, Some(slot)) => {
+                let (x, y) = state.character_place(slot);
+                pilot::walk_to(state, (x / TILE_SIZE, y / TILE_SIZE), turn as u64)
+            }
+            _ => way,
+        };
+        session.turn(buttons);
+        let state = &mut session.player.state;
+        let full = state.amount(Amount::MaxHealth);
+        state.set_amount(Amount::Health, full);
+        thrown |= things::all(state)
+            .iter()
+            .any(|(_, thing)| thing.what == What::Rock);
+        let Some(slot) = awake(state) else {
+            continue;
+        };
+        let (x, y) = state.character_place(slot);
+        let away = (x - column * TILE_SIZE, y - row * TILE_SIZE);
+        far = far.max(away.0.abs().max(away.1.abs()));
+        // Some fly over the walls, but nobody is gone for good.
+        assert!(
+            away.0.abs() < APART * TILE_SIZE && away.1.abs() < ROWS * TILE_SIZE,
+            "{:?} left: {away:?}",
+            kind.act
+        );
+    }
+    let stays = matches!(kind.act, Act::Throws(Thrower::SandDweller, _));
+    assert!(stays || far > 32, "{:?} went only {far}", kind.act);
+    let throws = matches!(kind.act, Act::Throws(..));
+    assert_eq!(thrown, throws, "{:?}", kind.act);
 }

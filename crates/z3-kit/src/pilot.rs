@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Ground, TilePlace, WidePlace};
 
+use crate::natives::track;
 use crate::stage::{MESSAGE_MODULE, hero_tile, standing_on};
 
 pub const B: u16 = 0x1;
@@ -133,14 +134,14 @@ pub fn fight(state: &GameState, (x, y): WidePlace, turn: u64) -> u16 {
     }
 }
 
-/// Whether the hero can go over a tile, or cut what grows there.
+/// Whether the hero can go over a tile on foot, or cut what grows there.
 #[must_use]
 pub fn is_open(state: &GameState, place: TilePlace) -> bool {
     state.land_look(place).is_some_and(|look| {
         !matches!(
             look.ground,
             Ground::Wall | Ground::Pit | Ground::Stone | Ground::HeavyStone | Ground::Peg
-        )
+        ) && !track::is_track(look.ground)
     })
 }
 

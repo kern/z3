@@ -8,3 +8,4 @@ mod trees;
 
 pub use platforms::{Tube, track};
 pub use stones::{Reader, SwordPart};
+pub use switches::PULLED_OUT;

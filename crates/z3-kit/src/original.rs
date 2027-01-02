@@ -181,6 +181,21 @@ pub fn recipe(name: &str) -> Option<Recipe> {
         "chest-2" => on(FLOOR, "chest b15.34 b15.34x b15.50 b15.50x"),
         "plate" => on(FLOOR, "brass b13.10 b13.11 b13.26 b13.27"),
         "plate-down" => on(FLOOR, "brick b13.10 b13.11 b13.26 b13.27"),
+        "platform" => Recipe {
+            across: 4,
+            ..tile(
+                "s2 s39.44 s39.45 s39.45x s39.44x s39.60 s39.61 s39.61x s39.60x \
+                 s39.60y s39.61y s39.61xy s39.60xy s39.44y s39.45y s39.45xy s39.44xy",
+            )
+        },
+        "switch-1" => on(
+            "s2 s82.14 s82.15 s82.30 s82.31",
+            "s2 s82.46 s82.47 s82.62 s82.63",
+        ),
+        "switch-2" => person(
+            "s2 s82.46 s82.47 s82.62 s82.63",
+            "s2 s82.14 s82.15 s82.30 s82.31",
+        ),
         "pearl" => tile("s2 s91.12 s91.13 s91.28 s91.29"),
         "crab-1" | "crab-2" => Recipe {
             across: 4,

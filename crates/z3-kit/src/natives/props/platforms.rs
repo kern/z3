@@ -34,15 +34,59 @@ pub mod track {
     pub const HALT: u8 = 0xbc;
     /// Back from here.
     pub const END: u8 = 0xbe;
+    /// Around the track, which is as wide as half a tile.
+    const PIT: u8 = 0x20;
+
+    /// A tile of a track that goes on up, down, left or right from it. Whoever
+    /// rides is over the upper left quarter of it.
+    ///
+    /// # Panics
+    /// Panics unless it goes on to two sides.
+    #[must_use]
+    pub const fn tile([up, down, left, right]: [bool; 4]) -> Ground {
+        let middle = match (up, down, left, right) {
+            (true, true, false, false) => DOWN,
+            (false, false, true, true) => ACROSS,
+            (false, true, false, true) => CORNER_TOP_LEFT,
+            (true, false, false, true) => CORNER_BOTTOM_LEFT,
+            (false, true, true, false) => CORNER_TOP_RIGHT,
+            (true, false, true, false) => CORNER_BOTTOM_RIGHT,
+            _ => panic!("a track has two ways"),
+        };
+        Ground::Quarters([
+            middle,
+            if right { ACROSS } else { PIT },
+            if down { DOWN } else { PIT },
+            PIT,
+        ])
+    }
+
     /// The tile at the end of a track, where the hero gets on and off on one side.
     #[must_use]
     pub const fn landing(shore: Facing) -> Ground {
         Ground::Quarters(match shore {
-            Facing::Up => [STOP, STOP, DOWN, DOWN],
-            Facing::Down => [DOWN, DOWN, STOP, STOP],
-            Facing::Left => [STOP, ACROSS, STOP, ACROSS],
-            Facing::Right => [ACROSS, STOP, ACROSS, STOP],
+            Facing::Up => [STOP, PIT, DOWN, PIT],
+            Facing::Down => [DOWN, PIT, STOP, PIT],
+            Facing::Left => [STOP, ACROSS, PIT, PIT],
+            Facing::Right => [ACROSS, STOP, PIT, PIT],
         })
+    }
+
+    /// Whether some of a tile is a track.
+    #[must_use]
+    pub fn is_track(ground: Ground) -> bool {
+        let is_one = |kind: u8| (ACROSS..BEYOND).contains(&kind);
+        match ground {
+            Ground::Kind(kind) => is_one(kind),
+            Ground::Quarters(kinds) => kinds.into_iter().any(is_one),
+            _ => false,
+        }
+    }
+
+    /// Whether a tile is a [`landing`].
+    #[must_use]
+    pub fn is_landing(ground: Ground) -> bool {
+        matches!(ground, Ground::Quarters(kinds) if kinds.contains(&STOP))
     }
 
     /// What is beyond all of them.
@@ -184,11 +228,44 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.straightens_down(k);
     }
 
+    /// Goes along its track without the hero, back from where it waits.
+    pub fn platform_comes(&mut self, k: usize) {
+        if self.return_if_inactive(k) {
+            return;
+        }
+        let hero = self.game.hero();
+        let before = (hero.dragged_x, hero.dragged_y, hero.on_platform);
+        if self.game.sprite(k).ai_state() != 0 {
+            let way = self.game.sprite(k).scratch_d() ^ 1;
+            self.game.set_sprite_scratch_d(k, way);
+            self.game.set_sprite_ai_state(k, 0);
+            self.goes_on(k);
+        }
+        let turns = self.game.sprite(k).scratch_a().wrapping_add(1);
+        self.game.set_sprite_scratch_a(k, turns);
+        if turns & 7 == 0 {
+            let tile = self.ground_below(k);
+            if tile != self.game.sprite(k).scratch_e() {
+                self.game.set_sprite_scratch_e(k, tile);
+                self.turns_with_track(k);
+            }
+        }
+        if self.game.sprite(k).ai_state() == 0 {
+            self.move_xy(k);
+        }
+        let hero = self.game.hero_mut();
+        (hero.dragged_x, hero.dragged_y, hero.on_platform) = before;
+    }
+
     /// Takes the speed for the track below.
     pub fn follows_track(&mut self, k: usize) {
+        self.chooses_way(k);
+        self.goes_on(k);
+    }
+
+    fn goes_on(&mut self, k: usize) {
         const ACROSS: [i8; 8] = [0, 0, -16, 16, -16, 16, 16, -16];
         const DOWN: [i8; 8] = [-16, 16, 0, 0, -16, 16, -16, 16];
-        self.chooses_way(k);
         let way = usize::from(self.game.sprite(k).scratch_d());
         self.game
             .set_sprite_signed_field(k, SpriteField::VelocityX, ACROSS[way]);

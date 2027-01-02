@@ -407,6 +407,7 @@ fn the_smith_asks_first() {
     let mut session = begun();
     let (column, row) = home_of(cast::SMITH);
     let coins = |session: &Session| session.player.state.amount(Amount::Money);
+    let looks = pictures("smith");
     for (choice, edge, price) in [(pilot::DOWN, 0, 0), (0, 1, 40)] {
         go_to(&mut session, 0, (column, row + 1));
         session.player.state.set_amount(Amount::Money, 50);
@@ -415,6 +416,9 @@ fn the_smith_asks_first() {
                 let is_told = !stage::is_playing(&session.player.state);
                 let talks = is_told && turn % 20 < 2;
                 session.turn(if talks { pilot::A } else { 0 });
+                let shown = session.player.state.artwork();
+                let is_there = shown.iter().any(|shown| looks.contains(&shown.image));
+                assert!(is_there, "the smith is not to be seen in turn {turn}");
             }
         };
         for turn in 0..14 {

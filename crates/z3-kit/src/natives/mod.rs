@@ -23,7 +23,7 @@ pub use bosses::{Head, Hooded, King, KingsCast, Warlock};
 pub use creatures::Cover;
 pub use lives::{Native, Thrower};
 pub use people::{companion, gifts, minigames, ponds, trades};
-pub use props::{Reader, SwordPart, Tube, track};
+pub use props::{PULLED_OUT, Reader, SwordPart, Tube, track};
 
 use z3_engine::characters::sprite::{
     PairU8, ProjectSpeedRet, Sprite, SpriteHitBox, SpriteHooks, SpriteSpawnInfo,

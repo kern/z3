@@ -14,7 +14,7 @@ use z3_kit::pilot;
 use z3_kit::session::{Entry, Session};
 use z3_kit::sheet::picture;
 use z3_kit::sketch::Sketch;
-use z3_kit::stage::{Beginning, hero_tile, standing_on};
+use z3_kit::stage::{Beginning, hero_tile, standing_on, tile_of};
 use z3_kit::tale::Tale;
 
 /// A track from `P` to `o` over a pit.
@@ -46,12 +46,8 @@ const MAP: Sketch = Sketch {
 const PULLED: u64 = 5;
 
 static KINDS: [Kind; 2] = [
-    person(b'P', "bridge", Act::Ride),
-    person(
-        b'S',
-        "plate",
-        Act::Pull(|state| state.set_flag(PULLED, true)),
-    ),
+    person(b'P', "platform", Act::Ride),
+    person(b'S', "switch", Act::Pull(PULLED)),
 ];
 static CAST: Cast = Cast::new(&KINDS, 1);
 
@@ -60,10 +56,10 @@ static LAND: LazyLock<Grid> = LazyLock::new(|| {
     let wall = grid.looks.still(Ground::Wall, picture("hedge-5"));
     let floor = grid.looks.still(Ground::Open, picture("grass-1"));
     let tracks = [
-        (b'|', Ground::Kind(track::DOWN)),
-        (b'-', Ground::Kind(track::ACROSS)),
-        (b'L', Ground::Kind(track::CORNER_BOTTOM_LEFT)),
-        (b'7', Ground::Kind(track::CORNER_TOP_RIGHT)),
+        (b'|', track::tile([true, true, false, false])),
+        (b'-', track::tile([false, false, true, true])),
+        (b'L', track::tile([true, false, false, true])),
+        (b'7', track::tile([false, true, true, false])),
         (b'o', track::landing(Facing::Up)),
         (b'P', track::landing(Facing::Down)),
     ];
@@ -153,4 +149,18 @@ fn a_platform_carries_the_hero_to_a_switch() {
         state.flag(PULLED)
     });
     assert!(is_pulled, "hero at {:?}", session.player.state.hero_place());
+
+    // It comes to whoever waits at the other end.
+    let platform = |state: &GameState| {
+        let slot =
+            (0..16).find(|&slot| state.sprite(slot).state() == 9 && state.sprite(slot).kind() == 0);
+        slot.map(|slot| tile_of(state.character_place(slot)))
+    };
+    assert_eq!(platform(&session.player.state), Some((10, 7)));
+    let (x, y) = session.player.state.hero_place();
+    let (wanted_x, wanted_y) = standing_on((16, 13));
+    let hero = session.player.state.hero_mut();
+    hero.x = hero.x.wrapping_add_signed((wanted_x - x) as i16);
+    hero.y = hero.y.wrapping_add_signed((wanted_y - y) as i16);
+    assert!(hold(&mut session, 0, |state| platform(state) == Some((16, 12))));
 }

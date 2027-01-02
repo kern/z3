@@ -24,8 +24,9 @@ use crate::folk;
 use crate::gear::{self, Gear};
 use crate::habits::{self, Area, STAGE, chance, live, speed_of, throw_ahead, throw_in_line};
 use crate::natives::orbit::swing;
-use crate::natives::{Mind, Native, Thrower};
+use crate::natives::{Mind, Native, PULLED_OUT, Thrower};
 use crate::partner::Partner;
+use crate::rides;
 use crate::rulers::Ruler;
 use crate::sheet::{FLASHES, flashing, picture};
 use crate::sounds;
@@ -79,8 +80,9 @@ pub enum Act {
     /// Carries the hero along its [track](crate::natives::track).
     Ride,
     /// A switch in the wall above the hero, who pulls it out with the button held.
-    /// Then this happens.
-    Pull(fn(&mut GameState)),
+    /// That sets this flag for good, which a [`Gate`](crate::goals::Gate) can ask
+    /// for.
+    Pull(u64),
 }
 
 /// What lies around to find.
@@ -531,8 +533,17 @@ impl Actor {
         }
         let image = &body[pose][flash];
         if matches!(self.kind.act, Act::Ride) {
-            // The hero stands on it.
-            stage::show(state, image, (x, y + self.kind.bottom), Depth::SHADOW);
+            // The hero stands on it. Its place is the middle of a quarter of a tile,
+            // and the track is shown in the middle of the whole.
+            const ASIDE: i64 = 4;
+            let half = (image.width() as i64 / 2, image.height() as i64 / 2);
+            let corner = (x - half.0 + ASIDE, y - half.1 + ASIDE);
+            stage::show(state, image, corner, Depth::SHADOW);
+            return;
+        }
+        if matches!(self.kind.act, Act::Pull(_)) {
+            // It grows downward when it is pulled.
+            stage::show(state, image, (x, y - 1), Depth::SHADOW);
             return;
         }
         stage::hover(state, image, (x + 8, y + self.kind.bottom), up);
@@ -540,21 +551,25 @@ impl Actor {
 
     fn rides<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>) {
         let slot = self.slot;
+        let state = game.memory();
+        let (x, y) = state.character_place(slot);
+        let is_called = rides::is_called(state, stage::tile_of((x, y)), stage::hero_tile(state));
         let mut mind = Mind::new(game, host);
         if mind.game.sprite(slot).graphics() == 0 {
             mind.faces_track(slot);
             mind.finds_track(slot);
+        } else if is_called {
+            mind.platform_comes(slot);
         } else {
             mind.platform(slot, false);
         }
     }
 
-    fn is_pulled<S: QuestScenes>(
-        &self,
-        host: &mut Host<'_, S>,
-        game: &mut Game<'_>,
-        opens: fn(&mut GameState),
-    ) {
+    fn is_pulled<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>, flag: u64) {
+        if game.memory().flag(flag) && game.sprite(self.slot).graphics() == 0 {
+            // It was pulled in a game that was saved.
+            game.set_sprite_graphics(self.slot, PULLED_OUT);
+        }
         let mut mind = Mind::new(game, host);
         if mind.return_if_inactive(self.slot) {
             return;
@@ -562,7 +577,8 @@ impl Actor {
         mind.switch_from_below(self.slot, &mut Mind::link_cancel_dash, &mut |mind, _| {
             let state = mind.game.bytes_mut();
             stage::play(state, sounds::OPENED);
-            opens(state);
+            state.set_flag(flag, true);
+            state.set_flag(stage::facts::SAVE, true);
         });
         let is_out = game.sprite(self.slot).graphics() > 1;
         self.set_look(game.bytes_mut(), Look::pose(u8::from(is_out)));
@@ -644,7 +660,12 @@ impl Actor {
                 live(host, game, slot, |mind| mind.slime(slot, speed));
                 return Some(Look::pose((turns(game.memory()) / 12 % 2) as u8));
             }
-            Act::Like(native) => live(host, game, slot, |mind| mind.lives_as(slot, native)),
+            Act::Like(native) => {
+                live(host, game, slot, |mind| mind.lives_as(slot, native));
+                if native.is_under_ground(game.sprite(slot).field(STAGE)) {
+                    return Some(Look::HIDDEN);
+                }
+            }
             Act::Throws(thrower, what) => live(host, game, slot, |mind| {
                 mind.throws_as(slot, thrower, &mut |mind, slot| {
                     throw_ahead(mind.game, slot, what);
@@ -712,12 +733,13 @@ impl Actor {
     /// Stands there and talks with the hero.
     fn talks<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>, talk: &Talk) {
         let slot = self.slot;
+        folk::show(game.bytes_mut(), slot, self.kind.pictures);
         if let Some(ask) = &talk.asks
             && let Some(agreed) = folk::answer(host, game, slot)
         {
             let said = (ask.answer)(game.bytes_mut(), agreed);
             stage::say(game, said);
-        } else if folk::stand(host, game, slot, self.kind.pictures) {
+        } else if folk::is_asked(host, game, slot) {
             match &talk.asks {
                 Some(ask) if (ask.now)(game.memory()) => folk::ask(game, slot, ask.question),
                 _ => {
@@ -1102,7 +1124,7 @@ impl Cast {
         match kind.act {
             Act::Find(what) => return actor.is_found(host, game, what),
             Act::Ride => return actor.rides(host, game),
-            Act::Pull(opens) => return actor.is_pulled(host, game, opens),
+            Act::Pull(flag) => return actor.is_pulled(host, game, flag),
             _ => {}
         }
         if Sprite::new(game.bytes_mut(), host).sprite_return_if_inactive(slot) {

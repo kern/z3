@@ -168,7 +168,7 @@ everything else from the engine and `z3-kit`. Start from
 2. a `Land`, the tiles, usually drawn as a map of letters (a `Sketch`),
 3. an `Adventure` that names both, the words, and the `Goal`s: whom to find or
    beat, and where to go. `Devices` are gates that open once their guards are gone
-   and bridges that stay for a while,
+   or a switch is pulled, and bridges that stay for a while,
 4. a `Tale`, the few rules that are only its own.
 
 It is won when all goals are reached, and the kit can play it from that list, so
