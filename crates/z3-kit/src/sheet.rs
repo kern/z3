@@ -124,7 +124,7 @@ static GROUPS: LazyLock<Vec<Group>> = LazyLock::new(|| {
     groups
 });
 
-const OWN_GROUPS: [Group; 78] = [
+const OWN_GROUPS: [Group; 84] = [
     group("grass", 4, TILE, art::grass),
     group("flowers", 4, TILE, art::flowers),
     group("sand", 4, TILE, art::sand),
@@ -229,6 +229,12 @@ const OWN_GROUPS: [Group; 78] = [
     group("reeds", 1, TILE, || drawings::REEDS.images()),
     group("bones", 1, TILE, || drawings::BONES.images()),
     group("ice-shard", 1, TILE, || drawings::ICE_SHARD.images()),
+    group("log", 1, TILE, || drawings::LOG.images()),
+    group("pebbles", 1, TILE, || drawings::PEBBLES.images()),
+    group("ore", 1, TILE, || drawings::ORE.images()),
+    group("fiber", 1, TILE, || drawings::FIBER.images()),
+    group("axe", 1, TILE, || drawings::AXE.images()),
+    group("pick", 1, TILE, || drawings::PICK.images()),
     group("effects", 1, EFFECTS, art::effects),
 ];
 

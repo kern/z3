@@ -238,6 +238,11 @@ impl Supplies {
         }
     }
 
+    /// Ground with nothing on it.
+    pub(crate) const fn bare(&self) -> Tile {
+        self.bare
+    }
+
     /// What stops walkers but not what flies.
     pub(crate) fn low(&self) -> impl Iterator<Item = Tile> + use<> {
         let all = [self.chest, self.open_chest, self.sign, self.counter];

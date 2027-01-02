@@ -6,6 +6,8 @@
 //! billions of tiles. A quest says in a [`Nature`] what there is, and the same
 //! [seed](Chance) always makes the same land.
 
+mod stock;
+
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -27,6 +29,9 @@ use crate::soils::{Soil, Soils, cut_out, dyed};
 use crate::stage;
 use crate::terrain::{ALL, Looks, Piece, corners, over};
 use crate::worlds::{self, Plot};
+
+use stock::BuildTiles;
+pub use stock::{Build, Shape, Source};
 
 /// Something large and how it is placed: 1 in `rare` cells of the land has it.
 #[derive(Clone, Copy, Debug)]
@@ -187,6 +192,8 @@ pub struct Nature {
     pub biomes: &'static [Biome],
     /// What someone built there.
     pub sites: Sites,
+    /// What the hero can build there.
+    pub builds: &'static [Build],
 }
 
 /// The parts of the numbers by chance that a cell's many choices are made of.
@@ -226,8 +233,9 @@ const TRIES: i64 = 6;
 /// So many columns and rows of tiles are kept.
 const KNOWN: i64 = 256;
 
-/// What stands in a cell: where its corner is, and what.
-type Standing = Option<(TilePlace, Piece)>;
+/// What stands in a cell: where its corner is, what, and the name of its
+/// picture.
+type Standing = Option<(TilePlace, Piece, &'static str)>;
 
 #[derive(Debug)]
 pub struct Wilds {
@@ -244,6 +252,7 @@ pub struct Wilds {
     soils: Option<Soils>,
     kinds: Vec<Kinds>,
     walls: BTreeMap<&'static str, BlockTiles>,
+    builds: Vec<BuildTiles>,
     /// What stops walkers but not what flies, and what burns.
     low: Vec<Tile>,
     burns: [Fuel; 2],
@@ -321,6 +330,7 @@ impl Wilds {
                 .map(|biome| Kinds::new(&mut looks, biome, &nature.sites))
                 .collect(),
             walls: places::walls_of(&mut looks, &nature.sites),
+            builds: stock::builds_of(&mut looks, nature.builds),
             low: Vec::new(),
             places: Mutex::default(),
             looks,
@@ -594,6 +604,12 @@ impl Wilds {
 
     /// The tile of something large, if some is here.
     fn landmark(&self, place: TilePlace, island: bool) -> Option<Tile> {
+        let ((column, row), piece, _) = self.standing_at(place, island)?;
+        piece.tile((place.0 - column, place.1 - row))
+    }
+
+    /// What stands in the cell around a place.
+    fn standing_at(&self, place: TilePlace, island: bool) -> Standing {
         let size = if island {
             self.nature.lie.island_room
         } else {
@@ -603,11 +619,9 @@ impl Wilds {
         let mut cells = self.cells[usize::from(island)]
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let standing = cells
+        *cells
             .entry(cell)
-            .or_insert_with(|| self.standing(cell, size, island));
-        let ((column, row), piece) = (*standing)?;
-        piece.tile((place.0 - column, place.1 - row))
+            .or_insert_with(|| self.standing(cell, size, island))
     }
 
     /// What stands in a cell. It needs room and the right ground around it.
@@ -664,7 +678,7 @@ impl Wilds {
                         .flat_map(|down| (0..piece.columns).map(move |across| (across, down)));
                     tiles.all(|(across, down)| fits((corner.0 + across, corner.1 + down)))
                 });
-                free.next().map(|corner| (corner, *piece))
+                free.next().map(|corner| (corner, *piece, kind.name))
             })
     }
 

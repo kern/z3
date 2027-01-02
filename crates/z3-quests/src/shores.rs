@@ -6,7 +6,7 @@
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Arrival, Inhabitant, TILE_SIZE, TilePlace};
 
-use z3_kit::adventure::Adventure;
+use z3_kit::adventure::{Adventure, Endless};
 use z3_kit::cast::{Act, Cast, Find, Kind, Lift, find, kind};
 use z3_kit::goals::Goal;
 use z3_kit::stage::{self, Beginning, standing_on};
@@ -58,7 +58,11 @@ static ADVENTURE: Adventure = Adventure {
         of: pearls,
     }],
     won: words::DONE,
-    worlds: Some(|seed| SEAS.get(seed)),
+    endless: Some(Endless {
+        world: |seed| SEAS.get(seed),
+        trade: None,
+        crafts: None,
+    }),
     ..Adventure::on(
         "Far Shores",
         || SEAS.get(0),
@@ -212,6 +216,7 @@ static NATURE: Nature = Nature {
     },
     biomes: &[],
     sites: z3_kit::places::NO_SITES,
+    builds: &[],
 };
 /// The sea of each world. Games from before there were seeds are on the first.
 static SEAS: Made<Wilds> = Made::new(|seed| Wilds::new(&NATURE, seed));
