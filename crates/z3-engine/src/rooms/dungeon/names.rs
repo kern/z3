@@ -2,6 +2,7 @@
 
 use super::xy;
 use crate::words::ROOM_DOTS;
+pub(super) use crate::words::{RULER_GONE, busy, edge, tag};
 
 /// A tile has a picture, and says whether it is mirrored.
 pub(super) const PICTURE: u16 = 0x3ff;
@@ -28,7 +29,6 @@ pub(super) const PATTERN: usize = BLOCK * 2;
 /// solved, and its ruler is gone.
 pub(super) const WATER_MOVED: u16 = 0x800;
 pub(super) const SOLVED: u16 = 0x1000;
-pub(super) const RULER_GONE: u16 = 0x8000;
 /// The history of a room has this bit once its water was let out.
 pub(super) const DRAINED: u16 = 0x100;
 
@@ -47,100 +47,12 @@ pub(super) const OUTER_DOORS: usize = 6;
 /// Steps of one that opens, or shuts.
 pub(super) const DOOR_MOVED: u16 = 4;
 
-/// What a room is busy with. While it is, nobody in it moves.
-pub(super) mod busy {
-    /// The hero goes to another part of the room, or to the next room.
-    pub const CHANGES_PARTS: u8 = 1;
-    pub const CHANGES_ROOMS: u8 = 2;
-    pub const CHANGES_FLOOR: u8 = 3;
-    pub const OPENS_DOOR: u8 = 4;
-    pub const MOVES_SHUTTERS: u8 = 5;
-    pub const TAKES_WIDE_STAIRS: u8 = 6;
-    pub const FALLS_INTO_ROOM: u8 = 7;
-    pub const TAKES_STEPS_NORTH: u8 = 8;
-    pub const BREAKS_WALL: u8 = 9;
-    pub const CHANGES_LIGHT: u8 = 10;
-    pub const DRAINS_POOL: u8 = 11;
-    pub const FLOODS_ROOM: u8 = 12;
-    pub const FLOODS_DAM: u8 = 13;
-    pub const TAKES_SPIRAL_STAIRS: u8 = 14;
-    pub const LIGHTENS: u8 = 15;
-    pub const TAKES_STEPS_SOUTH: u8 = 16;
-    /// The first kind of straight stairs has no use.
-    pub const TAKES_STAIRS: u8 = 17;
-    pub const TAKES_STAIRS_NORTH: u8 = 18;
-    pub const TAKES_STAIRS_SOUTH: u8 = 19;
-    pub const CLIMBS_OUT: u8 = 20;
-    pub const WARPS: u8 = 21;
-    pub const MOVES_PEGS: u8 = 22;
-    pub const SINKS_PLATE: u8 = 23;
-    pub const LEAVES_BY_MIRROR: u8 = 25;
-    pub const BY_THE_QUEST: [u8; 2] = [24, 26];
-}
-
-/// What a room waits for, and what it then does.
-pub(super) mod tag {
-    pub const NOTHING: u8 = 0;
-    /// Shutters open, or a chest appears, once all in a part of the room are gone. Each
-    /// of these groups has one for each part, one for where the hero is, and the last
-    /// one for the whole room.
-    pub const BEATEN_FOR_SHUTTERS: u8 = 1;
-    pub const WHOLE_ROOM_FOR_SHUTTERS: u8 = 10;
-    /// Shutters stay open while a block is where it was pushed to.
-    pub const PUSHED_FOR_SHUTTERS: u8 = 11;
-    pub const SWITCH_OPENS_BLOCKED_SHUTTERS: u8 = 20;
-    pub const PRIZE_OPENS_SHUTTERS: u8 = 21;
-    pub const HELD_PLATE_OPENS_SHUTTERS: u8 = 22;
-    pub const PLATE_TURNS_SHUTTERS: u8 = 23;
-    pub const WATER_OFF: u8 = 24;
-    pub const WATER_ON: u8 = 25;
-    pub const WATER_GATE: u8 = 26;
-    pub const WAS_DRAINED: u8 = 27;
-    pub const WALL_GOES_EAST: u8 = 28;
-    pub const WALL_GOES_WEST: u8 = 29;
-    pub const TORCHES_MOVE_WALL: u8 = 30;
-    pub const TORCHES_MOVE_WALL_TOO: u8 = 31;
-    /// Walls with this number or a higher one have no layer of their own.
-    pub const PLATE_BURSTS_WALL: u8 = 32;
-    pub const STAR_1: u8 = 33;
-    pub const CHEST_FILLS_PITS: u8 = 34;
-    pub const STAR_3: u8 = 35;
-    pub const STAR_ONCE: u8 = 36;
-    pub const RULER_LEAVES_PRIZE: u8 = 37;
-    pub const BEATEN_FREES_BLOCK: u8 = 38;
-    pub const PLATE_FOR_CHEST: u8 = 39;
-    pub const LEVER_BURSTS_WALL: u8 = 40;
-    pub const BEATEN_FOR_CHEST: u8 = 41;
-    pub const WHOLE_ROOM_FOR_CHEST: u8 = 50;
-    pub const TORCHES_OPEN_SHUTTERS: u8 = 51;
-    pub const STAR_6: u8 = 52;
-    pub const STAR_8: u8 = 53;
-    pub const STAR_10: u8 = 54;
-    pub const STAR_12: u8 = 55;
-    pub const BY_THE_QUEST: u8 = 56;
-    pub const STAR_14: u8 = 57;
-    pub const STAR_16: u8 = 58;
-    pub const CHEST_FILLS_OTHER_PITS: u8 = 59;
-    pub const PUSHED_FOR_CHEST: u8 = 60;
-    pub const BY_THE_QUEST_TOO: u8 = 61;
-    pub const TORCHES_FOR_CHEST: u8 = 62;
-    pub const RULER_COMES_BACK: u8 = 63;
-}
-
 /// What is kept of a room in its history: four doors, its progress further down, and
 /// the quarters that were seen.
 pub(super) const SAVED_DOORS: u16 = 0xf000;
 pub(super) const SAVED_PROGRESS: u16 = 0x0ff0;
 pub(super) const SAVED_QUARTERS: u16 = 0x000f;
 pub(super) const PROGRESS_AT: u16 = 16;
-
-/// The edges of a room.
-pub(super) mod edge {
-    pub const RIGHT: u8 = 0;
-    pub const LEFT: u8 = 1;
-    pub const DOWN: u8 = 2;
-    pub const UP: u8 = 3;
-}
 
 /// The sides of a room, in the order of the camera's targets there.
 pub(super) mod leaves {

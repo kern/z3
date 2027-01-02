@@ -15,7 +15,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         hero.is_held = 0;
         hero.damage = 0;
         hero.blinks_for = 0;
-        hero.action = 0;
+        hero.action = doing::STANDS;
         hero.hidden = 0;
         let hero = self.game.hero_mut();
         hero.move_checks = 0;
@@ -46,10 +46,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         hero.tool_mark = 0;
         hero.rod_is_out = 0;
         self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
-        self.game.hero_mut().tool_buttons &= !0x40;
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
         self.link_reset_swimming_state();
         self.game.hero_mut().keeps_facing &= !1;
-        self.game.hero_mut().z &= 0xff;
+        self.game.hero_mut().set_z_high(0);
         let hero = self.game.hero_mut();
         hero.recoil = 0;
         hero.knocked_back_for = 0;
@@ -61,11 +61,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.link_reset_sword_and_item_usage();
         self.game.hero_mut().untouchable = 0;
         self.game.hero_mut().action_step = 0;
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         self.game.hero_mut().on_platform = 0;
         self.game.hero_mut().spin_step = 0;
 
-        if self.runtime.enhanced_features0() & 4096 != 0 {
+        if self.runtime.enhanced_features0() & FEATURE_MISC_BUG_FIXES != 0 {
             self.game.hero_mut().changes_layer = 0;
             self.game.hero_mut().near_statue = 0;
             self.game.hero_mut().on_conveyor_belt = 0;
@@ -73,7 +73,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.camera_mut().shake_y = 0;
             self.game.camera_mut().shake_x = 0;
             if !self.game.hero_keeps_shape() && self.game.world_state().world != 0 {
-                self.game.hero_mut().action = PlayerState::PermaBunny as u8;
+                self.game.hero_mut().action = doing::IS_BUNNY;
                 self.game.hero_mut().is_bunny = 1;
                 self.game.hero_mut().looks_like_bunny = 1;
                 self.runtime.load_gear_palettes_bunny(self.game)
@@ -92,7 +92,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         hero.is_bunny = 0;
         hero.looks_like_bunny = 0;
         // As in the original, a long spell goes on by what is left above 255.
-        hero.bunny_for &= 0xff00;
+        at::put_low(0, &mut hero.bunny_for);
         hero.wants_poof = 0;
         hero.damage = 0;
         let hero = self.game.hero_mut();
@@ -125,7 +125,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_reset_properties_c(&mut self) {
-        if self.runtime.enhanced_features0() & 4096 != 0 {
+        if self.runtime.enhanced_features0() & FEATURE_MISC_BUG_FIXES != 0 {
             self.game.hero_mut().casts_spell = 0
         }
         let hero = self.game.hero_mut();

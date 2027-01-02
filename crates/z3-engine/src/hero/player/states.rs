@@ -4,20 +4,25 @@ use super::*;
 
 impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_state_crossing_worlds(&mut self) {
+        /// The corners below the hero, or above.
+        const ACROSS: u16 = 0b1100;
+        /// So many corners are too many.
+        const HALF_IN: u8 = 2;
         self.link_reset_properties_b();
         self.runtime.tile_check_for_mirror_bonk(self.game);
-        let changed_world = (self.game.area().number as u8 & 0x40) != self.game.area().last_world;
+        let changed_world =
+            self.game.area().number & OTHER_WORLD != u16::from(self.game.area().last_world);
         let diagonal = self.game.work().slopes | self.game.work().walls;
-        if changed_world && diagonal & 0xc != 0 && bit_sum4(diagonal as u8) >= 2 {
+        if changed_world && diagonal & ACROSS != 0 && bit_sum4(diagonal as u8) >= HALF_IN {
             self.link_crossing_worlds_restart_mirror();
             return;
         }
-        if bit_sum4(self.game.ground().deep_water.to_le_bytes()[0]) >= 2 {
+        if bit_sum4(self.game.ground().deep_water.to_le_bytes()[0]) >= HALF_IN {
             if self.game.pack().flippers != 0 {
                 self.game.hero_mut().in_deep_water = 1;
                 self.game.hero_mut().carried_direction = self.game.hero().last_direction;
                 self.link_reset_swimming_state();
-                self.game.hero_mut().action = PlayerState::Swimming as u8;
+                self.game.hero_mut().action = doing::SWIMS;
                 self.link_force_unequip_cape_quietly();
                 self.game.hero_mut().gait = 0;
                 return;
@@ -43,36 +48,38 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         hero.keeps_facing = 0;
         self.game.set_swim_acceleration_mode(
             SwimAxis::Vertical,
-            self.game.swim_axis(SwimAxis::Vertical).acceleration_mode() & 0xff00,
+            self.game.swim_axis(SwimAxis::Vertical).acceleration_mode() & !u16::from(u8::MAX),
         );
         if changed_world {
             self.game.room_mut().remembered_tiles_end = 0
         }
         self.game.hero_mut().action =
-            if self.game.hero_keeps_shape() || self.game.area().number & 0x40 == 0 {
-                PlayerState::Ground as u8
+            if self.game.hero_keeps_shape() || self.game.area().number & OTHER_WORLD == 0 {
+                doing::STANDS
             } else {
-                PlayerState::PermaBunny as u8
+                doing::IS_BUNNY
             }
     }
 
     pub(super) fn link_crossing_worlds_restart_mirror(&mut self) {
-        self.game.scene_mut().step = 44;
+        self.game.scene_mut().step = outdoors::CHANGES_WORLDS_BACK;
         self.game.hero_mut().pulls_character = 0;
         self.game.hero_mut().caught_by_whirlpool = 1;
         self.game.scene_mut().substep = 0;
         self.game.hero_mut().speed_x = 0;
         self.game.hero_mut().speed_y = 0;
-        self.game.hero_mut().action = PlayerState::Mirror as u8
+        self.game.hero_mut().action = doing::CHANGES_WORLDS
     }
 
     pub fn handle_followers_after_mirroring(&mut self) {
-        self.tile_detect_main_handler(0);
+        /// A bomb that is as good as new.
+        const ALL_ITS_TIME: u8 = 0xfe;
+        self.tile_detect_main_handler(looks::BELOW);
         self.game.hero_mut().pose_step = 0;
         let follower = self.game.companion().kind;
         let quest = self.game.quest();
         if quest.bomb_follower(follower) {
-            self.game.companion_mut().bomb_seconds = 0xfe;
+            self.game.companion_mut().bomb_seconds = ALL_ITS_TIME;
             self.game.companion_mut().bomb_frames = 0
         }
         match quest.follower_after_mirror(follower) {
@@ -87,12 +94,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             MirroredFollower::Becomes(other) => {
                 self.game.companion_mut().kind = other;
                 self.runtime.load_follower_graphics(self.game);
-                self.runtime
-                    .ancilla_add_vanishing_character(self.game, 0x40, 4)
+                self.runtime.ancilla_add_vanishing_character(
+                    self.game,
+                    effect::FOLLOWER_CHANGES,
+                    effect::ANY,
+                )
             }
         }
         if !self.game.hero_keeps_shape() {
-            self.runtime.ancilla_add_bunny_poof(self.game, 0x23, 4);
+            self.runtime
+                .ancilla_add_bunny_poof(self.game, effect::POOF, effect::ANY);
             self.link_force_unequip_cape_quietly();
             self.game.hero_mut().transforms_for = 0
         } else if self.game.hero().wears_cape != 0 {
@@ -102,12 +113,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_state_temporary_bunny(&mut self) {
+        /// Turns until the cape can be worn again.
+        const RESTS: u8 = 32;
         let timer = self.game.hero().bunny_for;
         if timer == 0 {
-            self.runtime.ancilla_add_cape_poof(self.game, 0x23, 4);
-            self.runtime.ancilla_sfx2_near(self.game, 0x15);
-            self.game.hero_mut().transforms_for = 32;
-            self.game.hero_mut().action = PlayerState::Ground as u8;
+            self.runtime
+                .ancilla_add_cape_poof(self.game, effect::POOF, effect::ANY);
+            self.runtime
+                .ancilla_sfx2_near(self.game, act::CHANGES_SHAPE);
+            self.game.hero_mut().transforms_for = RESTS;
+            self.game.hero_mut().action = doing::STANDS;
             self.link_reset_properties_c();
             self.game.hero_mut().wants_poof = 0;
             self.game.hero_mut().is_bunny = 0;
@@ -141,20 +156,22 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.link_handle_recoil_and_timer(false);
             return;
         }
-        self.game.hero_mut().z = 0xffff;
+        self.game.hero_mut().z = Hero::ON_GROUND;
         self.game.hero_mut().speed_z = -1;
         self.game.hero_mut().recoil_bounces = 0;
         if self.game.hero().on_ice != 0 {
-            self.game.set_swim_speed_limit(SwimAxis::Vertical, 0x180);
-            self.game.set_swim_speed_limit(SwimAxis::Horizontal, 0x180);
+            self.game
+                .set_swim_speed_limit(SwimAxis::Vertical, SWIM_FULL);
+            self.game
+                .set_swim_speed_limit(SwimAxis::Horizontal, SWIM_FULL);
             self.link_handle_swim_movements();
             return;
         }
         self.reset_all_acceleration();
         self.link_handle_y_item();
-        let mut direction = self.game.hero().forced_direction as u8 & 0xf;
+        let mut direction = self.game.hero().forced_direction as u8 & way::ALL;
         if direction == 0 {
-            direction = self.game.buttons().held & 0xf;
+            direction = self.game.buttons().held & way::ALL;
         }
         if direction == 0 {
             let hero = self.game.hero_mut();
@@ -164,9 +181,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hero.direction = 0;
             hero.last_direction = 0;
             hero.pose_step = 0;
-            self.game.hero_mut().pushes &= !9;
-            self.game.hero_mut().push_delay = 32;
-            self.game.hero_mut().ledge_delay = 19;
+            self.game.hero_mut().pushes &= !push::WALLS;
+            self.game.hero_mut().push_delay = PUSHES_FOR;
+            self.game.hero_mut().ledge_delay = LEDGE_FOR;
         } else {
             self.game.hero_mut().direction = direction;
             if direction != self.game.hero().last_direction {
@@ -177,8 +194,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 let hero = self.game.hero_mut();
                 hero.slides_along = 0;
                 hero.pushes = 0;
-                self.game.hero_mut().push_delay = 32;
-                self.game.hero_mut().ledge_delay = 19;
+                self.game.hero_mut().push_delay = PUSHES_FOR;
+                self.game.hero_mut().ledge_delay = LEDGE_FOR;
             }
         }
         self.link_handle_diagonal_collision();
@@ -193,24 +210,26 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let timer = self.game.hero().sword_step.wrapping_sub(1);
         self.game.hero_mut().sword_step = timer;
         if timer == 0 {
-            self.game.hero_mut().action = PlayerState::Ground as u8;
+            self.game.hero_mut().action = doing::STANDS;
             self.link_perform_prayer()
         }
     }
 
     pub fn link_perform_prayer(&mut self) {
-        self.game.scene_mut().step = 5;
+        /// Turns until the hero kneels.
+        const STANDS: u8 = 22;
+        self.game.scene_mut().step = opens::PRAYS;
         self.game.scene_mut().interrupted = self.game.scene().module;
-        self.game.scene_mut().module = 14;
+        self.game.scene_mut().module = scene::MENU;
         self.game.cast_mut().are_paused = 1;
-        self.game.hero_mut().tool_timer = 22;
+        self.game.hero_mut().tool_timer = STANDS;
         self.game.hero_mut().tool_step = 0;
         self.game.hero_mut().carries = 2;
         self.game.hero_mut().keeps_facing |= 1;
         self.game.hero_mut().pose_step = 0;
-        self.game.hero_mut().direction &= !0xf;
-        self.game.sounds_mut().ambient = 17;
-        self.game.sounds_mut().song = 242;
+        self.game.hero_mut().direction &= !way::ALL;
+        self.game.sounds_mut().ambient = ambient::PRAYER;
+        self.game.sounds_mut().song = song::HALF_LOUD;
     }
 
     pub fn link_state_bunny_recache(&mut self) {
@@ -224,9 +243,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().is_transforming = 0;
         self.game.hero_mut().keeps_facing = 0;
         self.link_reset_swimming_state();
-        self.game.hero_mut().action = PlayerState::RecoilWall as u8;
+        self.game.hero_mut().action = doing::RECOILS;
         if self.game.hero_keeps_shape() {
-            self.game.hero_mut().action = PlayerState::Ground as u8;
+            self.game.hero_mut().action = doing::STANDS;
             self.runtime.load_actual_gear_palettes(self.game)
         }
     }
@@ -238,7 +257,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().wants_poof == 0 {
             if matches!(
                 self.game.hero().action,
-                x if x == PlayerState::PermaBunny as u8 || x == PlayerState::TempBunny as u8
+                x if x == doing::IS_BUNNY || x == doing::IS_BUNNY_FOR_NOW
             ) {
                 self.game.hero_mut().bunny_for = 0;
                 return false;
@@ -246,26 +265,30 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if self.game.hero().lift_state & 2 != 0 {
                 self.game.hero_mut().carries = 0
             }
-            let carrying = self.game.hero().carries & 0x80;
+            let carrying = self.game.hero().carries & OVERHEAD;
             self.link_reset_properties_a();
             self.game.hero_mut().carries = carrying;
-            for i in (0..5).rev() {
-                if matches!(self.game.ancilla(i).kind(), 0x30 | 0x31) {
+            for i in (0..effect::COUNT).rev() {
+                if matches!(
+                    self.game.ancilla(i).kind(),
+                    effect::CANE_WAKES | effect::CANE_SPARKS
+                ) {
                     self.game.set_ancilla_kind(i, 0)
                 }
             }
             self.link_cancel_dash();
-            self.runtime.ancilla_add_cape_poof(self.game, 0x23, 4);
-            self.runtime.ancilla_sfx2_near(self.game, 0x14);
-            self.game.hero_mut().transforms_for = 20;
+            self.runtime
+                .ancilla_add_cape_poof(self.game, effect::POOF, effect::ANY);
+            self.runtime.ancilla_sfx2_near(self.game, act::IS_CHANGED);
+            self.game.hero_mut().transforms_for = CHANGE_TURNS;
             self.game.hero_mut().untouchable = 1;
             self.game.hero_mut().wants_poof = 1;
-            self.game.hero_mut().hidden = 12
+            self.game.hero_mut().hidden = HIDDEN
         }
         let timer = self.game.hero().transforms_for.wrapping_sub(1);
         self.game.hero_mut().transforms_for = timer;
         if (timer as i8) < 0 {
-            self.game.hero_mut().action = PlayerState::TempBunny as u8;
+            self.game.hero_mut().action = doing::IS_BUNNY_FOR_NOW;
             self.game.hero_mut().looks_like_bunny = 1;
             self.game.hero_mut().is_bunny = 1;
             self.runtime.load_gear_palettes_bunny(self.game);
@@ -277,6 +300,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_state_zapped(&mut self) {
+        const FLASHES: u8 = 8;
         self.cache_camera_properties_if_outdoors();
         self.runtime.link_zap_handle_mosaic(self.game);
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
@@ -291,9 +315,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         } else {
             self.runtime.load_actual_gear_palettes(self.game)
         }
-        if phase == 8 {
+        if phase == FLASHES {
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().action = PlayerState::Ground as u8;
+            self.game.hero_mut().action = doing::STANDS;
             self.game.hero_mut().untouchable = 0;
             self.game.hero_mut().electrocuted = 0;
             self.game.hero_mut().recoil = 0;
@@ -304,6 +328,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn player_handler_15_hold_item(&mut self) {}
 
     pub fn link_receive_item(&mut self, item: u8, chest_position: i32) {
+        /// What a shield sounds like when it comes back.
+        const THE_SHIELD: u8 = 0x3e;
+        const SHOWN_FOR: u8 = 96;
         if self.game.hero().recoil != 0 {
             self.game.hero_mut().recoil = 0;
             self.game.hero_mut().knocked_back_for = 0;
@@ -312,11 +339,15 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         self.game.hero_mut().received_item = item;
         let prize = self.game.quest().celebration(item);
-        if item == 0x3e {
-            self.runtime.ancilla_sfx3_near(self.game, 0x2e)
+        if item == THE_SHIELD {
+            self.runtime
+                .ancilla_sfx3_near(self.game, noise::SHIELD_BACK)
         }
-        self.game.hero_mut().receive_delay = 0x60;
-        if matches!(self.game.hero().receipt_method, 0 | 3) {
+        self.game.hero_mut().receive_delay = SHOWN_FOR;
+        if matches!(
+            self.game.hero().receipt_method,
+            receipt::BY_HAND | receipt::AFTER_TEXT
+        ) {
             let hero = self.game.hero_mut();
             hero.carries = 0;
             hero.tool_buttons = 0;
@@ -327,7 +358,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hero.item_in_hand = 0;
             hero.item_pose = 0;
             hero.action_step = 0;
-            self.game.hero_mut().action = PlayerState::HoldUpItem as u8;
+            self.game.hero_mut().action = doing::HOLDS_UP_ITEM;
             self.game.hero_mut().receive_pose = if prize == Celebration::GrandPrize {
                 2
             } else {
@@ -335,8 +366,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             };
             self.game.hero_mut().untouchable = 1
         }
-        self.runtime
-            .ancilla_add_item_receipt(self.game, 0x22, 4, chest_position);
+        self.runtime.ancilla_add_item_receipt(
+            self.game,
+            effect::RECEIPT,
+            effect::ANY,
+            chest_position,
+        );
         if prize == Celebration::Ordinary {
             self.runtime.hud_refresh_icon(self.game)
         }
@@ -344,21 +379,34 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_tuck_into_bed(&mut self) {
+        /// Turns until a button wakes the hero.
+        const DEEP_SLEEP: u8 = 3;
         let (x, y) = self.game.quest().bed();
         self.game.hero_mut().y = y;
         self.game.hero_mut().x = x;
-        self.game.hero_mut().action = PlayerState::AsleepInBed as u8;
+        self.game.hero_mut().action = doing::SLEEPS;
         self.game.hero_mut().bed_state = 0;
         self.game.hero_mut().bed_pose = 0;
-        self.game.hero_mut().dash_delay = 3;
-        self.runtime.ancilla_add_blanket(self.game, 0x20)
+        self.game.hero_mut().dash_delay = DEEP_SLEEP;
+        self.runtime.ancilla_add_blanket(self.game, effect::BLANKET)
     }
 
     pub fn link_state_sleeping(&mut self) {
+        /// All buttons of the second group.
+        const BUTTONS: u8 = button::ACT | button::MAP | button::LEFT_EDGE | button::RIGHT_EDGE;
+        const SNORES_EVERY: u8 = 32;
+        /// Turns until the one who woke up leaves the bed.
+        const SITS_UP: u8 = 4;
+        /// The leap out of bed.
+        const DOWN: i8 = 4;
+        const ACROSS: i8 = 21;
+        const UP: u8 = 24;
+        const LEAPS_FOR: u8 = 16;
         match self.game.hero().bed_state {
             0 => {
-                if self.game.scene().frame & 0x1f == 0 {
-                    self.runtime.ancilla_add_snoring(self.game, 0x21, 1)
+                if self.game.scene().frame.is_multiple_of(SNORES_EVERY) {
+                    self.runtime
+                        .ancilla_add_snoring(self.game, effect::SNORE, 1)
                 }
             }
             1 => {
@@ -370,14 +418,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 if (countdown as i8) < 0 {
                     self.game.hero_mut().dash_delay = 0;
                     let high = self.game.buttons().pressed;
-                    if ((high & 0xe0) | high.wrapping_shl(4) | self.game.buttons().pressed_more)
-                        & 0xf0
-                        != 0
-                    {
+                    let second = self.game.buttons().pressed_more;
+                    if high & !button::START != 0 || second & BUTTONS != 0 {
                         self.game.hero_mut().bed_pose = self.game.hero().bed_pose.wrapping_add(1);
-                        self.game.hero_mut().facing = 6;
+                        self.game.hero_mut().facing = faces::RIGHT;
                         self.game.hero_mut().bed_state = self.game.hero().bed_state.wrapping_add(1);
-                        self.game.hero_mut().dash_delay = 4
+                        self.game.hero_mut().dash_delay = SITS_UP
                     }
                 }
             }
@@ -385,13 +431,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 let countdown = self.game.hero().dash_delay.wrapping_sub(1);
                 self.game.hero_mut().dash_delay = countdown;
                 if (countdown as i8) < 0 {
-                    self.game.hero_mut().speed_y = 4;
-                    self.game.hero_mut().speed_x = 21;
-                    self.game.hero_mut().speed_z = 24;
-                    self.game.hero_mut().recoil_speed_z = 24;
-                    self.game.hero_mut().knocked_back_for = 16;
-                    self.game.hero_mut().recoil = 2;
-                    self.game.hero_mut().action = PlayerState::RecoilOther as u8
+                    self.game.hero_mut().speed_y = DOWN;
+                    self.game.hero_mut().speed_x = ACROSS;
+                    self.game.hero_mut().speed_z = UP.cast_signed();
+                    self.game.hero_mut().recoil_speed_z = UP;
+                    self.game.hero_mut().knocked_back_for = LEAPS_FOR;
+                    self.game.hero_mut().recoil = recoil::HOPS;
+                    self.game.hero_mut().action = doing::HOPS
                 }
             }
             _ => {}
@@ -403,7 +449,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             let timer = self.game.hero().transforms_for.wrapping_sub(1);
             self.game.hero_mut().transforms_for = timer;
             if (timer as i8) >= 0 {
-                self.game.hero_mut().direction &= !0xf;
+                self.game.hero_mut().direction &= !way::ALL;
                 self.halt_link_when_using_items();
                 return;
             }
@@ -411,9 +457,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
                 return;
             }
-            self.game.hero_mut().tool_buttons &= !0x40;
+            self.game.hero_mut().tool_buttons &= !button::TOOL;
             if self.game.amount(Amount::Magic) == 0 {
-                self.runtime.ancilla_sfx2_near(self.game, 60);
+                self.runtime.ancilla_sfx2_near(self.game, act::REFUSED);
                 let message = self.game.quest().system_message(SystemMessage::NoMagic);
                 self.game.dialogue_mut().number = message;
                 self.runtime.main_show_text_message(self.game);
@@ -423,21 +469,22 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().wears_cape = 1;
             self.game.hero_mut().cape_cost_delay =
                 CAPE_DEPLETION_TIMERS[usize::from(self.game.pack().magic_savings)];
-            self.game.hero_mut().transforms_for = 20;
-            self.runtime.ancilla_add_cape_poof(self.game, 35, 4);
-            self.runtime.ancilla_sfx2_near(self.game, 20);
+            self.game.hero_mut().transforms_for = CHANGE_TURNS;
+            self.runtime
+                .ancilla_add_cape_poof(self.game, effect::POOF, effect::ANY);
+            self.runtime.ancilla_sfx2_near(self.game, act::IS_CHANGED);
         } else {
             self.game.hero_mut().untouchable = 1;
             self.halt_link_when_using_items();
-            self.game.hero_mut().direction &= !0xf;
+            self.game.hero_mut().direction &= !way::ALL;
             let depletion = self.game.hero().cape_cost_delay.wrapping_sub(1);
             self.game.hero_mut().cape_cost_delay = depletion;
             if depletion == 0 {
                 self.game.hero_mut().cape_cost_delay =
                     CAPE_DEPLETION_TIMERS[usize::from(self.game.pack().magic_savings)];
                 let magic = self.game.amount(Amount::Magic);
-                let keeps_nothing =
-                    self.runtime.enhanced_features0() & 4096 != 0 || self.game.limits().is_some();
+                let keeps_nothing = self.runtime.enhanced_features0() & FEATURE_MISC_BUG_FIXES != 0
+                    || self.game.limits().is_some();
                 if (magic == 0 && keeps_nothing) || {
                     self.game.set_amount(Amount::Magic, magic - 1);
                     magic == 1
@@ -450,7 +497,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().transforms_for = timer;
             if (timer as i8) < 0 {
                 self.game.hero_mut().transforms_for = 0;
-                if self.game.buttons().pressed & 0x40 != 0 {
+                if self.game.buttons().pressed & button::TOOL != 0 {
                     self.link_force_unequip_cape()
                 }
             }
@@ -458,13 +505,17 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_force_unequip_cape(&mut self) {
-        self.runtime.ancilla_add_cape_poof(self.game, 35, 4);
-        self.runtime.ancilla_sfx2_near(self.game, 21);
+        self.runtime
+            .ancilla_add_cape_poof(self.game, effect::POOF, effect::ANY);
+        self.runtime
+            .ancilla_sfx2_near(self.game, act::CHANGES_SHAPE);
         self.link_force_unequip_cape_quietly()
     }
 
     pub fn halt_link_when_using_items(&mut self) {
-        if self.game.room().second_collision == 2 && self.game.hero().move_checks & 3 == 3 {
+        if self.game.room().second_collision == floors::BACK_MOVES
+            && self.game.hero().move_checks & ON_BOTH == ON_BOTH
+        {
             let hero = self.game.hero_mut();
             hero.step_y = 0;
             hero.step_x = 0;
@@ -480,15 +531,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_handle_cape_passive_lift_check(&mut self) {
-        if self.game.hero().carries & 0x80 != 0
-            || (self.runtime.enhanced_features0() & 4096 != 0 && self.game.hero().grabs_wall != 0)
+        if self.game.hero().carries & OVERHEAD != 0
+            || (self.runtime.enhanced_features0() & FEATURE_MISC_BUG_FIXES != 0
+                && self.game.hero().grabs_wall != 0)
         {
             self.player_check_handle_cape_stuff()
         }
     }
 
     pub fn player_check_handle_cape_stuff(&mut self) {
-        if self.game.hero().wears_cape == 0 || self.game.hero().active_item != 19 {
+        if self.game.hero().wears_cape == 0 || self.game.hero().active_item != tool::CAPE {
             return;
         }
         if self.game.hero().active_item == self.game.hero().item_in_use {
@@ -513,7 +565,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub(super) fn link_force_unequip_cape_quietly(&mut self) {
-        self.game.hero_mut().transforms_for = 32;
+        /// Turns until the cape can be worn again.
+        const RESTS: u8 = 32;
+        self.game.hero_mut().transforms_for = RESTS;
         self.game.hero_mut().untouchable = 0;
         self.game.hero_mut().wears_cape = 0;
         self.game.hero_mut().electrocuted = 0

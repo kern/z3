@@ -3,7 +3,10 @@
 use crate::fields::{self as at};
 use crate::game::Game;
 use crate::hero::ground::Ground;
+use crate::hero::names::{FLOOR_BELOW, HALF, floors, points};
+use crate::rooms::tile_map::Tiles;
 use crate::rooms::tile_map::{DungeonAttributes, OVERWORLD_MAP16, TileByteOffset, TileWordIndex};
+use crate::words::{ROOM_TILES, TILE, ground, towards};
 
 /// ROM data and object coordinates owned by modules outside this port.
 pub trait TileDetectHooks {
@@ -23,61 +26,74 @@ pub fn overworld_tile_attribute(
     if let Some(kind) = game.memory().land_ground(x, y) {
         return kind;
     }
+    /// Small tiles in a large one, two in each row, and large ones in a row of the map.
+    const SMALL: u16 = 4;
+    const ROW: u16 = 8;
+    const PICTURE: u16 = 0x1ff;
+    const MIRRORED: u16 = 0x4000;
     let mut t = y.wrapping_sub(game.area().base_y) & game.area().mask_y;
-    t = t.wrapping_mul(8);
+    t = t.wrapping_mul(ROW);
     t |= x.wrapping_sub(game.area().base_x) & game.area().mask_x;
     t = OVERWORLD_MAP16
         .read_at_byte(game, TileByteOffset::new(usize::from(t)).aligned())
-        .wrapping_mul(4);
-    t |= (y & 8) >> 2;
+        .wrapping_mul(SMALL);
+    t |= y / TILE % 2 * 2;
     t |= x & 1;
     let map8 = hooks.map16_to_map8(usize::from(t));
-    let mut result = hooks.map8_to_tile_attr(usize::from(map8 & 0x1ff));
-    if (0x10..0x1c).contains(&result) {
-        result |= ((map8 >> 14) & 1) as u8;
+    let mut result = hooks.map8_to_tile_attr(usize::from(map8 & PICTURE));
+    if (ground::SLOPES..ground::SLOPES_END).contains(&result) {
+        result |= u8::from(map8 & MIRRORED != 0);
     }
     result
 }
 
-pub fn movement_y(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: usize) {
-    const Y: [u16; 4] = [8, 24, 0, 15];
-    const X0: [u16; 4] = [0, 0, 8, 8];
-    const X1: [u16; 4] = [8, 8, 16, 16];
-    const X2: [u16; 4] = [15, 15, 23, 23];
-    assert!(direction < 4);
-    reset_state(game);
+/// Looks at the ground so far from the hero, and marks what is there with a bit.
+fn probe(game: &mut Game<'_>, hooks: &impl TileDetectHooks, across: i16, down: i16, bit: u16) {
     let mask = game.room().tile_mask;
-    let x = game.hero().x;
-    let y_pos = game.hero().y.wrapping_add(Y[direction]);
-    game.ground_mut().probes[0] = y_pos;
-    let y = y_pos & mask;
-    let x0 = (x.wrapping_add(X0[direction]) & mask) >> 3;
-    let x1 = (x.wrapping_add(X1[direction]) & mask) >> 3;
-    let x2 = (x.wrapping_add(X2[direction]) & mask) >> 3;
-    game.work_mut().looked_at[1] = x2;
-    execute(game, hooks, x0, y, 1);
-    execute(game, hooks, x1, y, 2);
-    execute(game, hooks, x2, y, 4);
+    let x = game.hero().x.wrapping_add_signed(across) & mask;
+    let y = game.hero().y.wrapping_add_signed(down) & mask;
+    execute(game, hooks, x / TILE, y, bit);
+}
+
+/// How far the edges of the hero are from the place of the hero, each way.
+const EDGES: [i16; towards::COUNT] = [8, 24, 0, 15];
+/// The same for slanted walls, which are looked at a dot earlier.
+const SLANT_EDGES: [i16; towards::COUNT] = [7, 24, -1, 16];
+/// Points that are looked at along an edge.
+const POINTS: usize = 3;
+/// The points along an edge: above and below, and at the sides.
+const ALONG: [i16; POINTS] = [0, 8, 15];
+const ALONG_SIDE: [i16; POINTS] = [8, 16, 23];
+
+/// The points along the edge towards which the hero goes.
+fn along(direction: usize) -> [i16; POINTS] {
+    if direction < usize::from(towards::LEFT) {
+        ALONG
+    } else {
+        ALONG_SIDE
+    }
+}
+
+pub fn movement_y(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: usize) {
+    reset_state(game);
+    let down = EDGES[direction];
+    let [first, middle, last] = along(direction);
+    game.ground_mut().probes[0] = game.hero().y.wrapping_add_signed(down);
+    let x = game.hero().x.wrapping_add_signed(last) & game.room().tile_mask;
+    game.work_mut().looked_at[1] = x / TILE;
+    probe(game, hooks, first, down, 1);
+    probe(game, hooks, middle, down, 2);
+    probe(game, hooks, last, down, points::LAST);
 }
 
 pub fn movement_x(game: &mut Game<'_>, hooks: &impl TileDetectHooks, direction: usize) {
-    const X: [u16; 4] = [8, 24, 0, 15];
-    const Y0: [u16; 4] = [0, 0, 8, 8];
-    const Y1: [u16; 4] = [8, 8, 16, 16];
-    const Y2: [u16; 4] = [15, 15, 23, 23];
-    assert!(direction < 4);
     reset_state(game);
-    let mask = game.room().tile_mask;
-    let x = (game.hero().x.wrapping_add(X[direction]) & mask) >> 3;
-    let y = game.hero().y;
-    let y0 = y.wrapping_add(Y0[direction]) & mask;
-    let y1 = y.wrapping_add(Y1[direction]);
-    let y2 = y.wrapping_add(Y2[direction]);
-    game.ground_mut().probes[0] = y1;
-    game.ground_mut().probes[1] = y2;
-    execute(game, hooks, x, y0, 1);
-    execute(game, hooks, x, y1 & mask, 2);
-    execute(game, hooks, x, y2 & mask, 4);
+    let across = EDGES[direction];
+    let [first, middle, last] = along(direction);
+    game.ground_mut().probes = [middle, last].map(|down| game.hero().y.wrapping_add_signed(down));
+    probe(game, hooks, across, first, 1);
+    probe(game, hooks, across, middle, 2);
+    probe(game, hooks, across, last, points::LAST);
 }
 
 pub fn movement_vertical_slopes(
@@ -85,28 +101,10 @@ pub fn movement_vertical_slopes(
     hooks: &impl TileDetectHooks,
     direction: usize,
 ) {
-    const POS: [i8; 4] = [7, 24, -1, 16];
-    const X0: [u16; 4] = [0, 0, 8, 8];
-    const X1: [u16; 4] = [15, 15, 23, 23];
-    assert!(direction < 4);
     reset_state(game);
-    let mask = game.room().tile_mask;
-    let y = game.hero().y.wrapping_add_signed(i16::from(POS[direction])) & mask;
-    let x = game.hero().x;
-    execute(
-        game,
-        hooks,
-        (x.wrapping_add(X0[direction]) & mask) >> 3,
-        y,
-        1,
-    );
-    execute(
-        game,
-        hooks,
-        (x.wrapping_add(X1[direction]) & mask) >> 3,
-        y,
-        2,
-    );
+    let [first, _, last] = along(direction);
+    probe(game, hooks, first, SLANT_EDGES[direction], 1);
+    probe(game, hooks, last, SLANT_EDGES[direction], 2);
 }
 
 pub fn movement_horizontal_slopes(
@@ -114,45 +112,43 @@ pub fn movement_horizontal_slopes(
     hooks: &impl TileDetectHooks,
     direction: usize,
 ) {
-    const POS: [i8; 4] = [7, 24, -1, 16];
-    const Y0: [u16; 4] = [0, 0, 8, 8];
-    const Y1: [u16; 4] = [15, 15, 23, 23];
-    assert!(direction < 4);
     reset_state(game);
-    let mask = game.room().tile_mask;
-    let x = (game.hero().x.wrapping_add_signed(i16::from(POS[direction])) & mask) >> 3;
-    let y = game.hero().y;
-    execute(game, hooks, x, y.wrapping_add(Y0[direction]) & mask, 1);
-    execute(game, hooks, x, y.wrapping_add(Y1[direction]) & mask, 2);
+    let [first, _, last] = along(direction);
+    probe(game, hooks, SLANT_EDGES[direction], first, 1);
+    probe(game, hooks, SLANT_EDGES[direction], last, 2);
 }
 
 pub fn detect_nearby(game: &mut Game<'_>, hooks: &impl TileDetectHooks) {
-    detect_box(game, hooks, 0, 15, 8, 23);
+    const ACROSS: [i16; 2] = [0, 15];
+    const DOWN: [i16; 2] = [8, 23];
+    detect_box(game, hooks, ACROSS, DOWN);
 }
 pub fn check_mirror_bonk(game: &mut Game<'_>, hooks: &impl TileDetectHooks) {
-    detect_box(game, hooks, 2, 13, 10, 21);
+    const ACROSS: [i16; 2] = [2, 13];
+    const DOWN: [i16; 2] = [10, 21];
+    detect_box(game, hooks, ACROSS, DOWN);
 }
+
+/// The corners of a box, one bit each.
+mod corner {
+    pub const BOTTOM_RIGHT: u16 = 1;
+    pub const BOTTOM_LEFT: u16 = 2;
+    pub const TOP_RIGHT: u16 = 4;
+    pub const TOP_LEFT: u16 = 8;
+}
+
 fn detect_box(
     game: &mut Game<'_>,
     hooks: &impl TileDetectHooks,
-    xo0: u16,
-    xo1: u16,
-    yo0: u16,
-    yo1: u16,
+    [left, right]: [i16; 2],
+    [top, bottom]: [i16; 2],
 ) {
     reset_state(game);
-    let mask = game.room().tile_mask;
-    let x = game.hero().x;
-    let y = game.hero().y;
-    let x0 = (x.wrapping_add(xo0) & mask) >> 3;
-    let x1 = (x.wrapping_add(xo1) & mask) >> 3;
-    let y0 = y.wrapping_add(yo0) & mask;
-    let y1 = y.wrapping_add(yo1) & mask;
-    game.work_mut().looked_at[1] = y0;
-    execute(game, hooks, x0, y0, 8);
-    execute(game, hooks, x0, y1, 2);
-    execute(game, hooks, x1, y0, 4);
-    execute(game, hooks, x1, y1, 1);
+    game.work_mut().looked_at[1] = game.hero().y.wrapping_add_signed(top) & game.room().tile_mask;
+    probe(game, hooks, left, top, corner::TOP_LEFT);
+    probe(game, hooks, left, bottom, corner::BOTTOM_LEFT);
+    probe(game, hooks, right, top, corner::TOP_RIGHT);
+    probe(game, hooks, right, bottom, corner::BOTTOM_RIGHT);
 }
 
 pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, index: usize) {
@@ -160,7 +156,7 @@ pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, ind
     let lower = game.hero().layer;
     if game.ancilla(index).arr1() != 0 {
         if game.room().inner_stairs.to_le_bytes()[0] == 0 {
-            at::put_low(room.wrapping_add(0x10), &mut game.room_mut().number);
+            at::put_low(room.wrapping_add(FLOOR_BELOW), &mut game.room_mut().number);
         }
         game.hero_mut().layer = lower ^ 1;
     }
@@ -168,7 +164,7 @@ pub fn hookshot_collision(game: &mut Game<'_>, hooks: &impl TileDetectHooks, ind
     let y = hooks.ancilla_y(game, index);
     let direction = usize::from(game.ancilla(index).direction());
     reset_state(game);
-    if game.room().collision == 2 {
+    if game.room().collision == floors::BACK_MOVES {
         game.hero_mut().layer = 1;
         let x2 = x
             .wrapping_add(game.camera().front_x)
@@ -191,45 +187,48 @@ pub fn hookshot_single_layer(
     y: u16,
     direction: usize,
 ) {
-    const X: [u16; 8] = [0, 15, 0, 15, 0, 0, 8, 8];
-    const Y: [u16; 8] = [0, 0, 7, 7, 0, 15, 0, 15];
-    assert!(direction < 4);
+    /// Two points for each way.
+    const X: [[u16; 2]; towards::COUNT] = [[0, 15], [0, 15], [0, 0], [8, 8]];
+    const Y: [[u16; 2]; towards::COUNT] = [[0, 0], [7, 7], [0, 15], [0, 15]];
     let mask = game.room().tile_mask;
-    let i = direction * 2;
-    execute(
-        game,
-        hooks,
-        (x.wrapping_add(X[i]) & mask) >> 3,
-        y.wrapping_add(Y[i]) & mask,
-        1,
-    );
-    execute(
-        game,
-        hooks,
-        (x.wrapping_add(X[i + 1]) & mask) >> 3,
-        y.wrapping_add(Y[i + 1]) & mask,
-        2,
-    );
+    for (across, (down, bit)) in X[direction]
+        .into_iter()
+        .zip(Y[direction].into_iter().zip(1..))
+    {
+        let x = x.wrapping_add(across) & mask;
+        let y = y.wrapping_add(down) & mask;
+        execute(game, hooks, x / TILE, y, bit);
+    }
 }
 
 pub fn nudge_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, speed: i8) {
-    const YO: [i8; 4] = [8, 23, 16, 16];
-    const XO: [i8; 4] = [8, 8, 0, 15];
-    let vertical = game.hero().moves_towards & 2 != 0;
+    /// The hero goes up or down, not across.
+    const MOVES_DOWN: u8 = 2;
+    const YO: [i16; towards::COUNT] = [8, 23, 16, 16];
+    const XO: [i16; towards::COUNT] = [8, 8, 0, 15];
+    let vertical = game.hero().moves_towards & MOVES_DOWN != 0;
     let which = if vertical {
-        if (game.hero().y as u8) < 0x80 { 1 } else { 0 }
-    } else if (game.hero().x as u8) < 0x80 {
-        3
+        if (game.hero().y as u8) < HALF {
+            towards::DOWN
+        } else {
+            towards::UP
+        }
+    } else if (game.hero().x as u8) < HALF {
+        towards::RIGHT
     } else {
-        2
+        towards::LEFT
     };
     reset_state(game);
-    let mask = game.room().tile_mask;
-    let x = (game.hero().x.wrapping_add_signed(i16::from(XO[which])) & mask) >> 3;
-    let y = game.hero().y.wrapping_add_signed(i16::from(YO[which])) & mask;
-    execute(game, hooks, x, y, 1);
-    let first = (game.work().walls | u16::from(game.ground().ledge_up)) & 3;
-    let second = (game.ground().ledge_across | game.ground().ledge_corner) & 0x33;
+    probe(
+        game,
+        hooks,
+        XO[usize::from(which)],
+        YO[usize::from(which)],
+        1,
+    );
+    let first = (game.work().walls | u16::from(game.ground().ledge_up)) & points::PAIR;
+    let second =
+        points::either(game.ground().ledge_across | game.ground().ledge_corner) & points::PAIR;
     if first == 0 && second == 0 {
         return;
     }
@@ -238,20 +237,12 @@ pub fn nudge_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, speed: i
 }
 
 pub fn sword_swing_deep_in_door(game: &mut Game<'_>, hooks: &impl TileDetectHooks, doorway: u8) {
-    const X: [i8; 4] = [8, 8, -1, 16];
-    const Y: [i8; 4] = [-1, 24, 16, 16];
+    /// The two points to look at, in a doorway up or down and in one at a side.
+    const PLACES: [[(i16, i16); 2]; 2] = [[(8, -1), (8, 24)], [(-1, 16), (16, 16)]];
     reset_state(game);
-    let i = usize::from(doorway.wrapping_sub(1).wrapping_mul(2));
-    assert!(i + 1 < X.len());
-    let mask = game.room().tile_mask;
-    let lx = game.hero().x;
-    let ly = game.hero().y;
-    let x0 = (lx.wrapping_add_signed(i16::from(X[i])) & mask) >> 3;
-    let x1 = (lx.wrapping_add_signed(i16::from(X[i + 1])) & mask) >> 3;
-    let y0 = ly.wrapping_add_signed(i16::from(Y[i])) & mask;
-    let y1 = ly.wrapping_add_signed(i16::from(Y[i + 1])) & mask;
-    execute(game, hooks, x0, y0, 1);
-    execute(game, hooks, x1, y1, 2);
+    let [(x0, y0), (x1, y1)] = PLACES[usize::from(doorway - 1)];
+    probe(game, hooks, x0, y0, 1);
+    probe(game, hooks, x1, y1, 2);
 }
 
 /// Forgets what the hero stands on and touches, before it is looked up again.
@@ -275,12 +266,17 @@ pub fn reset_state(game: &mut Game<'_>) {
 pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16, bits: u16) {
     let indoors = game.scene().indoors != 0;
     let (mut tile, offset) = if indoors {
-        game.hero_mut().forced_direction &= 0xff;
-        let offset = (y & !7)
-            .wrapping_mul(8)
-            .wrapping_add(x & 63)
-            .wrapping_add(if game.hero().layer != 0 { 0x1000 } else { 0 });
-        let offset = usize::from(offset);
+        const LOW: u16 = 0xff;
+        game.hero_mut().forced_direction &= LOW;
+        let offset = (y / TILE)
+            .wrapping_mul(ROOM_TILES)
+            .wrapping_add(x % ROOM_TILES);
+        let offset = usize::from(offset)
+            + if game.hero().layer != 0 {
+                Tiles::FRONT
+            } else {
+                0
+            };
         let tile = DungeonAttributes::read(game, TileWordIndex::new(offset));
         game.hero_mut().tile_below = tile;
         (tile, offset)
@@ -294,248 +290,246 @@ pub fn execute(game: &mut Game<'_>, hooks: &impl TileDetectHooks, x: u16, y: u16
 }
 
 pub fn execute_inner(game: &mut Game<'_>, mut tile: u8, offset: usize, bits: u16, indoors: bool) {
+    /// The palace's traps have stopped, as a bit of what was done in the room.
+    const TRAPS_STOPPED: u16 = 0x8000;
+    /// The side of each slope, by the last two bits of its tile.
+    const SIDES: [u16; 4] = [4, 0, 6, 2];
     if game.hero().walks_through_walls != 0 {
         tile = 0;
     }
+    // Most have one point for each kind, and a second set for the kind next to it.
+    let small = bits as u8;
+    let second = points::as_second(bits);
+    let small_second = second as u8;
+    let is_number = matches!(
+        tile,
+        ground::WATER_STAIRS..=ground::STAIRS_UP
+            | ground::LEDGE_UP..=ground::LEDGE_DOWN_LEFT
+            | ground::WATER_STEPS..=ground::STEPS_UP
+            | ground::CHEST..=ground::LAST_CHEST
+            | ground::GAME_CHEST
+    ) || !indoors
+        && matches!(
+            tile,
+            ground::LEDGE_WATER | ground::CORNER_UP..=ground::LAST_CORNER
+        );
+    if is_number {
+        game.ground_mut().number = u16::from(tile);
+    }
     match tile {
-        0x00
-        | 0x05..=0x07
-        | 0x14..=0x17
-        | 0x21
-        | 0x23..=0x25
-        | 0x38..=0x3c
-        | 0x41
-        | 0x45
-        | 0x47
-        | 0x49
-        | 0x5e..=0x5f
-        | 0x61..=0x62
-        | 0x64..=0x66
-        | 0xa6..=0xa7
-        | 0xbe..=0xbf
-        | 0xd0..=0xef => {
-            if !indoors {
-                game.ground_mut().plain |= bits;
+        ground::WALL..=ground::SIDE | ground::STAIR_LANDING | ground::CLIFF => {
+            game.work_mut().walls |= bits;
+        }
+        ground::CUTTABLE..=ground::LAST_CUTTABLE | ground::BRUSH | ground::LEDGE_WATER
+            if indoors =>
+        {
+            game.work_mut().walls |= bits;
+        }
+        ground::BRUSH => game.ground_mut().grass |= bits,
+        ground::LEDGE_WATER => game.ground_mut().deep_water |= second,
+        ground::DEEP_WATER => game.ground_mut().deep_water |= bits,
+        ground::SHALLOW_WATER => game.ground_mut().shallow_water |= bits,
+        ground::WATER_SIDE => game.ground_mut().plain |= bits,
+        ground::MOVING_FLOOR => game.ground_mut().moving_floor |= bits,
+        ground::SPIKE_FLOOR => {
+            if game.menu().is_blocked == 0 && game.room().progress & TRAPS_STOPPED == 0 {
+                game.ground_mut().spike_floor |= small_second;
             }
         }
-        0x01..=0x03 | 0x26 | 0x43 => game.work_mut().walls |= bits,
-        0x6c..=0x6f => {
-            if indoors {
-                game.work_mut().walls |= bits;
-            } else {
-                game.ground_mut().plain |= bits;
-            }
-        }
-        0x04 => {
-            if indoors {
-                game.work_mut().walls |= bits;
-            } else {
-                game.ground_mut().grass |= bits;
-            }
-        }
-        0x0b => {
-            if indoors {
-                game.work_mut().walls |= bits;
-            } else {
-                game.ground_mut().number = u16::from(tile);
-                game.ground_mut().deep_water |= bits << 4;
-            }
-        }
-        0x08 => game.ground_mut().deep_water |= bits,
-        0x09 => game.ground_mut().shallow_water |= bits,
-        0x0a => game.ground_mut().plain |= bits,
-        0x0c => game.ground_mut().moving_floor |= bits,
-        0x0d => {
-            if game.menu().is_blocked == 0 && game.room().progress & 0x8000 == 0 {
-                game.ground_mut().spike_floor |= (bits << 4) as u8;
-            }
-        }
-        0x0e => game.ground_mut().ice |= bits,
-        0x0f => game.ground_mut().ice |= bits << 4,
-        0x10..=0x13 => {
+        ground::ICE => game.ground_mut().ice |= bits,
+        ground::WET_ICE => game.ground_mut().ice |= second,
+        ground::SLOPES..=ground::LAST_SLOPE => {
             game.work_mut().slopes |= bits;
-            game.ground_mut().diagonal_side = [4, 0, 6, 2][usize::from(tile & 3)];
+            game.ground_mut().diagonal_side = SIDES[usize::from(tile) % SIDES.len()];
         }
-        0x18..=0x1b => {
+        ground::SLANTS..ground::SLOPES_END => {
             game.ground_mut().diagonal |= bits;
             game.work_mut().slopes |= bits;
-            game.ground_mut().diagonal_side = [4, 0, 6, 2][usize::from(tile & 3)];
+            game.ground_mut().diagonal_side = SIDES[usize::from(tile) % SIDES.len()];
         }
-        0x1c => game.ground_mut().water_stairs |= bits,
-        0x1d..=0x1f => {
-            game.ground_mut().number = u16::from(tile);
+        ground::ENTERS_WATER => game.ground_mut().water_stairs |= bits,
+        ground::WATER_STAIRS..=ground::STAIRS_UP => {
             game.ground_mut().inner_stairs |= bits;
-            game.ground_mut().stairs |= bits as u8;
+            game.ground_mut().stairs |= small;
         }
-        0x20 | 0xb0..=0xbd => {
+        ground::PIT | ground::HOLES..=ground::LAST_HOLE => {
             if game.hero().on_platform == 0 {
-                game.ground_mut().pit |= bits as u8;
+                game.ground_mut().pit |= small;
             }
         }
-        0x22 | 0x30..=0x37 => game.ground_mut().stairs |= bits as u8,
-        0x27 => {
+        ground::STEPS | ground::LEADS_UP..ground::STRAIGHT_STAIRS_NORTH => {
+            game.ground_mut().stairs |= small;
+        }
+        ground::FURNITURE | ground::TORCH..=ground::LAST_TORCH => {
             game.work_mut().walls |= bits;
             game.ground_mut().misc |= bits;
         }
-        0x28 => {
-            game.ground_mut().number = u16::from(tile);
-            game.ground_mut().ledge_across |= bits as u8;
+        ground::LEDGE_UP => game.ground_mut().ledge_across |= small,
+        ground::LEDGE_DOWN => game.ground_mut().ledge_across |= small_second,
+        ground::LEDGE_LEFT | ground::LEDGE_RIGHT => game.ground_mut().ledge_up |= small,
+        ground::LEDGE_UP_LEFT | ground::LEDGE_UP_RIGHT => {
+            game.ground_mut().ledge_up |= small_second;
         }
-        0x29 => {
-            game.ground_mut().number = u16::from(tile);
-            game.ground_mut().ledge_across |= (bits << 4) as u8;
+        ground::LEDGE_DOWN_RIGHT | ground::LEDGE_DOWN_LEFT => {
+            game.ground_mut().ledge_down_side |= small;
         }
-        0x2a..=0x2b => {
-            game.ground_mut().number = u16::from(tile);
-            game.ground_mut().ledge_up |= bits as u8;
+        ground::WATER_STEPS..=ground::STEPS_UP => {
+            game.ground_mut().inner_stairs |= second;
+            game.ground_mut().stairs |= small;
         }
-        0x2c | 0x2e => {
-            game.ground_mut().number = u16::from(tile);
-            game.ground_mut().ledge_up |= (bits << 4) as u8;
-        }
-        0x2d | 0x2f => {
-            game.ground_mut().number = u16::from(tile);
-            game.ground_mut().ledge_down_side |= bits as u8;
-        }
-        0x3d..=0x3f => {
-            game.ground_mut().number = u16::from(tile);
-            game.ground_mut().inner_stairs |= bits << 4;
-            game.ground_mut().stairs |= bits as u8;
-        }
-        0x40 => game.ground_mut().grass |= bits,
-        0x44 => {
-            if game.menu().is_blocked == 0 && game.room().progress & 0x8000 == 0 {
-                game.ground_mut().spikes |= bits as u8;
+        ground::GRASS => game.ground_mut().grass |= bits,
+        ground::CACTUS => {
+            if game.menu().is_blocked == 0 && game.room().progress & TRAPS_STOPPED == 0 {
+                game.ground_mut().spikes |= small;
             } else {
                 game.work_mut().walls |= bits;
             }
         }
-        0x46 => {
-            game.ground_mut().spike_floor |= bits as u8;
+        ground::TABLET => {
+            game.ground_mut().spike_floor |= small;
             game.work_mut().walls |= bits;
         }
-        0x48 | 0x4a => {
+        ground::RUBBLE | ground::DUG => {
             game.ground_mut().rubble |= bits;
             game.ground_mut().plain |= bits;
         }
-        0x4b => game.ground_mut().grass |= bits << 4,
-        0x50..=0x56 => {
-            const ORDER: [u8; 7] = [0x54, 0x52, 0x50, 0x51, 0x53, 0x55, 0x56];
-            let i = ORDER
+        ground::WARP => game.ground_mut().grass |= second,
+        ground::BUSH..=ground::LARGE_HEAVY_STONE => {
+            let i = ground::LIFTABLE
                 .iter()
-                .rposition(|&v| v == tile)
+                .filter(|&&kind| kind != u8::MAX)
+                .position(|&kind| kind == tile)
                 .expect("liftable tile");
-            if matches!(tile, 0x50 | 0x51) {
-                game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
+            if matches!(tile, ground::BUSH | ground::DARK_BUSH) {
+                game.ground_mut().breaks_when_run_into |= small_second;
             }
             game.ground_mut().readable |= bits;
             game.hero_mut().found_lift_kind = (i * 2) as u8;
             game.work_mut().walls |= bits;
             game.ground_mut().misc |= bits;
         }
-        0x57 => {
+        ground::ROCK_PILE => {
             game.work_mut().walls |= bits;
-            game.ground_mut().breaks_when_run_into |= (bits << 4) as u8;
+            game.ground_mut().breaks_when_run_into |= small_second;
         }
-        0x58..=0x5d => {
+        ground::CHEST..=ground::LAST_CHEST => {
+            /// From here on it is not a chest but a lock.
+            const LOCKS: u16 = 0x8000;
             game.ground_mut().misc |= bits;
-            game.ground_mut().number = u16::from(tile);
-            let loc = game.room().chest_places[usize::from(tile - 0x58)];
-            if loc >= 0x8000 {
-                game.work_mut().walls |= bits;
-                game.ground_mut().lock_or_grave |= (bits << 4) as u8;
+            game.work_mut().walls |= bits;
+            if game.room().chest_places[usize::from(tile - ground::CHEST)] >= LOCKS {
+                game.ground_mut().lock_or_grave |= small_second;
                 if bits & 2 != 0 {
                     game.ground_mut().kind = u16::from(tile);
                 }
             } else {
                 game.ground_mut().chest |= bits;
-                game.work_mut().walls |= bits;
             }
         }
-        0x60 => {
-            if indoors {
-                game.ground_mut().misc |=
-                    if DungeonAttributes::read(game, TileWordIndex::new(offset + 64)) == 0x60 {
-                        bits << 8
-                    } else {
-                        bits << 12
-                    };
+        ground::RUPEES if indoors => {
+            let below = TileWordIndex::new(offset + usize::from(ROOM_TILES));
+            let third = points::as_second(second);
+            game.ground_mut().misc |= if DungeonAttributes::read(game, below) == ground::RUPEES {
+                third
             } else {
-                game.ground_mut().plain |= bits;
-            }
+                points::as_second(third)
+            };
         }
-        0x63 => {
+        ground::GAME_CHEST => {
             game.ground_mut().misc |= bits;
-            game.ground_mut().number = u16::from(tile);
             game.ground_mut().chest |= bits;
             game.work_mut().walls |= bits;
         }
-        0x67 => {
+        ground::HIGH_PEG => {
             game.work_mut().walls |= bits;
             game.ground_mut().misc |= bits;
-            game.ground_mut().spikes |= (bits << 4) as u8;
+            game.ground_mut().spikes |= small_second;
         }
-        0x68 => game.ground_mut().conveyor |= bits,
-        0x69 => game.ground_mut().conveyor |= bits << 4,
-        0x6a => game.ground_mut().conveyor |= bits << 8,
-        0x6b => game.ground_mut().conveyor |= bits << 12,
-        0x70..=0x7f => {
+        ground::BELTS..=ground::LAST_BELT => {
+            game.ground_mut().conveyor |=
+                (ground::BELTS..tile).fold(bits, |bits, _| points::as_second(bits));
+        }
+        ground::MOVABLE..=ground::LAST_MOVABLE => {
             if bits & 2 != 0 {
-                game.ground_mut().replaceable |= 1 << (tile & 0xf);
+                game.ground_mut().replaceable |= 1 << (tile & ground::WHICH);
             }
             game.work_mut().walls |= bits;
             game.ground_mut().misc |= bits;
         }
-        0x80..=0x81 | 0x84..=0x8d => {
-            game.work_mut().walls |= bits << 4;
-            game.ground_mut().door_side = u16::from(2 * (tile & 1));
+        ground::SHUT_DOORWAYS..=ground::LAST_SHUT_DOORWAY => {
+            game.work_mut().walls |= second | points::as_second(second);
+            game.ground_mut().door_side = door_side(tile);
         }
-        0x82..=0x83 => {
-            game.work_mut().walls |= (bits << 4) | (bits << 8);
-            game.ground_mut().door_side = u16::from(2 * (tile & 1));
-        }
-        0x8e..=0x8f => {
-            game.work_mut().walls |= bits << 4;
-            game.ground_mut().breaks_when_run_into |= bits as u8;
+        ground::LEADS_OUT..=ground::LAST_LEADS_OUT => {
+            game.work_mut().walls |= second;
+            game.ground_mut().breaks_when_run_into |= small;
             game.ground_mut().door_side = 0;
         }
-        0x90..=0x97 => door(game, tile, bits, 1, true),
-        0x98..=0x9f | 0xa8..=0xaf => door(game, tile, bits, 3, true),
-        0xa0..=0xa1 | 0xa4..=0xa5 => door(game, tile, bits, 2, false),
-        0xa2..=0xa3 => door(game, tile, bits, 2, true),
-        0xc0..=0xcf => {
-            game.work_mut().walls |= bits;
-            game.ground_mut().misc |= bits;
+        ground::DOORWAY..ground::LEADS_OUT => {
+            game.work_mut().walls |= second;
+            game.ground_mut().door_side = door_side(tile);
         }
-        0xf0..=0xff => {
-            game.work_mut().walls |= bits;
-            game.ground_mut().misc |= bits << 4;
+        ground::LAYER_DOORWAYS..=ground::LAST_LAYER_DOORWAY => {
+            door(game, tile, bits, ground::to::LAYER, true);
         }
-        0x42 => {
+        ground::FAR_DOORWAYS..=ground::LAST_FAR_DOORWAY
+        | ground::OTHER_FAR_DOORWAYS..=ground::LAST_OTHER_FAR_DOORWAY => {
+            door(
+                game,
+                tile,
+                bits,
+                ground::to::LAYER | ground::to::PALACE,
+                true,
+            );
+        }
+        ground::PALACE_DOORWAYS..=ground::LAST_PALACE_DOORWAY => {
+            let is_shut = ground::SHUT_PALACE_DOORWAYS.contains(&tile);
+            door(game, tile, bits, ground::to::PALACE, is_shut);
+        }
+        ground::DOOR.. => {
+            game.work_mut().walls |= bits;
+            game.ground_mut().misc |= second;
+        }
+        ground::GRAVE => {
             if !indoors {
-                game.ground_mut().lock_or_grave |= bits as u8;
+                game.ground_mut().lock_or_grave |= small;
                 game.work_mut().walls |= bits;
             }
         }
-        0x4c..=0x4d => {
+        ground::CORNER_UP..ground::CORNER_DOWN => {
             if !indoors {
-                game.ground_mut().number = u16::from(tile);
-                game.ground_mut().ledge_corner |= bits as u8;
+                game.ground_mut().ledge_corner |= small;
             }
         }
-        0x4e..=0x4f => {
+        ground::CORNER_DOWN..=ground::LAST_CORNER => {
             if !indoors {
-                game.ground_mut().number = u16::from(tile);
-                game.ground_mut().ledge_corner |= (bits << 4) as u8;
+                game.ground_mut().ledge_corner |= small_second;
+            }
+        }
+        // All others are ground to walk on, which matters only outdoors.
+        _ => {
+            if !indoors {
+                game.ground_mut().plain |= bits;
             }
         }
     }
 }
 
+/// Whether the doorway is at the left or right, as [`Ground::door_side`] has it.
+fn door_side(tile: u8) -> u16 {
+    u16::from(tile % 2 * 2)
+}
+
 fn door(game: &mut Game<'_>, tile: u8, bits: u16, flags: u8, shutter: bool) {
+    let second = points::as_second(bits);
     game.room_mut().turns_around = flags;
-    game.work_mut().walls |= (bits << 4) | if shutter { bits << 8 } else { 0 };
-    game.ground_mut().door_side = u16::from(2 * (tile & 1));
+    game.work_mut().walls |= second
+        | if shutter {
+            points::as_second(second)
+        } else {
+            0
+        };
+    game.ground_mut().door_side = door_side(tile);
 }
 
 #[cfg(test)]

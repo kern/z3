@@ -32,6 +32,117 @@ pub mod scene {
     pub const CHOOSES_START: u8 = 27;
 }
 
+/// What the land is busy with. While it is, nobody there moves.
+pub mod outdoors {
+    pub const CHANGES_WORLDS: u8 = 35;
+    pub const CLIMBS_OUT_OF_WATER: u8 = 42;
+    pub const LEARNS_SPELL: u8 = 43;
+    /// Back from where the hero cannot stand.
+    pub const CHANGES_WORLDS_BACK: u8 = 44;
+    pub const LANDMARK_BURSTS: u8 = 45;
+    pub const IN_WHIRLPOOL: u8 = 46;
+}
+
+/// What is open while nobody moves.
+pub mod opens {
+    pub const TEXT: u8 = 2;
+    pub const HEARTS_FILL: u8 = 4;
+    pub const PRAYS: u8 = 5;
+    pub const MAGIC_FILLS: u8 = 8;
+    pub const BOTH_FILL: u8 = 9;
+}
+
+/// The edges of a room.
+pub mod edge {
+    pub const RIGHT: u8 = 0;
+    pub const LEFT: u8 = 1;
+    pub const DOWN: u8 = 2;
+    pub const UP: u8 = 3;
+}
+
+/// The ruler of a room is gone, as a bit of its progress.
+pub const RULER_GONE: u16 = 0x8000;
+
+/// What a room is busy with. While it is, nobody in it moves.
+pub mod busy {
+    /// The hero goes to another part of the room, or to the next room.
+    pub const CHANGES_PARTS: u8 = 1;
+    pub const CHANGES_ROOMS: u8 = 2;
+    pub const CHANGES_FLOOR: u8 = 3;
+    pub const OPENS_DOOR: u8 = 4;
+    pub const MOVES_SHUTTERS: u8 = 5;
+    pub const TAKES_WIDE_STAIRS: u8 = 6;
+    pub const FALLS_INTO_ROOM: u8 = 7;
+    pub const TAKES_STEPS_NORTH: u8 = 8;
+    pub const BREAKS_WALL: u8 = 9;
+    pub const CHANGES_LIGHT: u8 = 10;
+    pub const DRAINS_POOL: u8 = 11;
+    pub const FLOODS_ROOM: u8 = 12;
+    pub const FLOODS_DAM: u8 = 13;
+    pub const TAKES_SPIRAL_STAIRS: u8 = 14;
+    pub const LIGHTENS: u8 = 15;
+    pub const TAKES_STEPS_SOUTH: u8 = 16;
+    /// The first kind of straight stairs has no use.
+    pub const TAKES_STAIRS: u8 = 17;
+    pub const TAKES_STAIRS_NORTH: u8 = 18;
+    pub const TAKES_STAIRS_SOUTH: u8 = 19;
+    pub const CLIMBS_OUT: u8 = 20;
+    pub const WARPS: u8 = 21;
+    pub const MOVES_PEGS: u8 = 22;
+    pub const SINKS_PLATE: u8 = 23;
+    pub const LEAVES_BY_MIRROR: u8 = 25;
+    pub const BY_THE_QUEST: [u8; 2] = [24, 26];
+}
+
+/// What a room waits for, and what it then does.
+pub mod tag {
+    pub const NOTHING: u8 = 0;
+    /// Shutters open, or a chest appears, once all in a part of the room are gone. Each
+    /// of these groups has one for each part, one for where the hero is, and the last
+    /// one for the whole room.
+    pub const BEATEN_FOR_SHUTTERS: u8 = 1;
+    pub const WHOLE_ROOM_FOR_SHUTTERS: u8 = 10;
+    /// Shutters stay open while a block is where it was pushed to.
+    pub const PUSHED_FOR_SHUTTERS: u8 = 11;
+    pub const SWITCH_OPENS_BLOCKED_SHUTTERS: u8 = 20;
+    pub const PRIZE_OPENS_SHUTTERS: u8 = 21;
+    pub const HELD_PLATE_OPENS_SHUTTERS: u8 = 22;
+    pub const PLATE_TURNS_SHUTTERS: u8 = 23;
+    pub const WATER_OFF: u8 = 24;
+    pub const WATER_ON: u8 = 25;
+    pub const WATER_GATE: u8 = 26;
+    pub const WAS_DRAINED: u8 = 27;
+    pub const WALL_GOES_EAST: u8 = 28;
+    pub const WALL_GOES_WEST: u8 = 29;
+    pub const TORCHES_MOVE_WALL: u8 = 30;
+    pub const TORCHES_MOVE_WALL_TOO: u8 = 31;
+    /// Walls with this number or a higher one have no layer of their own.
+    pub const PLATE_BURSTS_WALL: u8 = 32;
+    pub const STAR_1: u8 = 33;
+    pub const CHEST_FILLS_PITS: u8 = 34;
+    pub const STAR_3: u8 = 35;
+    pub const STAR_ONCE: u8 = 36;
+    pub const RULER_LEAVES_PRIZE: u8 = 37;
+    pub const BEATEN_FREES_BLOCK: u8 = 38;
+    pub const PLATE_FOR_CHEST: u8 = 39;
+    pub const LEVER_BURSTS_WALL: u8 = 40;
+    pub const BEATEN_FOR_CHEST: u8 = 41;
+    pub const WHOLE_ROOM_FOR_CHEST: u8 = 50;
+    pub const TORCHES_OPEN_SHUTTERS: u8 = 51;
+    pub const STAR_6: u8 = 52;
+    pub const STAR_8: u8 = 53;
+    pub const STAR_10: u8 = 54;
+    pub const STAR_12: u8 = 55;
+    pub const BY_THE_QUEST: u8 = 56;
+    pub const STAR_14: u8 = 57;
+    pub const STAR_16: u8 = 58;
+    pub const CHEST_FILLS_OTHER_PITS: u8 = 59;
+    pub const PUSHED_FOR_CHEST: u8 = 60;
+    pub const BY_THE_QUEST_TOO: u8 = 61;
+    pub const TORCHES_FOR_CHEST: u8 = 62;
+    pub const RULER_COMES_BACK: u8 = 63;
+}
+
 /// What the ground is like in one tile.
 pub mod ground {
     pub const FLOOR: u8 = 0;
@@ -111,6 +222,96 @@ pub mod ground {
 
     /// From a pair of tiles to the next of their group.
     pub const NEXT: u16 = both(1);
+
+    /// What can be lifted outdoors, or smashed by running.
+    pub const BUSH: u8 = 0x50;
+    pub const DARK_BUSH: u8 = 0x51;
+    pub const STONE: u8 = 0x52;
+    pub const HEAVY_STONE: u8 = 0x53;
+    pub const SIGN: u8 = 0x54;
+    pub const LARGE_STONE: u8 = 0x55;
+    pub const LARGE_HEAVY_STONE: u8 = 0x56;
+    pub const ROCK_PILE: u8 = 0x57;
+    /// These in the order of what they are once lifted. A pot has no tile of its own.
+    pub const LIFTABLE: [u8; 9] = [
+        SIGN,
+        STONE,
+        BUSH,
+        u8::MAX,
+        DARK_BUSH,
+        HEAVY_STONE,
+        LARGE_STONE,
+        LARGE_HEAVY_STONE,
+        ROCK_PILE,
+    ];
+
+    /// Low bushes outdoors, walls indoors.
+    pub const BRUSH: u8 = 4;
+    /// Water right below a ledge.
+    pub const LEDGE_WATER: u8 = 0x0b;
+    pub const MOVING_FLOOR: u8 = 0x0c;
+    pub const SPIKE_FLOOR: u8 = 0x0d;
+    pub const ICE: u8 = 0x0e;
+    pub const WET_ICE: u8 = 0x0f;
+    pub const LAST_SLOPE: u8 = 0x13;
+    /// Slopes that run on through several tiles.
+    pub const SLANTS: u8 = 0x18;
+    /// Steps that lead down into water.
+    pub const ENTERS_WATER: u8 = 0x1c;
+    /// Stairs outdoors, or that only make one slower.
+    pub const STEPS: u8 = 0x22;
+    /// Ledges, by the way that one hops from them.
+    pub const LEDGE_UP: u8 = 0x28;
+    pub const LEDGE_DOWN: u8 = 0x29;
+    pub const LEDGE_LEFT: u8 = 0x2a;
+    pub const LEDGE_RIGHT: u8 = 0x2b;
+    pub const LEDGE_UP_LEFT: u8 = 0x2c;
+    pub const LEDGE_DOWN_RIGHT: u8 = 0x2d;
+    pub const LEDGE_UP_RIGHT: u8 = 0x2e;
+    pub const LEDGE_DOWN_LEFT: u8 = 0x2f;
+    pub const GRASS: u8 = 0x40;
+    pub const GRAVE: u8 = 0x42;
+    pub const CLIFF: u8 = 0x43;
+    pub const CACTUS: u8 = 0x44;
+    pub const TABLET: u8 = 0x46;
+    /// What is left where something was lifted, or dug.
+    pub const RUBBLE: u8 = 0x48;
+    pub const DUG: u8 = 0x4a;
+    pub const WARP: u8 = 0x4b;
+    /// Corners of ledges: two that lead up, and two that lead down.
+    pub const CORNER_UP: u8 = 0x4c;
+    pub const CORNER_DOWN: u8 = 0x4e;
+    pub const LAST_CORNER: u8 = 0x4f;
+    pub const LAST_CHEST: u8 = 0x5d;
+    pub const RUPEES: u8 = 0x60;
+    /// Belts up, down, left and right.
+    pub const BELTS: u8 = 0x68;
+    pub const LAST_BELT: u8 = 0x6b;
+    pub const LAST_CUTTABLE: u8 = 0x6f;
+    pub const LAST_MOVABLE: u8 = 0x7f;
+    pub const SHUT_DOORWAYS: u8 = 0x82;
+    pub const LAST_SHUT_DOORWAY: u8 = 0x83;
+    pub const LAST_LEADS_OUT: u8 = 0x8f;
+    /// What a doorway changes, as bits.
+    pub mod to {
+        pub const LAYER: u8 = 1;
+        pub const PALACE: u8 = 2;
+    }
+    /// Doorways to the other layer, and those to another palace and its other layer.
+    pub const LAYER_DOORWAYS: u8 = 0x90;
+    pub const LAST_LAYER_DOORWAY: u8 = 0x97;
+    pub const FAR_DOORWAYS: u8 = 0x98;
+    pub const LAST_FAR_DOORWAY: u8 = 0x9f;
+    pub const OTHER_FAR_DOORWAYS: u8 = 0xa8;
+    pub const LAST_OTHER_FAR_DOORWAY: u8 = 0xaf;
+    /// Doorways to another palace.
+    pub const PALACE_DOORWAYS: u8 = 0xa0;
+    pub const SHUT_PALACE_DOORWAYS: [u8; 2] = [0xa2, 0xa3];
+    pub const LAST_PALACE_DOORWAY: u8 = 0xa5;
+    /// Pits that lead somewhere of their own.
+    pub const HOLES: u8 = 0xb0;
+    pub const LAST_HOLE: u8 = 0xbd;
+    pub const LAST_TORCH: u8 = 0xcf;
 }
 
 /// Noises on the second effect port.
@@ -122,6 +323,7 @@ pub mod noise {
     pub const SPARKS_TURN: u8 = 0x2a;
     pub const SHOCK: u8 = 0x2b;
     pub const BREAKS: u8 = 0x32;
+    pub const SHIELD_BACK: u8 = 0x2e;
     pub const CHEST_OPENS: u8 = 0x0e;
     pub const KEY_TURNS: u8 = 0x14;
     pub const DOOR_OPENS: u8 = 0x15;
@@ -137,6 +339,8 @@ pub mod noise {
 
 /// Noises on the first effect port.
 pub mod act {
+    /// The bits that say which noise it is. The others say where it is heard.
+    pub const WHICH: u8 = 0x3f;
     pub const TAPS: u8 = 5;
     pub const TAPS_HOLLOW: u8 = 6;
     pub const EARTH_SHAKES: u8 = 0x0c;
@@ -169,6 +373,7 @@ pub mod act {
     pub const WATER_FALLS: u8 = 0x2e;
     pub const WATER_RISES: u8 = 0x2f;
     pub const MIRROR: u8 = 0x33;
+    pub const IS_CHANGED: u8 = 0x14;
     pub const REFUSED: u8 = 0x3c;
 }
 
@@ -178,6 +383,7 @@ pub mod ambient {
     /// Rain as it is heard indoors.
     pub const RAIN_OUTSIDE: u8 = 3;
     pub const RUMBLES: u8 = 7;
+    pub const PRAYER: u8 = 17;
 }
 
 /// What the picture is made of, one bit each.
@@ -292,6 +498,44 @@ pub mod doing {
     pub const SPINS_FOR_JOY: u8 = 30;
 }
 
+/// The tools, in the order of the menu.
+pub mod tool {
+    pub const BOMBS: u8 = 1;
+    pub const BOOMERANG: u8 = 2;
+    pub const BOW: u8 = 3;
+    pub const HAMMER: u8 = 4;
+    pub const FIRE_ROD: u8 = 5;
+    pub const ICE_ROD: u8 = 6;
+    pub const NET: u8 = 7;
+    pub const FLUTE: u8 = 8;
+    pub const LAMP: u8 = 9;
+    pub const POWDER: u8 = 10;
+    pub const BOTTLE: u8 = 11;
+    pub const BOOK: u8 = 12;
+    pub const SPARK_CANE: u8 = 13;
+    pub const HOOKSHOT: u8 = 14;
+    pub const BOMBOS: u8 = 15;
+    pub const ETHER: u8 = 16;
+    pub const QUAKE: u8 = 17;
+    pub const BLOCK_CANE: u8 = 18;
+    pub const CAPE: u8 = 19;
+    pub const MIRROR: u8 = 20;
+    pub const SHOVEL: u8 = 21;
+}
+
+/// What a bottle holds.
+pub mod bottle {
+    pub const NONE: u8 = 0;
+    pub const MUSHROOM: u8 = 1;
+    pub const EMPTY: u8 = 2;
+    pub const HEARTS: u8 = 3;
+    pub const MAGIC: u8 = 4;
+    pub const BOTH: u8 = 5;
+    pub const FAIRY: u8 = 6;
+    pub const BEE: u8 = 7;
+    pub const GOOD_BEE: u8 = 8;
+}
+
 /// Effects, by kind: shots, sparks, tools in use and what the hero receives.
 pub mod effect {
     pub const FIRE_SHOT: u8 = 2;
@@ -327,10 +571,12 @@ pub mod effect {
     pub const FOLLOWER_CHANGES: u8 = 0x40;
     /// How many there can be of those that the hero makes.
     pub const COUNT: usize = 5;
+    /// As the last slot that one may use, when it may use any.
+    pub const ANY: u8 = COUNT as u8 - 1;
 }
 
 /// Areas of the other world have this bit.
-pub const OTHER_WORLD: u8 = 0x40;
+pub const OTHER_WORLD: u16 = 0x40;
 
 /// The height of one who stands.
 pub const ON_GROUND: u8 = 0xff;
@@ -349,6 +595,47 @@ pub mod way {
     pub const ALL: u8 = 0x0f;
     pub const DOWN_OR_UP: u8 = DOWN | UP;
     pub const ACROSS: u8 = LEFT | RIGHT;
+
+    /// The way of one who has this speed down, or none.
+    #[must_use]
+    pub const fn by_speed_down(speed: i8) -> u8 {
+        match speed {
+            0 => 0,
+            1.. => DOWN,
+            _ => UP,
+        }
+    }
+
+    #[must_use]
+    pub const fn by_speed_across(speed: i8) -> u8 {
+        match speed {
+            0 => 0,
+            1.. => RIGHT,
+            _ => LEFT,
+        }
+    }
+}
+
+/// The same ways, counted.
+pub mod towards {
+    use super::way;
+    pub const UP: u8 = 0;
+    pub const DOWN: u8 = 1;
+    pub const LEFT: u8 = 2;
+    pub const RIGHT: u8 = 3;
+    pub const COUNT: usize = 4;
+    /// The bit of each.
+    pub const WAYS: [u8; COUNT] = [way::UP, way::DOWN, way::LEFT, way::RIGHT];
+
+    #[must_use]
+    pub const fn by_speed_down(speed: i8) -> u8 {
+        if speed < 0 { UP } else { DOWN }
+    }
+
+    #[must_use]
+    pub const fn by_speed_across(speed: i8) -> u8 {
+        if speed < 0 { LEFT } else { RIGHT }
+    }
 }
 
 /// The ways that someone looks.
@@ -366,6 +653,41 @@ pub mod song {
     pub const FADES: u8 = 0xf1;
     pub const HALF_LOUD: u8 = 0xf2;
     pub const LOUD: u8 = 0xf3;
+}
+
+/// How a tile is shown, as the bits beside the number of its picture.
+pub mod shown {
+    pub const PICTURE: u16 = 0x1ff;
+    pub const COLORS: u16 = 0x0e00;
+    /// In front of what else.
+    pub const LAYER: u16 = 0x3000;
+    pub const MIRRORED: u16 = 0x4000;
+    pub const UPSIDE_DOWN: u16 = 0x8000;
+    pub const TURNS: u16 = MIRRORED | UPSIDE_DOWN;
+
+    /// The bits for a set of colours.
+    #[must_use]
+    pub const fn colors(set: u16) -> u16 {
+        set << COLORS.trailing_zeros()
+    }
+
+    /// The bits for a layer.
+    #[must_use]
+    pub const fn layer(layer: u16) -> u16 {
+        layer << LAYER.trailing_zeros()
+    }
+
+    /// A tile in other colours.
+    #[must_use]
+    pub const fn in_colors(tile: u16, colors: u16) -> u16 {
+        tile & !COLORS | colors
+    }
+
+    /// A tile on another layer.
+    #[must_use]
+    pub const fn on_layer(tile: u16, layer: u16) -> u16 {
+        tile & !LAYER | layer
+    }
 }
 
 /// Dots along a side of a tile.

@@ -4,7 +4,9 @@ use super::*;
 
 impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_perform_grab(&mut self) {
-        if self.game.hero().tool_buttons & 0x80 != 0 && self.game.hero().sword_step >= 9 {
+        if self.game.hero().tool_buttons & button::SWORD != 0
+            && self.game.hero().sword_step >= HELD_OUT
+        {
             return;
         }
         self.game.hero_mut().grabs_wall = 1;
@@ -18,7 +20,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_a_press_pull_object(&mut self) {
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let index = usize::from(self.game.hero().facing >> 1);
         if self.game.buttons().held & GRAB_WALL_DIRS[index] == 0 {
             self.game.hero_mut().item_step = 0;
@@ -28,11 +30,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().tool_timer = timer;
             if (timer as i8) < 0 {
                 let next = self.game.hero().item_step.wrapping_add(1);
-                self.game.hero_mut().item_step = if next == 7 { 1 } else { next };
+                self.game.hero_mut().item_step = if next == PULL_STEPS { 1 } else { next };
                 self.set_grab_animation()
             }
         }
-        if self.game.buttons().held_more & 0x80 == 0 {
+        if self.game.buttons().held_more & button::ACT == 0 {
             self.game.hero_mut().item_step = 0;
             self.game.hero_mut().tool_step = 0;
             self.game.hero_mut().grabs_wall = 0;
@@ -57,7 +59,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_a_press_statue_drag(&mut self) {
-        self.game.hero_mut().gait = 20;
+        self.game.hero_mut().gait = gait::DRAGS;
         let index = usize::from(self.game.hero().facing >> 1);
         let direction = self.game.buttons().held & GRAB_WALL_DIRS[index];
         let mut set_animation = true;
@@ -75,13 +77,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 set_animation = false
             } else {
                 let next = self.game.hero().item_step.wrapping_add(1);
-                self.game.hero_mut().item_step = if next == 7 { 1 } else { next }
+                self.game.hero_mut().item_step = if next == PULL_STEPS { 1 } else { next }
             }
         }
         if set_animation {
             self.set_grab_animation()
         }
-        if self.game.buttons().held_more & 0x80 == 0 {
+        if self.game.buttons().held_more & button::ACT == 0 {
             let hero = self.game.hero_mut();
             hero.gait = 0;
             hero.item_step = 0;
@@ -108,7 +110,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().tool_step = 0;
         self.game.hero_mut().tool_timer = GRAB_WALL_ANIM_TIMER[0];
         self.game.hero_mut().item_step = 0;
-        self.game.hero_mut().action = PlayerState::PullForRupees as u8;
+        self.game.hero_mut().action = doing::PULLS;
         self.game.hero_mut().speed_y = 0;
         self.game.hero_mut().speed_x = 0;
         self.game.hero_mut().tool_buttons = 0
@@ -130,6 +132,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_handle_liftables(&mut self) -> u8 {
+        /// Where the middle of the hero stands.
+        const DOWN: u16 = 20;
+        const ACROSS: u16 = TILE;
         const REQUIRED_GLOVES: [u8; 7] = [0, 1, 0, 0, 2, 1, 2];
         const TILE_KIND: [u8; 7] = [2, 3, 1, 4, 0, 5, 6];
         self.game.set_u16(at::TILEDETECT_PIT_TILE, 0);
@@ -138,44 +143,44 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let (x_offset, y_offset) = self.runtime.liftable_probe_offset(direction);
         let mask = self.game.room().tile_mask;
         let y0 = add_i8(self.game.hero().y, y_offset) & mask;
-        let y1 = self.game.hero().y.wrapping_add(20) & mask;
-        let x0 = (add_i8(self.game.hero().x, x_offset) & mask) >> 3;
-        let x1 = (self.game.hero().x.wrapping_add(8) & mask) >> 3;
+        let y1 = self.game.hero().y.wrapping_add(DOWN) & mask;
+        let x0 = (add_i8(self.game.hero().x, x_offset) & mask) / TILE;
+        let x1 = (self.game.hero().x.wrapping_add(ACROSS) & mask) / TILE;
         self.runtime.tile_detection_execute(self.game, x0, y0, 1);
         self.runtime.tile_detection_execute(self.game, x1, y1, 2);
         let mut action =
             if (self.game.work().walls | u16::from(self.game.ground().ledge_across)) & 1 != 0 {
-                3
+                acts::GRABS
             } else {
-                2
+                acts::RUNS
             };
         if self.game.scene().indoors != 0 {
             let tile = self.runtime.dungeon_check_for_liftable_tile(self.game);
-            if tile != 0xff {
-                self.game.hero_mut().lift_kind = TILE_KIND[usize::from(tile & 0xf)];
+            if tile != NONE {
+                self.game.hero_mut().lift_kind = TILE_KIND[usize::from(tile & ground::WHICH)];
             } else {
                 if self.game.ground().readable & 1 != 0
                     && self.game.hero().facing == 0
                     && self.game.hero().found_lift_kind == 0
                 {
-                    action = 4;
+                    action = acts::READS;
                 }
                 if self.game.ground().chest & 1 != 0 {
-                    action = 5;
+                    action = acts::OPENS;
                 }
                 return action;
             }
         } else {
             if self.game.ground().readable & 1 == 0 {
                 if self.game.ground().chest & 1 != 0 {
-                    action = 5;
+                    action = acts::OPENS;
                 }
                 return action;
             }
             if self.game.hero().facing == 0 && self.game.hero().found_lift_kind == 0 {
-                action = 4;
+                action = acts::READS;
                 if self.game.ground().chest & 1 != 0 {
-                    action = 5;
+                    action = acts::OPENS;
                 }
                 return action;
             }
@@ -183,15 +188,17 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         let kind = usize::from(self.game.hero().lift_kind);
         if REQUIRED_GLOVES[kind] <= self.game.pack().gloves {
-            action = 1;
+            action = acts::LIFTS;
         }
         if self.game.ground().chest & 1 != 0 {
-            action = 5;
+            action = acts::OPENS;
         }
         action
     }
 
     pub fn link_perform_open_chest(&mut self) {
+        /// What a chest gives instead to one who has the first thing already.
+        const INSTEAD: [(u8, u8); 3] = [(12, 68), (18, 53), (42, 70)];
         if self.game.hero().facing != 0
             || self.game.hero().receipt_method != 0
             || self.game.hero().recoil != 0
@@ -204,70 +211,74 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().receipt_method = 0;
             return;
         };
-        self.game.hero_mut().receipt_method = 1;
-        let alternate = match item {
-            12 => 68,
-            18 => 53,
-            42 => 70,
-            _ => 0xff,
-        };
-        if alternate != 0xff && self.runtime.receipt_item_present(self.game, item) {
-            item = alternate;
+        self.game.hero_mut().receipt_method = receipt::FROM_CHEST;
+        if let Some(&(_, instead)) = INSTEAD.iter().find(|&&(first, _)| first == item)
+            && self.runtime.receipt_item_present(self.game, item)
+        {
+            item = instead;
         }
         self.link_receive_item(item, chest_position)
     }
 
     pub fn link_perform_throw(&mut self) {
-        const LIFT_TILES: [u8; 9] = [0x54, 0x52, 0x50, 0xff, 0x51, 0x53, 0x55, 0x56, 0x57];
+        /// Turns of the first picture.
+        const BENDS: u8 = 6;
         if self.game.hero().near_character | self.game.hero().near_effect == 0 {
             self.link_reset_sword_and_item_usage();
             self.game.hero_mut().act_buttons = 0;
             if !(0..16).rev().any(|i| self.game.sprite(i).state() == 0) {
                 return;
             }
-            if matches!(self.game.hero().lift_kind, 5 | 6) {
+            if LARGE_STONES.contains(&self.game.hero().lift_kind) {
                 self.game.hero_mut().action_step = 1
             } else {
                 let indoors = self.game.scene().indoors != 0;
                 let (attribute, x, y) = self.runtime.lift_and_replace_tile(self.game, indoors);
-                let Some(kind) = LIFT_TILES.iter().rposition(|&v| v == attribute) else {
+                let Some(kind) = ground::LIFTABLE.iter().rposition(|&v| v == attribute) else {
                     return;
                 };
                 self.game.hero_mut().near_character = 1;
                 self.runtime
                     .sprite_spawn_throwable_terrain(self.game, kind, x, y);
-                self.game.buttons_mut().pressed_more &= !0x80;
+                self.game.buttons_mut().pressed_more &= !button::ACT;
                 self.game.hero_mut().action_step = 0
             }
         } else {
             self.game.hero_mut().action_step = 0
         }
         self.game.hero_mut().tool_buttons = 0;
-        self.game.hero_mut().tool_timer = 6;
+        self.game.hero_mut().tool_timer = BENDS;
         self.game.hero_mut().lift_state = 1;
-        self.game.hero_mut().carries = 0x80;
+        self.game.hero_mut().carries = OVERHEAD;
         self.game.hero_mut().tool_step = 0;
-        self.game.hero_mut().gait = 12;
+        self.game.hero_mut().gait = gait::SLOWED;
         self.game.hero_mut().pose_step = 0;
-        self.game.hero_mut().direction &= 0xf0;
+        self.game.hero_mut().direction &= !way::ALL;
         self.game.hero_mut().keeps_facing = self.game.hero().keeps_facing | 1
     }
 
     pub fn link_a_press_perform_basic(&mut self, action_x2: u8) {
-        match action_x2 >> 1 {
-            0 => self.link_perform_prayer(),
-            1 => self.link_perform_throw(),
-            2 => self.link_perform_dash(),
-            3 => self.link_perform_grab(),
-            4 => self.link_perform_read(),
-            5 => self.link_perform_open_chest(),
-            6 => self.link_perform_statue_drag(),
-            7 => self.link_perform_rupee_pull(),
+        match action_x2 / 2 {
+            acts::PRAYS => self.link_perform_prayer(),
+            acts::LIFTS => self.link_perform_throw(),
+            acts::RUNS => self.link_perform_dash(),
+            acts::GRABS => self.link_perform_grab(),
+            acts::READS => self.link_perform_read(),
+            acts::OPENS => self.link_perform_open_chest(),
+            acts::DRAGS => self.link_perform_statue_drag(),
+            acts::PULLS => self.link_perform_rupee_pull(),
             _ => panic!("invalid A-button action"),
         }
     }
 
     pub fn link_a_press_lift_carry_throw(&mut self) {
+        /// Turns of the last picture of a throw.
+        const THROWN: u8 = 5;
+        /// The stone is up, and all is done.
+        const STONE_UP: u8 = 6;
+        const STONE_DONE: u8 = 9;
+        /// Steps until a smaller thing is up.
+        const UP: u8 = 3;
         const TIMER: [u8; 10] = [8, 24, 8, 24, 8, 32, 6, 8, 13, 13];
         const POSE: [u8; 10] = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3];
         const CARRY_TIMER: [u8; 29] = [
@@ -277,8 +288,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().carries == 0 {
             return;
         }
-        if self.game.hero().lift_state & 2 != 0 && self.game.hero().tool_timer >= 5 {
-            self.game.hero_mut().tool_timer = 5;
+        if self.game.hero().lift_state & 2 != 0 && self.game.hero().tool_timer >= THROWN {
+            self.game.hero_mut().tool_timer = THROWN;
         }
         if self.game.hero().lift_state != 0 {
             self.halt_link_when_using_items();
@@ -286,7 +297,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().lift_state & 1 != 0 {
             self.game.hero_mut().pose_step = 0;
             self.game.hero_mut().pose_delay = 0;
-            self.game.hero_mut().direction &= !0xf;
+            self.game.hero_mut().direction &= !way::ALL;
         }
         let timer = self.game.hero().tool_timer.wrapping_sub(1);
         self.game.hero_mut().tool_timer = timer;
@@ -297,29 +308,29 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().carries = 0;
             self.game.hero_mut().pushes = 0;
             self.game.hero_mut().gait = 0;
-            if self.game.hero().action == 24 {
-                self.game.hero_mut().action = 0;
+            if self.game.hero().action == doing::LIFTS_ROCK {
+                self.game.hero_mut().action = doing::STANDS;
             }
         } else if self.game.hero().action_step != 0 {
             let phase = self.game.hero().action_step;
-            if phase.wrapping_add(1) != 9 {
+            if phase.wrapping_add(1) != STONE_DONE {
                 let phase = phase.wrapping_add(1);
                 self.game.hero_mut().action_step = phase;
                 self.game.hero_mut().tool_timer = TIMER[usize::from(phase)];
                 self.game.hero_mut().tool_step = POSE[usize::from(phase)];
-                if phase == 6 {
+                if phase == STONE_UP {
                     at::put_low(0, &mut self.game.ground_mut().secret);
                     let indoors = self.game.scene().indoors != 0;
                     let (kind, x, y) = self.runtime.lift_and_replace_tile(self.game, indoors);
-                    self.game.hero_mut().action = 24;
+                    self.game.hero_mut().action = doing::LIFTS_ROCK;
                     self.game.hero_mut().near_character = 1;
                     self.runtime.sprite_spawn_throwable_terrain(
                         self.game,
-                        usize::from((kind & 0xf) + 1),
+                        usize::from((kind & ground::WHICH) + 1),
                         x,
                         y,
                     );
-                    self.game.buttons_mut().pressed_more &= !0x80;
+                    self.game.buttons_mut().pressed_more &= !button::ACT;
                 }
                 return;
             }
@@ -331,7 +342,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             let next = step.wrapping_add(1);
             self.game.hero_mut().tool_step = next;
             self.game.hero_mut().tool_timer = CARRY_TIMER[usize::from(next)];
-            if next != 3 {
+            if next != UP {
                 return;
             }
         }
@@ -340,15 +351,18 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_handle_a_press(&mut self) {
+        /// The bits that the hero must have for each of `acts`.
         const ABILITY: [u8; 8] = [0xe0, 0x40, 4, 0xe0, 0xe0, 0xe0, 0xe0, 0xe0];
         self.game.hero_mut().lifted_character = 0;
         if self.game.hero().item_in_hand != 0
-            || self.game.hero().item_pose & 0x1f != 0
+            || self.game.hero().item_pose & stance::ANY != 0
             || self.game.hero().cannot_lift != 0
         {
             return;
         }
-        if self.game.hero().sword_step < 9 && self.game.hero().tool_buttons & 0x80 != 0 {
+        if self.game.hero().sword_step < HELD_OUT
+            && self.game.hero().tool_buttons & button::SWORD != 0
+        {
             return;
         }
         if self.game.hero().carries | self.game.hero().grabs_wall == 0 {
@@ -358,21 +372,21 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
             if self.game.hero().pulls_character != 0 && self.game.hero().facing == 0 {
-                action = 7;
+                action = acts::PULLS;
             } else if self.game.hero().near_statue != 0 {
-                action = 6;
+                action = acts::DRAGS;
             } else {
                 if self.game.hero().near_effect == 0 {
                     if self.game.hero().near_character == 0 {
                         action = self.link_handle_liftables();
                     } else {
                         self.game.hero_mut().lifted_character = self.game.hero().near_character;
-                        action = 1;
+                        action = acts::LIFTS;
                     }
                 } else {
-                    action = 1;
+                    action = acts::LIFTS;
                 }
-                if action == 1 {
+                if action == acts::LIFTS {
                     if self.game.hero().sword_step != 0 {
                         self.link_reset_sword_and_item_usage();
                     }
@@ -381,7 +395,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                         self.game.hero_mut().item_pose = 0;
                         self.link_reset_boomerang_y_stuff();
                         self.game.hero_mut().boomerang_is_out = 0;
-                        if self.game.ancilla(0).kind() == 5 {
+                        if self.game.ancilla(0).kind() == effect::BOOMERANG {
                             self.game.set_ancilla_kind(0, 0);
                         }
                     }
@@ -396,9 +410,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         self.game.hero_mut().last_tile_action = self.game.hero().tile_action;
         match self.game.hero().tile_action {
-            1 => self.link_a_press_lift_carry_throw(),
-            3 => self.link_a_press_pull_object(),
-            6 => self.link_a_press_statue_drag(),
+            acts::LIFTS => self.link_a_press_lift_carry_throw(),
+            acts::GRABS => self.link_a_press_pull_object(),
+            acts::DRAGS => self.link_a_press_statue_drag(),
             _ => {}
         }
     }
@@ -420,24 +434,24 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hero.rod_is_out = 0;
             self.game.set_u8(at::SOME_ANIMATION_TIMER_STEPS, 0);
             self.game.hero_mut().keeps_facing &= !1;
-            self.game.hero_mut().z &= 0xff00;
+            self.game.hero_mut().set_z_low(0);
             if self.game.hero().electrocuted != 0 {
                 self.link_reset_sword_and_item_usage();
                 self.game.hero_mut().untouchable = 1;
                 self.game.hero_mut().action_step = 0;
                 self.game.hero_mut().swing_delay = 2;
                 self.game.hero_mut().pose_step = 0;
-                self.game.hero_mut().direction &= !0xf;
-                self.runtime.ancilla_sfx3_near(self.game, 43);
-                self.game.hero_mut().action = PlayerState::Electrocution as u8;
+                self.game.hero_mut().direction &= !way::ALL;
+                self.runtime.ancilla_sfx3_near(self.game, noise::SHOCK);
+                self.game.hero_mut().action = doing::SHOCKED;
                 self.link_state_zapped();
             } else {
-                self.game.hero_mut().action = PlayerState::RecoilWall as u8;
+                self.game.hero_mut().action = doing::RECOILS;
                 self.link_state_recoil();
             }
             return;
         }
-        self.game.hero_mut().z = 0xffff;
+        self.game.hero_mut().z = Hero::ON_GROUND;
         self.game.hero_mut().speed_z = -1;
         self.game.hero_mut().recoil_bounces = 0;
         if self.game.hero().knocked_back_for != 0 {
@@ -449,14 +463,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hero.lift_state = 0;
             hero.grabs_wall = 0;
             self.game.hero_mut().tool_step = 0;
-            if self.game.hero().tool_buttons & 0x80 == 0 {
+            if self.game.hero().tool_buttons & button::SWORD == 0 {
                 self.game.hero_mut().keeps_facing &= !1;
             }
             self.link_handle_recoil_and_timer(false);
             return;
         }
         self.link_handle_a_press();
-        let direction = self.game.buttons().held & 0xf;
+        let direction = self.game.buttons().held & way::ALL;
         if direction == 0 {
             let hero = self.game.hero_mut();
             hero.step_y = 0;
@@ -465,9 +479,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             hero.direction = 0;
             hero.last_direction = 0;
             hero.pose_step = 0;
-            self.game.hero_mut().pushes &= !9;
-            self.game.hero_mut().push_delay = 32;
-            self.game.hero_mut().ledge_delay = 19;
+            self.game.hero_mut().pushes &= !push::WALLS;
+            self.game.hero_mut().push_delay = PUSHES_FOR;
+            self.game.hero_mut().ledge_delay = LEDGE_FOR;
         } else {
             self.game.hero_mut().direction = direction;
             if direction != self.game.hero().last_direction {
@@ -478,8 +492,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 let hero = self.game.hero_mut();
                 hero.slides_along = 0;
                 hero.pushes = 0;
-                self.game.hero_mut().push_delay = 32;
-                self.game.hero_mut().ledge_delay = 19;
+                self.game.hero_mut().push_delay = PUSHES_FOR;
+                self.game.hero_mut().ledge_delay = LEDGE_FOR;
             }
         }
         self.link_handle_moving_animation_full_long_entry();
@@ -488,6 +502,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_state_tree_pull(&mut self) {
+        /// The speed of one who falls on their back, and the steps of it.
+        const SLIDES: i8 = 48;
+        const SLIDE_STEPS: u8 = 9;
         const STEPS2: [u8; 10] = [0, 1, 2, 3, 4, 0, 1, 2, 3, 0x20];
         self.cache_camera_properties_if_outdoors();
         if self.game.hero().recoil != 0 {
@@ -496,19 +513,19 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.hero().grabs_wall != 0 {
             if self.game.hero().tool_buttons == 0 {
-                if self.game.buttons().held_more & 0x80 == 0 {
+                if self.game.buttons().held_more & button::ACT == 0 {
                     self.game.hero_mut().grabs_wall = 0;
                     self.game.hero_mut().item_step = 0;
                     self.game.hero_mut().tool_timer = 2;
                     self.game.hero_mut().tool_step = 0;
                     self.game.hero_mut().keeps_facing = 0;
-                    self.game.hero_mut().action = PlayerState::Ground as u8;
+                    self.game.hero_mut().action = doing::STANDS;
                     self.link_state_default();
                     return;
                 }
-                if self.game.buttons().held & 4 != 0 {
-                    self.game.hero_mut().tool_buttons = 4;
-                    self.runtime.ancilla_sfx2_near(self.game, 0x22);
+                if self.game.buttons().held & way::DOWN != 0 {
+                    self.game.hero_mut().tool_buttons = way::DOWN;
+                    self.runtime.ancilla_sfx2_near(self.game, act::PUSHES);
                 } else {
                     self.link_move_position();
                     self.link_handle_cardinal_collision();
@@ -521,17 +538,17 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.hero_mut().tool_timer = timer;
                 if (timer as i8) < 0 {
                     let step = at::count(&mut self.game.hero_mut().item_step);
-                    self.game.hero_mut().tool_step = if step == 7 {
+                    self.game.hero_mut().tool_step = if step == PULL_STEPS {
                         GRAB_WALL_ANIM_TIMER[0]
                     } else {
                         GRAB_WALL_ANIM_STEPS[usize::from(step)]
                     };
-                    self.game.hero_mut().tool_timer = if step == 7 {
+                    self.game.hero_mut().tool_timer = if step == PULL_STEPS {
                         CAPE_DEPLETION_TIMERS[0]
                     } else {
                         GRAB_WALL_ANIM_TIMER[usize::from(step)]
                     };
-                    if step == 7 {
+                    if step == PULL_STEPS {
                         self.game.hero_mut().grabs_wall = 0;
                         self.game.hero_mut().item_step = 0;
                         self.game.hero_mut().tool_timer = 2;
@@ -552,41 +569,42 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 }
             }
         }
-        if self.game.hero().pushes & 9 != 0 {
+        if self.game.hero().pushes & push::WALLS != 0 {
             self.game.hero_mut().facing = 0;
             self.game.hero_mut().carries = 0;
             self.game.hero_mut().keeps_facing = 0;
-            self.game.hero_mut().action = PlayerState::Ground as u8;
+            self.game.hero_mut().action = doing::STANDS;
             return;
         }
-        if self.game.hero().item_step == 9 {
-            if self.game.buttons().pressed & 0xf != 0 {
-                self.game.hero_mut().action = PlayerState::Ground as u8;
+        if self.game.hero().item_step == SLIDE_STEPS {
+            if self.game.buttons().pressed & way::ALL != 0 {
+                self.game.hero_mut().action = doing::STANDS;
                 self.link_state_default();
                 return;
             }
         } else {
-            self.runtime.ancilla_add_dash_dust(self.game, true, 0x1e, 0);
+            self.runtime
+                .ancilla_add_dash_dust(self.game, true, effect::DUST, 0);
             let timer = self.game.hero().tool_timer.wrapping_sub(1);
             self.game.hero_mut().tool_timer = timer;
             if (timer as i8) < 0 {
                 let step = at::count(&mut self.game.hero_mut().item_step);
                 self.game.hero_mut().tool_step = STEPS2[usize::from(step)];
                 self.game.hero_mut().tool_timer = 2;
-                self.game.hero_mut().speed_y = 48;
-                if step == 9 {
+                self.game.hero_mut().speed_y = SLIDES;
+                if step == SLIDE_STEPS {
                     self.game.hero_mut().facing = 0;
                     self.game.hero_mut().carries = 0;
                     self.game.hero_mut().keeps_facing = 0;
-                    self.game.hero_mut().action = PlayerState::Ground as u8;
+                    self.game.hero_mut().action = doing::STANDS;
                     return;
                 }
             }
             self.flag67_with_directions();
-            if self.game.hero().direction & 3 == 0 {
+            if self.game.hero().direction & way::ACROSS == 0 {
                 self.game.hero_mut().speed_x = 0;
             }
-            if self.game.hero().direction & 0xc == 0 {
+            if self.game.hero().direction & way::DOWN_OR_UP == 0 {
                 self.game.hero_mut().speed_y = 0;
             }
             self.link_move_position();
@@ -596,20 +614,20 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_check_new_a_press(&mut self) -> bool {
-        if self.game.hero().act_buttons & 0x80 != 0
+        if self.game.hero().act_buttons & button::ACT != 0
             || self.game.hero().knocked_back_for != 0
-            || self.game.buttons().pressed_more & 0x80 == 0
+            || self.game.buttons().pressed_more & button::ACT == 0
         {
             false
         } else {
-            self.game.hero_mut().act_buttons = self.game.hero().act_buttons | 0x80;
+            self.game.hero_mut().act_buttons = self.game.hero().act_buttons | button::ACT;
             true
         }
     }
 
     pub fn link_handle_toss(&mut self) -> bool {
-        if self.game.hero().act_buttons & 0x80 == 0
-            || self.game.buttons().pressed_more & 0x80 == 0
+        if self.game.hero().act_buttons & button::ACT == 0
+            || self.game.buttons().pressed_more & button::ACT == 0
             || self.game.hero().lift_state & 1 != 0
         {
             return false;

@@ -2,17 +2,20 @@
 
 use super::*;
 
+/// Most tools are used in three steps.
+const STEPS: u8 = 3;
+
 impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn handle_somaria_and_graves(&mut self) {
         if self.game.scene().indoors == 0 && self.game.hero().moves_grave != 0 {
-            for k in (0..5).rev() {
-                if self.game.ancilla(k).kind() == 0x24 {
+            for k in (0..effect::COUNT).rev() {
+                if self.game.ancilla(k).kind() == effect::GRAVE {
                     self.gravestone_move(k)
                 }
             }
         }
-        for k in (0..5).rev() {
-            if self.game.ancilla(k).kind() == 0x2c {
+        for k in (0..effect::COUNT).rev() {
+            if self.game.ancilla(k).kind() == effect::BLOCK {
                 self.somaria_block_handle_player_interaction(k);
                 return;
             }
@@ -20,8 +23,17 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn somaria_block_handle_player_interaction(&mut self, k: usize) {
-        const YV: [i8; 4] = [-40, 40, 0, 0];
-        const XV: [i8; 4] = [0, 0, -40, 40];
+        /// How near the hero must be to push it.
+        const TOUCHES: u8 = 4;
+        const PUSHED: i8 = 16;
+        const RUBS_EVERY: u8 = 8;
+        /// The speed up of the first bounce, and the bounces.
+        const UP: u8 = 48;
+        const BOUNCES: u8 = 3;
+        /// A bit below the ground is on it.
+        const NEAR: u8 = 252;
+        const YV: [i8; towards::COUNT] = [-40, 40, 0, 0];
+        const XV: [i8; towards::COUNT] = [0, 0, -40, 40];
         const ZV: [u8; 4] = [48, 24, 16, 8];
         self.game.cast_mut().slot = k as u8;
         if self.game.ancilla(k).state_g() != 0 {
@@ -31,48 +43,74 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             let z = self.game.ancilla(k).height();
             if self.game.hero().recoil != 0
                 || self.game.hero().carries & 1 != 0
-                || !matches!(z, 0 | 0xff)
+                || !matches!(z, 0 | ON_GROUND)
                 || self.game.ancilla(k).state_k() != 0
                 || self.game.ancilla(k).state_l() != 0
             {
                 return;
             }
-            let input = self.game.buttons().held & 0xf;
+            let input = self.game.buttons().held & way::ALL;
             if input == 0 {
                 self.game.set_ancilla_arr3(k, 0);
                 self.game.hero_mut().pushes = 0;
-                self.game.set_ancilla_state_a(k, 0xff);
+                self.game.set_ancilla_state_a(k, u8::MAX);
                 if self.game.hero().is_running == 0 {
                     self.game.hero_mut().gait = 0;
                     return;
                 }
             } else if input == self.game.ancilla(k).arr3() {
-                if self.game.hero().gait == 18 {
-                    self.game.hero_mut().pushes |= 0x81;
+                if self.game.hero().gait == gait::PUSHES {
+                    self.game.hero_mut().pushes |= push::BLOCK | push::WALL;
                 }
             } else {
                 self.game.set_ancilla_arr3(k, input);
                 self.game.hero_mut().gait = 0;
             }
-            if !self.runtime.ancilla_check_link_collision(self.game, k, 4)
+            if !self
+                .runtime
+                .ancilla_check_link_collision(self.game, k, TOUCHES)
                 || self.game.ancilla(k).floor() != self.game.hero().layer
             {
                 return;
             }
-            if self.game.hero().is_running == 0 || self.game.hero().dash_count == 64 {
+            if self.game.hero().is_running == 0 || self.game.hero().dash_count == RUN_BEGINS {
                 self.game.set_ancilla_x_velocity(k, 0);
                 self.game.set_ancilla_y_velocity(k, 0);
                 self.game.set_ancilla_arr3(k, input);
-                if input & 3 != 0 {
-                    self.game
-                        .set_ancilla_x_velocity(k, if input & 1 != 0 { 16 } else { 0xf0 });
-                    self.game
-                        .set_ancilla_direction(k, if input & 1 != 0 { 3 } else { 2 });
+                if input & way::ACROSS != 0 {
+                    self.game.set_ancilla_x_velocity(
+                        k,
+                        if input & way::RIGHT != 0 {
+                            PUSHED
+                        } else {
+                            -PUSHED
+                        } as u8,
+                    );
+                    self.game.set_ancilla_direction(
+                        k,
+                        if input & way::RIGHT != 0 {
+                            towards::RIGHT
+                        } else {
+                            towards::LEFT
+                        },
+                    );
                 } else {
-                    self.game
-                        .set_ancilla_y_velocity(k, if input & 8 != 0 { 0xf0 } else { 16 });
-                    self.game
-                        .set_ancilla_direction(k, if input & 8 != 0 { 0 } else { 1 });
+                    self.game.set_ancilla_y_velocity(
+                        k,
+                        if input & way::UP != 0 {
+                            -PUSHED
+                        } else {
+                            PUSHED
+                        } as u8,
+                    );
+                    self.game.set_ancilla_direction(
+                        k,
+                        if input & way::UP != 0 {
+                            towards::UP
+                        } else {
+                            towards::DOWN
+                        },
+                    );
                 }
                 if self.game.hero().speed_y == 0 || self.game.hero().speed_x == 0 {
                     if !self
@@ -83,12 +121,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                         self.runtime.ancilla_move_x(self.game, k);
                         let a = self.game.ancilla(k).state_a().wrapping_add(1);
                         self.game.set_ancilla_state_a(k, a);
-                        if self.game.hero().carries & 0x80 == 0 && a & 7 == 0 {
-                            self.runtime.ancilla_sfx2_pan(self.game, k, 0x22);
+                        if self.game.hero().carries & OVERHEAD == 0 && a.is_multiple_of(RUBS_EVERY)
+                        {
+                            self.runtime.ancilla_sfx2_pan(self.game, k, act::PUSHES);
                         }
                     }
-                    self.game.hero_mut().pushes = 0x81;
-                    self.game.hero_mut().gait = 0x12;
+                    self.game.hero_mut().pushes = push::BLOCK | push::WALL;
+                    self.game.hero_mut().gait = gait::PUSHES;
                 }
                 self.runtime.sprite_nullify_hookshot_drag(self.game);
                 return;
@@ -97,12 +136,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.hero_mut().near_effect = 0;
             }
             self.link_cancel_dash();
-            self.runtime.ancilla_sfx3_pan(self.game, k, 0x32);
+            self.runtime.ancilla_sfx3_pan(self.game, k, noise::BREAKS);
             let d = usize::from(self.game.hero().facing >> 1);
             self.game.set_ancilla_direction(k, d as u8);
             self.game.set_ancilla_y_velocity(k, YV[d] as u8);
             self.game.set_ancilla_x_velocity(k, XV[d] as u8);
-            self.game.set_ancilla_z_velocity(k, 48);
+            self.game.set_ancilla_z_velocity(k, UP);
             self.game.set_ancilla_state_h(k, 1);
             self.game.set_ancilla_height(k, 0);
         }
@@ -112,14 +151,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.runtime.ancilla_move_x(self.game, k);
         self.runtime.ancilla_move_z(self.game, k);
         let z = self.game.ancilla(k).height();
-        if z != 0 && z < 252 {
+        if z != 0 && z < NEAR {
             return;
         }
-        self.runtime.ancilla_sfx2_pan(self.game, k, 0x21);
+        self.runtime.ancilla_sfx2_pan(self.game, k, act::LANDS);
         self.game.set_ancilla_height(k, 0);
         let phase = self.game.ancilla(k).state_h();
         self.game.set_ancilla_state_h(k, phase.wrapping_add(1));
-        if phase == 3 {
+        if phase == BOUNCES {
             self.game.set_ancilla_arr4(k, 0);
             self.game.set_ancilla_state_h(k, 0);
         } else {
@@ -147,17 +186,26 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             .pushed_x(slot)
             .wrapping_sub(self.game.camera().back_x);
         let character = CHARACTER[usize::from(KIND[usize::from(self.game.movables().fall_step)])];
-        if character != 0xff {
+        if character != NONE {
             self.runtime
                 .draw_push_block_cel(self.game, x as i16, y as i16, character);
         }
     }
 
     pub fn gravestone_move(&mut self, k: usize) {
+        /// The speed of a stone that is pushed.
+        const UP: i8 = -8;
+        /// Most graves have only earth below them. Two have stairs, or a hole.
+        const WITH_STAIRS: u16 = 0x532;
+        const WITH_HOLE: u16 = 0x488;
+        /// What is drawn in the place of the stone.
+        const EARTH: u16 = 0x40;
+        const STAIRS: u16 = 0x48;
+        const HOLE: u16 = 0x60;
         if self.game.scene().step != 0 {
             return;
         }
-        self.game.set_ancilla_y_velocity(k, (-8i8) as u8);
+        self.game.set_ancilla_y_velocity(k, UP.cast_unsigned());
         self.runtime.ancilla_move_y(self.game, k);
         self.gravestone_act_as_barrier(k);
         let target = u16::from_be_bytes([
@@ -171,25 +219,29 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         self.game.set_ancilla_kind(k, 0);
         self.game.hero_mut().moves_grave = 0;
-        self.game.hero_mut().pushes &= !4;
+        self.game.hero_mut().pushes &= !push::GRAVE;
         let starting_address = self.game.doors().grave(k);
         self.game.work_mut().looked_at[0] = starting_address;
         self.game.area_mut().changed_place = starting_address;
         self.game.room_mut().door_counter = match starting_address {
-            0x532 => 0x48,
-            0x488 => 0x60,
-            _ => 0x40,
+            WITH_STAIRS => STAIRS,
+            WITH_HOLE => HOLE,
+            _ => EARTH,
         };
         self.runtime.overworld_do_map_update_32x32_b(self.game)
     }
 
     pub fn gravestone_act_as_barrier(&mut self, k: usize) {
+        const WIDE: u16 = 32;
+        const TALL: u16 = 24;
+        /// The middle of the hero.
+        const MIDDLE: u16 = TILE;
         let x = u16::from_le_bytes([self.game.ancilla(k).x_low(), self.game.ancilla(k).x_high()]);
         let y = u16::from_le_bytes([self.game.ancilla(k).y_low(), self.game.ancilla(k).y_high()]);
-        let right = x.wrapping_add(0x20);
-        let bottom = y.wrapping_add(0x18);
-        let link_x = self.game.hero().x.wrapping_add(8);
-        let link_y = self.game.hero().y.wrapping_add(8);
+        let right = x.wrapping_add(WIDE);
+        let bottom = y.wrapping_add(TALL);
+        let link_x = self.game.hero().x.wrapping_add(MIDDLE);
+        let link_y = self.game.hero().y.wrapping_add(MIDDLE);
         if link_y >= y && link_y < bottom && link_x >= x && link_x < right {
             let displacement = link_y.abs_diff(bottom);
             self.game.hero_mut().y = self.game.hero().y.wrapping_add(displacement);
@@ -200,31 +252,33 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 .cast_unsigned()
                 .wrapping_add(displacement as u8))
             .cast_signed();
-            self.game.hero_mut().pushes = self.game.hero().pushes | 4
+            self.game.hero_mut().pushes = self.game.hero().pushes | push::GRAVE
         }
         if self.game.hero().facing != 0 {
-            self.game.hero_mut().facing = self.game.hero().facing & !4
+            self.game.hero_mut().facing = self.game.hero().facing & !faces::LEFT
         }
     }
 
     pub fn ancilla_add_cane_of_byrna_init_spark(&mut self, type_: u8, arg: u8) {
-        for k in (0..5).rev() {
-            if self.game.ancilla(k).kind() == 0x31 {
+        const TURNS: u8 = 9;
+        for k in (0..effect::COUNT).rev() {
+            if self.game.ancilla(k).kind() == effect::CANE_SPARKS {
                 self.game.set_ancilla_kind(k, 0)
             }
         }
         if let Some(k) = self.runtime.ancilla_add(self.game, type_, arg) {
             self.game.set_ancilla_item_to_link(k, 0);
-            self.game.set_ancilla_aux_timer(k, 9);
+            self.game.set_ancilla_aux_timer(k, TURNS);
             self.game.hero_mut().untouchable = 1;
             self.game.set_ancilla_arr3(k, 2)
         }
     }
 
     pub fn ancilla_add_shovel_dirt(&mut self, type_: u8, arg: u8) {
+        const TURNS: u8 = 20;
         if let Some(k) = self.runtime.ancilla_add(self.game, type_, arg) {
             self.game.set_ancilla_item_to_link(k, 0);
-            self.game.set_ancilla_timer(k, 20);
+            self.game.set_ancilla_timer(k, TURNS);
             let x = self.game.hero().x;
             let y = self.game.hero().y;
             self.runtime.ancilla_set_xy(self.game, k, x, y)
@@ -232,6 +286,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn ancilla_add_hookshot(&mut self, type_: u8, arg: u8) {
+        const TURNS: u8 = 3;
         const Y_VELOCITY: [i8; 4] = [-64, 64, 0, 0];
         const X_VELOCITY: [i8; 4] = [0, 0, -64, 64];
         const Y_OFFSET: [i8; 4] = [4, 20, 8, 8];
@@ -239,14 +294,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let Some(k) = self.runtime.ancilla_add(self.game, type_, arg) else {
             return;
         };
-        self.game.set_ancilla_aux_timer(k, 3);
+        self.game.set_ancilla_aux_timer(k, TURNS);
         self.game.set_ancilla_item_to_link(k, 0);
         self.game.set_ancilla_step(k, 0);
         self.game.set_ancilla_state_l(k, 0);
         self.game.hero_mut().is_on_hookshot = 0;
         self.game.hero_mut().hookshot_effect = k as u8;
         self.game.set_ancilla_state_k(k, 0);
-        self.game.set_ancilla_state_g(k, 0xff);
+        self.game.set_ancilla_state_g(k, u8::MAX);
         self.game.set_ancilla_arr1(k, 0);
         self.game.set_ancilla_timer(k, 0);
         let direction = usize::from(self.game.hero().facing >> 1);
@@ -261,69 +316,73 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_item_bombs(&mut self) {
+        /// Bombs that can lie around at a time, counted from none.
+        const MORE: u8 = 3;
         if self.game.hero().in_doorway != 0
             || self.game.quest().bomb_follower(self.game.companion().kind)
             || !self.check_y_button_press()
         {
             return;
         }
-        self.game.hero_mut().tool_buttons &= !0x40;
-        let count = if self.runtime.enhanced_features0() & 512 != 0 {
-            3
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
+        let count = if self.runtime.enhanced_features0() & FEATURE_MORE_ACTIVE_BOMBS != 0 {
+            MORE
         } else {
             1
         };
-        self.runtime.ancilla_add_bomb(self.game, 7, count);
+        self.runtime
+            .ancilla_add_bomb(self.game, effect::BOMB, count);
         self.game.hero_mut().item_in_hand = 0
     }
 
     pub fn link_item_bottle(&mut self) {
+        const FILLS_AFTER: u8 = 7;
         if !self.check_y_button_press() {
             return;
         }
-        self.game.hero_mut().tool_buttons &= !0x40;
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
         let index = usize::from(self.game.pack().bottle.wrapping_sub(1));
         let contents = self.game.pack().bottles[index];
-        if contents == 0 {
+        if contents == bottle::NONE {
             return;
         }
         let health = self.game.amount(Amount::Health);
         let healthy = self.game.amount(Amount::MaxHealth) == health;
         let full_of_magic = self.game.amount(Amount::Magic) == self.game.magic_limit();
         let fail = match contents {
-            0..=2 => true,
-            3 if healthy => true,
-            4 if full_of_magic => true,
-            5 if healthy && full_of_magic => true,
-            3..=5 => {
-                self.game.pack_mut().bottles[index] = 2;
+            bottle::NONE..=bottle::EMPTY => true,
+            bottle::HEARTS if healthy => true,
+            bottle::MAGIC if full_of_magic => true,
+            bottle::BOTH if healthy && full_of_magic => true,
+            bottle::HEARTS..=bottle::BOTH => {
+                self.game.pack_mut().bottles[index] = bottle::EMPTY;
                 self.game.hero_mut().item_in_hand = 0;
                 self.game.scene_mut().step = match contents {
-                    3 => 4,
-                    4 => 8,
-                    _ => 9,
+                    bottle::HEARTS => opens::HEARTS_FILL,
+                    bottle::MAGIC => opens::MAGIC_FILLS,
+                    _ => opens::BOTH_FILL,
                 };
                 self.game.scene_mut().interrupted = self.game.scene().module;
-                self.game.scene_mut().module = 14;
-                self.game.menu_mut().heart_countdown = 7;
+                self.game.scene_mut().module = scene::MENU;
+                self.game.menu_mut().heart_countdown = FILLS_AFTER;
                 self.runtime.hud_rebuild(self.game);
                 false
             }
-            6 => {
+            bottle::FAIRY => {
                 self.game.hero_mut().item_in_hand = 0;
                 if !self.runtime.release_fairy(self.game) {
                     true
                 } else {
-                    self.game.pack_mut().bottles[index] = 2;
+                    self.game.pack_mut().bottles[index] = bottle::EMPTY;
                     self.runtime.hud_rebuild(self.game);
                     false
                 }
             }
-            7 | 8 => {
+            bottle::BEE | bottle::GOOD_BEE => {
                 if !self.runtime.release_bee_from_bottle(self.game, index) {
                     true
                 } else {
-                    self.game.pack_mut().bottles[index] = 2;
+                    self.game.pack_mut().bottles[index] = bottle::EMPTY;
                     self.runtime.hud_rebuild(self.game);
                     false
                 }
@@ -331,7 +390,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             _ => false,
         };
         if fail {
-            self.runtime.ancilla_sfx2_near(self.game, 60);
+            self.runtime.ancilla_sfx2_near(self.game, act::REFUSED);
         }
     }
 
@@ -339,10 +398,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
             return;
         }
-        if self.game.pack().lamp != 0 && self.link_check_magic_cost(6) {
-            self.runtime.ancilla_add_magic_powder(self.game, 0x1a, 0);
+        if self.game.pack().lamp != 0 && self.link_check_magic_cost(magic::LAMP) {
+            self.runtime
+                .ancilla_add_magic_powder(self.game, effect::POWDER, 0);
             self.runtime.dungeon_light_torch(self.game);
-            self.runtime.ancilla_add_lamp_flame(self.game, 0x2f, 2)
+            self.runtime
+                .ancilla_add_lamp_flame(self.game, effect::LAMP_FLAME, 2)
         }
         self.game.hero_mut().item_in_hand = 0;
         self.game.hero_mut().tool_buttons = 0;
@@ -351,40 +412,42 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_item_book(&mut self) {
-        if self.game.hero().tool_buttons & 0x40 != 0
+        if self.game.hero().tool_buttons & button::TOOL != 0
             || self.game.hero().in_doorway != 0
             || !self.check_y_button_press()
         {
             return;
         }
-        self.game.hero_mut().tool_buttons &= !0x40;
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
         if self.game.hero().can_pray != 0 {
             self.link_perform_prayer()
         } else {
-            self.runtime.ancilla_sfx2_near(self.game, 60);
+            self.runtime.ancilla_sfx2_near(self.game, act::REFUSED);
         }
     }
 
     pub fn link_item_powder(&mut self) {
+        /// Powder flies in this step, and lands in the last.
+        const THROWS: u8 = 4;
         const ANIMATION_DELAYS: [u8; 10] = [2, 1, 1, 3, 2, 2, 2, 2, 6, 0];
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
                 return;
             }
             if self.game.pack().mushroom != 2 {
-                self.runtime.ancilla_sfx2_near(self.game, 60);
+                self.runtime.ancilla_sfx2_near(self.game, act::REFUSED);
                 self.link_item_powder_finish();
                 return;
             }
-            if !self.link_check_magic_cost(2) {
+            if !self.link_check_magic_cost(magic::POWDER) {
                 self.link_item_powder_finish();
                 return;
             }
             self.game.hero_mut().swing_delay = ANIMATION_DELAYS[0];
             self.game.hero_mut().action_step = 0;
             self.game.hero_mut().pose_step = 0;
-            self.game.hero_mut().direction &= !0xf;
-            self.game.hero_mut().item_in_hand = 0x40
+            self.game.hero_mut().direction &= !way::ALL;
+            self.game.hero_mut().item_in_hand = holds::POWDER
         }
         let hero = self.game.hero_mut();
         hero.step_x = 0;
@@ -401,14 +464,15 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         let phase = at::count(&mut self.game.hero_mut().action_step);
         self.game.hero_mut().swing_delay = ANIMATION_DELAYS[usize::from(phase)];
-        if phase == 4 {
-            self.runtime.ancilla_add_magic_powder(self.game, 26, 0)
+        if phase == THROWS {
+            self.runtime
+                .ancilla_add_magic_powder(self.game, effect::POWDER, 0)
         }
-        if phase != 9 {
+        if usize::from(phase) != ANIMATION_DELAYS.len() - 1 {
             return;
         }
         if self.game.scene().step == 0 {
-            self.tile_detect_main_handler(1)
+            self.tile_detect_main_handler(looks::TOOL)
         }
         self.link_item_powder_finish()
     }
@@ -416,31 +480,33 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub(super) fn link_item_powder_finish(&mut self) {
         self.game.hero_mut().item_in_hand = 0;
         self.game.hero_mut().action_step = 0;
-        self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons & !0x40
+        self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons & !button::TOOL
     }
 
     pub fn link_item_flute(&mut self) {
-        if self.game.hero().tool_buttons & 0x40 != 0 {
+        /// Turns until it can be played again.
+        const RESTS: u8 = 128;
+        if self.game.hero().tool_buttons & button::TOOL != 0 {
             let countdown = self.game.hero().flute_delay.wrapping_sub(1);
             self.game.hero_mut().flute_delay = countdown;
             if countdown != 0 {
                 return;
             }
-            self.game.hero_mut().tool_buttons &= !0x40
+            self.game.hero_mut().tool_buttons &= !button::TOOL
         }
         if !self.check_y_button_press() {
             return;
         }
-        self.game.hero_mut().flute_delay = 128;
-        self.runtime.ancilla_sfx2_near(self.game, 19);
+        self.game.hero_mut().flute_delay = RESTS;
+        self.runtime.ancilla_sfx2_near(self.game, act::FLUTE);
         if self.game.scene().indoors != 0
-            || self.game.area().number & 0x40 != 0
-            || self.game.scene().module == 11
+            || self.game.area().number & OTHER_WORLD != 0
+            || self.game.scene().module == scene::SPECIAL_OUTDOORS
         {
             return;
         }
-        for i in (0..5).rev() {
-            if self.game.ancilla(i).kind() == 0x27 {
+        for i in (0..effect::COUNT).rev() {
+            if self.game.ancilla(i).kind() == effect::BIRD {
                 return;
             }
         }
@@ -449,46 +515,49 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             let x = self.game.hero().x;
             let screen = self.game.area().number;
             if self.game.quest().flute_opens_landmark(screen, x, y) {
-                self.game.scene_mut().step = 45;
+                self.game.scene_mut().step = outdoors::LANDMARK_BURSTS;
                 self.runtime
-                    .ancilla_add_exploding_landmark(self.game, 55, 0)
+                    .ancilla_add_exploding_landmark(self.game, effect::LANDMARK_BURSTS, 0)
             }
         } else {
-            self.runtime.ancilla_add_duck_take_off(self.game, 39, 4);
+            self.runtime
+                .ancilla_add_duck_take_off(self.game, effect::BIRD, effect::ANY);
             self.game.hero_mut().pulls_character = 0
         }
     }
 
     pub fn link_item_rod(&mut self) {
         const DELAYS: [u8; 3] = [3, 3, 5];
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
                 return;
             }
-            if !self.link_check_magic_cost(0) {
-                self.game.hero_mut().tool_buttons &= !0x40;
+            if !self.link_check_magic_cost(magic::ROD) {
+                self.game.hero_mut().tool_buttons &= !button::TOOL;
                 return;
             }
             self.game.hero_mut().rod_is_out = 1;
             if self.game.hero().rod == 1 {
-                self.runtime.ancilla_add_fire_rod_shot(self.game, 2, 1)
+                self.runtime
+                    .ancilla_add_fire_rod_shot(self.game, effect::FIRE_SHOT, 1)
             } else {
-                self.runtime.ancilla_add_ice_rod_shot(self.game, 11, 1)
+                self.runtime
+                    .ancilla_add_ice_rod_shot(self.game, effect::ICE_SHOT, 1)
             }
             self.game.hero_mut().swing_delay = DELAYS[0];
             self.game.hero_mut().pose_step = 0;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().item_in_hand = 1
+            self.game.hero_mut().item_in_hand = holds::ROD
         }
         self.halt_link_when_using_items();
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = delay;
         if (delay as i8) >= 0 {
             return;
         }
         let phase = at::count(&mut self.game.hero_mut().action_step);
-        if phase != 3 {
+        if phase != STEPS {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
             return;
         }
@@ -496,13 +565,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().gait = 0;
         self.game.hero_mut().action_step = 0;
         self.game.hero_mut().swing_delay = 0;
-        self.game.hero_mut().item_in_hand &= !1;
-        self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons & !0x40
+        self.game.hero_mut().item_in_hand &= !holds::ROD;
+        self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons & !button::TOOL
     }
 
     pub fn link_item_bow(&mut self) {
         const DELAYS: [u8; 3] = [3, 3, 8];
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
                 return;
             }
@@ -510,26 +579,26 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().swing_delay = DELAYS[0];
             self.game.hero_mut().pose_step = 0;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().item_in_hand = 16
+            self.game.hero_mut().item_in_hand = holds::BOW
         }
         self.halt_link_when_using_items();
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = delay;
         if (delay as i8) >= 0 {
             return;
         }
         let phase = at::count(&mut self.game.hero_mut().action_step);
-        if phase != 3 {
+        if phase != STEPS {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
             return;
         }
         let direction = self.game.hero().facing;
         let x = self.game.hero().x;
         let y = self.game.hero().y;
-        if let Some(object) = self
-            .runtime
-            .ancilla_add_arrow(self.game, 9, direction, 2, x, y)
+        if let Some(object) =
+            self.runtime
+                .ancilla_add_arrow(self.game, effect::ARROW, direction, 2, x, y)
         {
             if self.game.cast().borrowed_arrows != 0 {
                 self.game.cast_mut().borrowed_arrows =
@@ -546,21 +615,23 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 }
             } else {
                 self.game.set_ancilla_kind(object, 0);
-                self.runtime.ancilla_sfx2_near(self.game, 60);
+                self.runtime.ancilla_sfx2_near(self.game, act::REFUSED);
             }
         }
         self.game.hero_mut().action_step = 0;
         self.game.hero_mut().swing_delay = 0;
-        self.game.hero_mut().tool_buttons &= !0x40;
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
         self.game.hero_mut().keeps_facing &= !1;
-        self.game.hero_mut().item_in_hand &= !0x10;
-        if self.game.hero().sword_step >= 9 {
-            self.game.hero_mut().sword_step = 9
+        self.game.hero_mut().item_in_hand &= !holds::BOW;
+        if self.game.hero().sword_step >= HELD_OUT {
+            self.game.hero_mut().sword_step = HELD_OUT
         }
     }
 
     pub fn link_item_boomerang(&mut self) {
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        const THROWS: u8 = 7;
+        const STANDS: u8 = 5;
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().in_doorway != 0
                 || !self.check_y_button_press()
                 || self.game.hero().boomerang_is_out != 0
@@ -568,16 +639,18 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
             self.game.hero_mut().pose_step = 0;
-            self.game.hero_mut().item_in_hand = 0x80;
+            self.game.hero_mut().item_in_hand = holds::BOOMERANG;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().swing_delay = 7;
-            let result = self.runtime.ancilla_add_boomerang(self.game, 5, 0);
-            if self.game.hero().sword_step >= 9 {
+            self.game.hero_mut().swing_delay = THROWS;
+            let result = self
+                .runtime
+                .ancilla_add_boomerang(self.game, effect::BOOMERANG, 0);
+            if self.game.hero().sword_step >= HELD_OUT {
                 self.link_reset_boomerang_y_stuff();
                 return;
             }
             if result == 0 {
-                self.game.hero_mut().last_direction = self.game.buttons().held & 0xf
+                self.game.hero_mut().last_direction = self.game.buttons().held & way::ALL
             } else {
                 self.game.hero_mut().keeps_facing |= 1
             }
@@ -586,13 +659,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         }
         if self.game.hero().item_in_hand != 0 {
             self.halt_link_when_using_items();
-            self.game.hero_mut().direction &= !0xf;
+            self.game.hero_mut().direction &= !way::ALL;
             let delay = self.game.hero().swing_delay.wrapping_sub(1);
             self.game.hero_mut().swing_delay = delay;
             if (delay as i8) >= 0 {
                 return;
             }
-            self.game.hero_mut().swing_delay = 5;
+            self.game.hero_mut().swing_delay = STANDS;
             if at::count(&mut self.game.hero_mut().action_step) != 2 {
                 return;
             }
@@ -602,44 +675,45 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn link_item_hammer(&mut self) {
         const DELAYS: [u8; 3] = [3, 3, 16];
-        if self.game.hero().item_in_hand & 0x10 != 0 {
+        if self.game.hero().item_in_hand & holds::BOW != 0 {
             return;
         }
-        if self.game.hero().tool_buttons & 0x40 == 0 {
-            if self.game.hero().in_doorway != 0 || self.game.buttons().pressed & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
+            if self.game.hero().in_doorway != 0 || self.game.buttons().pressed & button::TOOL == 0 {
                 return;
             }
-            self.game.hero_mut().tool_buttons |= 0x40;
+            self.game.hero_mut().tool_buttons |= button::TOOL;
             self.game.hero_mut().swing_delay = DELAYS[0];
             self.game.hero_mut().keeps_facing |= 1;
             self.game.hero_mut().pose_step = 0;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().item_in_hand = 2
+            self.game.hero_mut().item_in_hand = holds::HAMMER
         }
         self.halt_link_when_using_items();
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = delay;
         if (delay as i8) >= 0 {
             return;
         }
         let phase = at::count(&mut self.game.hero_mut().action_step);
-        if phase < 3 {
+        if phase < STEPS {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)]
         }
         if phase == 1 {
-            self.tile_detect_main_handler(3);
-            self.runtime.ancilla_add_hit_stars(self.game, 22, 0);
+            self.tile_detect_main_handler(looks::HAMMER);
+            self.runtime
+                .ancilla_add_hit_stars(self.game, effect::HIT_STARS, 0);
             if self.game.sounds().effect_a == 0 {
-                self.runtime.ancilla_sfx2_near(self.game, 16);
+                self.runtime.ancilla_sfx2_near(self.game, act::HAMMER);
                 self.spawn_hammer_water_splash()
             }
-        } else if phase == 3 {
+        } else if phase == STEPS {
             self.game.hero_mut().action_step = 0;
             self.game.hero_mut().swing_delay = 0;
-            self.game.hero_mut().tool_buttons &= !0x40;
+            self.game.hero_mut().tool_buttons &= !button::TOOL;
             self.game.hero_mut().keeps_facing &= !1;
-            self.game.hero_mut().item_in_hand &= !2
+            self.game.hero_mut().item_in_hand &= !holds::HAMMER
         }
     }
 
@@ -653,32 +727,32 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let x = add_i8(self.game.hero().x, X_OFFSET[direction]);
         let y = add_i8(self.game.hero().y, Y_OFFSET[direction]);
         let tile = if self.game.scene().indoors != 0 {
-            let mut index = if self.game.hero().layer >= 1 {
-                0x1000
+            let layer = if self.game.hero().layer >= 1 {
+                Tiles::FRONT
             } else {
                 0
             };
-            index += usize::from((x & 0x1f8) >> 3);
-            index += usize::from((y & 0x1f8) << 3);
+            let [column, row] = [x, y].map(|place| usize::from(place % ROOM_DOTS / TILE));
+            let index = layer + row * usize::from(ROOM_TILES) + column;
             self.game.tiles().kinds[index]
         } else {
             self.runtime
-                .overworld_read_tile_attribute(self.game, x >> 3, y)
+                .overworld_read_tile_attribute(self.game, x / TILE, y)
         };
-        if matches!(tile, 8 | 9)
+        if matches!(tile, ground::DEEP_WATER | ground::SHALLOW_WATER)
             && let Some(slot) = self.runtime.sprite_spawn_small_splash(self.game, 0)
         {
             self.runtime
-                .sprite_set_x(self.game, slot, x.wrapping_sub(8));
+                .sprite_set_x(self.game, slot, x.wrapping_sub(TILE));
             self.runtime
-                .sprite_set_y(self.game, slot, y.wrapping_sub(16));
+                .sprite_set_y(self.game, slot, y.wrapping_sub(2 * TILE));
             self.game.set_sprite_floor(slot, self.game.hero().layer);
             self.game.set_sprite_z(slot, 0)
         }
     }
 
     pub fn link_item_mirror(&mut self) {
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if !self.check_y_button_press() {
                 return;
             }
@@ -689,21 +763,24 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
         }
-        self.game.hero_mut().tool_buttons &= !0x40;
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
         if self.game.hero().in_doorway != 0
             || (self.game.hero().walks_through_walls == 0
-                && self.runtime.enhanced_features0() & 8 == 0
+                && self.runtime.enhanced_features0() & FEATURE_MIRROR_TO_DARKWORLD == 0
                 && self.game.scene().indoors == 0
-                && self.game.area().number & 0x40 == 0)
+                && self.game.area().number & OTHER_WORLD == 0)
         {
-            self.runtime.ancilla_sfx2_near(self.game, 60);
+            self.runtime.ancilla_sfx2_near(self.game, act::REFUSED);
             return;
         }
         self.do_sword_interaction_with_tiles_mirror()
     }
 
     pub fn link_item_hookshot(&mut self) {
-        if self.game.hero().tool_buttons & 0x40 != 0
+        const SHOOTS: u8 = 7;
+        /// The last slot that it may use.
+        const SLOT: u8 = 3;
+        if self.game.hero().tool_buttons & button::TOOL != 0
             || self.game.hero().in_doorway != 0
             || self.game.hero().pushes & 2 != 0
             || !self.check_y_button_press()
@@ -713,56 +790,60 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.reset_all_acceleration();
         self.game.hero_mut().action_step = 0;
         self.game.hero_mut().keeps_facing |= 1;
-        self.game.hero_mut().swing_delay = 7;
+        self.game.hero_mut().swing_delay = SHOOTS;
         self.game.hero_mut().pose_step = 0;
-        self.game.hero_mut().direction &= !0xf;
-        self.game.hero_mut().item_pose = 4;
-        self.game.hero_mut().action = PlayerState::Hookshot as u8;
+        self.game.hero_mut().direction &= !way::ALL;
+        self.game.hero_mut().item_pose = stance::HOOKSHOT;
+        self.game.hero_mut().action = doing::PULLED_BY_HOOKSHOT;
         self.game.hero_mut().untouchable = 1;
-        self.ancilla_add_hookshot(31, 3)
+        self.ancilla_add_hookshot(effect::HOOKSHOT, SLOT)
     }
 
     pub fn link_item_cane_of_somaria(&mut self) {
         const DELAYS: [u8; 3] = [3, 3, 5];
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().on_platform != 0
                 || self.game.hero().in_doorway != 0
                 || !self.check_y_button_press()
             {
                 return;
             }
-            let existing = (0..5).rev().any(|i| self.game.ancilla(i).kind() == 0x2c);
+            let existing = (0..effect::COUNT)
+                .rev()
+                .any(|i| self.game.ancilla(i).kind() == effect::BLOCK);
             let mut charged = false;
             if !existing {
-                if !self.link_check_magic_cost(4) {
-                    if self.runtime.enhanced_features0() & 4096 != 0 {
-                        self.game.hero_mut().tool_buttons &= !0x40
+                if !self.link_check_magic_cost(magic::BLOCK) {
+                    if self.runtime.enhanced_features0() & FEATURE_MISC_BUG_FIXES != 0 {
+                        self.game.hero_mut().tool_buttons &= !button::TOOL
                     }
                     return;
                 }
                 charged = true
             }
             self.game.hero_mut().rod_is_out = 1;
-            if !self.runtime.ancilla_add_somaria_block(self.game, 0x2c, 1)
-                && (charged || self.runtime.enhanced_features0() & 4096 == 0)
+            if !self
+                .runtime
+                .ancilla_add_somaria_block(self.game, effect::BLOCK, 1)
+                && (charged || self.runtime.enhanced_features0() & FEATURE_MISC_BUG_FIXES == 0)
             {
-                self.refund_magic(4)
+                self.refund_magic(magic::BLOCK)
             }
             self.game.hero_mut().swing_delay = DELAYS[0];
             self.game.hero_mut().pose_step = 0;
             self.game.hero_mut().action_step = 0;
             self.game.hero_mut().item_in_hand = 0;
-            self.game.hero_mut().item_pose |= 8
+            self.game.hero_mut().item_pose |= stance::CANE
         }
         self.halt_link_when_using_items();
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = delay;
         if (delay as i8) >= 0 {
             return;
         }
         let phase = at::count(&mut self.game.hero_mut().action_step);
-        if phase != 3 {
+        if phase != STEPS {
             self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
             return;
         }
@@ -770,8 +851,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().action_step = 0;
         self.game.hero_mut().swing_delay = 0;
         self.game.hero_mut().rod_is_out = 0;
-        self.game.hero_mut().item_pose &= !8;
-        self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons & !0x40
+        self.game.hero_mut().item_pose &= !stance::CANE;
+        self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons & !button::TOOL
     }
 
     pub fn link_item_cane_of_byrna(&mut self) {
@@ -779,25 +860,25 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.search_for_byrna_spark() {
             return;
         }
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
                 return;
             }
-            if !self.link_check_magic_cost(8) {
+            if !self.link_check_magic_cost(magic::SPARKS) {
                 self.link_item_byrna_finish();
                 return;
             }
-            self.ancilla_add_cane_of_byrna_init_spark(48, 0);
+            self.ancilla_add_cane_of_byrna_init_spark(effect::CANE_WAKES, 0);
             self.game.hero_mut().spin_step = 0;
             self.game.hero_mut().swing_delay = DELAYS[0];
             self.game.hero_mut().item_step = 0;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().item_pose = 8;
+            self.game.hero_mut().item_pose = stance::CANE;
             self.game.hero_mut().keeps_facing |= 1;
             self.game.hero_mut().pose_step = 0
         }
         self.halt_link_when_using_items();
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = delay;
         if (delay as i8) >= 0 {
@@ -806,8 +887,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let phase = at::count(&mut self.game.hero_mut().action_step);
         self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
         if phase == 1 {
-            self.runtime.ancilla_sfx3_near(self.game, 42)
-        } else if phase == 3 {
+            self.runtime
+                .ancilla_sfx3_near(self.game, noise::SPARKS_TURN)
+        } else if phase == STEPS {
             self.link_item_byrna_finish()
         }
     }
@@ -815,54 +897,59 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub(super) fn link_item_byrna_finish(&mut self) {
         self.game.hero_mut().item_step = 0;
         self.game.hero_mut().action_step = 0;
-        self.game.hero_mut().tool_buttons &= 0x80;
+        self.game.hero_mut().tool_buttons &= button::SWORD;
         self.game.hero_mut().item_pose = 0;
         self.game.hero_mut().keeps_facing = self.game.hero().keeps_facing & !1
     }
 
     pub fn search_for_byrna_spark(&self) -> bool {
-        if self.game.hero().item_pose & 8 != 0 {
+        if self.game.hero().item_pose & stance::CANE != 0 {
             return false;
         }
-        (0..5).rev().any(|i| self.game.ancilla(i).kind() == 0x31)
+        (0..effect::COUNT)
+            .rev()
+            .any(|i| self.game.ancilla(i).kind() == effect::CANE_SPARKS)
     }
 
     pub fn link_item_net(&mut self) {
+        /// Pictures of a swing, and turns of each.
+        const PICTURES: u8 = 10;
+        const TURNS: u8 = 3;
         const TIMERS: [u8; 40] = [
             11, 6, 7, 8, 1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 9, 4, 5, 6, 7, 8, 1, 2, 3,
             4, 10, 8, 1, 2, 3, 4, 5, 6, 7, 8,
         ];
-        let base = usize::from(self.game.hero().facing >> 1) * 10;
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        let base = usize::from(self.game.hero().facing >> 1) * usize::from(PICTURES);
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
                 return;
             }
             self.game.hero_mut().action_step = TIMERS[base];
-            self.game.hero_mut().swing_delay = 3;
+            self.game.hero_mut().swing_delay = TURNS;
             self.game.hero_mut().item_step = 0;
-            self.game.hero_mut().item_pose = 16;
+            self.game.hero_mut().item_pose = stance::NET;
             self.game.hero_mut().keeps_facing |= 1;
             self.game.hero_mut().pose_step = 0;
-            self.runtime.ancilla_sfx2_near(self.game, 50);
+            self.runtime.ancilla_sfx2_near(self.game, act::NET);
         }
         self.halt_link_when_using_items();
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let delay = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = delay;
         if (delay as i8) >= 0 {
             return;
         }
         let phase = at::count(&mut self.game.hero_mut().item_step);
-        self.game.hero_mut().swing_delay = 3;
+        self.game.hero_mut().swing_delay = TURNS;
         // C reads one byte past kBugNetTimers for the final facing/phase,
         // then immediately clears this timer below; that transient read is unobservable.
-        if phase != 10 {
+        if phase != PICTURES {
             self.game.hero_mut().action_step = TIMERS[base + usize::from(phase)];
         }
-        if phase == 10 {
+        if phase == PICTURES {
             self.game.hero_mut().item_step = 0;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().tool_buttons &= 0x80;
+            self.game.hero_mut().tool_buttons &= button::SWORD;
             self.game.hero_mut().item_pose = 0;
             self.game.hero_mut().keeps_facing &= !1;
             self.game.hero_mut().put_sword_away()
@@ -880,19 +967,19 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_item_shovel(&mut self) {
         const DELAYS: [u8; 6] = [7, 18, 16, 7, 18, 16];
         const POSES: [u8; 6] = [0, 1, 2, 0, 1, 2];
-        if self.game.hero().tool_buttons & 0x40 == 0 {
+        if self.game.hero().tool_buttons & button::TOOL == 0 {
             if self.game.hero().in_doorway != 0 || !self.check_y_button_press() {
                 return;
             }
             self.game.hero_mut().swing_delay = DELAYS[0];
             self.game.hero_mut().item_step = 0;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().item_pose = 1;
+            self.game.hero_mut().item_pose = stance::SHOVEL;
             self.game.hero_mut().keeps_facing |= 1;
             self.game.hero_mut().pose_step = 0;
         }
         self.halt_link_when_using_items();
-        self.game.hero_mut().direction &= !0xf;
+        self.game.hero_mut().direction &= !way::ALL;
         let timer = self.game.hero().swing_delay.wrapping_sub(1);
         self.game.hero_mut().swing_delay = timer;
         if (timer as i8) >= 0 {
@@ -902,37 +989,40 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().swing_delay = DELAYS[usize::from(phase)];
         self.game.hero_mut().action_step = POSES[usize::from(phase)];
         if self.game.hero().action_step == 1 {
-            self.tile_detect_main_handler(2);
+            self.tile_detect_main_handler(looks::SHOVEL);
             if self.game.area().touched_tile.to_le_bytes()[0] != 0 {
-                self.runtime.ancilla_sfx3_near(self.game, 27);
+                self.runtime.ancilla_sfx3_near(self.game, noise::SECRET);
                 self.runtime.dig_up_buried_item(self.game);
             }
             if (self.game.ground().grass | self.game.ground().rubble) & 1 == 0 {
-                self.runtime.ancilla_add_hit_stars(self.game, 22, 0);
-                self.runtime.ancilla_sfx2_near(self.game, 5);
+                self.runtime
+                    .ancilla_add_hit_stars(self.game, effect::HIT_STARS, 0);
+                self.runtime.ancilla_sfx2_near(self.game, act::TAPS);
             } else {
-                self.ancilla_add_shovel_dirt(23, 0);
+                self.ancilla_add_shovel_dirt(effect::DUG_EARTH, 0);
                 if self.game.hero().plays_game != 0 {
                     self.runtime.dig_for_prize(self.game);
                 }
-                self.runtime.ancilla_sfx2_near(self.game, 18);
+                self.runtime.ancilla_sfx2_near(self.game, act::DIGS);
             }
         }
-        if phase == 3 {
+        if phase == STEPS {
             self.game.hero_mut().item_step = 0;
             self.game.hero_mut().action_step = 0;
-            self.game.hero_mut().tool_buttons &= 0x80;
+            self.game.hero_mut().tool_buttons &= button::SWORD;
             self.game.hero_mut().item_pose = 0;
             self.game.hero_mut().keeps_facing &= !1;
         }
     }
 
     pub fn link_handle_y_item(&mut self) {
-        if (1..9).contains(&self.game.hero().sword_step) {
+        /// Steps of a swing in which no tool is used.
+        const SWING: core::ops::Range<u8> = 1..HELD_OUT;
+        if SWING.contains(&self.game.hero().sword_step) {
             return;
         }
         let mut item = self.game.hero().item_in_use;
-        if self.game.hero().looks_like_bunny != 0 && !matches!(item, 11 | 20) {
+        if self.game.hero().looks_like_bunny != 0 && !matches!(item, tool::BOTTLE | tool::MIRROR) {
             return;
         }
         if self.game.hero().plays_game != 0 && self.game.hero().looks_like_bunny == 0 {
@@ -947,7 +1037,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let old_pressed = self.game.buttons().pressed;
         let old_bottle = self.game.pack().bottle;
         if self.game.hero().item_in_hand | self.game.hero().item_pose == 0
-            && old_down & 0x40 == 0
+            && old_down & button::TOOL == 0
             && let Some((override_item, bottle, pressed)) =
                 self.runtime.current_item_button_override(self.game)
         {
@@ -955,14 +1045,14 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if let Some(index) = bottle {
                 self.game.pack_mut().bottle = index;
             }
-            self.game.buttons_mut().held = old_down | 0x40;
-            self.game.buttons_mut().pressed = old_pressed | if pressed { 0x40 } else { 0 };
+            self.game.buttons_mut().held = old_down | button::TOOL;
+            self.game.buttons_mut().pressed = old_pressed | if pressed { button::TOOL } else { 0 };
         }
         if item != self.game.hero().active_item {
-            if self.game.hero().active_item == 8 && self.game.pack().flute & 2 != 0 {
-                self.game.hero_mut().tool_buttons &= !0x40;
+            if self.game.hero().active_item == tool::FLUTE && self.game.pack().flute & 2 != 0 {
+                self.game.hero_mut().tool_buttons &= !button::TOOL;
             }
-            if self.game.hero().active_item == 19 && self.game.hero().wears_cape != 0 {
+            if self.game.hero().active_item == tool::CAPE && self.game.hero().wears_cape != 0 {
                 self.link_force_unequip_cape();
             }
         }
@@ -970,32 +1060,32 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().active_item = item;
         }
         let active = self.game.hero().active_item;
-        if matches!(active, 5 | 6) {
-            self.game.hero_mut().rod = active - 4;
+        if matches!(active, tool::FIRE_ROD | tool::ICE_ROD) {
+            self.game.hero_mut().rod = active - tool::FIRE_ROD + 1;
         }
         match active {
             0 => {}
             _ if self.runtime.use_quest_tool(self.game, active) => {}
-            1 => self.link_item_bombs(),
-            2 => self.link_item_boomerang(),
-            3 => self.link_item_bow(),
-            4 => self.link_item_hammer(),
-            5 | 6 => self.link_item_rod(),
-            7 => self.link_item_net(),
-            8 => self.link_item_shovel_and_flute(),
-            9 => self.link_item_lamp(),
-            10 => self.link_item_powder(),
-            11 => self.link_item_bottle(),
-            12 => self.link_item_book(),
-            13 => self.link_item_cane_of_byrna(),
-            14 => self.link_item_hookshot(),
-            15 => self.link_item_bombos(),
-            16 => self.link_item_ether(),
-            17 => self.link_item_quake(),
-            18 => self.link_item_cane_of_somaria(),
-            19 => self.link_item_cape(),
-            20 => self.link_item_mirror(),
-            21 => self.link_item_shovel(),
+            tool::BOMBS => self.link_item_bombs(),
+            tool::BOOMERANG => self.link_item_boomerang(),
+            tool::BOW => self.link_item_bow(),
+            tool::HAMMER => self.link_item_hammer(),
+            tool::FIRE_ROD | tool::ICE_ROD => self.link_item_rod(),
+            tool::NET => self.link_item_net(),
+            tool::FLUTE => self.link_item_shovel_and_flute(),
+            tool::LAMP => self.link_item_lamp(),
+            tool::POWDER => self.link_item_powder(),
+            tool::BOTTLE => self.link_item_bottle(),
+            tool::BOOK => self.link_item_book(),
+            tool::SPARK_CANE => self.link_item_cane_of_byrna(),
+            tool::HOOKSHOT => self.link_item_hookshot(),
+            tool::BOMBOS => self.link_item_bombos(),
+            tool::ETHER => self.link_item_ether(),
+            tool::QUAKE => self.link_item_quake(),
+            tool::BLOCK_CANE => self.link_item_cane_of_somaria(),
+            tool::CAPE => self.link_item_cape(),
+            tool::MIRROR => self.link_item_mirror(),
+            tool::SHOVEL => self.link_item_shovel(),
             _ => panic!("invalid active item"),
         }
         self.game.buttons_mut().held = old_down;
@@ -1004,6 +1094,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_state_hookshotting(&mut self) {
+        const LEDGE_TURNS: u8 = 3;
+        /// Nearer than this is there.
+        const NEAR: u16 = 2;
         const YA: [i8; 4] = [-8, -16, 0, 0];
         const XA: [i8; 4] = [0, 0, 4, -12];
         const YV: [i8; 4] = [-64, 64, 0, 0];
@@ -1011,7 +1104,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().damage = 0;
         self.game.hero_mut().recoil = 0;
         self.game.hero_mut().knocked_back_for = 0;
-        let slot = (0..5).rev().find(|&i| self.game.ancilla(i).kind() == 0x1f);
+        let slot = (0..effect::COUNT)
+            .rev()
+            .find(|&i| self.game.ancilla(i).kind() == effect::HOOKSHOT);
         let Some(_slot) = slot else {
             let delay = self.game.hero().swing_delay.wrapping_sub(1);
             self.game.hero_mut().swing_delay = delay;
@@ -1020,12 +1115,12 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             self.game.hero_mut().action_step = 0;
             self.game.hero_mut().untouchable = 0;
-            self.game.hero_mut().tool_buttons &= !0x40;
+            self.game.hero_mut().tool_buttons &= !button::TOOL;
             self.game.hero_mut().keeps_facing &= !1;
-            self.game.hero_mut().item_pose &= !4;
-            self.game.hero_mut().action = PlayerState::Ground as u8;
-            if self.game.hero().sword_step >= 9 {
-                self.game.hero_mut().sword_step = 9;
+            self.game.hero_mut().item_pose &= !stance::HOOKSHOT;
+            self.game.hero_mut().action = doing::STANDS;
+            if self.game.hero().sword_step >= HELD_OUT {
+                self.game.hero_mut().sword_step = HELD_OUT;
             }
             return;
         };
@@ -1057,25 +1152,25 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().speed_y = 0;
             self.game.hero_mut().speed_x = 0;
             let yd = add_i8(y, YA[direction]).wrapping_sub(self.game.hero().y) as i16;
-            if yd.unsigned_abs() >= 2 {
+            if yd.unsigned_abs() >= NEAR {
                 self.game.hero_mut().speed_y = (YV[direction] as u8).cast_signed();
             }
             let xd = add_i8(x, XA[direction]).wrapping_sub(self.game.hero().x) as i16;
-            if xd.unsigned_abs() >= 2 {
+            if xd.unsigned_abs() >= NEAR {
                 self.game.hero_mut().speed_x = (XV[direction] as u8).cast_signed();
             }
             if self.game.hero().speed_y | self.game.hero().speed_x != 0 {
                 self.link_move_position();
-                self.tile_detect_main_handler(5);
+                self.tile_detect_main_handler(looks::LANDS);
                 if self.game.scene().indoors != 0 {
-                    let ledges = (self.game.ground().ledge_across >> 4)
-                        | self.game.ground().ledge_across
-                        | self.game.ground().ledge_up;
+                    let ledges = points::second(self.game.ground().ledge_across)
+                        | u16::from(self.game.ground().ledge_across)
+                        | u16::from(self.game.ground().ledge_up);
                     if ledges & 1 != 0 {
                         let t = self.game.hero().hookshot_ledge_delay.wrapping_sub(1);
                         self.game.hero_mut().hookshot_ledge_delay = t;
                         if (t as i8) < 0 {
-                            self.game.hero_mut().hookshot_ledge_delay = 3;
+                            self.game.hero_mut().hookshot_ledge_delay = LEDGE_TURNS;
                             self.game.hero_mut().is_on_hookshot ^= 2;
                         }
                     }
@@ -1085,7 +1180,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     if self.game.ground().grass & 1 != 0 {
                         self.game.hero_mut().wades_in = 2;
                         if !self.link_permission_for_slosh_sounds() {
-                            self.runtime.ancilla_sfx2_near(self.game, 26);
+                            self.runtime.ancilla_sfx2_near(self.game, act::IN_GRASS);
                         }
                     } else if (self.game.ground().shallow_water | self.game.ground().deep_water) & 1
                         != 0
@@ -1098,9 +1193,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                                 .quest()
                                 .is_swamp(self.game.area().number.to_le_bytes()[0])
                             {
-                                27
+                                act::IN_SWAMP
                             } else {
-                                28
+                                act::IN_WATER
                             },
                         );
                     }
@@ -1118,10 +1213,10 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         hero.swing_delay = 0;
         hero.untouchable = 0;
         self.game.hero_mut().is_on_hookshot = 0;
-        self.game.hero_mut().action = PlayerState::Ground as u8;
-        self.game.hero_mut().tool_buttons &= !0x40;
+        self.game.hero_mut().action = doing::STANDS;
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
         self.game.hero_mut().keeps_facing &= !1;
-        self.game.hero_mut().item_pose &= !4;
+        self.game.hero_mut().item_pose &= !stance::HOOKSHOT;
         if self.game.ancilla(effect).arr1() != 0 {
             self.game.hero_mut().collision_layer ^= 1;
             self.game.room_mut().floor = self.game.room().floor.wrapping_sub(1);
@@ -1131,7 +1226,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     &mut self.game.room_mut().shown,
                 );
                 at::put_low(
-                    self.game.room().number.to_le_bytes()[0].wrapping_add(0x10),
+                    self.game.room().number.to_le_bytes()[0].wrapping_add(FLOOR_BELOW),
                     &mut self.game.room_mut().number,
                 );
             }
@@ -1141,12 +1236,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.runtime.dungeon_flag_room_data_quadrants(self.game);
         }
         self.runtime.player_tile_detect_nearby(self.game);
-        if self.game.ground().deep_water & 0xf != 0 && self.game.hero().in_deep_water == 0 {
+        if points::at_corner(self.game.ground().deep_water) && self.game.hero().in_deep_water == 0 {
             self.game.hero_mut().in_deep_water = 1;
             self.game.hero_mut().carried_direction = self.game.hero().last_direction;
             self.link_reset_swimming_state();
-            self.runtime.ancilla_add_splash(self.game, 21, 0);
-            self.game.hero_mut().action = PlayerState::Swimming as u8;
+            self.runtime
+                .ancilla_add_splash(self.game, effect::SPLASH, 0);
+            self.game.hero_mut().action = doing::SWIMS;
             self.link_force_unequip_cape_quietly();
             let hero = self.game.hero_mut();
             hero.carries = 0;
@@ -1156,16 +1252,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             if self.game.scene().indoors != 0 {
                 self.game.hero_mut().layer = 1;
             }
-            if self.game.hero().sword_step >= 9 {
-                self.game.hero_mut().sword_step = 9;
+            if self.game.hero().sword_step >= HELD_OUT {
+                self.game.hero_mut().sword_step = HELD_OUT;
             }
-        } else if self.game.get_u16(at::TILEDETECT_PIT_TILE) & 0xf != 0 {
-            self.game.hero_mut().fall_delay = 9;
+        } else if points::at_corner(self.game.ground().pit) {
+            self.game.hero_mut().fall_delay = FALL_TURNS;
             self.game.hero_mut().fall_step = 0;
             self.game.hero_mut().pit_state = 1;
-            self.game.hero_mut().action = PlayerState::FallingIntoHole as u8;
-            if self.game.hero().sword_step >= 9 {
-                self.game.hero_mut().sword_step = 9;
+            self.game.hero_mut().action = doing::FALLS;
+            if self.game.hero().sword_step >= HELD_OUT {
+                self.game.hero_mut().sword_step = HELD_OUT;
             }
         } else {
             self.save_safe_return_coordinates();
@@ -1178,32 +1274,32 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().item_in_hand = 0;
         self.game.hero_mut().action_step = 0;
         self.game.hero_mut().swing_delay = 0;
-        self.game.hero_mut().tool_buttons &= !0x40;
-        if self.game.hero().tool_buttons & 0x80 == 0 {
+        self.game.hero_mut().tool_buttons &= !button::TOOL;
+        if self.game.hero().tool_buttons & button::SWORD == 0 {
             self.game.hero_mut().keeps_facing = self.game.hero().keeps_facing & !1
         }
     }
 
     pub fn check_y_button_press(&mut self) -> bool {
-        if self.game.hero().tool_buttons & 0x40 != 0
+        if self.game.hero().tool_buttons & button::TOOL != 0
             || self.game.hero().knocked_back_for != 0
-            || self.game.buttons().pressed & 0x40 == 0
+            || self.game.buttons().pressed & button::TOOL == 0
         {
             false
         } else {
-            self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons | 0x40;
+            self.game.hero_mut().tool_buttons = self.game.hero().tool_buttons | button::TOOL;
             true
         }
     }
 
     pub fn link_check_magic_cost(&mut self, item: u8) -> bool {
         let cost = LINK_ITEM_MAGIC_COSTS
-            [usize::from(item) * 3 + usize::from(self.game.pack().magic_savings)];
+            [usize::from(item) * magic::SAVINGS + usize::from(self.game.pack().magic_savings)];
         if self.game.use_magic(cost) {
             return true;
         }
-        if item != 3 {
-            self.runtime.ancilla_sfx2_near(self.game, 60);
+        if item != magic::UNTOLD {
+            self.runtime.ancilla_sfx2_near(self.game, act::REFUSED);
             let message = self.game.quest().system_message(SystemMessage::NoMagic);
             self.game.dialogue_mut().number = message;
             self.runtime.main_show_text_message(self.game)
@@ -1213,9 +1309,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn refund_magic(&mut self, item: u8) {
         let cost = LINK_ITEM_MAGIC_COSTS
-            [usize::from(item) * 3 + usize::from(self.game.pack().magic_savings)];
+            [usize::from(item) * magic::SAVINGS + usize::from(self.game.pack().magic_savings)];
         let mut magic = self.game.amount(Amount::Magic) + i64::from(cost);
-        if self.runtime.enhanced_features0() & 4096 != 0 {
+        if self.runtime.enhanced_features0() & FEATURE_MISC_BUG_FIXES != 0 {
             magic = magic.min(self.game.magic_limit());
         }
         self.game.set_amount(Amount::Magic, magic);

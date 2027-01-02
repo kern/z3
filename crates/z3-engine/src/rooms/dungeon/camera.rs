@@ -2,7 +2,7 @@
 
 use super::names::*;
 use super::*;
-use crate::words::{HALF_ROOM, NOWHERE, ROOM_DOTS, TILE, scene, way};
+use crate::words::{HALF_ROOM, NOWHERE, ROOM_DOTS, TILE, ground::to, scene, way};
 
 /// A room that is as large as it can get this way, in steps of a screen.
 const FULL: u8 = 2;
@@ -49,11 +49,11 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub(super) fn finish_room_edge_plane_change(&mut self) {
-        if self.game.room().turns_around & 1 != 0 {
+        if self.game.room().turns_around & to::LAYER != 0 {
             self.game.hero_mut().layer ^= 1;
             self.game.hero_mut().collision_layer = self.game.hero().layer;
         }
-        if self.game.room().turns_around & 2 != 0 {
+        if self.game.room().turns_around & to::PALACE != 0 {
             self.game.room_mut().dungeon ^= 2;
         }
     }

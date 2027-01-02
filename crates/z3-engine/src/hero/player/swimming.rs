@@ -4,9 +4,16 @@ use super::*;
 
 impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn player_handler_04_swimming(&mut self) {
+        /// Turns of each picture, of one who swims and of one who stays in place.
+        const SWIMS: u8 = 8;
+        const FLOATS: u8 = 16;
+        /// Pictures of the arms, and steps of a hard stroke.
+        const PICTURES: u8 = 4;
+        const STROKES: u8 = 5;
+        const STROKE: u8 = button::SWORD | button::TOOL;
         if self.game.hero().recoil != 0 {
-            self.game.hero_mut().action = PlayerState::RecoilWall as u8;
-            self.game.hero_mut().z &= 0xff;
+            self.game.hero_mut().action = doing::RECOILS;
+            self.game.hero_mut().set_z_high(0);
             self.reset_all_acceleration();
             self.game.hero_mut().swim_stroke = 0;
             self.game.hero_mut().swims_hard = 0;
@@ -34,21 +41,22 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.reset_all_acceleration();
             }
             self.game.hero_mut().pose_step &= 1;
-            if at::count(&mut self.game.hero_mut().pose_delay) >= 16 {
+            if at::count(&mut self.game.hero_mut().pose_delay) >= FLOATS {
                 self.game.hero_mut().pose_delay = 0;
                 self.game.hero_mut().swim_arm_step = 0;
                 self.game.hero_mut().pose_step = (self.game.hero().pose_step & 1) ^ 1;
             }
-        } else if at::count(&mut self.game.hero_mut().pose_delay) >= 8 {
+        } else if at::count(&mut self.game.hero_mut().pose_delay) >= SWIMS {
             self.game.hero_mut().pose_delay = 0;
-            let frame = self.game.hero().pose_step.wrapping_add(1) & 3;
+            let frame = self.game.hero().pose_step.wrapping_add(1) % PICTURES;
             self.game.hero_mut().pose_step = frame;
             self.game.hero_mut().swim_arm_step = SWIMMING_TAB1[usize::from(frame)];
         }
         if self.game.hero().swims_hard == 0 {
             // A, not X, beside B and Y.
-            let stroke =
-                (self.game.buttons().pressed_more & 0x80 | self.game.buttons().pressed) & 0xc0;
+            let stroke = (self.game.buttons().pressed_more & button::ACT
+                | self.game.buttons().pressed)
+                & STROKE;
             if self.game.swim_axis(SwimAxis::Vertical).speed()
                 | self.game.swim_axis(SwimAxis::Horizontal).speed()
                 == 0
@@ -58,18 +66,18 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 return;
             }
             self.game.hero_mut().swims_hard = stroke;
-            self.runtime.ancilla_sfx2_near(self.game, 37);
+            self.runtime.ancilla_sfx2_near(self.game, act::SWIMS);
             self.game.hero_mut().swim_stroke = 1;
-            self.game.hero_mut().swim_delay = 7;
+            self.game.hero_mut().swim_delay = STROKE_TURNS;
             self.link_handle_swim_accels();
         }
         let countdown = self.game.hero().swim_delay.wrapping_sub(1);
         self.game.hero_mut().swim_delay = countdown;
         if (countdown as i8) < 0 {
-            self.game.hero_mut().swim_delay = 7;
-            if at::count(&mut self.game.hero_mut().swim_stroke) == 5 {
+            self.game.hero_mut().swim_delay = STROKE_TURNS;
+            if at::count(&mut self.game.hero_mut().swim_stroke) == STROKES {
                 self.game.hero_mut().swim_stroke = 0;
-                self.game.hero_mut().swims_hard &= !0xc0;
+                self.game.hero_mut().swims_hard &= !STROKE;
             }
         }
         self.link_handle_swim_movements();
@@ -101,16 +109,20 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
 
     pub fn link_set_ice_max_accel(&mut self) {
         if self.game.hero().on_ice != 0 {
-            self.game.set_swim_speed_limit(SwimAxis::Vertical, 0x180);
-            self.game.set_swim_speed_limit(SwimAxis::Horizontal, 0x180)
+            self.game
+                .set_swim_speed_limit(SwimAxis::Vertical, SWIM_FULL);
+            self.game
+                .set_swim_speed_limit(SwimAxis::Horizontal, SWIM_FULL)
         }
     }
 
     pub fn link_set_momentum(&mut self) {
-        let joy = self.game.buttons().held & 0xf;
-        let mut mask = 12;
-        let mut bit = 8;
-        for axis in SwimAxis::FORWARD {
+        /// The ways along each axis, and the first of them.
+        const WAYS: [(u8, u8); 2] = [(way::DOWN_OR_UP, way::UP), (way::ACROSS, way::LEFT)];
+        /// Turns that one in water keeps going for.
+        const KEEPS_GOING: u8 = 32;
+        let joy = self.game.buttons().held & way::ALL;
+        for (axis, (mask, bit)) in SwimAxis::FORWARD.into_iter().zip(WAYS) {
             if joy & mask != 0 {
                 let moving = self.game.hero().on_ice;
                 self.game.set_swim_hold_timer(
@@ -118,7 +130,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     u16::from(if moving != 0 {
                         SWIMMING_TAB2[usize::from(moving - 1)]
                     } else {
-                        32
+                        KEEPS_GOING
                     }),
                 );
                 if (self.game.hero().carried_direction | self.game.hero().direction) & mask == mask
@@ -130,18 +142,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     self.game.set_swim_acceleration_mode(axis, 0)
                 }
                 if self.game.swim_axis(axis).speed_limit() == 0 {
-                    self.game.set_swim_speed_limit(axis, 240)
+                    self.game.set_swim_speed_limit(axis, SWIM_CALM)
                 }
             }
-            mask >>= 2;
-            bit >>= 2;
         }
     }
 
     pub fn link_handle_swim_movements(&mut self) {
-        let mut direction = self.game.hero().forced_direction.to_le_bytes()[0] & 0xf;
+        let mut direction = self.game.hero().forced_direction.to_le_bytes()[0] & way::ALL;
         if direction == 0 {
-            direction = self.game.buttons().held & 0xf
+            direction = self.game.buttons().held & way::ALL
         }
         if direction == 0 {
             self.game.hero_mut().step_x = 0;
@@ -162,7 +172,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     return;
                 }
             } else {
-                if self.game.hero().action != PlayerState::Swimming as u8 {
+                if self.game.hero().action != doing::SWIMS {
                     self.game.hero_mut().pose_step = 0
                 }
                 self.link_handle_swim_movements_finish();
@@ -192,60 +202,60 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_handle_swim_accels(&mut self) {
+        /// How much one stroke adds to the speed that can be reached.
+        const STROKE: u16 = 160;
+        /// The ways along each axis.
+        const WAYS: [u8; 2] = [way::DOWN_OR_UP, way::ACROSS];
         const ACCELERATION_STEPS: [u16; 9] = [128, 160, 192, 224, 256, 288, 320, 352, 384];
-        let mut mask = 12;
-        for axis in SwimAxis::FORWARD {
+        for (axis, mask) in SwimAxis::FORWARD.into_iter().zip(WAYS) {
             if self.game.buttons().held & mask != 0 {
                 let velocity = self.game.swim_axis(axis).speed();
                 let maximum = self.game.swim_axis(axis).speed_limit();
-                if velocity != 0 && maximum >= 384 {
-                    let mut step = ACCELERATION_STEPS[8];
-                    for candidate in ACCELERATION_STEPS {
-                        step = candidate;
-                        if candidate >= velocity {
-                            break;
-                        }
-                    }
+                if velocity != 0 && maximum >= SWIM_FULL {
+                    let step = ACCELERATION_STEPS
+                        .into_iter()
+                        .find(|&step| step >= velocity)
+                        .unwrap_or(SWIM_FULL);
                     self.game.set_swim_speed_limit(axis, step)
                 } else if maximum != 0 {
                     self.game
-                        .set_swim_speed_limit(axis, maximum.wrapping_add(160).min(384))
+                        .set_swim_speed_limit(axis, maximum.wrapping_add(STROKE).min(SWIM_FULL))
                 } else {
                     self.game.set_swim_speed(axis, 1);
-                    self.game.set_swim_speed_limit(axis, 240)
+                    self.game.set_swim_speed_limit(axis, SWIM_CALM)
                 }
             }
-            mask >>= 2;
         }
     }
 
     pub fn link_set_the_max_accel(&mut self) {
+        /// The ways along each axis.
+        const WAYS: [u8; 2] = [way::DOWN_OR_UP, way::ACROSS];
         if self.game.hero().on_ice != 0 || self.game.hero().swims_hard != 0 {
             return;
         }
-        let mut mask = 12;
-        for axis in SwimAxis::FORWARD {
+        for (axis, mask) in SwimAxis::FORWARD.into_iter().zip(WAYS) {
             if self.game.buttons().held & mask != 0
                 && self.game.swim_axis(axis).acceleration_mode() != 2
             {
                 let velocity = self.game.swim_axis(axis).speed();
                 if self.game.swim_axis(axis).acceleration_latch() != 0
-                    || (velocity >= 240 && velocity >= self.game.swim_axis(axis).speed_limit())
+                    || (velocity >= SWIM_CALM
+                        && velocity >= self.game.swim_axis(axis).speed_limit())
                 {
                     self.game.set_swim_acceleration_mode(axis, 0);
-                    if velocity >= 240 {
+                    if velocity >= SWIM_CALM {
                         self.game.set_swim_acceleration_latch(axis, 1);
                         self.game.set_swim_acceleration_mode(axis, 1)
                     } else {
-                        self.game.set_swim_speed_limit(axis, 240);
+                        self.game.set_swim_speed_limit(axis, SWIM_CALM);
                         self.game.set_swim_acceleration_latch(axis, 0)
                     }
                 }
             } else {
-                self.game.set_swim_speed_limit(axis, 240);
+                self.game.set_swim_speed_limit(axis, SWIM_CALM);
                 self.game.set_swim_acceleration_latch(axis, 0)
             }
-            mask >>= 2;
         }
     }
 

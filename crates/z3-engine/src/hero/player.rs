@@ -17,13 +17,23 @@ mod tools;
 mod velocity;
 mod walking;
 
+use crate::features::*;
 use crate::fields as at;
 use crate::game::Game;
+use crate::hero::Hero;
+use crate::hero::names::*;
 use crate::hero::swim_state::SwimAxis;
 use crate::menus::maps::Maps;
 use crate::overworld::returns::Checkpoint;
 use crate::quest::{Celebration, MirroredFollower, SystemMessage};
+use crate::rooms::tile_map::Tiles;
 use crate::state::numbers::Amount;
+use crate::words::tag;
+use crate::words::{
+    HALF_ROOM, ON_GROUND, OTHER_WORLD, ROOM_DOTS, ROOM_TILES, RULER_GONE, TILE, act, ambient,
+    bottle, busy, button, doing, edge, effect, faces, ground, noise, opens, outdoors, scene, song,
+    tool, towards, way,
+};
 
 pub const SWIMMING_TAB1: [u8; 4] = [2, 0, 1, 0];
 pub const SWIMMING_TAB2: [u8; 2] = [32, 8];
@@ -78,37 +88,7 @@ fn recoil_z_velocity(copy: u8, counter: u8) -> u8 {
 
 #[inline]
 pub const fn bit_sum4(value: u8) -> u8 {
-    (value & 1) + ((value >> 1) & 1) + ((value >> 2) & 1) + ((value >> 3) & 1)
-}
-
-#[repr(u8)]
-pub enum PlayerState {
-    Ground = 0,
-    FallingIntoHole = 1,
-    RecoilWall = 2,
-    SpinAttacking = 3,
-    Swimming = 4,
-    OnMovingPlatform = 5,
-    RecoilOther = 6,
-    Electrocution = 7,
-    Ether = 8,
-    Bombos = 9,
-    Quake = 10,
-    FallOfLeftRightLedge = 12,
-    JumpOffLedgeDiag = 14,
-    StartDash = 17,
-    StopDash = 18,
-    Hookshot = 19,
-    Mirror = 20,
-    HoldUpItem = 21,
-    AsleepInBed = 22,
-    PermaBunny = 23,
-    ReceivingEther = 25,
-    ReceivingBombos = 26,
-    Praying = 27,
-    TempBunny = 28,
-    PullForRupees = 29,
-    SpinAttackMotion = 30,
+    (value & points::CORNERS as u8).count_ones() as u8
 }
 
 pub trait PlayerRuntime {
@@ -309,7 +289,7 @@ pub trait PlayerRuntime {
         (0, 0)
     }
     fn dungeon_check_for_liftable_tile(&mut self, _game: &mut Game<'_>) -> u8 {
-        0xff
+        NONE
     }
     fn open_chest(&mut self, _game: &mut Game<'_>, _tile: u8) -> Option<(u8, i32)> {
         None
@@ -323,7 +303,7 @@ pub trait PlayerRuntime {
         (game.work().first as u8) != 0
     }
     fn lift_and_replace_tile(&mut self, _game: &mut Game<'_>, _indoors: bool) -> (u8, u16, u16) {
-        (0xff, 0, 0)
+        (NONE, 0, 0)
     }
     fn sprite_spawn_throwable_terrain(
         &mut self,
@@ -351,7 +331,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.room().inner_stairs.to_le_bytes()[0] == 0 {
             // One floor down.
             at::put_low(
-                self.game.room().number.to_le_bytes()[0].wrapping_add(16),
+                self.game.room().number.to_le_bytes()[0].wrapping_add(FLOOR_BELOW),
                 &mut self.game.room_mut().number,
             );
         }
@@ -391,11 +371,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero_keeps_shape() {
             self.game.hero_mut().looks_like_bunny = 0
         }
-        self.game.hero_mut().hidden = 0xc;
+        self.game.hero_mut().hidden = HIDDEN;
         self.game.scene_mut().step = if self.game.scene().indoors != 0 {
-            20
+            busy::CLIMBS_OUT
         } else {
-            42
+            outdoors::CLIMBS_OUT_OF_WATER
         }
     }
     pub fn link_main(&mut self) {
@@ -416,7 +396,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 self.game.hero_mut().knocked_back_for = 0;
             } else if self.game.hero().untouchable == 0 {
                 self.game.hero_mut().damage = 0;
-                if self.game.ancilla(0).kind() == 5
+                if self.game.ancilla(0).kind() == effect::BOOMERANG
                     && self.game.hero().action_step == 0
                     && self.game.hero().swing_delay != 0
                 {
@@ -424,16 +404,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                     self.game.hero_mut().boomerang_is_out = 0;
                 }
                 if self.game.hero().blinks_for == 0 {
-                    self.game.hero_mut().blinks_for = 58;
+                    self.game.hero_mut().blinks_for = SAFE_FOR;
                 }
-                self.runtime.ancilla_sfx2_near(self.game, 38);
+                self.runtime.ancilla_sfx2_near(self.game, act::HURT);
                 self.game.cast_mut().hits_on_hero = self.game.cast().hits_on_hero.wrapping_add(1);
                 if self.game.lose_health(damage) == 0 {
                     self.game.returns_mut().covered.visible_layers =
                         self.game.display().visible_layers;
                     self.game.returns_mut().covered.blend_layers = self.game.display().blend_layers;
                     self.game.scene_mut().interrupted = self.game.scene().module;
-                    self.game.scene_mut().module = 18;
+                    self.game.scene_mut().module = scene::HERO_FAINTS;
                     self.game.scene_mut().step = 1;
                     self.game.hero_mut().blinks_for = 0;
                     self.game.set_amount(Amount::HealthRefill, 0);
@@ -444,34 +424,34 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.player_check_handle_cape_stuff();
         }
         match self.game.hero().action {
-            0 => self.link_state_default(),
-            1 => self.link_state_pits(),
-            2 | 6 => self.link_state_recoil(),
-            3 | 30 => self.link_state_spin_attack(),
-            4 => self.player_handler_04_swimming(),
-            5 => self.link_state_on_ice(),
-            7 => self.link_state_zapped(),
-            8 => self.link_state_using_ether(),
-            9 => self.link_state_using_bombos(),
-            10 => self.link_state_using_quake(),
-            11 => self.link_hop_hopping_south_ow(),
-            12 => self.link_state_hopping_horizontally_ow(),
-            13 => self.link_state_hopping_diagonally_up_ow(),
-            14 => self.link_state_hopping_diagonally_down_ow(),
-            15 | 16 => self.link_state_0f(),
-            17 => self.link_state_dashing(),
-            18 => self.link_state_exiting_dash(),
-            19 => self.link_state_hookshotting(),
-            20 => self.link_state_crossing_worlds(),
-            21 => self.player_handler_15_hold_item(),
-            22 => self.link_state_sleeping(),
-            23 => self.player_handler_17_bunny(),
-            24 => self.link_state_holding_big_rock(),
-            25 => self.link_state_receiving_ether(),
-            26 => self.link_state_receiving_bombos(),
-            27 => self.link_state_praying(),
-            28 => self.link_state_temporary_bunny(),
-            29 => self.link_state_tree_pull(),
+            doing::STANDS => self.link_state_default(),
+            doing::FALLS => self.link_state_pits(),
+            doing::RECOILS | doing::HOPS => self.link_state_recoil(),
+            doing::SPINS | doing::SPINS_FOR_JOY => self.link_state_spin_attack(),
+            doing::SWIMS => self.player_handler_04_swimming(),
+            doing::SLIDES => self.link_state_on_ice(),
+            doing::SHOCKED => self.link_state_zapped(),
+            doing::CASTS_ETHER => self.link_state_using_ether(),
+            doing::CASTS_BOMBOS => self.link_state_using_bombos(),
+            doing::CASTS_QUAKE => self.link_state_using_quake(),
+            doing::HOPS_DOWN => self.link_hop_hopping_south_ow(),
+            doing::HOPS_ACROSS => self.link_state_hopping_horizontally_ow(),
+            doing::HOPS_UP_ASKEW => self.link_state_hopping_diagonally_up_ow(),
+            doing::HOPS_DOWN_ASKEW => self.link_state_hopping_diagonally_down_ow(),
+            doing::HOPS_AT_CORNER | doing::HOPS_AT_CORNER_TOO => self.link_state_0f(),
+            doing::RUNS => self.link_state_dashing(),
+            doing::STOPS_RUNNING => self.link_state_exiting_dash(),
+            doing::PULLED_BY_HOOKSHOT => self.link_state_hookshotting(),
+            doing::CHANGES_WORLDS => self.link_state_crossing_worlds(),
+            doing::HOLDS_UP_ITEM => self.player_handler_15_hold_item(),
+            doing::SLEEPS => self.link_state_sleeping(),
+            doing::IS_BUNNY => self.player_handler_17_bunny(),
+            doing::LIFTS_ROCK => self.link_state_holding_big_rock(),
+            doing::LEARNS_ETHER => self.link_state_receiving_ether(),
+            doing::LEARNS_BOMBOS => self.link_state_receiving_bombos(),
+            doing::PRAYS => self.link_state_praying(),
+            doing::IS_BUNNY_FOR_NOW => self.link_state_temporary_bunny(),
+            doing::PULLS => self.link_state_tree_pull(),
             state => panic!("invalid player handler state {state}"),
         }
     }
