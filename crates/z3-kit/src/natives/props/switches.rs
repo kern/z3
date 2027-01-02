@@ -17,6 +17,8 @@ pub const PULLED_OUT: u8 = 13;
 const ACTION_HELD: u8 = 0x80;
 const LEFT_OR_RIGHT: u8 = 3;
 const DOWN: u8 = 4;
+/// The hero is above a switch if they are so much higher.
+const HIGHER: i8 = -12;
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Stops a hero who touches a switch.
@@ -37,7 +39,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let across = (hero.x as u8).wrapping_sub(sprite.x_low());
         Some(if down.wrapping_sub(2) as i8 >= 0 {
             Side::Below
-        } else if (down.wrapping_sub(244) as i8) < 0 {
+        } else if (down.wrapping_sub(HIGHER.cast_unsigned()) as i8) < 0 {
             Side::Above
         } else if (across as i8) < 0 {
             Side::Left
@@ -48,13 +50,17 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Keeps the hero out of a switch.
     fn beside_switch(&mut self, slot: usize, side: Side) {
+        const ABOVE: u16 = 21;
+        const BELOW: u16 = 9;
+        const LEFT: u16 = 16;
+        const RIGHT: u16 = 14;
         let (x, y) = (self.sprite_x(slot), self.sprite_y(slot));
         let hero = self.game.hero_mut();
         match side {
-            Side::Above => hero.y = y.wrapping_sub(21),
-            Side::Below => hero.y = y.wrapping_add(9),
-            Side::Left => hero.x = x.wrapping_sub(16),
-            Side::Right => hero.x = x.wrapping_add(14),
+            Side::Above => hero.y = y.wrapping_sub(ABOVE),
+            Side::Below => hero.y = y.wrapping_add(BELOW),
+            Side::Left => hero.x = x.wrapping_sub(LEFT),
+            Side::Right => hero.x = x.wrapping_add(RIGHT),
         }
     }
 
@@ -69,9 +75,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     }
 
     fn begins_to_pull(&mut self, slot: usize, turns: u8) {
+        const SOUND: u8 = 0x22;
         self.game.set_sprite_graphics(slot, 1);
         self.game.set_sprite_main_delay(slot, turns);
-        self.sfx2(slot, 0x22);
+        self.sfx2(slot, SOUND);
     }
 
     /// A switch that someone who stands above it pushes down. `opens` is called
@@ -83,13 +90,16 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         opens: &mut impl FnMut(&mut Self, usize),
     ) {
         const DONE: u8 = 11;
+        const FIRST: u8 = 8;
+        /// How far above it the hero stands on it.
+        const ABOVE: u16 = 19;
         const TURNS: [u8; 10] = [8, 24, 4, 4, 4, 4, 4, 4, 2, 10];
         const POSE: [u8; 10] = [6, 7, 8, 8, 8, 8, 8, 9, 9, 9];
         if let Some(side) = self.touches_switch(slot, stops_dash) {
             if side == Side::Above {
                 self.cannot_lift_here();
                 if self.holds_action() && self.game.sprite(slot).graphics() == 0 {
-                    self.begins_to_pull(slot, 8);
+                    self.begins_to_pull(slot, FIRST);
                 }
             }
             self.beside_switch(slot, side);
@@ -101,7 +111,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let (x, y) = (self.sprite_x(slot), self.sprite_y(slot));
         let hero = self.game.hero_mut();
         hero.raised_sword_pose = POSE[usize::from(step - 1)];
-        hero.y = y.wrapping_sub(19);
+        hero.y = y.wrapping_sub(ABOVE);
         hero.x = x;
         if self.game.sprite(slot).main_delay() == 0 {
             self.game.set_sprite_graphics(slot, step + 1);
@@ -120,6 +130,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         stops_dash: &mut impl FnMut(&mut Self),
         opens: &mut impl FnMut(&mut Self, usize),
     ) {
+        const FIRST: u8 = 12;
         const TURNS: u8 = 5;
         const POSE: [u8; 12] = [1, 1, 2, 2, 3, 3, 1, 1, 4, 4, 5, 5];
         const OUT: [u16; 12] = [9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14];
@@ -131,7 +142,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     hero.raised_sword_pose = hero.raised_sword_pose.wrapping_add(1);
                     let pulls = self.game.buttons().held & DOWN != 0;
                     if pulls && self.game.sprite(slot).graphics() == 0 {
-                        self.begins_to_pull(slot, 12);
+                        self.begins_to_pull(slot, FIRST);
                     }
                 }
             }

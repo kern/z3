@@ -14,6 +14,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         clinks: bool,
         splashes: &mut impl FnMut(&mut Self, usize) -> Option<usize>,
     ) {
+        /// Slower than this it does not bounce.
+        const BOUNCES: u8 = 9;
+        /// The engine's numbers of deep and shallow water.
+        const WATER: [u8; 2] = [8, 9];
+        /// What is small is not in the middle of its tile.
+        const IS_SMALL: u8 = 0x20;
+        const ASIDE: u16 = 4;
+        const CLINKS: u8 = 5;
         if self.return_if_inactive(k) {
             return;
         }
@@ -32,33 +40,33 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             self.game
                 .set_sprite_velocity_y(k, ((self.game.sprite(k).velocity_y() as i8) >> 1) as u8);
             let rebound = 0u8.wrapping_sub(self.game.sprite(k).velocity_z()) >> 1;
-            if rebound < 9 {
+            if rebound < BOUNCES {
                 self.game.set_sprite_velocity_z(k, 0);
                 self.game.set_sprite_velocity_x(k, 0);
                 self.game.set_sprite_velocity_y(k, 0);
             } else {
                 self.game.set_sprite_velocity_z(k, rebound);
                 let tile = self.game.sprite(k).scratch_i();
-                if tile == 8 || tile == 9 {
+                if WATER.contains(&tile) {
                     self.game.set_sprite_velocity_z(k, 0);
                     if let Some(j) = splashes(self, k)
-                        && self.game.sprite(k).flags3() & 0x20 != 0
+                        && self.game.sprite(k).flags3() & IS_SMALL != 0
                     {
                         let x = u16::from_le_bytes([
                             self.game.sprite(j).x_low(),
                             self.game.sprite(j).x_high(),
                         ])
-                        .wrapping_sub(4);
+                        .wrapping_sub(ASIDE);
                         let y = u16::from_le_bytes([
                             self.game.sprite(j).y_low(),
                             self.game.sprite(j).y_high(),
                         ])
-                        .wrapping_sub(4);
+                        .wrapping_sub(ASIDE);
                         self.set_sprite_x(j, x);
                         self.set_sprite_y(j, y);
                     }
                 } else if clinks && self.game.scene().indoors != 0 {
-                    self.sfx2(k, 5);
+                    self.sfx2(k, CLINKS);
                 }
             }
         }
@@ -70,6 +78,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Bounces out of a tree and lies there for a while.
     pub fn apple(&mut self, k: usize) {
+        const SOUND: u8 = 0x0b;
+        /// A whole heart.
+        const HEALS: i64 = 8;
         let a = self.game.sprite(k).scratch_a();
         if self.return_if_inactive(k) {
             return;
@@ -80,8 +91,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         self.move_xyz(k);
         if self.check_damage_to_link(k) {
-            self.sfx3(k, 0x0b);
-            self.game.add_amount(Amount::HealthRefill, 8);
+            self.sfx3(k, SOUND);
+            self.game.add_amount(Amount::HealthRefill, HEALS);
             self.game.set_sprite_state(k, 0);
             return;
         }
@@ -106,6 +117,19 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Floats down like a leaf, and lies there to be taken.
     pub fn falling_heart(&mut self, k: usize) {
+        const BEGINS: u8 = 0;
+        const RISES: u8 = 1;
+        const FLOATS: u8 = 2;
+        const LIES: u8 = 3;
+        const RISING: u8 = 18;
+        const UP: u8 = 20;
+        const DOWN: i8 = -3;
+        /// How it swings to each side: how much faster with each turn, and how
+        /// fast at most. Then it waits a little.
+        const FASTER: [i8; 2] = [1, -1];
+        const FASTEST: [i8; 2] = [10, -10];
+        const WAIT: u8 = 8;
+        const TURNED: u8 = 0x40;
         if self.return_if_inactive(k) {
             return;
         }
@@ -124,40 +148,44 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 .set_sprite_ai_state(k, self.game.sprite(k).ai_state().wrapping_add(1));
             self.game.set_sprite_graphics(k, 0);
         }
-        let mut flags = self.game.sprite(k).cel_flags() & !0x40;
+        let mut flags = self.game.sprite(k).cel_flags() & !TURNED;
         if (self.game.sprite(k).velocity_x() as i8) >= 0 {
-            flags |= 0x40;
+            flags |= TURNED;
         }
         self.game.set_sprite_cel_flags(k, flags);
-        match self.game.sprite(k).ai_state().min(3) {
-            0 => {
-                self.game.set_sprite_ai_state(k, 1);
-                self.game.set_sprite_main_delay(k, 18);
-                self.game.set_sprite_velocity_z(k, 20);
+        match self.game.sprite(k).ai_state().min(LIES) {
+            BEGINS => {
+                self.game.set_sprite_ai_state(k, RISES);
+                self.game.set_sprite_main_delay(k, RISING);
+                self.game.set_sprite_velocity_z(k, UP);
                 self.game.set_sprite_graphics(k, 1);
                 self.game.set_sprite_scratch_d(k, 0);
             }
-            1 => {
+            RISES => {
                 if self.game.sprite(k).main_delay() != 0 {
                     self.game
                         .set_sprite_velocity_z(k, self.game.sprite(k).velocity_z().wrapping_sub(1));
                 } else {
-                    self.game.set_sprite_ai_state(k, 2);
-                    self.game.set_sprite_velocity_z(k, 253);
+                    self.game.set_sprite_ai_state(k, FLOATS);
+                    self.game.set_sprite_velocity_z(k, DOWN.cast_unsigned());
                     self.game.set_sprite_velocity_x(k, 0);
                 }
             }
-            2 if self.game.sprite(k).main_delay() == 0 => {
+            FLOATS if self.game.sprite(k).main_delay() == 0 => {
                 let d = self.game.sprite(k).scratch_d();
-                let accel = [1u8, 0xff][usize::from(d & 1)];
-                let xv = self.game.sprite(k).velocity_x().wrapping_add(accel);
+                let side = usize::from(d & 1);
+                let xv = self
+                    .game
+                    .sprite(k)
+                    .velocity_x()
+                    .wrapping_add_signed(FASTER[side]);
                 self.game.set_sprite_velocity_x(k, xv);
-                if xv == [10u8, (-10i8) as u8][usize::from(d & 1)] {
+                if xv.cast_signed() == FASTEST[side] {
                     self.game.set_sprite_scratch_d(k, d.wrapping_add(1));
-                    self.game.set_sprite_main_delay(k, 8);
+                    self.game.set_sprite_main_delay(k, WAIT);
                 }
             }
-            3 => {
+            LIES => {
                 self.game.set_sprite_velocity_z(k, 0);
                 self.game.set_sprite_velocity_x(k, 0);
                 self.game.set_sprite_velocity_y(k, 0);

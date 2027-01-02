@@ -155,7 +155,6 @@
 85 crates/z3-engine/src/turn/native_services.rs
 108 crates/z3-kit/src/natives/bosses/hooded.rs
 105 crates/z3-kit/src/natives/bosses/masked.rs
-16 crates/z3-kit/src/natives/bosses/phantom.rs
 301 crates/z3-kit/src/natives/bosses/rulers.rs
 126 crates/z3-kit/src/natives/bosses/shelled.rs
 178 crates/z3-kit/src/natives/bosses/trident.rs
@@ -166,17 +165,5 @@
 93 crates/z3-kit/src/natives/creatures/guards.rs
 178 crates/z3-kit/src/natives/creatures/leapers.rs
 66 crates/z3-kit/src/natives/creatures/missiles.rs
-20 crates/z3-kit/src/natives/creatures/pickups.rs
 162 crates/z3-kit/src/natives/creatures/traps.rs
 161 crates/z3-kit/src/natives/creatures/walkers.rs
-47 crates/z3-kit/src/natives/people/companion.rs
-61 crates/z3-kit/src/natives/people/gifts.rs
-57 crates/z3-kit/src/natives/people/minigames.rs
-81 crates/z3-kit/src/natives/people/ponds.rs
-1 crates/z3-kit/src/natives/people/townsfolk.rs
-100 crates/z3-kit/src/natives/people/trades.rs
-31 crates/z3-kit/src/natives/props/platforms.rs
-16 crates/z3-kit/src/natives/props/splashes.rs
-42 crates/z3-kit/src/natives/props/stones.rs
-9 crates/z3-kit/src/natives/props/switches.rs
-23 crates/z3-kit/src/natives/props/trees.rs
