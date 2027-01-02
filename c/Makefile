@@ -1,7 +1,6 @@
 TARGET_EXEC:=zelda3
 SRCS:=$(wildcard src/*.c snes/*.c) third_party/gl_core/gl_core_3_1.c third_party/opus-1.3.1-stripped/opus_decoder_amalgam.c
 OBJS:=$(SRCS:%.c=%.o)
-PYTHON:=/usr/bin/env python3
 CFLAGS:=$(if $(CFLAGS),$(CFLAGS),-O2 -Werror) -I .
 CFLAGS:=${CFLAGS} $(shell sdl2-config --cflags)
 
@@ -19,7 +18,7 @@ $(TARGET_EXEC): $(OBJS)
 # them too.
 ../zelda3_assets.dat:
 	@echo "Extracting game resources"
-	$(PYTHON) ../extract/restool.py --extract-from-rom
+	cargo run --release --manifest-path ../Cargo.toml -p z3-extract -- --folder ../extract --extract-from-rom
 
 clean: clean_obj clean_gen
 clean_obj:

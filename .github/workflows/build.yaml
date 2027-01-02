@@ -65,7 +65,8 @@ jobs:
     - name: Test the engine and the quests
       run: >
         cargo test --profile parity --locked --no-fail-fast
-        -p z3-engine -p z3-player -p z3-kit -p z3-quests -p z3-synth -p z3-play -p z3-audit --
+        -p z3-engine -p z3-player -p z3-kit -p z3-quests -p z3-synth -p z3-play -p z3-audit
+        -p z3-extract -p z3-tools --
         --skip content::tests::an_unchanged_pack
         --skip content::tests::every_original
 

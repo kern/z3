@@ -13,14 +13,12 @@ no C source change is needed.
 - Required US ROM SHA-256:
   `66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb`
 - The ROM and generated `zelda3_assets.dat` are gitignored.
-- Python is used only to extract and compile assets; it is not a game runtime
-  dependency.
+- `z3-extract` takes the assets out of the ROM and packs them. It gives the same
+  file, byte for byte, as the Python scripts that came with the C version.
 
 ## Reproduce
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r extract/requirements.txt
 scripts/extract-assets.sh
 scripts/build-c-oracle.sh
 cargo test --workspace

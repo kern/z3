@@ -18,10 +18,4 @@ if [ "$actual_rom_sha256" != "$expected_rom_sha256" ]; then
   exit 1
 fi
 
-if [ ! -x .venv/bin/python ]; then
-  echo "Missing .venv. Run: python3 -m venv .venv" >&2
-  echo "Then run: .venv/bin/python -m pip install -r extract/requirements.txt" >&2
-  exit 1
-fi
-
-make -C c PYTHON="$PWD/.venv/bin/python" ../zelda3_assets.dat
+make -C c ../zelda3_assets.dat
