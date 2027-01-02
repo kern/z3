@@ -60,6 +60,7 @@ pub mod partner;
 pub mod pilot;
 mod poses;
 pub mod proof;
+pub mod rides;
 pub mod rulers;
 pub mod seeker;
 pub mod session;

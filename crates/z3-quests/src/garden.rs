@@ -314,6 +314,7 @@ static DEVICES: LazyLock<Devices> = LazyLock::new(|| {
             places,
             closed: GARDEN.tiles.gate,
             open: GARDEN.tiles.meadow.dirt[0],
+            flag: None,
             guards: below.map(|one| one.number).collect(),
             camp: Some(standing_on((column, row + 2))),
         })

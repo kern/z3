@@ -32,6 +32,11 @@ pub enum Native {
     Snapper,
     /// Drops out of nowhere and hops after the hero.
     Blob,
+    /// Rises from the sand when the hero is near, rushes at them and sinks. It
+    /// rises again at home.
+    Sandman,
+    /// Runs along the walls around it. It begins at the next one, not far away.
+    Spark,
 }
 
 /// Someone who throws or spits.
@@ -49,7 +54,7 @@ pub enum Thrower {
 }
 
 impl Native {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Hopper,
         Self::Rat,
         Self::Snake,
@@ -61,17 +66,40 @@ impl Native {
         Self::FlyingSkull,
         Self::Snapper,
         Self::Blob,
+        Self::Sandman,
+        Self::Spark,
     ];
 
     /// Gives someone what they need before their first turn.
     pub fn begins(self, game: &mut Game<'_>, slot: usize) {
-        if self == Self::Bubble {
-            let across = if game.sprite(slot).x_low() & 16 == 0 {
-                16
-            } else {
-                -16
-            };
-            set_speed(game, slot, (across, -16));
+        let sprite = game.sprite(slot);
+        let (x, y) = (
+            [sprite.x_low(), sprite.x_high()],
+            [sprite.y_low(), sprite.y_high()],
+        );
+        match self {
+            Self::Bubble => {
+                let across = if x[0] & 16 == 0 { 16 } else { -16 };
+                set_speed(game, slot, (across, -16));
+            }
+            // Where it rises again.
+            Self::Sandman => {
+                game.set_sprite_scratch_a(slot, x[0]);
+                game.set_sprite_scratch_b(slot, x[1]);
+                game.set_sprite_scratch_c(slot, y[0]);
+                game.set_sprite_head_direction(slot, y[1]);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether someone is not to be seen in a stage of what they do.
+    #[must_use]
+    pub const fn is_under_ground(self, stage: u8) -> bool {
+        match self {
+            Self::Digger => stage == 0,
+            Self::Sandman => stage < 2,
+            _ => false,
         }
     }
 }
@@ -81,6 +109,28 @@ impl Thrower {
 }
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
+    /// Takes someone to the next wall above, below or beside them, if there is one
+    /// not more than two tiles away.
+    fn finds_wall(&mut self, slot: usize) {
+        const FAR: i16 = 32;
+        const WAYS: [(i16, i16); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
+        let (x, y) = (self.sprite_x(slot), self.sprite_y(slot));
+        for far in 0..FAR {
+            for (across, down) in WAYS {
+                self.set_sprite_x(slot, x.wrapping_add_signed(across * far));
+                self.set_sprite_y(slot, y.wrapping_add_signed(down * far));
+                self.get_16bit_coords(slot);
+                set_speed(self.game, slot, (across.into(), down.into()));
+                if self.check_tile_collision(slot) != 0 {
+                    return;
+                }
+            }
+        }
+        self.set_sprite_x(slot, x);
+        self.set_sprite_y(slot, y);
+        self.get_16bit_coords(slot);
+    }
+
     pub fn lives_as(&mut self, slot: usize, native: Native) {
         match native {
             Native::Hopper => self.hopper(slot),
@@ -94,6 +144,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             Native::FlyingSkull => self.flying_skull(slot),
             Native::Snapper => self.snapper(slot),
             Native::Blob => self.blob(slot),
+            Native::Sandman => self.sandman(slot),
+            Native::Spark => {
+                if self.game.sprite(slot).ai_state() == 0 {
+                    self.finds_wall(slot);
+                }
+                self.spark(slot, true);
+            }
         }
     }
 

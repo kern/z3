@@ -2,6 +2,7 @@
 
 use z3_engine::characters::sprite::Sprite;
 use z3_engine::game::Game;
+use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::TilePlace;
 use z3_engine::scenes::QuestScenes;
 
@@ -22,12 +23,16 @@ pub fn stand<S: QuestScenes>(
     slot: usize,
     name: &str,
 ) -> bool {
-    let state = game.bytes_mut();
+    show(game.bytes_mut(), slot, name);
+    is_asked(host, game, slot)
+}
+
+/// Shows someone who stands in a place.
+pub fn show(state: &mut GameState, slot: usize, name: &str) {
     let place = state.character_place(slot);
     let bodies = pictures(name);
     let step = (stage::turns(state) / 40) as usize % bodies.len();
     stage::stand_on_shadow(state, &bodies[step], place);
-    is_asked(host, game, slot)
 }
 
 /// Whether the hero talks to someone who stands in a place now.

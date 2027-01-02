@@ -77,7 +77,8 @@ pub(crate) fn show_counts(state: &mut GameState, goals: &[Goal]) {
     }
 }
 
-/// A gate that opens for good once its guards are gone.
+/// A gate that opens for good once its guards are gone, or a switch is
+/// pulled.
 #[derive(Debug)]
 pub struct Gate {
     pub places: Vec<TilePlace>,
@@ -85,6 +86,8 @@ pub struct Gate {
     pub open: Tile,
     /// The numbers of those who guard it, or of what opens it.
     pub guards: Vec<u64>,
+    /// What must be so besides, such as that a switch was pulled.
+    pub flag: Option<u64>,
     /// Where the hero wakes up from then on.
     pub camp: Option<WidePlace>,
 }
@@ -142,6 +145,7 @@ impl Gate {
         let is_closed = |place: &&TilePlace| state.land_tile(**place) == Some(self.closed);
         if !self.places.iter().any(|place| is_closed(&place))
             || !self.guards.iter().all(|&guard| state.is_gone(0, guard))
+            || self.flag.is_some_and(|flag| !state.flag(flag))
         {
             return;
         }

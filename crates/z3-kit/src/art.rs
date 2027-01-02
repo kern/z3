@@ -625,6 +625,59 @@ pub(crate) fn bridge() -> Images {
     })]
 }
 
+/// A round slab with a rim, to ride on.
+pub(crate) fn platform() -> Images {
+    vec![paint(32, 32, |x, y| {
+        let (across, down) = (2 * x - 31, 2 * y - 31);
+        match across * across + down * down {
+            0..500 => shade([176, 168, 190], (x * 5 + y * 3) % 9),
+            500..760 => [224, 176, 72, 255],
+            760..960 => [96, 64, 32, 255],
+            _ => [0; 4],
+        }
+    })]
+}
+
+/// A switch in the wall, and pulled out.
+pub(crate) fn switches() -> Images {
+    let switch = |out: i32| {
+        paint(16, 24, move |x, y| {
+            let is_box = (1..15).contains(&x) && y < 9;
+            let is_rim = x == 1 || x == 14 || y == 0 || y == 8;
+            let is_rod = (7..9).contains(&x) && y < 9 + out;
+            let is_grip = (3..13).contains(&x) && (9 + out..13 + out).contains(&y);
+            match (is_box, is_rod, is_grip) {
+                (true, ..) if is_rim => [224, 176, 72, 255],
+                (true, ..) => [40, 32, 48, 255],
+                (_, true, _) => [150, 150, 170, 255],
+                (.., true) => shade([200, 90, 70], (13 + out - y) * 8),
+                _ => [0; 4],
+            }
+        })
+    };
+    vec![switch(0), switch(8)]
+}
+
+/// A picture with a rail on it, from its middle up, down, left and right.
+#[must_use]
+pub fn railed(image: &Image, ways: [bool; 4]) -> Arc<Image> {
+    let [up, down, left, right] = ways;
+    paint(16, 16, |x, y| {
+        let (across, along) = ((2 * x - 15).abs(), (2 * y - 15).abs());
+        let far = match () {
+            () if across <= 5 && along <= 5 => across.max(along),
+            () if across <= 5 && (y < 8 && up || y > 7 && down) => across,
+            () if along <= 5 && (x < 8 && left || x > 7 && right) => along,
+            () => return image.row(y as usize)[x as usize],
+        };
+        match far {
+            ..=1 => [240, 208, 120, 255],
+            2..=3 => [200, 150, 60, 255],
+            _ => [80, 52, 30, 255],
+        }
+    })
+}
+
 pub(crate) fn door() -> Images {
     vec![paint(16, 16, |x, y| {
         let bolt = x % 8 == 3 && y % 8 == 3;

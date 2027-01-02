@@ -373,7 +373,7 @@ flashes in the original's colors, or tinted ones for a sheet's own characters.
 | The Hollow Crown (`crown/`) | A whole adventure: an isle with a village, a shop and a smith; three drawn dungeons with maps, keys, loops, darkness, ice and cracked walls; four weapons and 18 kinds of foes, among them four rulers |
 | Far Shores (`shores.rs`) | An endless land made up from its places' numbers, billions of tiles from its corner |
 | Slime Garden (`garden.rs`) | Fights, health in the thousands, gates that open for good |
-| Clockwork Paths (`clockwork.rs`) | Clocks, plates and tiles that change by the quest's own rules |
+| Clockwork Paths (`clockwork.rs`) | Clocks, plates and bridges, a platform that rides over a pit, and a switch to pull |
 | The Lamp Keeper (`lamp/`) | A room, an item, the menu and a message |
 
 To make one, start from `clockwork.rs`, the shortest: a `Cast` with everyone
@@ -385,7 +385,9 @@ whose edges meet at every corner; `dungeon.rs` runs dungeons that are
 written as plans, with keys, doors, chests, braziers and traps, and
 `architect.rs` draws such plans; `chart.rs` shows the map of one; `natives/`
 has what more than a hundred of the original's creatures do, for any quest to give to its own,
-and its platforms, pipes, switches, trees and stones;
+and its platforms, pipes, switches, trees and stones. A `Cast` can name the creatures,
+platforms (`Act::Ride`) and switches (`Act::Pull`); pipes, trees and stones are called from a
+quest's own code. `rides.rs` knows where the tracks of platforms end;
 `cast.rs` picks from them, and `habits.rs` has the small moves in between; `things.rs` and `looks.rs` have what flies or lies
 around; `gear.rs` runs weapons, magic and potions from a list of what the hero can
 find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `partner.rs` someone who goes
