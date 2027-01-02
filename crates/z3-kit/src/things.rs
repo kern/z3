@@ -74,16 +74,24 @@ impl What {
     /// How many turns it stays, if not for good.
     #[must_use]
     pub const fn lasts(self) -> Option<i64> {
+        const SHOT: i64 = 150;
+        const FROST: i64 = 44;
+        const QUAKE: i64 = 24;
+        const DISC: i64 = 120;
+        const FIND: i64 = 720;
+        const FLAME: i64 = 28;
+        const PUFF: i64 = 20;
+        const SPARK: i64 = 14;
         Some(match self {
-            Self::Bolt | Self::Rock | Self::Fire | Self::Spell | Self::Star => 150,
-            Self::Frost => 44,
-            Self::Quake => 24,
-            Self::Disc => 120,
-            Self::Coin | Self::RedCoin | Self::Heart | Self::Jar => 720,
+            Self::Bolt | Self::Rock | Self::Fire | Self::Spell | Self::Star => SHOT,
+            Self::Frost => FROST,
+            Self::Quake => QUAKE,
+            Self::Disc => DISC,
+            Self::Coin | Self::RedCoin | Self::Heart | Self::Jar => FIND,
             Self::BigHeart | Self::Shard => return None,
-            Self::Flame => 28,
-            Self::Puff | Self::Chill => 20,
-            Self::Spark => 14,
+            Self::Flame => FLAME,
+            Self::Puff | Self::Chill => PUFF,
+            Self::Spark => SPARK,
         })
     }
 }
@@ -111,13 +119,15 @@ impl Thing {
 
 #[must_use]
 pub fn get(state: &GameState, number: u64) -> Option<Thing> {
-    let part = |part: u64| state.number(FIRST + number * NUMBERS + part);
-    let what = usize::try_from(part(0)).ok()?.checked_sub(1)?;
+    let parts: [i64; NUMBERS as usize] =
+        std::array::from_fn(|part| state.number(FIRST + number * NUMBERS + part as u64));
+    let [what, age, x, y, across, down] = parts;
+    let what = usize::try_from(what).ok()?.checked_sub(1)?;
     Some(Thing {
         what: *ALL.get(what)?,
-        age: part(1),
-        place: (part(2), part(3)),
-        speed: (part(4), part(5)),
+        age,
+        place: (x, y),
+        speed: (across, down),
     })
 }
 
@@ -176,5 +186,6 @@ pub fn add(state: &mut GameState, what: What, (x, y): WidePlace, speed: (i64, i6
 /// How far the shock of the hammer has come.
 #[must_use]
 pub const fn quake_reach(age: i64) -> i64 {
-    8 + age * 2
+    const FIRST: i64 = 8;
+    FIRST + age * 2
 }

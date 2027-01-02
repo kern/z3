@@ -5,7 +5,7 @@
 
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::overworld::land::{Arrival, Inhabitant, Land, TilePlace};
+use z3_engine::overworld::land::{Arrival, Inhabitant, Land, TILE_SIZE, TilePlace};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::state::numbers::{Amount, Limits};
 use z3_engine::turn::integration::IntegratedGame;
@@ -237,9 +237,11 @@ impl Adventure {
     /// The most that the hero can have.
     #[must_use]
     pub fn limits(&self) -> Limits {
+        const COINS: i64 = 9999;
+        const HEARTS: i64 = 24;
         Limits {
-            money: 9999,
-            health: 24 * stage::HEART,
+            money: COINS,
+            health: HEARTS * stage::HEART,
             magic: self.cast.gear.map_or(0, |gear| gear.magic),
             bombs: 0,
             arrows: 0,
@@ -567,7 +569,7 @@ fn enter(state: &mut GameState, land: u64, place: TilePlace) {
 fn place_hero(state: &mut GameState, land: u64, place: TilePlace) {
     let (x, y) = standing_on(place);
     // Ways are two tiles wide, and the hero comes in the middle.
-    let place = (x + 8, y);
+    let place = (x + TILE_SIZE / 2, y);
     state.set_number(facts::ENTRY[0], place.0);
     state.set_number(facts::ENTRY[1], place.1);
     state.enter_land(Arrival { land, place });

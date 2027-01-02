@@ -24,6 +24,7 @@ use z3_engine::overworld::land::{
 
 use crate::art;
 use crate::cast::Cast;
+use crate::dice::hash;
 use crate::grid::Grid;
 use crate::masonry::{Lip, Masonry};
 use crate::sheet::{picture, pictures};
@@ -201,6 +202,9 @@ pub struct Tiles {
     pub light: Tile,
 }
 
+/// The messages for a small key, a great key and a map.
+const MESSAGES: usize = 3;
+
 /// What a quest adds to its dungeons.
 #[derive(Clone, Copy, Debug)]
 pub struct Customs {
@@ -212,7 +216,7 @@ pub struct Customs {
     /// message to show.
     pub give: fn(&mut GameState, Treasure) -> u16,
     /// The messages for a small key, a great key and a map.
-    pub key_messages: [u16; 3],
+    pub key_messages: [u16; MESSAGES],
 }
 
 /// A dungeon as it is played.
@@ -446,12 +450,8 @@ impl Dungeon {
             [from, to, link.way as u8, link.along as u8]
         });
         let bytes = self.letters().1.into_iter().chain(links);
-        // FNV-1a, which stays the same from one build to the next.
-        let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
-        });
         // 0 says that nothing was saved.
-        (hash >> 2) as i64 + 1
+        (hash(bytes) >> 2) as i64 + 1
     }
 }
 
@@ -604,7 +604,8 @@ pub fn build(plan: Dungeon, customs: Customs) -> Works {
                     tile
                 }),
                 b'~' => {
-                    let moves = art::scatter(column, row).is_multiple_of(5);
+                    const STILL: u64 = 4;
+                    let moves = art::scatter(column, row).is_multiple_of(STILL + 1);
                     let form = if moves { b'w' } else { b'~' };
                     once(form, 1, b'~', &mut || {
                         let images = water[usize::from(moves)].iter();

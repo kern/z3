@@ -228,6 +228,9 @@ struct Kinds {
     supplies: Supplies,
 }
 
+/// A tile has so many.
+const CORNERS: usize = 4;
+
 /// So many spots in a cell are tried.
 const TRIES: i64 = 6;
 
@@ -245,7 +248,7 @@ pub struct Wilds {
     chance: Chance,
     looks: Looks,
     meadow: Meadow,
-    tufts: [Tile; 4],
+    tufts: [Tile; CORNERS],
     rock: Tile,
     landmarks: Vec<Piece>,
     islands: Vec<Piece>,
@@ -517,7 +520,7 @@ impl Wilds {
         place.is_some_and(|place| place.is_bare(corner))
     }
 
-    fn soils_around(&self, (column, row): TilePlace) -> [Soil; 4] {
+    fn soils_around(&self, (column, row): TilePlace) -> [Soil; CORNERS] {
         [(0, 0), (1, 0), (0, 1), (1, 1)]
             .map(|(across, down)| self.soil((column + across, row + down)))
     }
@@ -592,7 +595,7 @@ impl Wilds {
     }
 
     fn is_grass(&self, place: TilePlace) -> bool {
-        if self.soils.is_some() && self.soils_around(place) != [Soil::Grass; 4] {
+        if self.soils.is_some() && self.soils_around(place) != [Soil::Grass; CORNERS] {
             return false;
         }
         corners(place, |corner| self.level(corner) == DRY) == ALL

@@ -83,7 +83,9 @@ impl Partner {
     ) -> bool {
         let state = game.bytes_mut();
         let place = state.character_place(slot);
-        let turn = turns(state) / 4;
+        /// Who waits moves so much slower than who walks.
+        const SLOWER: i64 = 4;
+        let turn = turns(state) / SLOWER;
         self.show(state, place, Facing::Down, turn);
         if !folk::is_asked(host, game, slot) {
             return false;
@@ -118,7 +120,8 @@ impl Partner {
         let place = (hero.0 + away.0, hero.1 + away.1);
         let turn = if walks { turns(state) } else { 0 };
         // Nobody sees them where they would hide the hero.
-        if far(away) >= 6 {
+        const CLOSE: i64 = 6;
+        if far(away) >= CLOSE {
             self.show(state, place, step.facing(), turn);
         }
         if stage::is_playing(state) {

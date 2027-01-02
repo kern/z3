@@ -40,7 +40,12 @@ pub fn live<S: QuestScenes>(
 /// A number that nobody can guess.
 #[must_use]
 pub fn chance(state: &GameState, slot: usize) -> u64 {
-    scatter(turns(state), slot as i64 * 7919 + 13) >> 7
+    /// Everyone has a row of chances of their own, and the lowest bits of each
+    /// are too much alike.
+    const APART: i64 = 7919;
+    const FIRST: i64 = 13;
+    const ALIKE: u32 = 7;
+    scatter(turns(state), slot as i64 * APART + FIRST) >> ALIKE
 }
 
 /// Lets someone hit and be hit. False while they can do nothing else.
@@ -69,7 +74,8 @@ pub fn speed_of(game: &Game<'_>, slot: usize) -> (i64, i64) {
 
 /// Changes the speed of someone.
 pub fn set_speed(game: &mut Game<'_>, slot: usize, (across, down): (i64, i64)) {
-    let part = |speed: i64| speed.clamp(-120, 120) as i8;
+    const FASTEST: i64 = 120;
+    let part = |speed: i64| speed.clamp(-FASTEST, FASTEST) as i8;
     game.set_sprite_signed_field(slot, SpriteField::VelocityX, part(across));
     game.set_sprite_signed_field(slot, SpriteField::VelocityY, part(down));
 }
@@ -77,18 +83,22 @@ pub fn set_speed(game: &mut Game<'_>, slot: usize, (across, down): (i64, i64)) {
 /// Whether the hero is in line with a place and not far: the way there.
 #[must_use]
 pub fn in_line(state: &GameState, (x, y): WidePlace, far: i64) -> Option<(i64, i64)> {
+    /// So far beside the line still counts.
+    const BESIDE: i64 = 10;
     let hero = stage::middle(state);
     let (across, down) = (hero.0 - x, hero.1 - y);
     match (across.abs(), down.abs()) {
-        (0..10, away) if away < far => Some((0, down.signum())),
-        (away, 0..10) if away < far => Some((across.signum(), 0)),
+        (0..BESIDE, away) if away < far => Some((0, down.signum())),
+        (away, 0..BESIDE) if away < far => Some((across.signum(), 0)),
         _ => None,
     }
 }
 
 /// Throws something the way that someone looks.
 pub fn throw_ahead(game: &mut Game<'_>, slot: usize, what: What) {
-    let speed = if what == What::Rock { 34 } else { 28 };
+    const ROCK: i64 = 34;
+    const OTHERS: i64 = 28;
+    let speed = if what == What::Rock { ROCK } else { OTHERS };
     let (across, down) = Facing::from_number(game.sprite(slot).scratch_d()).step();
     let state = game.bytes_mut();
     let place = middle(state.character_place(slot));
@@ -99,17 +109,20 @@ pub fn throw_ahead(game: &mut Game<'_>, slot: usize, what: What) {
 /// Throws something at the hero when they are in line, but not again too soon.
 pub fn throw_in_line(game: &mut Game<'_>, slot: usize, what: What, wait: u8) {
     const SPEED: i64 = 28;
+    const FAR: i64 = 120;
+    /// They wait up to so many turns longer.
+    const MORE: u64 = 40;
     if game.sprite(slot).aux1_delay() != 0 {
         return;
     }
     let state = game.bytes_mut();
     let place = middle(state.character_place(slot));
-    let Some((across, down)) = in_line(state, place, 120) else {
+    let Some((across, down)) = in_line(state, place, FAR) else {
         return;
     };
     things::add(state, what, place, (across * SPEED, down * SPEED));
     play(state, sounds::THROWN);
-    let more = (chance(state, slot) % 40) as u8;
+    let more = (chance(state, slot) % MORE) as u8;
     game.set_sprite_aux1_delay(slot, wait + more);
 }
 
@@ -151,11 +164,13 @@ pub fn appear(
     slot: usize,
     is_free: impl Fn(&GameState, TilePlace) -> bool,
 ) -> bool {
+    const CLOSEST: i64 = 3;
+    const WAYS: u64 = 4;
     let state = game.bytes_mut();
     let chance = chance(state, slot);
     let tile = stage::hero_tile(state);
-    let away = 3 + (chance / 8 % 2) as i64;
-    let (across, down) = Facing::from_number((chance % 4) as u8).step();
+    let away = CLOSEST + (chance / (WAYS * 2) % 2) as i64;
+    let (across, down) = Facing::from_number((chance % WAYS) as u8).step();
     let spot = (tile.0 + across * away, tile.1 + down * away);
     let found = is_free(state, spot);
     if found {

@@ -179,7 +179,7 @@ impl Session {
             state.set_flag(stage::facts::ERASED, false);
             return Some(self.player.saved_games());
         }
-        if !state.flag(stage::facts::SAVE) || state.scene().module != 9 {
+        if !state.flag(stage::facts::SAVE) || state.scene().module != stage::LAND {
             return None;
         }
         state.set_flag(stage::facts::SAVE, false);

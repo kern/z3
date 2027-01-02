@@ -101,8 +101,10 @@ impl Recipe {
     pub fn draw(&self) -> Dungeon {
         const TRIES: u64 = 20_000;
         const CHOICE: usize = 6;
+        /// The seeds of two recipes are so far apart.
+        const APART: u64 = 1_000_003;
         let all = (0..TRIES).filter_map(|attempt| {
-            let seed = self.seed.wrapping_mul(1_000_003).wrapping_add(attempt);
+            let seed = self.seed.wrapping_mul(APART).wrapping_add(attempt);
             Draft::new(self, Dice::new(seed)).finish()
         });
         let best = all.take(CHOICE).max_by_key(charm);
@@ -110,8 +112,22 @@ impl Recipe {
     }
 }
 
+/// No way is closer to the corner of a cell than this.
+const CORNER: i64 = 2;
+/// How far the way in is from the left and right corner of its cell.
+const WAY_IN: (i64, i64) = (3, 5);
+/// A key needs a task three times out of four.
+const TASKS: (i64, i64) = (3, 4);
+/// There is one way around for so many rooms, and it is open two times out of
+/// three where it gives nothing away.
+const ROOMS_A_LOOP: usize = 3;
+const OPEN_LOOPS: (i64, i64) = (2, 3);
+
 /// How much there is to see in a dungeon.
 fn charm(plan: &Dungeon) -> usize {
+    /// A way around is worth more than a large room, or something new in one.
+    const LOOP: usize = 3;
+    const LARGE: usize = 2;
     let loops = plan.links.len() + 1 - plan.rooms.len();
     let large = plan.rooms.iter().filter(|room| room.cells.len() > 1);
     let mut letters: Vec<u8> = plan
@@ -121,7 +137,7 @@ fn charm(plan: &Dungeon) -> usize {
         .collect();
     letters.sort_unstable();
     letters.dedup();
-    loops * 3 + large.count() * 2 + letters.len()
+    loops * LOOP + large.count() * LARGE + letters.len()
 }
 
 impl<'a> Draft<'a> {
@@ -198,8 +214,8 @@ impl<'a> Draft<'a> {
         let ruler = |room: usize| self.rooms[room].role == Role::Ruler;
         let along = match (upright, ruler(from) || ruler(to)) {
             (true, true) => ROOM.0 / 2 - 1,
-            (true, false) => self.dice.between(2, ROOM.0 - 4),
-            (false, _) => self.dice.between(2, ROOM.1 - 4),
+            (true, false) => self.dice.between(CORNER, ROOM.0 - CORNER * 2),
+            (false, _) => self.dice.between(CORNER, ROOM.1 - CORNER * 2),
         };
         self.links.push(Link {
             from,
@@ -246,7 +262,7 @@ impl<'a> Draft<'a> {
             return None;
         }
         self.place_rulers()?;
-        Some((start, self.dice.between(3, ROOM.0 - 5)))
+        Some((start, self.dice.between(WAY_IN.0, ROOM.0 - WAY_IN.1)))
     }
 
     /// The room that a room was built on.
@@ -261,13 +277,15 @@ impl<'a> Draft<'a> {
 
     /// The rulers live as far in as possible, each above the one before.
     fn place_rulers(&mut self) -> Option<()> {
+        /// So many rooms are on the way to a ruler at least.
+        const FEWEST: usize = 3;
         let count = self.recipe.rulers.len() as i64;
         let cells = self.owners.iter().map(|(cell, room)| (*cell, *room));
         let fit = cells.filter(|((column, row), room)| {
             *room != 0 && (1..=count).all(|up| self.is_free((*column, row - up)))
         });
         let (cell, room) = fit.max_by_key(|(_, room)| self.way_to(*room).count())?;
-        if self.way_to(room).count() < 3 {
+        if self.way_to(room).count() < FEWEST {
             return None;
         }
         let mut below = (cell, room);
@@ -344,7 +362,7 @@ impl<'a> Draft<'a> {
         for _ in 0..locks.count() {
             let room = rest.next()?;
             self.rooms[room].holds = Some(Treasure::Key);
-            self.wishes[room].task = self.dice.comes_true(3, 4);
+            self.wishes[room].task = self.dice.comes_true(TASKS.0, TASKS.1);
         }
         self.rooms[rest.next()?].holds = Some(Treasure::Map);
         for (room, prize) in rest.zip(prizes) {
@@ -469,7 +487,7 @@ impl<'a> Draft<'a> {
         }
         let mut pairs: Vec<_> = pairs.into_iter().collect();
         self.dice.shuffle(&mut pairs);
-        let most = (self.rooms.len() / 3).max(FEWEST);
+        let most = (self.rooms.len() / ROOMS_A_LOOP).max(FEWEST);
         let mut made = 0;
         for ([one, other], borders) in pairs {
             if made == most {
@@ -480,7 +498,7 @@ impl<'a> Draft<'a> {
             let cells = *self.dice.pick(&borders)?;
             let turned = [cells[1], cells[0]];
             let same = near.len() == far.len() && within(&near, &far);
-            if same && self.dice.comes_true(2, 3) {
+            if same && self.dice.comes_true(OPEN_LOOPS.0, OPEN_LOOPS.1) {
                 self.link([one, other], cells, Way::Open);
             } else if within(&near, &far) {
                 self.wishes[other].task = true;
