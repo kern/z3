@@ -207,7 +207,7 @@
 109 crates/z3-kit/src/natives/rooms.rs
 4 crates/z3-kit/src/natives/trails.rs
 133 crates/z3-kit/src/original.rs
-87 crates/z3-kit/src/panel.rs
+71 crates/z3-kit/src/panel.rs
 2 crates/z3-kit/src/partner.rs
 15 crates/z3-kit/src/pilot.rs
 54 crates/z3-kit/src/rulers.rs

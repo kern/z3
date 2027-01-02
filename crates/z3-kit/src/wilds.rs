@@ -6,6 +6,7 @@
 //! billions of tiles. A quest says in a [`Nature`] what there is, and the same
 //! [seed](Chance) always makes the same land.
 
+mod seen;
 mod stock;
 
 use std::collections::{BTreeMap, HashMap};
@@ -31,7 +32,7 @@ use crate::terrain::{ALL, Looks, Piece, corners, over};
 use crate::worlds::{self, Plot};
 
 use stock::BuildTiles;
-pub use stock::{Build, Shape, Source};
+pub use stock::{Build, Source};
 
 /// Something large and how it is placed: 1 in `rare` cells of the land has it.
 #[derive(Clone, Copy, Debug)]
@@ -260,6 +261,8 @@ pub struct Wilds {
     places: Mutex<HashMap<Plot, Option<Arc<Place>>>>,
     /// Cells that were looked at before.
     cells: [Mutex<HashMap<TilePlace, Standing>>; 2],
+    /// Squares of the map that were drawn before.
+    charts: Mutex<HashMap<TilePlace, seen::Chart>>,
     /// Tiles that were looked at last, each at the remainders of its place.
     known: Mutex<Vec<Option<(TilePlace, Tile)>>>,
 }
@@ -330,7 +333,8 @@ impl Wilds {
                 .map(|biome| Kinds::new(&mut looks, biome, &nature.sites))
                 .collect(),
             walls: places::walls_of(&mut looks, &nature.sites),
-            builds: stock::builds_of(&mut looks, nature.builds),
+            builds: Vec::new(),
+            charts: Mutex::default(),
             low: Vec::new(),
             places: Mutex::default(),
             looks,
@@ -338,6 +342,9 @@ impl Wilds {
             cells: Default::default(),
             known: Mutex::new(vec![None; (KNOWN * KNOWN) as usize]),
         };
+        let bare = nature.biomes.iter().zip(&wilds.kinds);
+        let bare = bare.map(|(biome, kinds)| (biome.name, kinds.supplies.bare()));
+        wilds.builds = stock::builds_of(&mut wilds.looks, nature.builds, bare);
         let kinds = wilds.kinds.iter();
         wilds.low = kinds.flat_map(|kinds| kinds.supplies.low()).collect();
         if let Some(trail) = nature.trail {

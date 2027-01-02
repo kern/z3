@@ -11,7 +11,7 @@ use z3_engine::characters::bodies::Gait;
 use z3_engine::characters::sprite_state::SpriteInitialProperties;
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::overworld::land::{Arrival, Land, Tile, WidePlace};
+use z3_engine::overworld::land::{Arrival, Inhabitant, Land, TILE_SIZE, Tile, WidePlace};
 use z3_engine::quest::{ActiveQuest, Quest};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::state::numbers::Limits;
@@ -21,6 +21,7 @@ use crate::adventure::Adventure;
 use crate::cast::{Actor, Fall, Kind, Look};
 use crate::sounds;
 use crate::stage::{self, Host};
+use crate::things::{self, What};
 
 /// A quest. Only its [`Adventure`] is needed; everything else is for what no
 /// list can say.
@@ -115,6 +116,9 @@ impl<T: Tale> Quest for Told<T> {
     fn hit_strength(&self, memory: &GameState, slot: usize, _damage: u8) -> i64 {
         T::adventure().cast.hit_strength(memory, slot)
     }
+    fn is_about(&self, memory: &GameState, one: &Inhabitant) -> bool {
+        T::adventure().is_about(memory, one)
+    }
     fn on_tile_worked(&self, memory: &mut GameState, place: Arrival, tile: Tile) {
         stage::play(memory, sounds::CUT);
         T::on_tile_worked(memory, place, tile);
@@ -137,6 +141,13 @@ impl<T: Tale> QuestScenes for Told<T> {
     }
 
     fn run_sprite(host: &mut Host<'_, Self>, game: &mut Game<'_>, slot: usize, kind: u8) {
+        if T::adventure().leaves(game.memory(), kind) {
+            let (x, y) = game.memory().character_place(slot);
+            let half = TILE_SIZE / 2;
+            things::add(game.bytes_mut(), What::Puff, (x + half, y + half), (0, 0));
+            game.set_sprite_state(slot, 0);
+            return;
+        }
         T::adventure().cast.run(host, game, (slot, kind), T::act);
     }
 

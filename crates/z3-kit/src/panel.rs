@@ -3,21 +3,19 @@
 
 use std::sync::{Arc, LazyLock};
 
-use z3_engine::drawing::artwork::{Depth, Image, Origin, Placed};
+use z3_engine::drawing::artwork::Image;
 use z3_engine::game_state::GameState;
-use z3_engine::overworld::land::WidePlace;
 use z3_engine::state::numbers::Amount;
 
 use crate::art::{self, Color, shade};
 use crate::cast::Cast;
 use crate::chart;
+use crate::darkness::{self, Light};
 use crate::dungeon::{self, Way, Works, fact};
-
 use crate::gear::Gear;
 use crate::looks;
 use crate::sheet::picture;
 use crate::stage::{self, LIGHT, show_on_screen, write};
-use crate::things::{self, What};
 
 const EDGE: [u8; 4] = [24, 18, 34, 255];
 const GOLD: [u8; 4] = [214, 176, 96, 255];
@@ -127,8 +125,7 @@ pub fn show_champion(state: &mut GameState, cast: &Cast) {
 /// Everything about the dungeon that the hero is in: darkness, the map and
 /// the keys.
 pub fn show_dungeon(state: &mut GameState, number: usize, works: &Works) {
-    let glows = glows(state);
-    show_darkness(state, number, works, &glows);
+    show_darkness(state, number, works);
     chart::show(state, number, works);
     if works.plan.links.iter().all(|link| link.way != Way::Locked) {
         return;
@@ -141,26 +138,14 @@ pub fn show_dungeon(state: &mut GameState, number: usize, works: &Works) {
     }
 }
 
-/// What flies and glows, and how far its light reaches.
-fn glows(state: &GameState) -> Vec<(WidePlace, i64)> {
-    let all = things::all(state).into_iter();
-    all.filter_map(|(_, thing)| {
-        let reach = match thing.what {
-            What::Bolt | What::Flame => 44,
-            What::Fire | What::Frost | What::Spell => 26,
-            _ => return None,
-        };
-        Some((thing.dot(), reach))
-    })
-    .collect()
-}
-
 /// Darkness over a room whose braziers do not all burn. There is light around
-/// the hero, everything that burns and `glows`, with how far each reaches.
-fn show_darkness(state: &mut GameState, number: usize, works: &Works, glows: &[(WidePlace, i64)]) {
-    const SIZE: (i64, i64) = (512, 320);
-    const CORNER: (i64, i64) = (-128, -48);
+/// the hero and everything that burns or glows.
+fn show_darkness(state: &mut GameState, number: usize, works: &Works) {
+    const COLOR: Color = [6, 4, 18];
     const DARKEST: i64 = 226;
+    /// How far the hero sees, and how far fires light the room.
+    const SIGHT: i64 = 62;
+    const FIRE: i64 = 58;
     let Some(room) = works.plan.room_at(stage::hero_tile(state)) else {
         return;
     };
@@ -174,39 +159,19 @@ fn show_darkness(state: &mut GameState, number: usize, works: &Works, glows: &[(
     } else {
         DARKEST * (all - lit) / all
     };
-    if dark == 0 {
-        return;
-    }
-    let mut lights: Vec<(WidePlace, i64)> = vec![(stage::middle(state), 62)];
+    let mut lights = vec![Light {
+        place: stage::middle(state),
+        reach: SIGHT,
+    }];
     for (place, letter) in plan.places() {
         let burns = letter == b'B' && state.land_tile(place) == Some(works.tiles.burning);
         if burns || letter == b'L' {
-            lights.push(((place.0 * 16 + 8, place.1 * 16 + 8), 58));
+            lights.push(Light {
+                place: stage::middle_of(place),
+                reach: FIRE,
+            });
         }
     }
-    lights.extend(glows);
-    let (left, top) = state.camera_place();
-    let mut shades = vec![dark; (SIZE.0 * SIZE.1) as usize];
-    let flicker = state.number(stage::facts::TURNS) / 5 % 3;
-    for ((x, y), reach) in lights {
-        let (x, y) = (x - left - CORNER.0, y - top - CORNER.1);
-        let reach = reach + flicker;
-        for row in (y - reach).max(0)..(y + reach).min(SIZE.1) {
-            for column in (x - reach).max(0)..(x + reach).min(SIZE.0) {
-                let far = (column - x).pow(2) + (row - y).pow(2);
-                let part = (far * 256 / (reach * reach)).min(256);
-                let shade = &mut shades[(row * SIZE.0 + column) as usize];
-                // Light adds up where two meet.
-                *shade = *shade * part * part / 65536;
-            }
-        }
-    }
-    let dots = shades.into_iter().map(|shade| [6, 4, 18, shade as u8]);
-    state.place_artwork(Placed {
-        image: Arc::new(Image::new(SIZE.0 as usize, dots.collect())),
-        origin: Origin::Screen,
-        x: CORNER.0,
-        y: CORNER.1,
-        depth: Depth::Characters,
-    });
+    lights.extend(darkness::glows(state));
+    darkness::show(state, COLOR, dark, &lights);
 }

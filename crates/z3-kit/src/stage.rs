@@ -73,6 +73,13 @@ pub mod facts {
     /// Whether the hero looks into what they carry, and the buttons for that.
     pub const SATCHEL: u64 = SAVE + 24;
     pub const HELD: u64 = SAVE + 25;
+    /// How many turns the hero slept away, and the turn in which they last lay
+    /// down.
+    pub const SLEPT: u64 = SAVE + 26;
+    pub const LAY_DOWN: u64 = SAVE + 27;
+    /// Whether the hero has a bed, its tile, and that where they get up.
+    pub const HAS_BED: u64 = SAVE + 28;
+    pub const BED: [u64; 4] = [SAVE + 29, SAVE + 30, SAVE + 31, SAVE + 32];
 }
 
 pub const HEART: i64 = 8;
@@ -353,6 +360,11 @@ fn wake_up(game: &mut Game<'_>) {
     state.set_number(facts::SEEN_HEALTH, full);
     state.scene_mut().module = LAND;
     state.scene_mut().step = 0;
+    // The last blow does not push the hero any more.
+    let hero = state.hero_mut();
+    hero.knocked_back_for = 0;
+    hero.recoil = 0;
+    (hero.speed_x, hero.speed_y) = (0, 0);
     state.return_to_land();
 }
 

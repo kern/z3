@@ -11,7 +11,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use z3_engine::drawing::artwork::Image;
 
 use crate::art;
-use crate::drawings;
+use crate::drawings::{self, Drawing};
 use crate::original::{DUNGEONS, Original, poses, recipe};
 use crate::poses::POSES as POSES_OF_ALL;
 
@@ -124,7 +124,7 @@ static GROUPS: LazyLock<Vec<Group>> = LazyLock::new(|| {
     groups
 });
 
-const OWN_GROUPS: [Group; 84] = [
+const OWN_GROUPS: [Group; 86] = [
     group("grass", 4, TILE, art::grass),
     group("flowers", 4, TILE, art::flowers),
     group("sand", 4, TILE, art::sand),
@@ -229,6 +229,10 @@ const OWN_GROUPS: [Group; 84] = [
     group("reeds", 1, TILE, || drawings::REEDS.images()),
     group("bones", 1, TILE, || drawings::BONES.images()),
     group("ice-shard", 1, TILE, || drawings::ICE_SHARD.images()),
+    group("bed", 1, TILE, || drawings::BED.images()),
+    group("torch", 3, TILE, || {
+        drawings::TORCH.iter().flat_map(Drawing::images).collect()
+    }),
     group("log", 1, TILE, || drawings::LOG.images()),
     group("pebbles", 1, TILE, || drawings::PEBBLES.images()),
     group("ore", 1, TILE, || drawings::ORE.images()),

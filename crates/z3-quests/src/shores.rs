@@ -62,6 +62,7 @@ static ADVENTURE: Adventure = Adventure {
         world: |seed| SEAS.get(seed),
         trade: None,
         crafts: None,
+        days: None,
     }),
     ..Adventure::on(
         "Far Shores",

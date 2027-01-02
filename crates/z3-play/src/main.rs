@@ -69,6 +69,7 @@ key were pressed. In The Hollow Crown A uses the weapon in the frame, S and W
 choose another, Q drinks a potion, and right Shift unfolds the map of a dungeon.
 In The Endless Wilds the sword also fells trees and breaks stones, and Return
 opens the satchel, to make tools and to build. A then builds, S puts it away.
+Right Shift unfolds a map there that fills in as you go.
 In the original, A uses the item, S shows the map, Q and W are L and R, Return is
 Start and right Shift is Select. A game controller works too. Any of this can be
 changed in the settings.

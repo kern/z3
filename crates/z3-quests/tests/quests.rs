@@ -715,12 +715,7 @@ fn the_endless_wilds_can_be_taken_apart_and_built_on() {
         CRAFTS.take_in_hand(&mut game.player.state, number);
         let saved = press(&mut game, USE, 4).expect("it is saved");
         let state = &game.player.state;
-        assert_eq!(
-            land.build_at(state, place),
-            Some(number),
-            "{}",
-            build.block.name
-        );
+        assert_eq!(land.build_at(state, place), Some(number), "{build:?}");
         let mut later = session("wilds");
         assert!(later.continue_from(&saved));
         press(&mut later, 0, 30);
@@ -732,4 +727,118 @@ fn the_endless_wilds_can_be_taken_apart_and_built_on() {
         assert_eq!(state.land_tile(place), before);
         assert_eq!(CRAFTS.has(state, WOOD), stock);
     }
+}
+
+/// Others come out at night, but not near a torch, and are gone in the morning.
+/// Who sleeps in a bed wakes up beside it after fainting, in a saved game too.
+#[test]
+fn nights_in_the_endless_wilds_end_in_the_morning() {
+    use z3_engine::overworld::land::{Arrival, Ground, Inhabitant, Land, TilePlace};
+    use z3_engine::state::numbers::Amount;
+    use z3_kit::wilds::Build;
+    use z3_kit::{atlas, stage, worlds};
+    use z3_quests::endless::{self, DAYS, crafts::BUILDS};
+    const WORLD: u64 = 3;
+    const REACH: i64 = 80;
+    const UP: u16 = 0x10;
+    const TALK: u16 = 0x100;
+    let land = endless::world(WORLD);
+    let mut game = session("wilds");
+    game.choose_world(WORLD);
+    for turn in 0..200 {
+        let buttons = (game.entry.autopilot)(&game.player.state, turn);
+        game.turn(if turn < 120 { buttons } else { 0 });
+    }
+    let wait = |game: &mut z3_kit::session::Session, buttons: u16, turns: u32| {
+        let mut saved = None;
+        for _ in 0..turns {
+            saved = game.turn(buttons).or(saved);
+        }
+        saved
+    };
+    // Lets the time of the day be what it should be.
+    let set_time = |game: &mut z3_kit::session::Session, time: i64| {
+        let state = &mut game.player.state;
+        let now = DAYS.time(state);
+        state.add_number(facts::SLEPT, (time - now).rem_euclid(DAYS.length));
+        assert_eq!(DAYS.time(state), time);
+    };
+    let free = |place: TilePlace| {
+        land.look(land.tile(place)).ground == Ground::Open && land.place_at(place).is_none()
+    };
+    let all = (-REACH..REACH).flat_map(|row| (-REACH..REACH).map(move |at| (at, row)));
+    let camp = all.filter(|&(column, row)| {
+        let mut around = (-2..=2).flat_map(|down| (-2..=2).map(move |across| (across, down)));
+        around.all(|(across, down)| free((column + across, row + down)))
+    });
+    let far = |place: &TilePlace| place.0.pow(2) + place.1.pow(2);
+    let camp = camp.min_by_key(far).expect("some open ground");
+    let build = |is_it: fn(&Build) -> bool| BUILDS.iter().position(is_it).expect("in the list");
+    let bed = build(|build| matches!(build, Build::Bed(_)));
+    let torch = build(|build| matches!(build, Build::Light(..)));
+
+    // Who would come, and where.
+    let prowler = Inhabitant {
+        number: 1,
+        kind: DAYS.prowlers[0],
+        place: stage::standing_on((camp.0 + 2, camp.1)),
+        returns: true,
+    };
+    let is_about = |game: &z3_kit::session::Session| {
+        let state = &game.player.state;
+        DAYS.is_about(state, land, &prowler)
+    };
+    set_time(&mut game, DAYS.dusk);
+    assert!(!is_about(&game));
+    set_time(&mut game, DAYS.night);
+    assert!(is_about(&game));
+    let state = &mut game.player.state;
+    land.build(state, (camp.0 + 1, camp.1 - 2), torch);
+    assert!(!is_about(&game));
+
+    let state = &mut game.player.state;
+    land.build(state, (camp.0, camp.1 - 1), bed);
+    state.enter_land(Arrival {
+        land: worlds::outdoors(WORLD),
+        place: stage::standing_on(camp),
+    });
+    wait(&mut game, 0, 60);
+    assert!(atlas::is_known(&game.player.state, camp));
+    assert!(!atlas::is_known(&game.player.state, (camp.0 + 400, camp.1)));
+    wait(&mut game, UP, 3);
+    wait(&mut game, 0, 2);
+    let here = stage::hero_tile(&game.player.state);
+    let day = DAYS.day(&game.player.state);
+    // It is saved once the message was read.
+    let mut saved = None;
+    for turn in 0..60 {
+        let buttons = if turn % 2 == 0 { TALK } else { 0 };
+        saved = saved.or(wait(&mut game, buttons, 6));
+    }
+    let saved = saved.expect("a night is worth saving");
+    let state = &game.player.state;
+    assert_eq!(DAYS.day(state), day + 1);
+    assert!(DAYS.time(state) < DAYS.dusk);
+
+    let mut later = session("wilds");
+    assert!(later.continue_from(&saved));
+    wait(&mut later, 0, 30);
+    assert_eq!(DAYS.day(&later.player.state), day + 1);
+    // Away from the bed, the hero faints.
+    later.player.state.enter_land(Arrival {
+        land: worlds::outdoors(WORLD),
+        place: stage::standing_on((0, 4)),
+    });
+    wait(&mut later, 0, 60);
+    for turn in 0..40 {
+        // A message may still wait to be read.
+        wait(&mut later, if turn % 2 == 0 { TALK } else { 0 }, 6);
+    }
+    assert_ne!(stage::hero_tile(&later.player.state), here);
+    let state = &mut later.player.state;
+    state.set_amount(Amount::Health, 1);
+    let (x, y) = stage::middle(state);
+    stage::hurt(state, (x + 4, y), 8);
+    wait(&mut later, 0, 400);
+    assert_eq!(stage::hero_tile(&later.player.state), here);
 }

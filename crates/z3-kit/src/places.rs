@@ -116,6 +116,8 @@ pub struct Building {
     pub path: bool,
     /// Whether it stands above the middle, and not just somewhere.
     pub central: bool,
+    /// How far its windows light up the night, in dots.
+    pub light: i64,
 }
 
 /// What is left of some rooms.
@@ -289,6 +291,7 @@ pub struct Place {
     bare: BTreeSet<TilePlace>,
     folk: Vec<(TilePlace, u8, bool)>,
     offers: Vec<Offer>,
+    lights: Vec<(TilePlace, i64)>,
     chests: Vec<(TilePlace, Treasure)>,
     signs: Vec<TilePlace>,
     /// What leads below, and where the hero comes out again.
@@ -319,6 +322,17 @@ impl Place {
     #[must_use]
     pub fn is_bare(&self, corner: TilePlace) -> bool {
         self.bare.contains(&corner)
+    }
+
+    /// What lights up the night there, and how far.
+    pub(crate) fn lights(&self) -> &[(TilePlace, i64)] {
+        &self.lights
+    }
+
+    /// Whether someone sells something there.
+    #[must_use]
+    pub const fn sells(&self) -> bool {
+        self.site.seller.is_some()
     }
 
     /// Who is there, and whether they return.
@@ -395,6 +409,7 @@ pub(crate) fn lay_out(
         bare: BTreeSet::new(),
         folk: Vec::new(),
         offers: Vec::new(),
+        lights: Vec::new(),
         chests: Vec::new(),
         signs: Vec::new(),
         doors: Vec::new(),
@@ -533,6 +548,11 @@ impl Yard<'_> {
             }
             if building.path {
                 fronts.push(front);
+            }
+            if building.light > 0 {
+                self.place
+                    .lights
+                    .push(((front.0, front.1 - 1), building.light));
             }
         }
         Some(fronts)

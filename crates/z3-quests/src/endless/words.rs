@@ -12,6 +12,12 @@ z3_kit::words! {
     NORTHWEST = "To the northwest there is a way down. I would not go.";
     TREES = "Hit a tree with your sword until it falls. With wood and stone you can make an axe!";
     SATCHEL = "Press Start to open your satchel. You can make tools there, and walls, and bridges.";
+    NIGHT = "When it gets dark, others come out. They do not come near torches, so light some!";
+    BEDS = "Build a bed and sleep in it until the morning. That is where you will wake up when you faint.";
+    KING = "In the deepest keeps, two thousand steps from here, sits the Hollow King. Nobody has beaten him.";
+    BED = "A good bed! If you faint out here, you will wake up beside it. Come back when it gets dark.";
+    MORNING = "You slept until the morning, and feel as good as new.";
+    WON = "The Hollow King has fallen, and his night is over! But this world still has no end. Go and look!";
     SHOP = "Stand before my goods and press the talk button. Coins first, please!";
     POOR = "You do not have enough coins for that.";
     FULL = "You cannot carry another one of those.";
@@ -39,4 +45,4 @@ pub const WAYS: [u16; 8] = [
     NORTH, NORTHEAST, EAST, SOUTHEAST, SOUTH, SOUTHWEST, WEST, NORTHWEST,
 ];
 
-pub const GOSSIP: [u16; 6] = [TREES, FAR, SATCHEL, RUINS, BUSHES, SIGNS];
+pub const GOSSIP: [u16; 9] = [TREES, FAR, NIGHT, SATCHEL, KING, RUINS, BEDS, BUSHES, SIGNS];
