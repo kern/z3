@@ -1,23 +1,44 @@
 //! What a room's second layer does: water, scrolling, overlays and light.
 
+use super::names::*;
+use super::shapes::tiles;
 use super::*;
+use crate::words::{NOWHERE, ground, layer};
+
+/// How fast a floor moves in a turn, in parts of a dot.
+const SPEED: u16 = 0x80;
 
 impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
-    pub fn layer_effect_nothing(&mut self) {}
-
     pub fn dungeon_handle_layer_effect(&mut self) {
+        /// What the second layer does.
+        const SCROLLS: u8 = 2;
+        const FLOWS: u8 = 3;
+        const BY_THE_QUEST: [u8; 3] = [4, 5, 7];
+        const IS_HIDDEN_FLOOR: u8 = 6;
         match self.game.room().second_collision {
-            0 | 1 => self.layer_effect_nothing(),
-            2 => self.layer_effect_scroll(),
-            3 => self.layer_effect_water_rapids(),
-            6 => self.layer_effect_invisible_floor(),
-            effect @ (4 | 5 | 7) => self.hooks.run_scene_layer_effect(&mut self.game, effect),
+            0 | 1 => {}
+            SCROLLS => self.layer_effect_scroll(),
+            FLOWS => self.layer_effect_water_rapids(),
+            IS_HIDDEN_FLOOR => self.layer_effect_invisible_floor(),
+            effect if BY_THE_QUEST.contains(&effect) => {
+                self.hooks.run_scene_layer_effect(&mut self.game, effect);
+            }
             _ => panic!("null dungeon layer-effect handler"),
         }
     }
 
+    /// How many dots the floor moves in this turn.
+    fn floor_movement(&mut self) -> u16 {
+        let accumulated = u16::from(self.game.room().floor_fraction[0x1]) + SPEED;
+        let [fraction, dots] = accumulated.to_le_bytes();
+        self.game.room_mut().floor_fraction[0x1] = fraction;
+        dots.into()
+    }
+
     pub fn layer_effect_scroll(&mut self) {
-        if self.game.room().progress & 0x8000 != 0 {
+        /// Which way the floor moves: from this number on it goes up or down.
+        const DOWN_OR_UP: u16 = 4;
+        if self.game.room().progress & RULER_GONE != 0 {
             self.game.room_mut().second_collision = 0;
             return;
         }
@@ -27,14 +48,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if flags & 1 != 0 {
             return;
         }
-        let accumulated = u16::from(self.game.room().floor_fraction[0x1]) + 0x80;
-        self.game.room_mut().floor_fraction[0x1] = accumulated as u8;
+        let dots = self.floor_movement();
         let movement = if flags & 2 != 0 {
-            (0u16).wrapping_sub(accumulated >> 8)
+            dots.wrapping_neg()
         } else {
-            accumulated >> 8
+            dots
         };
-        if flags < 4 {
+        if flags < DOWN_OR_UP {
             self.game.room_mut().floor_speed_x = movement;
             let offset = self.game.room().floor_x.wrapping_sub(movement);
             self.game.room_mut().floor_x = offset;
@@ -48,46 +68,53 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn layer_effect_invisible_floor(&mut self) {
-        let count = (0..16)
-            .filter(|&index| self.game.movables().places[index] & 0x8000 != 0)
-            .count();
-        let (color1, color2) = if count == 0 { (0, 0) } else { (0x2940, 0x4e60) };
-        if self.game.colors().goal[0x7b] != color1 {
-            self.game.colors_mut().goal[0x7b] = color1;
-            self.game.colors_mut().shown[0x7b] = color1;
-            self.game.colors_mut().goal[0x7c] = color2;
-            self.game.colors_mut().shown[0x7c] = color2;
+        /// Two colors of the floor, which can be seen while a torch burns.
+        const COLORS: [usize; 2] = [0x7b, 0x7c];
+        const SEEN: [u16; 2] = [0x2940, 0x4e60];
+        let colors = if self.lit_torches() == 0 {
+            [0; COLORS.len()]
+        } else {
+            SEEN
+        };
+        if self.game.colors().goal[COLORS[0]] != colors[0] {
+            for (index, color) in COLORS.into_iter().zip(colors) {
+                self.game.colors_mut().goal[index] = color;
+                self.game.colors_mut().shown[index] = color;
+            }
             self.game.display_mut().colors_changed =
                 self.game.display().colors_changed.wrapping_add(1);
         }
-        self.game.display_mut().blend_layers = 2;
+        self.game.display_mut().blend_layers = layer::BACK;
     }
 
     pub fn layer_effect_water_rapids(&mut self) {
-        let accumulated = u16::from(self.game.room().floor_fraction[0x1]) + 0x80;
-        self.game.room_mut().floor_fraction[0x1] = accumulated as u8;
-        self.game.room_mut().floor_speed_x = (0u16).wrapping_sub(accumulated >> 8);
+        self.game.room_mut().floor_speed_x = self.floor_movement().wrapping_neg();
     }
 
     pub fn dungeon_draw_room_overlay_apply(&mut self, mut position: usize) {
-        for _ in 0..4 {
-            for column in 0..4 {
-                let tile = self.bg2_tile(TileWordIndex::new(position + column)) & 0x3fe;
+        /// A picture of the floor, and its other half in another place.
+        const KIND: u16 = PICTURE - 1;
+        const FLOOR: [u16; 2] = [0xee, 0xfe];
+        for _ in 0..BLOCK {
+            for column in 0..BLOCK {
+                let tile = self.bg2_tile(TileWordIndex::new(position + column)) & KIND;
                 self.set_collision_attribute(
                     TileWordIndex::new(position + column),
-                    if tile == 0xee || tile == 0xfe {
-                        0
+                    if FLOOR.contains(&tile) {
+                        ground::FLOOR
                     } else {
-                        0x20
+                        ground::PIT
                     },
                 );
             }
-            position += 64;
+            position += DOWN;
         }
     }
 
     pub fn apply_grayscale_fixed_incremental(&mut self) {
-        let value = self.game.display().tint_red & 0x1f;
+        /// The brightest that a color can be.
+        const BRIGHTEST: u8 = 31;
+        let value = self.game.display().tint_red & BRIGHTEST;
         let target = self.game.look().tint_change;
         if value != target {
             self.dungeon_approach_fixed_color_variable(if value < target {
@@ -99,43 +126,45 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn dungeon_approach_fixed_color_variable(&mut self, value: u8) {
-        self.game.display_mut().tint_red = value | 0x20;
-        self.game.display_mut().tint_green = value | 0x40;
-        self.game.display_mut().tint_blue = value | 0x80;
+        /// The bit of each color.
+        const RED: u8 = 0x20;
+        const GREEN: u8 = 0x40;
+        const BLUE: u8 = 0x80;
+        self.game.display_mut().tint_red = value | RED;
+        self.game.display_mut().tint_green = value | GREEN;
+        self.game.display_mut().tint_blue = value | BLUE;
     }
 
     pub fn dungeon_draw_room_overlay(&mut self, source: &[u8]) {
-        let mut source = source;
-        loop {
-            assert!(source.len() >= 2);
+        /// Each part has three bytes: its place, and whether it is a pit. Else it is floor.
+        const PART: usize = 3;
+        const SIZES: u8 = 4;
+        const PIT: u8 = 0xa4;
+        for part in source.chunks(PART) {
             self.game.room_mut().object_width = 0;
             self.game.room_mut().object_height = 0;
-            if u16::from_le_bytes([source[0], source[1]]) == 0xffff {
+            if part[..2] == NOWHERE.to_le_bytes() {
                 return;
             }
-            assert!(source.len() >= 3);
-            let position = usize::from(source[0] >> 2) | (usize::from(source[1] >> 2) << 6);
-            if source[2] == 0xa4 {
-                let middle = self.object_data::<1>(0x5aa)[0];
-                let top = self.object_data::<2>(0x63c)[1];
-                let bottom = self.object_data::<2>(0x642)[1];
-                for column in 0..4 {
-                    self.set_bg2(position + xy(column, 0), top);
-                    self.set_bg2(position + xy(column, 1), middle);
-                    self.set_bg2(position + xy(column, 2), middle);
-                    self.set_bg2(position + xy(column, 3), bottom);
+            let position = xy((part[0] / SIZES).into(), (part[1] / SIZES).into());
+            if part[2] == PIT {
+                let middle = self.object_data::<1>(tiles::HOLE)[0];
+                let edges = self.object_data::<{ TRIO * 2 }>(tiles::HOLE_EDGES);
+                let (top, bottom) = (edges[1], edges[TRIO + 1]);
+                for (row, tile) in [top, middle, middle, bottom].into_iter().enumerate() {
+                    for column in 0..BLOCK {
+                        self.set_bg2(position + xy(column, row), tile);
+                    }
                 }
             } else {
-                let filler =
-                    self.object_data::<6>(usize::from(self.game.room().second_floor_tiles));
-                for row in 0..4 {
-                    for column in 0..4 {
-                        let tile = filler[(row & 1) * 4 + (column & 1)];
+                let filler = self.tiles(self.game.room().second_floor_tiles.into());
+                for row in 0..BLOCK {
+                    for column in 0..BLOCK {
+                        let tile = filler[row % 2 * BLOCK + column % 2];
                         self.set_bg2(position + xy(column, row), tile);
                     }
                 }
             }
-            source = &source[3..];
         }
     }
 }

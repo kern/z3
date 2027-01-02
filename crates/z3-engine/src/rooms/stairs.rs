@@ -7,37 +7,37 @@ use crate::game::Game;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Stairs {
     /// Where the places of each [`StairKind`] end. The next kind starts there.
-    pub ends: [u16; 10],
+    pub ends: [u16; StairKind::COUNT],
     /// Where the stairs to other rooms are, in the order of their kinds.
-    pub places: [u16; 4],
+    pub places: [u16; Stairs::MOST],
     pub dry_end: u16,
     pub dry_ladders_end: u16,
     /// Where the stairs and ladders within the room are.
-    pub(crate) inner_places: [u16; 4],
+    pub(crate) inner_places: [u16; Stairs::MOST],
     /// Where the steps into water are.
-    pub step_places: [u16; 10],
+    pub step_places: [u16; Stairs::STEPS],
     pub steps_end: u16,
     pub steps_down_end: u16,
 }
 
 stored! { Stairs, "stairs";
-    DUNG_INTER_STARCASES: places, [u16; 4];
+    DUNG_INTER_STARCASES: places, [u16; Stairs::MOST];
     DUNG_NUM_INTERPSEUDO_UPNORTH_STAIRS: dry_end, u16;
     DUNG_SOME_STAIRS_UNK4: dry_ladders_end, u16;
-    DUNG_STAIRS_TABLE_1: inner_places, [u16; 4];
-    DUNG_STAIRS_TABLE_2: step_places, [u16; 10];
+    DUNG_STAIRS_TABLE_1: inner_places, [u16; Stairs::MOST];
+    DUNG_STAIRS_TABLE_2: step_places, [u16; Stairs::STEPS];
     DUNG_NUM_STAIRS_1: steps_end, u16;
     DUNG_NUM_STAIRS_2: steps_down_end, u16;
-    DUNG_NUM_INTER_ROOM_UPNORTH_STAIRS: ends[0], u16;
-    DUNG_NUM_WALL_UPNORTH_SPIRAL_STAIRS: ends[1], u16;
-    DUNG_NUM_WALL_UPNORTH_SPIRAL_STAIRS_2: ends[2], u16;
-    DUNG_NUM_INTER_ROOM_UPNORTH_STRAIGHT_STAIRS: ends[3], u16;
-    DUNG_NUM_INTER_ROOM_UPSOUTH_STRAIGHT_STAIRS: ends[4], u16;
-    DUNG_NUM_INTER_ROOM_SOUTHDOWN_STAIRS: ends[5], u16;
-    DUNG_NUM_WALL_DOWNNORTH_SPIRAL_STAIRS: ends[6], u16;
-    DUNG_NUM_WALL_DOWNNORTH_SPIRAL_STAIRS_2: ends[7], u16;
-    DUNG_NUM_INTER_ROOM_DOWNNORTH_STRAIGHT_STAIRS: ends[8], u16;
-    DUNG_NUM_INTER_ROOM_DOWNSOUTH_STRAIGHT_STAIRS: ends[9], u16;
+    DUNG_NUM_INTER_ROOM_UPNORTH_STAIRS: ends[StairKind::UpNorth as usize], u16;
+    DUNG_NUM_WALL_UPNORTH_SPIRAL_STAIRS: ends[StairKind::UpSpiral as usize], u16;
+    DUNG_NUM_WALL_UPNORTH_SPIRAL_STAIRS_2: ends[StairKind::UpSpiralInFront as usize], u16;
+    DUNG_NUM_INTER_ROOM_UPNORTH_STRAIGHT_STAIRS: ends[StairKind::UpStraightNorth as usize], u16;
+    DUNG_NUM_INTER_ROOM_UPSOUTH_STRAIGHT_STAIRS: ends[StairKind::UpStraightSouth as usize], u16;
+    DUNG_NUM_INTER_ROOM_SOUTHDOWN_STAIRS: ends[StairKind::DownSouth as usize], u16;
+    DUNG_NUM_WALL_DOWNNORTH_SPIRAL_STAIRS: ends[StairKind::DownSpiral as usize], u16;
+    DUNG_NUM_WALL_DOWNNORTH_SPIRAL_STAIRS_2: ends[StairKind::DownSpiralInFront as usize], u16;
+    DUNG_NUM_INTER_ROOM_DOWNNORTH_STRAIGHT_STAIRS: ends[StairKind::DownStraightNorth as usize], u16;
+    DUNG_NUM_INTER_ROOM_DOWNSOUTH_STRAIGHT_STAIRS: ends[StairKind::DownStraightSouth as usize], u16;
 }
 
 /// Stairs to other rooms, in the order in which their places are listed.
@@ -57,7 +57,15 @@ pub enum StairKind {
     DownStraightSouth,
 }
 
+impl StairKind {
+    const COUNT: usize = Self::DownStraightSouth as usize + 1;
+}
+
 impl Stairs {
+    /// The most stairs that a room has of each sort, and the most steps into water.
+    const MOST: usize = 4;
+    const STEPS: usize = 10;
+
     #[must_use]
     pub fn end(&self, kind: StairKind) -> u16 {
         self.ends[kind as usize]

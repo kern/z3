@@ -1,6 +1,7 @@
 //! The room that the hero is in.
 
 use crate::fields::store::{Row, stored};
+use crate::words::ROOM_TILES;
 
 /// What a room is like, and what has changed in it. The ends are where the next entry of a list goes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -92,15 +93,15 @@ pub struct Room {
     pub blown_wall_y: u8,
     pub blown_wall_step: u16,
     pub blown_wall_width: u16,
-    pub chest_places: [u16; 6],
+    pub chest_places: [u16; Room::CHESTS],
     pub floor_toggles_end: u16,
     pub palace_toggles_end: u16,
-    pub floor_toggles: [u16; 8],
-    pub palace_toggles: [u16; 8],
+    pub floor_toggles: [u16; Room::SWITCHES],
+    pub palace_toggles: [u16; Room::SWITCHES],
     pub hole_plane: u8,
-    pub stairs_planes: [u8; 4],
+    pub stairs_planes: [u8; Room::STAIRS],
     /// The rooms below and at the end of each staircase.
-    pub destinations: [u8; 5],
+    pub destinations: [u8; Room::STAIRS + 1],
     /// How far the description of the room has been read.
     pub read_at: u16,
     /// Where the room begins in the building.
@@ -143,13 +144,24 @@ pub struct Room {
     /// How many chests or shots of a game of chance are left.
     pub chances: u8,
     pub maiden_timer: u8,
-    pub star_switches: [u16; 8],
+    pub star_switches: [u16; Room::SWITCHES],
     /// How many torches are lit in the last fight.
     pub final_torches: u8,
     /// The tiles that come out from behind a moving wall.
-    pub behind_wall: Row<u16, 64>,
+    pub behind_wall: Row<u16, { Room::BEHIND_WALL }>,
     /// How each picture of a tile behaves.
-    pub tile_kinds: Row<u8, 512>,
+    pub tile_kinds: Row<u8, { Room::KINDS }>,
+}
+
+impl Room {
+    /// The most that a room has of these.
+    pub const CHESTS: usize = 6;
+    const SWITCHES: usize = 8;
+    const STAIRS: usize = 4;
+    /// Tiles of one column of a room.
+    const BEHIND_WALL: usize = ROOM_TILES as usize;
+    /// Pictures of tiles that there are.
+    const KINDS: usize = 512;
 }
 
 stored! { Room, "room";
@@ -222,14 +234,14 @@ stored! { Room, "room";
     DUNG_BLASTWALL_FLAG_Y: blown_wall_y, u8;
     DUNG_UNK_BLAST_WALLS_2: blown_wall_step, u16;
     DUNG_UNK_BLAST_WALLS_3: blown_wall_width, u16;
-    DUNG_CHEST_LOCATIONS: chest_places, [u16; 6];
+    DUNG_CHEST_LOCATIONS: chest_places, [u16; Room::CHESTS];
     DUNG_NUM_TOGGLE_FLOOR: floor_toggles_end, u16;
     DUNG_NUM_TOGGLE_PALACE: palace_toggles_end, u16;
-    DUNG_TOGGLE_FLOOR_POS: floor_toggles, [u16; 8];
-    DUNG_TOGGLE_PALACE_POS: palace_toggles, [u16; 8];
+    DUNG_TOGGLE_FLOOR_POS: floor_toggles, [u16; Room::SWITCHES];
+    DUNG_TOGGLE_PALACE_POS: palace_toggles, [u16; Room::SWITCHES];
     DUNG_HDR_HOLE_TELEPORTER_PLANE: hole_plane, u8;
-    DUNG_HDR_STAIRCASE_PLANE: stairs_planes, [u8; 4];
-    DUNG_HDR_TRAVEL_DESTINATIONS: destinations, [u8; 5];
+    DUNG_HDR_STAIRCASE_PLANE: stairs_planes, [u8; Room::STAIRS];
+    DUNG_HDR_TRAVEL_DESTINATIONS: destinations, [u8; Room::STAIRS + 1];
     DUNG_LOAD_PTR_OFFS: read_at, u16;
     DUNG_LOADE_BGOFFS_H_COPY: corner_x, u16;
     DUNG_LOADE_BGOFFS_V_COPY: corner_y, u16;
@@ -263,8 +275,8 @@ stored! { Room, "room";
     FLAG_WHICH_MUSIC_TYPE: has_boss_music, u8;
     MINIGAME_CREDITS: chances, u8;
     CRYSTAL_DECODE_TIMER: maiden_timer, u8;
-    STAR_SHAPED_SWITCHES_TILE: star_switches, [u16; 8];
+    STAR_SHAPED_SWITCHES_TILE: star_switches, [u16; Room::SWITCHES];
     LIT_TORCH_COUNT: final_torches, u8;
-    MOVING_WALL_ARR1: behind_wall, [u16; 64];
-    ATTRIBUTES_FOR_TILE: tile_kinds, [u8; 512];
+    MOVING_WALL_ARR1: behind_wall, [u16; Room::BEHIND_WALL];
+    ATTRIBUTES_FOR_TILE: tile_kinds, [u8; Room::KINDS];
 }

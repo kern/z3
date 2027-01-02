@@ -1,6 +1,17 @@
 //! Draws the objects that a room is made of.
 
+use super::names::*;
+use super::shapes::{Single, Solid, Stretched, tiles};
 use super::*;
+
+/// Tiles in the column that a slope is made of.
+const SLOPE_TILES: usize = 5;
+/// Dots: a tile, half of a block, and what a pool is smaller than its water.
+const TILE: u16 = 8;
+const HALF_BLOCK: u16 = 16;
+const SHORE: u16 = 24;
+/// The quarters of something large that can be lifted or bombed, two tiles each.
+const QUARTERS: [usize; 4] = [0, 2, DOWN * 2, DOWN * 2 + 2];
 
 impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     pub fn object_fill_nx1(&mut self, count: usize, tile: u16, dst: usize) {
@@ -10,19 +21,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn object_draw_5x4(&mut self, src: &[u16], dst: usize) {
-        assert!(src.len() >= 20);
-        for row in 0..5 {
-            for column in 0..4 {
-                self.set_tile(dst + xy(column, row), src[row * 4 + column]);
-            }
-        }
+        self.room_draw_water_holding_object(BLOCK + 1, src, dst);
     }
 
     pub fn object_draw_4x2_both_bgs(&mut self, src: &[u16], destination: usize) {
-        assert!(src.len() >= 8);
+        assert!(src.len() >= PATTERN);
         for row in 0..2 {
-            for column in 0..4 {
-                let value = src[row * 4 + column];
+            for column in 0..BLOCK {
+                let value = src[row * BLOCK + column];
                 let offset = destination + xy(column, row);
                 self.set_bg1(offset, value);
                 self.set_bg2(offset, value);
@@ -31,54 +37,55 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn object_chest_platform_helper(&mut self, src: &[u16], mut destination: usize) {
-        assert!(src.len() >= 19);
+        /// Its parts are columns of three tiles: the first of each is for this row.
+        const LEFT_MIDDLE: usize = TRIO;
+        const LEFT_END: usize = TRIO * 2;
+        const GAP: usize = TRIO * TRIO;
+        const RIGHT_END: usize = GAP + TRIO;
+        const RIGHT_MIDDLE: usize = RIGHT_END + TRIO;
+        const RIGHT: usize = RIGHT_MIDDLE + TRIO;
+        const GAP_WIDE: usize = 4;
         self.set_bg2(destination, src[0]);
         let width = usize::from(self.game.room().object_width.to_le_bytes()[0]);
         for _ in 0..width {
-            self.set_bg2(destination + 1, src[3]);
+            self.set_bg2(destination + 1, src[LEFT_MIDDLE]);
             destination += 1;
         }
-        self.set_bg2(destination + 1, src[6]);
-        for offset in 2..=5 {
-            self.set_bg2(destination + offset, src[9]);
+        self.set_bg2(destination + 1, src[LEFT_END]);
+        destination += 2;
+        for offset in 0..GAP_WIDE {
+            self.set_bg2(destination + offset, src[GAP]);
         }
-        self.set_bg2(destination + 6, src[12]);
+        destination += GAP_WIDE;
+        self.set_bg2(destination, src[RIGHT_END]);
         for _ in 0..width {
-            self.set_bg2(destination + 7, src[15]);
             destination += 1;
+            self.set_bg2(destination, src[RIGHT_MIDDLE]);
         }
-        self.set_bg2(destination + 7, src[18]);
+        self.set_bg2(destination + 1, src[RIGHT]);
     }
 
     pub fn object_hole(&mut self, src: &[u16], destination: usize) {
-        self.object_size_a_to_a_plus15(4);
+        const LEAST: u8 = 4;
+        const EDGES: usize = 6;
+        self.object_size_a_to_a_plus15(LEAST);
         let width = usize::from(self.game.room().object_width);
         assert!(!src.is_empty());
         for row in 0..width {
             self.object_fill_nx1(width, src[0], destination + xy(0, row));
         }
 
-        let top_bottom = self.hooks.dungeon_object_data(0x63c / 2);
-        assert!(top_bottom.len() >= 6);
-        let edge = [
-            top_bottom[0],
-            top_bottom[1],
-            top_bottom[2],
-            top_bottom[3],
-            top_bottom[4],
-            top_bottom[5],
-        ];
-        self.set_tile(destination, edge[0]);
-        self.object_fill_nx1(width - 2, edge[1], destination + 1);
-        self.set_tile(destination + width - 1, edge[2]);
-        let bottom = destination + xy(0, width - 1);
-        self.set_tile(bottom, edge[3]);
-        self.object_fill_nx1(width - 2, edge[4], bottom + 1);
-        self.set_tile(bottom + width - 1, edge[5]);
+        let edges = self.object_data::<EDGES>(tiles::HOLE_EDGES);
+        let [left, top, right, bottom_left, bottom, bottom_right] = edges;
+        let last_row = destination + xy(0, width - 1);
+        self.set_tile(destination, left);
+        self.object_fill_nx1(width - 2, top, destination + 1);
+        self.set_tile(destination + width - 1, right);
+        self.set_tile(last_row, bottom_left);
+        self.object_fill_nx1(width - 2, bottom, last_row + 1);
+        self.set_tile(last_row + width - 1, bottom_right);
 
-        let sides = self.hooks.dungeon_object_data(0x648 / 2);
-        assert!(sides.len() >= 2);
-        let sides = [sides[0], sides[1]];
+        let sides = self.object_data::<2>(tiles::HOLE_SIDES);
         for row in 1..width - 1 {
             self.set_tile(destination + xy(0, row), sides[0]);
             self.set_tile(destination + xy(width - 1, row), sides[1]);
@@ -86,13 +93,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_draw_a_many_32x32_blocks(&mut self, count: usize, src: &[u16], dst: usize) {
-        assert!(src.len() >= 8);
+        assert!(src.len() >= PATTERN);
         for block in 0..count {
-            for row in 0..4 {
-                for column in 0..4 {
+            for row in 0..BLOCK {
+                for column in 0..BLOCK {
                     self.set_tile(
-                        dst + xy(block * 4 + column, row),
-                        src[(row & 1) * 4 + column],
+                        dst + xy(block * BLOCK + column, row),
+                        src[(row & 1) * BLOCK + column],
                     );
                 }
             }
@@ -100,16 +107,16 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_draw_1x3_rightwards(&mut self, count: usize, src: &[u16], dst: usize) {
-        assert!(src.len() >= count * 3);
+        assert!(src.len() >= count * TRIO);
         for column in 0..count {
-            for row in 0..3 {
-                self.set_tile(dst + xy(column, row), src[column * 3 + row]);
+            for row in 0..TRIO {
+                self.set_tile(dst + xy(column, row), src[column * TRIO + row]);
             }
         }
     }
 
     pub fn object_table_helper(&mut self, src: &[u16], mut dst: usize) {
-        assert!(src.len() >= 4);
+        assert!(src.len() >= BLOCK);
         let width = usize::from(self.game.room().object_width.to_le_bytes()[0]);
         self.set_tile(dst, src[0]);
         for _ in 0..width {
@@ -117,36 +124,31 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.set_tile(dst + 2, src[2]);
             dst += 2;
         }
-        self.set_tile(dst + 1, src[3]);
+        self.set_tile(dst + 1, src[TRIO]);
     }
 
     pub fn draw_water_thing(&mut self, dst: usize, src: &[u16]) {
-        assert!(src.len() >= 16);
-        for row in 0..4 {
-            for column in 0..4 {
-                self.set_tile(dst + xy(column, row), src[row * 4 + column]);
-            }
-        }
+        self.room_draw_water_holding_object(BLOCK, src, dst);
     }
 
     pub fn room_draw_4x4(&mut self, src: &[u16], dst: usize) {
-        self.room_draw_object_nx4(4, src, dst);
+        self.room_draw_object_nx4(BLOCK, src, dst);
     }
 
     pub fn room_draw_object_nx4(&mut self, count: usize, src: &[u16], dst: usize) {
-        assert!(src.len() >= count * 4);
+        assert!(src.len() >= count * BLOCK);
         for column in 0..count {
-            for row in 0..4 {
-                self.set_tile(dst + xy(column, row), src[column * 4 + row]);
+            for row in 0..BLOCK {
+                self.set_tile(dst + xy(column, row), src[column * BLOCK + row]);
             }
         }
     }
 
     pub fn object_draw_nx4_both_bgs(&mut self, count: usize, src: &[u16], destination: usize) {
-        assert!(src.len() >= count * 4);
+        assert!(src.len() >= count * BLOCK);
         for column in 0..count {
-            for row in 0..4 {
-                let value = src[column * 4 + row];
+            for row in 0..BLOCK {
+                let value = src[column * BLOCK + row];
                 let offset = destination + xy(column, row);
                 self.set_bg1(offset, value);
                 self.set_bg2(offset, value);
@@ -155,10 +157,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn object_draw_nx3_both_bgs(&mut self, count: usize, src: &[u16], destination: usize) {
-        assert!(src.len() >= count * 3);
+        assert!(src.len() >= count * TRIO);
         for column in 0..count {
-            for row in 0..3 {
-                let value = src[column * 3 + row];
+            for row in 0..TRIO {
+                let value = src[column * TRIO + row];
                 let offset = destination + xy(column, row);
                 self.set_bg1(offset, value);
                 self.set_bg2(offset, value);
@@ -167,812 +169,533 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub(super) fn write_both_bgs(&mut self, destination: u16, x: usize, y: usize, value: u16) {
-        let offset = usize::from(destination.wrapping_add((y * 64 + x) as u16));
+        let offset = usize::from(destination.wrapping_add(xy(x, y) as u16));
         self.set_bg1(offset, value);
         self.set_bg2(offset, value);
     }
 
+    /// Draws something as often as the object is long.
+    fn repeat(&mut self, dst: usize, step: usize, mut draw: impl FnMut(&mut Self, usize)) {
+        for n in 0..usize::from(self.game.room().object_width) {
+            draw(self, dst + n * step);
+        }
+    }
+
+    /// Tiles that do not come with the object.
+    pub(super) fn tiles(&self, offset: usize) -> Vec<u16> {
+        self.hooks.dungeon_object_data(offset / 2).to_vec()
+    }
+
+    /// Both sizes of what stretches two ways count from a least one.
+    fn grow_object(&mut self, across: u16, down: u16) -> (u16, u16) {
+        let room = self.game.room_mut();
+        room.object_width = room.object_width.wrapping_add(across);
+        room.object_height = room.object_height.wrapping_add(down);
+        (room.object_width, room.object_height)
+    }
+
+    /// A thick rail: one side is always the same tile, and the other one has ends.
+    fn draw_thick_rail(
+        &mut self,
+        source: &[u16],
+        mut dst: usize,
+        (along, aside): (usize, usize),
+        is_turned: bool,
+        end: u16,
+    ) {
+        const LENGTH: u8 = 10;
+        const FIRST: usize = 1;
+        const MIDDLE: usize = 3;
+        const LAST: usize = 4;
+        self.object_size_a_to_a_plus15(LENGTH);
+        let (plain, dressed) = if is_turned { (0, aside) } else { (aside, 0) };
+        let draws_end = |this: &mut Self, dst: usize, from: usize| {
+            for n in 0..2 {
+                this.set_tile(dst + plain + n * along, source[0]);
+                this.set_tile(dst + dressed + n * along, source[from + n]);
+            }
+        };
+        if self.tile(dst + dressed) & PICTURE != end {
+            draws_end(self, dst, FIRST);
+            dst += along * 2;
+        }
+        self.repeat(dst, along, |this, at| {
+            this.set_tile(at + plain, source[0]);
+            this.set_tile(at + dressed, source[MIDDLE]);
+        });
+        let length = usize::from(self.game.room().object_width);
+        draws_end(self, dst + length * along, LAST);
+    }
+
+    /// A line with a first and a last tile. The first one stays if it is one of `ends`.
+    fn draw_line(&mut self, source: &[u16], dst: usize, along: usize, ends: &[u16]) {
+        if !ends.contains(&(self.tile(dst) & PICTURE)) {
+            self.set_tile(dst, source[0]);
+        }
+        self.repeat(dst + along, along, |this, at| this.set_tile(at, source[1]));
+        let length = usize::from(self.game.room().object_width);
+        self.set_tile(dst + (length + 1) * along, source[2]);
+    }
+
     /// Exact translation of `LoadType1ObjectSubtype1`.
     pub fn load_type1_object_subtype1(&mut self, index: u8, mut dst: usize, mut dsto: u16) {
-        let parameter = OBJECT_SUBTYPE1_PARAMS[usize::from(index)];
-        let mut source = self
-            .hooks
-            .dungeon_object_data(usize::from(parameter) / 2)
-            .to_vec();
+        /// The least length of what does not begin with one.
+        const SLOPE: u8 = 6;
+        const THIN_RAIL: u8 = 2;
+        const LONG_RAIL: u8 = 21;
+        const CORNER: u8 = 4;
+        const TRIM: u8 = 4;
+        const EDGE: u8 = 8;
+        /// Ends that a rail or an edge goes on from.
+        const RAIL_ENDS: [u16; 2] = [0xe2, 0xe3];
+        const EDGE_ENDS: [u16; 4] = [0x1db, 0x1a6, 0x1dd, 0x1fc];
+        /// From one to the next, for what is not side by side.
+        const SPACED: usize = BLOCK + 2;
+        const FAR: usize = 14;
+        const TORCHES_APART: usize = BLOCK * TRIO;
+
+        let shape = Stretched::of(index);
+        let mut source = self.tiles(OBJECT_SUBTYPE1_PARAMS[usize::from(index)].into());
         let width = |this: &Self| usize::from(this.game.room().object_width);
-        match index {
-            0x00 | 0xb8 | 0xb9 => {
+        match shape {
+            Stretched::Unknown => panic!("invalid subtype-1 object {index:#04x}"),
+            Stretched::Nothing => {}
+            Stretched::Ceiling => {
                 self.room_draw_get_object_size_1to15or32();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += xy(2, 0);
-                }
+                self.repeat(dst, 2, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
             }
-            0x01 | 0x02 | 0xb6 | 0xb7 => {
+            Stretched::NorthWall => {
                 self.room_draw_get_object_size_1to15or26();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(2, &source, dst);
-                    dst += xy(2, 0);
-                }
+                self.repeat(dst, 2, |this, at| {
+                    this.room_draw_object_nx4(2, &source, at);
+                });
             }
-            0x03 | 0x04 => {
+            Stretched::LowNorthWall => {
                 self.room_draw_get_object_size_1to16();
                 for _ in 0..width(self) {
                     for x in 0..2 {
-                        for y in 0..4 {
-                            self.write_both_bgs(dsto, x, y, source[x * 4 + y]);
+                        for y in 0..BLOCK {
+                            self.write_both_bgs(dsto, x, y, source[x * BLOCK + y]);
                         }
                     }
                     dsto = dsto.wrapping_add(2);
                 }
             }
-            0x05 | 0x06 => {
+            Stretched::WallColumns | Stretched::Columns => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(2, &source, dst);
-                    dst += 6;
-                }
+                self.repeat(dst, SPACED, |this, at| {
+                    this.room_draw_object_nx4(2, &source, at);
+                });
             }
-            0x07 | 0x08 | 0x53 => {
+            Stretched::WallPit => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += 2;
-                }
+                self.repeat(dst, 2, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
             }
-            0x09 | 0x0c | 0x0d | 0x10 | 0x11 | 0x14 => {
-                self.object_size_a_to_a_plus15(6);
+            Stretched::SlopesUp => {
+                self.object_size_a_to_a_plus15(SLOPE);
                 for _ in 0..width(self) {
                     self.room_draw_draw_object_2x2_and1(&source, dst);
-                    dst = dst.wrapping_add_signed(-63);
+                    dst = dst.wrapping_add_signed(UP_RIGHT);
                 }
             }
-            0x0a | 0x0b | 0x0e | 0x0f | 0x12 | 0x13 => {
-                self.object_size_a_to_a_plus15(6);
-                for _ in 0..width(self) {
-                    self.room_draw_draw_object_2x2_and1(&source, dst);
-                    dst += 65;
-                }
+            Stretched::SlopesDown => {
+                self.object_size_a_to_a_plus15(SLOPE);
+                self.repeat(dst, DOWN_RIGHT, |this, at| {
+                    this.room_draw_draw_object_2x2_and1(&source, at);
+                });
             }
-            0x15..=0x20 => {
-                self.object_size_a_to_a_plus15(6);
-                let step = if matches!(index, 0x15 | 0x18 | 0x19 | 0x1c | 0x1d | 0x20) {
-                    -63
+            Stretched::LowSlopesUp | Stretched::LowSlopesDown => {
+                self.object_size_a_to_a_plus15(SLOPE);
+                let step = if shape == Stretched::LowSlopesUp {
+                    UP_RIGHT as i16
                 } else {
-                    65
+                    DOWN_RIGHT as i16
                 };
                 for _ in 0..width(self) {
-                    for (y, &tile) in source.iter().take(5).enumerate() {
+                    for (y, &tile) in source.iter().take(SLOPE_TILES).enumerate() {
                         self.write_both_bgs(dsto, 0, y, tile);
                     }
                     dsto = dsto.wrapping_add_signed(step);
                 }
             }
-            0x21 => {
+            Stretched::Steps => {
                 let count =
                     (self.game.room().object_width << 2 | self.game.room().object_height) * 2 + 1;
                 self.game.room_mut().object_width = count;
                 self.room_draw_1x3_rightwards(2, &source, dst);
                 dst += 2;
-                for _ in 0..count {
-                    self.room_draw_1x3_rightwards(1, &source[3..], dst);
-                    dst += 1;
-                }
-                self.room_draw_1x3_rightwards(1, &source[6..], dst);
+                self.repeat(dst, 1, |this, at| {
+                    this.room_draw_1x3_rightwards(1, &source[TRIO..], at);
+                });
+                self.room_draw_1x3_rightwards(1, &source[TRIO * 2..], dst + usize::from(count));
             }
-            0x22 | 0x5f => {
-                self.object_size_a_to_a_plus15(if index == 0x22 { 2 } else { 21 });
-                if self.tile(dst) & 0x3ff != 0xe2 {
-                    self.set_tile(dst, source[0]);
-                }
-                for _ in 0..width(self) {
-                    dst += 1;
-                    self.set_tile(dst, source[1]);
-                }
-                self.set_tile(dst + 1, source[2]);
-            }
-            0x23..=0x2e | 0x3f..=0x46 | 0xb3 | 0xb4 => {
-                self.room_draw_get_object_size_1to16();
-                let tile = self.tile(dst) & 0x3ff;
-                if !matches!(tile, 0x1db | 0x1a6 | 0x1dd | 0x1fc) {
-                    self.set_tile(dst, source[0]);
-                }
-                for _ in 0..width(self) {
-                    dst += 1;
-                    self.set_tile(dst, source[1]);
-                }
-                self.set_tile(dst + 1, source[2]);
-            }
-            0x2f | 0x30 => {
-                self.object_size_a_to_a_plus15(10);
-                let rail = source[0];
-                let lower = index == 0x30;
-                if self.tile(dst + if lower { 64 } else { 0 }) & 0x3ff != 0xe2 {
-                    if lower {
-                        self.set_tile(dst, rail);
-                        self.set_tile(dst + 1, rail);
-                        self.set_tile(dst + 64, source[1]);
-                        self.set_tile(dst + 65, source[2]);
-                    } else {
-                        self.set_tile(dst, source[1]);
-                        self.set_tile(dst + 1, source[2]);
-                        self.set_tile(dst + 64, rail);
-                        self.set_tile(dst + 65, rail);
-                    }
-                    dst += 2;
-                }
-                for _ in 0..width(self) {
-                    self.set_tile(dst, if lower { rail } else { source[3] });
-                    self.set_tile(dst + 64, if lower { source[3] } else { rail });
-                    dst += 1;
-                }
-                if lower {
-                    self.set_tile(dst, rail);
-                    self.set_tile(dst + 1, rail);
-                    self.set_tile(dst + 64, source[4]);
-                    self.set_tile(dst + 65, source[5]);
+            Stretched::ThinRail | Stretched::LongRail => {
+                self.object_size_a_to_a_plus15(if shape == Stretched::ThinRail {
+                    THIN_RAIL
                 } else {
-                    self.set_tile(dst, source[4]);
-                    self.set_tile(dst + 1, source[5]);
-                    self.set_tile(dst + 64, rail);
-                    self.set_tile(dst + 65, rail);
-                }
+                    LONG_RAIL
+                });
+                self.draw_line(&source, dst, 1, &RAIL_ENDS[..1]);
             }
-            0x31 | 0x32 | 0x35 | 0x54 | 0x57..=0x5a => {}
-            0x33 | 0xb2 | 0xba => {
+            Stretched::PitEdge => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_4x4(&source, dst);
-                    dst += 4;
-                }
+                self.draw_line(&source, dst, 1, &EDGE_ENDS);
             }
-            0x34 | 0x50 => {
-                self.object_size_a_to_a_plus15(if index == 0x34 { 4 } else { 2 });
-                for _ in 0..width(self) {
-                    self.set_tile(dst, source[0]);
-                    dst += 1;
-                }
+            Stretched::UpperRail | Stretched::LowerRail => {
+                let is_lower = shape == Stretched::LowerRail;
+                self.draw_thick_rail(&source, dst, (1, DOWN), is_lower, RAIL_ENDS[0]);
             }
-            0x36 | 0x37 => {
+            Stretched::Carpet => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_4x4(&source, dst);
-                    dst += 6;
-                }
+                self.repeat(dst, BLOCK, |this, at| this.room_draw_4x4(&source, at));
             }
-            0x38 => {
-                source = self.hooks.dungeon_object_data(0xe26 / 2).to_vec();
+            Stretched::CarpetTrim | Stretched::CaneRail => {
+                self.object_size_a_to_a_plus15(if shape == Stretched::CarpetTrim {
+                    TRIM
+                } else {
+                    THIN_RAIL
+                });
+                self.repeat(dst, 1, |this, at| this.set_tile(at, source[0]));
+            }
+            Stretched::Curtains => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_1x3_rightwards(2, &source, dst);
-                    dst += 4;
-                }
+                self.repeat(dst, SPACED, |this, at| this.room_draw_4x4(&source, at));
             }
-            0x39 | 0x3d => {
+            Stretched::Statues => {
+                source = self.tiles(tiles::STATUE);
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(2, &source, dst);
-                    dst += 6;
-                }
+                self.repeat(dst, BLOCK, |this, at| {
+                    this.room_draw_1x3_rightwards(2, &source, at);
+                });
             }
-            0x3a | 0x3b => {
+            Stretched::WallDecor => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_1x3_rightwards(4, &source, dst);
-                    dst += 8;
-                }
+                self.repeat(dst, BLOCK * 2, |this, at| {
+                    this.room_draw_1x3_rightwards(BLOCK, &source, at);
+                });
             }
-            0x3c => {
-                source = self.hooks.dungeon_object_data(0x8ca / 2).to_vec();
+            Stretched::Chairs => {
+                source = self.tiles(tiles::CHAIRS);
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    self.room_draw_rightwards_2x2(&source[4..], dst + 384);
-                    dst += 4;
-                }
+                self.repeat(dst, BLOCK, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                    this.room_draw_rightwards_2x2(&source[BLOCK..], at + DOWN * SPACED);
+                });
             }
-            0x3e | 0x4b => {
+            Stretched::WallColumnTops => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += 14;
-                }
+                self.repeat(dst, FAR, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
             }
-            0x47 => {
+            Stretched::Waterfall => {
                 self.room_draw_get_object_size_1to16();
                 let count = self.game.room().object_width << 1;
                 self.game.room_mut().object_width = count;
                 self.room_draw_draw_object_2x2_and1(&source, dst);
                 dst += 1;
-                for _ in 0..count {
-                    self.room_draw_draw_object_2x2_and1(&source[5..], dst);
-                    dst += 1;
-                }
-                self.room_draw_draw_object_2x2_and1(&source[10..], dst);
-            }
-            0x48 => {
-                self.room_draw_get_object_size_1to16();
-                let count = self.game.room().object_width << 1;
-                self.game.room_mut().object_width = count;
-                self.room_draw_1x3_rightwards(1, &source, dst);
-                dst += 1;
-                for _ in 0..count {
-                    for y in 0..3 {
-                        self.set_tile(dst + y * 64, source[3 + y]);
-                    }
-                    dst += 1;
-                }
-                self.room_draw_1x3_rightwards(1, &source[6..], dst);
-            }
-            0x49 | 0x4a | 0x55 | 0x56 => {
-                self.room_draw_get_object_size_1to16();
-                self.room_draw_downwards_4x2_variable_spacing(
-                    if index >= 0x55 { 12 } else { 4 },
-                    &source,
-                    dst,
+                self.repeat(dst, 1, |this, at| {
+                    this.room_draw_draw_object_2x2_and1(&source[SLOPE_TILES..], at);
+                });
+                self.room_draw_draw_object_2x2_and1(
+                    &source[SLOPE_TILES * 2..],
+                    dst + usize::from(count),
                 );
             }
-            0x4c => {
+            Stretched::WaterfallTop | Stretched::Bar => {
                 self.room_draw_get_object_size_1to16();
                 let count = self.game.room().object_width << 1;
                 self.game.room_mut().object_width = count;
                 self.room_draw_rightward_bar_segment(&source, dst);
                 dst += 1;
-                for _ in 0..count {
-                    self.room_draw_rightward_bar_segment(&source[3..], dst);
-                    dst += 1;
-                }
-                self.room_draw_rightward_bar_segment(&source[6..], dst);
+                self.repeat(dst, 1, |this, at| {
+                    this.room_draw_rightward_bar_segment(&source[TRIO..], at);
+                });
+                self.room_draw_rightward_bar_segment(&source[TRIO * 2..], dst + usize::from(count));
             }
-            0x4d..=0x4f => {
+            Stretched::FloorTiles | Stretched::WallTorches => {
+                self.room_draw_get_object_size_1to16();
+                let step = if shape == Stretched::WallTorches {
+                    TORCHES_APART
+                } else {
+                    BLOCK
+                };
+                self.room_draw_downwards_4x2_variable_spacing(step, &source, dst);
+            }
+            Stretched::Shelves => {
                 self.room_draw_get_object_size_1to16();
                 self.room_draw_object_nx4(1, &source, dst);
                 dst += 1;
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(2, &source[4..], dst);
-                    dst += 2;
-                }
-                self.room_draw_rightward_shelf_end(&source[12..], dst);
+                self.repeat(dst, 2, |this, at| {
+                    this.room_draw_object_nx4(2, &source[BLOCK..], at);
+                });
+                let end = dst + width(self) * 2;
+                self.room_draw_rightward_shelf_end(&source[BLOCK * TRIO..], end);
             }
-            0x51 | 0x52 | 0x5b | 0x5c => {
+            Stretched::CannonHoles => {
                 self.room_draw_get_object_size_1to16();
                 let count = width(self);
                 self.room_draw_1x3_rightwards(2, &source, dst);
                 dst += 2;
                 for _ in 1..count {
-                    self.room_draw_1x3_rightwards(2, &source[6..], dst);
+                    self.room_draw_1x3_rightwards(2, &source[TRIO * 2..], dst);
                     dst += 2;
                 }
-                self.room_draw_1x3_rightwards(2, &source[12..], dst);
+                self.room_draw_1x3_rightwards(2, &source[TRIO * 2 * 2..], dst);
             }
-            0x5d => {
+            Stretched::WideRail => {
                 self.room_draw_get_object_size_1to16();
                 let count = self.game.room().object_width + 1;
                 self.game.room_mut().object_width = count;
                 self.room_draw_1x3_rightwards(2, &source, dst);
                 dst += 2;
-                for _ in 0..count {
-                    self.room_draw_rightward_bar_segment(&source[6..], dst);
-                    dst += 1;
-                }
-                self.room_draw_1x3_rightwards(2, &source[9..], dst);
+                self.repeat(dst, 1, |this, at| {
+                    this.room_draw_rightward_bar_segment(&source[TRIO * 2..], at);
+                });
+                self.room_draw_1x3_rightwards(2, &source[TRIO * TRIO..], dst + usize::from(count));
             }
-            0x5e | 0xbb => {
+            Stretched::Blocks => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += 4;
-                }
+                self.repeat(dst, BLOCK, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
             }
-            0x60 | 0x92 | 0x93 => {
+            Stretched::CeilingDown => {
                 self.room_draw_get_object_size_1to15or32();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += 128;
-                }
+                self.repeat(dst, DOWN * 2, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
             }
-            0x61 | 0x62 | 0x90 | 0x91 => {
+            Stretched::WestWall => {
                 self.room_draw_get_object_size_1to15or26();
-                self.room_draw_downwards_4x2_variable_spacing(128, &source, dst);
+                self.room_draw_downwards_4x2_variable_spacing(DOWN * 2, &source, dst);
             }
-            0x63 | 0x64 => {
+            Stretched::LowWestWall => {
                 self.room_draw_get_object_size_1to16();
                 for _ in 0..width(self) {
                     for y in 0..2 {
-                        for x in 0..4 {
-                            self.write_both_bgs(dsto, x, y, source[y * 4 + x]);
+                        for x in 0..BLOCK {
+                            self.write_both_bgs(dsto, x, y, source[y * BLOCK + x]);
                         }
                     }
-                    dsto = dsto.wrapping_add(128);
+                    dsto = dsto.wrapping_add(DOWN as u16 * 2);
                 }
             }
-            0x65 | 0x66 => {
+            Stretched::WestWallColumns => {
                 self.room_draw_get_object_size_1to16();
-                self.room_draw_downwards_4x2_variable_spacing(384, &source, dst);
+                self.room_draw_downwards_4x2_variable_spacing(DOWN * SPACED, &source, dst);
             }
-            0x67 | 0x68 | 0x7d => {
+            Stretched::PitDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += 128;
-                }
+                self.repeat(dst, DOWN * 2, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
             }
-            0x69 | 0x8a => {
-                self.object_size_a_to_a_plus15(if index == 0x69 { 2 } else { 21 });
-                if self.tile(dst) & 0x3ff != 0xe3 {
-                    self.set_tile(dst, source[0]);
-                }
-                for _ in 0..width(self) {
-                    dst += 64;
-                    self.set_tile(dst, source[1]);
-                }
-                self.set_tile(dst + 64, source[2]);
-            }
-            0x6a | 0x6b | 0x79 | 0x7a | 0x8d | 0x8e => {
-                self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.set_tile(dst, source[0]);
-                    dst += 64;
-                }
-            }
-            0x6c | 0x6d => {
-                self.object_size_a_to_a_plus15(10);
-                let rail = source[0];
-                let right = index == 0x6d;
-                if self.tile(dst + if right { 1 } else { 0 }) & 0x3ff != 0xe3 {
-                    if right {
-                        self.set_tile(dst, rail);
-                        self.set_tile(dst + 64, rail);
-                        self.set_tile(dst + 1, source[1]);
-                        self.set_tile(dst + 65, source[2]);
-                    } else {
-                        self.set_tile(dst, source[1]);
-                        self.set_tile(dst + 64, source[2]);
-                        self.set_tile(dst + 1, rail);
-                        self.set_tile(dst + 65, rail);
-                    }
-                    dst += 128;
-                }
-                for _ in 0..width(self) {
-                    self.set_tile(dst, if right { rail } else { source[3] });
-                    self.set_tile(dst + 1, if right { source[3] } else { rail });
-                    dst += 64;
-                }
-                if right {
-                    self.set_tile(dst, rail);
-                    self.set_tile(dst + 64, rail);
-                    self.set_tile(dst + 1, source[4]);
-                    self.set_tile(dst + 65, source[5]);
+            Stretched::ThinRailDown | Stretched::LongRailDown => {
+                self.object_size_a_to_a_plus15(if shape == Stretched::ThinRailDown {
+                    THIN_RAIL
                 } else {
-                    self.set_tile(dst, source[4]);
-                    self.set_tile(dst + 64, source[5]);
-                    self.set_tile(dst + 1, rail);
-                    self.set_tile(dst + 65, rail);
-                }
+                    LONG_RAIL
+                });
+                self.draw_line(&source, dst, DOWN, &RAIL_ENDS[1..]);
             }
-            0x6e | 0x6f | 0x72 | 0x7e => {}
-            0x70 | 0x94 => {
+            Stretched::EdgeDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_4x4(&source, dst);
-                    dst += 256;
-                }
+                self.repeat(dst, DOWN, |this, at| this.set_tile(at, source[0]));
             }
-            0x71 => {
-                self.object_size_a_to_a_plus15(4);
-                for _ in 0..width(self) {
-                    self.set_tile(dst, source[0]);
-                    dst += 64;
-                }
+            Stretched::LeftRail | Stretched::RightRail => {
+                let is_right = shape == Stretched::RightRail;
+                self.draw_thick_rail(&source, dst, (DOWN, 1), is_right, RAIL_ENDS[1]);
             }
-            0x73 | 0x74 => {
+            Stretched::CarpetDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_4x4(&source, dst);
-                    dst += 384;
-                }
+                self.repeat(dst, DOWN * BLOCK, |this, at| {
+                    this.room_draw_4x4(&source, at);
+                });
             }
-            0x75 | 0x87 => {
+            Stretched::CarpetTrimDown | Stretched::JumpEdgeDown => {
+                self.object_size_a_to_a_plus15(if shape == Stretched::CarpetTrimDown {
+                    TRIM
+                } else {
+                    EDGE
+                });
+                self.repeat(dst, DOWN, |this, at| this.set_tile(at, source[0]));
+            }
+            Stretched::CurtainsDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(2, &source, dst);
-                    dst += 384;
-                }
+                self.repeat(dst, DOWN * SPACED, |this, at| {
+                    this.room_draw_4x4(&source, at);
+                });
             }
-            0x76 | 0x77 => {
+            Stretched::ColumnsDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(3, &source, dst);
-                    dst += 512;
-                }
+                self.repeat(dst, DOWN * SPACED, |this, at| {
+                    this.room_draw_object_nx4(2, &source, at);
+                });
             }
-            0x78 | 0x7b => {
+            Stretched::WallDecorDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += 896;
-                }
+                self.repeat(dst, DOWN * BLOCK * 2, |this, at| {
+                    this.room_draw_object_nx4(TRIO, &source, at);
+                });
             }
-            0x7c => {
+            Stretched::WallColumnTopsDown => {
+                self.room_draw_get_object_size_1to16();
+                self.repeat(dst, DOWN * FAR, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
+            }
+            Stretched::CaneRailDown => {
                 self.room_draw_get_object_size_1to16();
                 let count = self.game.room().object_width + 1;
                 self.game.room_mut().object_width = count;
-                for _ in 0..count {
-                    self.set_tile(dst, source[0]);
-                    dst += 64;
-                }
+                self.repeat(dst, DOWN, |this, at| this.set_tile(at, source[0]));
             }
-            0x7f | 0x80 => {
+            Stretched::WallTorchesDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(2, &source, dst);
-                    dst += 768;
-                }
+                self.repeat(dst, DOWN * TORCHES_APART, |this, at| {
+                    this.room_draw_object_nx4(2, &source, at);
+                });
             }
-            0x81..=0x84 => {
+            Stretched::WallPicturesDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(3, &source, dst);
-                    dst += 384;
-                }
+                self.repeat(dst, DOWN * SPACED, |this, at| {
+                    this.room_draw_object_nx4(TRIO, &source, at);
+                });
             }
-            0x85 | 0x86 => {
+            Stretched::CannonHolesDown => {
                 self.room_draw_get_object_size_1to16();
                 let count = width(self);
                 self.object_draw_3x2(&source, dst);
-                dst += 128;
+                dst += DOWN * 2;
                 for _ in 1..count {
-                    self.object_draw_3x2(&source[6..], dst);
-                    dst += 128;
+                    self.object_draw_3x2(&source[TRIO * 2..], dst);
+                    dst += DOWN * 2;
                 }
-                self.object_draw_3x2(&source[12..], dst);
+                self.object_draw_3x2(&source[TRIO * 2 * 2..], dst);
             }
-            0x88 => {
+            Stretched::WideRailDown => {
                 self.room_draw_get_object_size_1to16();
-                let count = width(self);
                 self.room_draw_rightwards_2x2(&source, dst);
-                dst += 128;
-                for _ in 0..count {
-                    self.set_tile(dst, source[4]);
-                    self.set_tile(dst + 1, source[5]);
-                    dst += 64;
-                }
-                self.room_draw_1x3_rightwards(2, &source[6..], dst);
+                dst += DOWN * 2;
+                self.repeat(dst, DOWN, |this, at| {
+                    this.set_tile(at, source[BLOCK]);
+                    this.set_tile(at + 1, source[BLOCK + 1]);
+                });
+                let end = dst + width(self) * DOWN;
+                self.room_draw_1x3_rightwards(2, &source[TRIO * 2..], end);
             }
-            0x89 => {
+            Stretched::BlocksDown => {
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_rightwards_2x2(&source, dst);
-                    dst += 256;
-                }
+                self.repeat(dst, DOWN * BLOCK, |this, at| {
+                    this.room_draw_rightwards_2x2(&source, at);
+                });
             }
-            0x8b | 0x8c => {
-                self.object_size_a_to_a_plus15(8);
-                for _ in 0..width(self) {
-                    self.set_tile(dst, source[0]);
-                    dst += 64;
-                }
-            }
-            0x8f => {
-                self.object_size_a_to_a_plus15(2);
+            Stretched::StripDown => {
+                self.object_size_a_to_a_plus15(THIN_RAIL);
                 let count = self.game.room().object_width << 1;
                 self.game.room_mut().object_width = count;
                 self.set_tile(dst, source[0]);
                 self.set_tile(dst + 1, source[1]);
-                for _ in 0..count {
-                    self.set_tile(dst + 64, source[2]);
-                    self.set_tile(dst + 65, source[3]);
-                    dst += 64;
-                }
+                self.repeat(dst + DOWN, DOWN, |this, at| {
+                    this.set_tile(at, source[2]);
+                    this.set_tile(at + 1, source[2 + 1]);
+                });
             }
-            0x95 | 0x96 => {
+            Stretched::PotsDown | Stretched::PegsDown | Stretched::Pots | Stretched::Pegs => {
                 self.room_draw_get_object_size_1to16();
+                let step = match shape {
+                    Stretched::PotsDown | Stretched::PegsDown => DOWN * 2,
+                    _ => 2,
+                };
                 for _ in 0..width(self) {
-                    if index == 0x95 {
+                    if matches!(shape, Stretched::PotsDown | Stretched::Pots) {
                         self.room_draw_single_pot(&source, dst, dsto);
                     } else {
                         self.room_draw_hammer_peg_single(&source, dst, dsto);
                     }
-                    dst += 128;
-                    dsto = dsto.wrapping_add(128);
+                    dst += step;
+                    dsto = dsto.wrapping_add(step as u16);
                 }
             }
-            0x97..=0x9f | 0xad..=0xaf | 0xbe | 0xbf => {}
-            0xa0 | 0xa5 | 0xa9 => {
-                self.object_size_a_to_a_plus15(4);
-                let mut count = width(self);
-                while count != 0 {
+            Stretched::CeilingNorthWest
+            | Stretched::CeilingNorthEast
+            | Stretched::CeilingSouthEast => {
+                self.object_size_a_to_a_plus15(CORNER);
+                let step = match shape {
+                    Stretched::CeilingNorthWest => DOWN as isize,
+                    Stretched::CeilingNorthEast => DOWN_RIGHT as isize,
+                    _ => UP_RIGHT,
+                };
+                for count in (1..=width(self)).rev() {
                     self.object_fill_nx1(count, source[0], dst);
-                    dst += 64;
-                    count -= 1;
+                    dst = dst.wrapping_add_signed(step);
                 }
             }
-            0xa1 | 0xa6 | 0xaa => {
-                self.object_size_a_to_a_plus15(4);
-                let count = width(self);
-                for n in 1..=count {
-                    self.object_fill_nx1(n, source[0], dst);
-                    dst += 64;
-                }
-            }
-            0xa2 | 0xa7 | 0xab => {
-                self.object_size_a_to_a_plus15(4);
-                let mut count = width(self);
-                while count != 0 {
+            Stretched::CeilingSouthWest => {
+                self.object_size_a_to_a_plus15(CORNER);
+                for count in 1..=width(self) {
                     self.object_fill_nx1(count, source[0], dst);
-                    dst += 65;
-                    count -= 1;
+                    dst += DOWN;
                 }
             }
-            0xa3 | 0xa8 | 0xac => {
-                self.object_size_a_to_a_plus15(4);
-                let mut count = width(self);
-                while count != 0 {
-                    self.object_fill_nx1(count, source[0], dst);
-                    dst = dst.wrapping_add_signed(-63);
-                    count -= 1;
-                }
-            }
-            0xa4 => self.object_hole(&source, dst),
-            0xb0 | 0xb1 => {
-                self.object_size_a_to_a_plus15(8);
+            Stretched::Hole => self.object_hole(&source, dst),
+            Stretched::JumpEdge => {
+                self.object_size_a_to_a_plus15(EDGE);
                 self.object_fill_nx1(width(self), source[0], dst);
             }
-            0xb5 => {
-                source = self.hooks.dungeon_object_data(0xb16 / 2).to_vec();
+            Stretched::Pillars => {
+                source = self.tiles(tiles::PILLAR);
                 self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    self.room_draw_object_nx4(2, &source, dst);
-                    dst += 2;
-                }
+                self.repeat(dst, 2, |this, at| {
+                    this.room_draw_object_nx4(2, &source, at);
+                });
             }
-            0xbc | 0xbd => {
-                self.room_draw_get_object_size_1to16();
-                for _ in 0..width(self) {
-                    if index == 0xbc {
-                        self.room_draw_single_pot(&source, dst, dsto);
-                    } else {
-                        self.room_draw_hammer_peg_single(&source, dst, dsto);
-                    }
-                    dst += 2;
-                    dsto = dsto.wrapping_add(2);
-                }
-            }
-            0xc0 | 0xc2 => {
-                let tile = source[0];
-                for by in 0..=usize::from(self.game.room().object_height) {
-                    for bx in 0..=usize::from(self.game.room().object_width) {
-                        for y in 0..4 {
-                            for x in 0..4 {
-                                self.set_tile(dst + xy(bx * 4 + x, by * 4 + y), tile);
-                            }
-                        }
+            Stretched::WideCeiling => {
+                let rows = (usize::from(self.game.room().object_height) + 1) * BLOCK;
+                let columns = (width(self) + 1) * BLOCK;
+                for y in 0..rows {
+                    for x in 0..columns {
+                        self.set_tile(dst + xy(x, y), source[0]);
                     }
                 }
             }
-            0xc1 => {
-                let object_width = self.game.room().object_width.wrapping_add(4);
-                let object_height = self.game.room().object_height.wrapping_add(1);
-                self.game.room_mut().object_width = object_width;
-                self.game.room_mut().object_height = object_height;
-                let origin = dst;
-                self.room_draw_1x3_rightwards(3, &source, dst);
-                dst += 3;
-                for _ in 0..object_width {
-                    self.room_draw_1x3_rightwards(2, &source[9..], dst);
-                    dst += 2;
-                }
-                self.room_draw_1x3_rightwards(3, &source[15..], dst);
-                dst = origin + 192;
-                for _ in 0..object_height {
-                    let mut row = dst;
-                    self.object_draw_3x2(&source[24..], row);
-                    row += 3;
-                    for _ in 0..object_width {
-                        self.room_draw_rightwards_2x2(&source[30..], row);
-                        row += 2;
+            Stretched::ChestPedestal => self.draw_chest_pedestal(&source, dst),
+            Stretched::EdgeMask => {
+                let (across, down) = self.grow_object(1, 1);
+                for y in 0..usize::from(down) * TRIO {
+                    for x in 0..usize::from(across) * TRIO {
+                        self.set_tile(dst + xy(x, y), source[0]);
                     }
-                    self.object_draw_3x2(&source[34..], row);
-                    dst += 128;
-                }
-                let bottom_origin = dst;
-                self.room_draw_1x3_rightwards(3, &source[40..], dst);
-                dst += 3;
-                for _ in 0..object_width {
-                    self.room_draw_1x3_rightwards(2, &source[49..], dst);
-                    dst += 2;
-                }
-                self.room_draw_1x3_rightwards(3, &source[55..], dst);
-                let overlay = self.hooks.dungeon_object_data(0x590 / 2).to_vec();
-                let overlay_dst = bottom_origin.wrapping_add_signed(
-                    (object_width + 2) as isize - (object_height + 1) as isize * 64,
-                );
-                self.room_draw_rightwards_2x2(&overlay, overlay_dst);
-            }
-            0xc3 | 0xd7 => {
-                let object_width = self.game.room().object_width.wrapping_add(1);
-                let object_height = self.game.room().object_height.wrapping_add(1);
-                self.game.room_mut().object_width = object_width;
-                self.game.room_mut().object_height = object_height;
-                for _ in 0..object_height {
-                    for bx in 0..object_width {
-                        for y in 0..3 {
-                            for x in 0..3 {
-                                self.set_tile(dst + xy(usize::from(bx) * 3 + x, y), source[0]);
-                            }
-                        }
-                    }
-                    dst += 192;
                 }
                 self.game.room_mut().object_height = 0;
             }
-            0xc4 | 0xdb | 0xc5..=0xca | 0xd1 | 0xd2 | 0xd9 | 0xdf..=0xe8 => {
-                if index == 0xc4 {
-                    source = self
-                        .hooks
-                        .dungeon_object_data(usize::from(self.game.room().second_floor_tiles) / 2)
-                        .to_vec();
-                } else if index == 0xdb {
-                    source = self
-                        .hooks
-                        .dungeon_object_data(usize::from(self.game.room().first_floor_tiles) / 2)
-                        .to_vec();
+            Stretched::FloorOfFront | Stretched::FloorOfBack | Stretched::Floor => {
+                if shape == Stretched::FloorOfFront {
+                    source = self.tiles(self.game.room().second_floor_tiles.into());
+                } else if shape == Stretched::FloorOfBack {
+                    source = self.tiles(self.game.room().first_floor_tiles.into());
                 }
-                let object_width = self.game.room().object_width.wrapping_add(1);
-                let object_height = self.game.room().object_height.wrapping_add(1);
-                self.game.room_mut().object_width = object_width;
-                self.game.room_mut().object_height = object_height;
-                for _ in 0..object_height {
-                    self.room_draw_a_many_32x32_blocks(usize::from(object_width), &source, dst);
-                    dst += 256;
+                let (across, down) = self.grow_object(1, 1);
+                for _ in 0..down {
+                    self.room_draw_a_many_32x32_blocks(across.into(), &source, dst);
+                    dst += DOWN * BLOCK;
                 }
                 self.game.room_mut().object_height = 0;
             }
-            0xcd | 0xce => {
-                if !self.room_draw_check_if_wall_is_moved() {
-                    return;
-                }
-                self.game.room_mut().front_follows_floor =
-                    self.game.room().front_follows_floor.wrapping_add(1);
-                let size0 =
-                    usize::from(MOVING_WALL_SIZES0[usize::from(self.game.room().object_width & 3)]);
-                let size1 = usize::from(
-                    MOVING_WALL_SIZES1[usize::from(self.game.room().object_height & 3)],
-                );
-                self.game.room_mut().wall_size =
-                    (self.game.room().object_height as u8).wrapping_mul(2);
-                if index == 0xcd {
-                    self.moving_wall_fill_replacement_buffer(
-                        dsto.wrapping_sub(size1 as u16).wrapping_sub(1),
-                    );
-                    let wall = self.hooks.dungeon_object_data(0x3d8 / 2).to_vec();
-                    let mut column = dst.wrapping_add_signed(-(size1 as isize));
-                    for _ in 0..size1 {
-                        self.set_tile(column, wall[0]);
-                        let mut p = column;
-                        for _ in 0..size0 * 2 + 4 {
-                            self.set_tile(p + 64, wall[1]);
-                            p += 64;
-                        }
-                        self.set_tile(p + 64, wall[2]);
-                        column += 1;
-                    }
-                    let face = self.hooks.dungeon_object_data(0x72a / 2).to_vec();
-                    self.room_draw_1x3_rightwards(3, &face, dst);
-                    dst += 192;
-                    for _ in 0..size0 {
-                        self.object_draw_3x2(&face[9..], dst);
-                        dst += 128;
-                    }
-                    self.room_draw_1x3_rightwards(3, &face[15..], dst);
-                } else {
-                    self.moving_wall_fill_replacement_buffer(dsto.wrapping_add(3 + size1 as u16));
-                    let face = self.hooks.dungeon_object_data(0x75a / 2).to_vec();
-                    let mut p = dst;
-                    self.room_draw_1x3_rightwards(3, &face, p);
-                    p += 192;
-                    for _ in 0..size0 {
-                        self.object_draw_3x2(&face[9..], p);
-                        p += 128;
-                    }
-                    self.room_draw_1x3_rightwards(3, &face[15..], p);
-                    let wall = self.hooks.dungeon_object_data(0x3d8 / 2).to_vec();
-                    let mut column = dst + 3;
-                    for _ in 0..size1 {
-                        self.set_tile(column, wall[0]);
-                        let mut q = column;
-                        for _ in 0..size0 * 2 + 4 {
-                            self.set_tile(q + 64, wall[1]);
-                            q += 64;
-                        }
-                        self.set_tile(q + 64, wall[2]);
-                        column += 1;
-                    }
-                }
+            Stretched::MovingWallRight | Stretched::MovingWallLeft => {
+                self.draw_moving_wall(shape == Stretched::MovingWallRight, dst, dsto);
             }
-            0xd8 => {
-                let object_width = self.game.room().object_width.wrapping_add(2);
-                let object_height = self.game.room().object_height.wrapping_add(2);
-                self.game.room_mut().object_width = object_width;
-                self.game.room_mut().object_height = object_height;
-                self.game.window_mut().pool_half_width = object_width << 4;
-                self.game.window_mut().pool_half_height = object_height << 4;
-                self.game.window_mut().pool_full_height = (object_height << 4).wrapping_sub(24);
-                self.game.window_mut().pool_x = ((dsto & 0x3f) << 3)
-                    .wrapping_add(object_width << 4)
-                    .wrapping_add(self.game.room().corner_x);
-                self.game.window_mut().pool_y = ((dsto & 0xfc0) >> 3)
-                    .wrapping_add(object_height << 4)
-                    .wrapping_add(self.game.room().corner_y);
-                if self.game.room().progress & 0x800 != 0 {
-                    self.game.room_mut().tags[0x1] = 0;
-                    self.game.room_mut().back_layer = 0;
-                    self.game.stairs_mut().dry_end = self.game.room().wet_stairs_up_north;
-                    self.game.stairs_mut().dry_ladders_end = self.game.room().active_ladders;
-                    self.game.room_mut().active_ladders = 0;
-                    self.game.room_mut().wet_stairs_up_north = 0;
-                    self.game.room_mut().wet_stairs = self.game.room().wet_stairs_up_south;
-                    self.game.room_mut().wet_stairs_up_south = 0;
-                    dsto = dsto
-                        .wrapping_add((object_width - 1) << 1)
-                        .wrapping_add((object_height - 1) << 7);
-                    let water = self.hooks.dungeon_object_data(0x1438 / 2).to_vec();
-                    self.draw_water_thing(usize::from(dsto), &water);
-                } else {
-                    source = self.hooks.dungeon_object_data(0x110 / 2).to_vec();
-                    for _ in 0..object_height {
-                        self.room_draw_a_many_32x32_blocks(usize::from(object_width), &source, dst);
-                        dst += 256;
-                    }
-                    self.game.room_mut().object_height = 0;
-                }
-            }
-            0xda => {
-                let object_width = self.game.room().object_width.wrapping_add(2);
-                let object_height = self.game.room().object_height.wrapping_add(2);
-                self.game.room_mut().object_width = object_width;
-                self.game.room_mut().object_height = object_height;
-                self.game.window_mut().pool_half_width = (object_width << 4).wrapping_sub(24);
-                self.game.window_mut().pool_full_height = (object_height << 4).wrapping_sub(8);
-                self.game.window_mut().pool_half_height =
-                    self.game.window().pool_full_height.wrapping_sub(24);
-                self.game.window_mut().stream_length = 0;
-                self.game.window_mut().pool_x = ((dsto & 0x3f) << 3)
-                    .wrapping_add(object_width << 4)
-                    .wrapping_add(self.game.room().corner_x);
-                self.game.window_mut().pool_y = ((dsto & 0xfc0) >> 3)
-                    .wrapping_add(object_height << 4)
-                    .wrapping_add(self.game.room().corner_y)
-                    .wrapping_sub(8);
-                if self.game.room().progress & 0x800 != 0 {
-                    self.game.room_mut().tags[0x1] = 0;
-                } else {
-                    self.game.room_mut().back_layer = 0;
-                    self.game.stairs_mut().dry_end = self.game.room().wet_stairs_up_north;
-                    self.game.stairs_mut().dry_ladders_end = self.game.room().active_ladders;
-                    self.game.room_mut().active_ladders = 0;
-                    self.game.room_mut().wet_stairs_up_north = 0;
-                    self.game.room_mut().wet_stairs = self.game.room().wet_stairs_up_south;
-                    self.game.room_mut().wet_stairs_up_south = 0;
-                }
-                source = self.hooks.dungeon_object_data(0x110 / 2).to_vec();
-                let rows = object_height * 2 - 1;
-                for _ in 0..rows {
-                    let row = dst;
-                    for _ in 0..object_width {
-                        for y in 0..2 {
-                            for x in 0..4 {
-                                self.set_tile(dst + xy(x, y), source[y * 4 + x]);
-                            }
-                        }
-                        dst += 4;
-                    }
-                    dst = row + 128;
-                }
-            }
-            0xdc => {
-                if self.game.sequence().rows[0] == 0x4000 {
-                    dsto |= 0x1000;
+            Stretched::Pool => self.draw_pool(dst, dsto),
+            Stretched::ShallowPool => self.draw_shallow_pool(dst, dsto),
+            Stretched::ChestPlatform => {
+                const LEAST: u16 = 5;
+                if self.game.sequence().rows[0] == BACK_ROWS {
+                    dsto |= ON_FRONT;
                 }
                 let object_width = self.game.room().object_width.wrapping_add(1);
                 let object_height = self
@@ -980,20 +703,20 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     .room()
                     .object_height
                     .wrapping_mul(2)
-                    .wrapping_add(5);
+                    .wrapping_add(LEAST);
                 self.game.room_mut().object_width = object_width;
                 self.game.room_mut().object_height = object_height;
-                source = self.hooks.dungeon_object_data(0xab4 / 2).to_vec();
+                source = self.tiles(tiles::CHEST_PLATFORM);
                 for _ in 0..object_height {
                     self.object_chest_platform_helper(&source, usize::from(dsto));
-                    dsto = dsto.wrapping_add(64);
+                    dsto = dsto.wrapping_add(DOWN as u16);
                 }
                 self.object_chest_platform_helper(&source[1..], usize::from(dsto));
-                dsto = dsto.wrapping_add(64);
+                dsto = dsto.wrapping_add(DOWN as u16);
                 self.object_chest_platform_helper(&source[2..], usize::from(dsto));
                 self.game.room_mut().object_height = 0;
             }
-            0xdd => {
+            Stretched::Table => {
                 let object_width = self.game.room().object_width.wrapping_add(1);
                 let middle = self
                     .game
@@ -1004,233 +727,451 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 self.game.room_mut().object_width = object_width;
                 self.game.room_mut().object_height = middle;
                 self.object_table_helper(&source, dst);
-                dst += 64;
+                dst += DOWN;
                 for _ in 0..middle {
-                    self.object_table_helper(&source[4..], dst);
-                    dst += 64;
+                    self.object_table_helper(&source[BLOCK..], dst);
+                    dst += DOWN;
                 }
-                self.object_table_helper(&source[8..], dst);
-                dst += 64;
-                self.object_table_helper(&source[12..], dst);
+                self.object_table_helper(&source[BLOCK * 2..], dst);
+                dst += DOWN;
+                self.object_table_helper(&source[BLOCK * TRIO..], dst);
                 self.game.room_mut().object_height = 0;
             }
-            0xde => {
-                let object_width = self.game.room().object_width.wrapping_add(1);
-                let object_height = self.game.room().object_height.wrapping_add(1);
-                self.game.room_mut().object_width = object_width;
-                self.game.room_mut().object_height = object_height;
-                for _ in 0..object_height {
-                    let mut row = dst;
-                    for _ in 0..object_width {
-                        self.room_draw_rightwards_2x2(&source, row);
-                        row += 2;
-                    }
-                    dst += 128;
+            Stretched::SpikeBlocks => {
+                let (_, down) = self.grow_object(1, 1);
+                for _ in 0..down {
+                    self.repeat(dst, 2, |this, at| {
+                        this.room_draw_rightwards_2x2(&source, at);
+                    });
+                    dst += DOWN * 2;
                 }
                 self.game.room_mut().object_height = 0;
             }
-            0xcb | 0xcc | 0xcf | 0xd0 | 0xd3..=0xd6 | 0xe9..=0xf7 | 0xf8..=0xff => {
-                panic!("invalid subtype-1 object {index:#04x}")
+        }
+    }
+
+    fn draw_chest_pedestal(&mut self, source: &[u16], mut dst: usize) {
+        /// Where the tiles of each part begin: corners of nine tiles, and what goes on
+        /// between them.
+        const CORNER: usize = TRIO * TRIO;
+        const TOP: usize = CORNER;
+        const TOP_RIGHT: usize = TOP + TRIO * 2;
+        const LEFT: usize = TOP_RIGHT + CORNER;
+        const MIDDLE: usize = LEFT + TRIO * 2;
+        const RIGHT: usize = MIDDLE + BLOCK;
+        const BOTTOM_LEFT: usize = RIGHT + TRIO * 2;
+        const BOTTOM: usize = BOTTOM_LEFT + CORNER;
+        const BOTTOM_RIGHT: usize = BOTTOM + TRIO * 2;
+        let (across, down) = self.grow_object(BLOCK as u16, 1);
+        let right = TRIO + usize::from(across) * 2;
+        let edge = |this: &mut Self, dst: usize, corner: usize, middle: usize, end: usize| {
+            this.room_draw_1x3_rightwards(TRIO, &source[corner..], dst);
+            this.repeat(dst + TRIO, 2, |this, at| {
+                this.room_draw_1x3_rightwards(2, &source[middle..], at);
+            });
+            this.room_draw_1x3_rightwards(TRIO, &source[end..], dst + right);
+        };
+        edge(self, dst, 0, TOP, TOP_RIGHT);
+        dst += DOWN * TRIO;
+        for _ in 0..down {
+            self.object_draw_3x2(&source[LEFT..], dst);
+            self.repeat(dst + TRIO, 2, |this, at| {
+                this.room_draw_rightwards_2x2(&source[MIDDLE..], at);
+            });
+            self.object_draw_3x2(&source[RIGHT..], dst + right);
+            dst += DOWN * 2;
+        }
+        edge(self, dst, BOTTOM_LEFT, BOTTOM, BOTTOM_RIGHT);
+        let chest = self.tiles(tiles::CHEST_ON_PEDESTAL);
+        let (across, down) = (usize::from(across), usize::from(down));
+        self.room_draw_rightwards_2x2(&chest, dst + across + 2 - (down + 1) * DOWN);
+    }
+
+    /// A wall that moves once a switch is pressed: the face, and the wall behind it.
+    fn draw_moving_wall(&mut self, goes_right: bool, dst: usize, dsto: u16) {
+        const LAST_SIZE: u16 = 3;
+        if !self.room_draw_check_if_wall_is_moved() {
+            return;
+        }
+        let room = self.game.room_mut();
+        room.front_follows_floor = room.front_follows_floor.wrapping_add(1);
+        let tall = usize::from(MOVING_WALL_SIZES0[usize::from(room.object_width & LAST_SIZE)]);
+        let deep = usize::from(MOVING_WALL_SIZES1[usize::from(room.object_height & LAST_SIZE)]);
+        room.wall_size = (room.object_height as u8).wrapping_mul(2);
+        let wall = self.tiles(tiles::MOVING_WALL);
+        if goes_right {
+            self.moving_wall_fill_replacement_buffer(
+                dsto.wrapping_sub(deep as u16).wrapping_sub(1),
+            );
+            self.draw_wall_inside(&wall, dst.wrapping_sub(deep), (deep, tall));
+            let face = self.tiles(tiles::MOVING_WALL_RIGHT);
+            self.draw_wall_face(&face, dst, tall);
+        } else {
+            self.moving_wall_fill_replacement_buffer(dsto.wrapping_add((TRIO + deep) as u16));
+            let face = self.tiles(tiles::MOVING_WALL_LEFT);
+            self.draw_wall_face(&face, dst, tall);
+            self.draw_wall_inside(&wall, dst + TRIO, (deep, tall));
+        }
+    }
+
+    fn draw_wall_inside(&mut self, wall: &[u16], dst: usize, (deep, tall): (usize, usize)) {
+        let middle = tall * 2 + BLOCK;
+        for column in dst..dst + deep {
+            self.set_tile(column, wall[0]);
+            for row in 1..=middle {
+                self.set_tile(column + row * DOWN, wall[1]);
+            }
+            self.set_tile(column + (middle + 1) * DOWN, wall[2]);
+        }
+    }
+
+    fn draw_wall_face(&mut self, face: &[u16], mut dst: usize, tall: usize) {
+        const MIDDLE: usize = TRIO * TRIO;
+        self.room_draw_1x3_rightwards(TRIO, face, dst);
+        dst += DOWN * TRIO;
+        for _ in 0..tall {
+            self.object_draw_3x2(&face[MIDDLE..], dst);
+            dst += DOWN * 2;
+        }
+        self.room_draw_1x3_rightwards(TRIO, &face[MIDDLE + TRIO * 2..], dst);
+    }
+
+    /// The middle of a pool that begins at a place, which the waves on it need.
+    fn pool_middle(&self, dsto: u16, half: (u16, u16)) -> (u16, u16) {
+        const ACROSS: u16 = DOWN as u16 - 1;
+        let (column, row) = (dsto & ACROSS, dsto / DOWN as u16 % DOWN as u16);
+        let corner = (self.game.room().corner_x, self.game.room().corner_y);
+        (
+            (column * TILE).wrapping_add(half.0).wrapping_add(corner.0),
+            (row * TILE).wrapping_add(half.1).wrapping_add(corner.1),
+        )
+    }
+
+    /// Stairs that were below the water are free now.
+    fn stairs_come_out(&mut self) {
+        self.game.room_mut().back_layer = 0;
+        self.game.stairs_mut().dry_end = self.game.room().wet_stairs_up_north;
+        self.game.stairs_mut().dry_ladders_end = self.game.room().active_ladders;
+        let room = self.game.room_mut();
+        room.active_ladders = 0;
+        room.wet_stairs_up_north = 0;
+        room.wet_stairs = room.wet_stairs_up_south;
+        room.wet_stairs_up_south = 0;
+    }
+
+    fn draw_pool(&mut self, mut dst: usize, mut dsto: u16) {
+        let (across, down) = self.grow_object(2, 2);
+        let half = (across * HALF_BLOCK, down * HALF_BLOCK);
+        let middle = self.pool_middle(dsto, half);
+        let window = self.game.window_mut();
+        window.pool_half_width = half.0;
+        window.pool_half_height = half.1;
+        window.pool_full_height = half.1.wrapping_sub(SHORE);
+        (window.pool_x, window.pool_y) = middle;
+        if self.game.room().progress & WATER_MOVED != 0 {
+            self.game.room_mut().tags[0x1] = 0;
+            self.stairs_come_out();
+            dsto = dsto
+                .wrapping_add((across - 1) * 2)
+                .wrapping_add((down - 1) * 2 * DOWN as u16);
+            let water = self.tiles(tiles::WATER_INLET);
+            self.draw_water_thing(usize::from(dsto), &water);
+        } else {
+            let water = self.tiles(tiles::WATER);
+            for _ in 0..down {
+                self.room_draw_a_many_32x32_blocks(across.into(), &water, dst);
+                dst += DOWN * BLOCK;
+            }
+            self.game.room_mut().object_height = 0;
+        }
+    }
+
+    fn draw_shallow_pool(&mut self, mut dst: usize, dsto: u16) {
+        let (across, down) = self.grow_object(2, 2);
+        let half = (across * HALF_BLOCK, down * HALF_BLOCK);
+        let middle = self.pool_middle(dsto, half);
+        let window = self.game.window_mut();
+        window.pool_half_width = half.0.wrapping_sub(SHORE);
+        window.pool_full_height = half.1.wrapping_sub(TILE);
+        window.pool_half_height = window.pool_full_height.wrapping_sub(SHORE);
+        window.stream_length = 0;
+        window.pool_x = middle.0;
+        window.pool_y = middle.1.wrapping_sub(TILE);
+        if self.game.room().progress & WATER_MOVED != 0 {
+            self.game.room_mut().tags[0x1] = 0;
+        } else {
+            self.stairs_come_out();
+        }
+        let water = self.tiles(tiles::WATER);
+        for _ in 0..down * 2 - 1 {
+            self.repeat(dst, BLOCK, |this, at| this.object_draw_4x2(&water, at));
+            dst += DOWN * 2;
+        }
+    }
+
+    fn object_draw_4x2(&mut self, src: &[u16], dst: usize) {
+        for y in 0..2 {
+            for x in 0..BLOCK {
+                self.set_tile(dst + xy(x, y), src[y * BLOCK + x]);
             }
         }
     }
 
     pub fn load_type1_object_subtype2(&mut self, index: u8, destination: usize, dsto: u16) {
-        let offset = OBJECT_SUBTYPE2_PARAMS[usize::from(index)];
-        let source = self
-            .hooks
-            .dungeon_object_data(usize::from(offset >> 1))
-            .to_vec();
-        match index {
-            0x00..=0x07 | 0x1c | 0x24 | 0x25 | 0x29 => {
-                self.room_draw_object_nx4(4, &source, destination);
-            }
-            0x08..=0x0f => self.object_draw_nx4_both_bgs(4, &source, usize::from(dsto)),
-            0x10..=0x13 => self.object_draw_nx4_both_bgs(3, &source, usize::from(dsto)),
-            0x14..=0x17 => self.object_draw_nx3_both_bgs(4, &source, usize::from(dsto)),
-            0x18..=0x1b | 0x27 | 0x2b | 0x34 => {
-                self.room_draw_rightwards_2x2(&source, destination);
-            }
-            0x1d | 0x21 | 0x26 => self.room_draw_1x3_rightwards(2, &source, destination),
-            0x1e => self.room_draw_rightwards_2x2(&source, destination),
-            0x1f => {
+        let source = self.tiles(OBJECT_SUBTYPE2_PARAMS[usize::from(index)].into());
+        let on_both = usize::from(dsto);
+        match Solid::of(index) {
+            Solid::Unknown => panic!("invalid subtype-2 object {index:#04x}"),
+            Solid::Block => self.room_draw_4x4(&source, destination),
+            Solid::LowCorner => self.object_draw_nx4_both_bgs(BLOCK, &source, on_both),
+            Solid::LowBendAcross => self.object_draw_nx4_both_bgs(TRIO, &source, on_both),
+            Solid::LowBendDown => self.object_draw_nx3_both_bgs(BLOCK, &source, on_both),
+            Solid::Small => self.room_draw_rightwards_2x2(&source, destination),
+            Solid::Statue => self.room_draw_1x3_rightwards(2, &source, destination),
+            Solid::StarSwitch => {
                 let count = self.game.room().star_switches_end;
                 let layer = self.object_layer();
                 self.game.room_mut().star_switches[usize::from(count / 2)] = dsto | layer;
                 self.game.room_mut().star_switches_end = count.wrapping_add(2);
                 self.room_draw_rightwards_2x2(&source, destination);
             }
-            0x20 => {
+            Solid::LitTorch => {
                 self.game.room_mut().lit_torches = self.game.room().lit_torches.wrapping_add(1);
                 self.room_draw_rightwards_2x2(&source, destination);
             }
-            0x22 | 0x28 => self.object_draw_5x4(&source, destination),
-            0x23 => self.room_draw_1x3_rightwards(4, &source, destination),
-            0x2a => {
+            Solid::Bed => self.object_draw_5x4(&source, destination),
+            Solid::Dresser => self.room_draw_1x3_rightwards(BLOCK, &source, destination),
+            Solid::Painting => {
                 self.game.room_mut().object_width = 1;
                 self.room_draw_downwards_4x2_variable_spacing(1, &source, destination);
             }
-            0x2c => self.room_draw_1x3_rightwards(6, &source, destination),
-            0x2d..=0x3f => {
-                self.load_type1_object_subtype2_stairs(index, destination, dsto, &source)
+            Solid::Pew => self.room_draw_1x3_rightwards(TRIO * 2, &source, destination),
+            Solid::StairsUp => {
+                self.record_floor_stairs(StairKind::UpNorth, dsto, destination, tiles::STAIRS_UP);
             }
-            _ => panic!("invalid subtype-2 object"),
+            Solid::StairsDown => {
+                let kind = StairKind::DownSouth;
+                self.record_floor_stairs(kind, dsto, destination, tiles::STAIRS_DOWN);
+            }
+            Solid::LayerStairs => {
+                let old = self.game.room().inner_stairs_down_south;
+                self.game.set_inner_place(usize::from(old / 2), dsto);
+                let next = old.wrapping_add(2);
+                let room = self.game.room_mut();
+                room.inner_stairs_down_south = next;
+                room.ladders = next;
+                self.game.stairs_mut().dry_ladders_end = next;
+                self.object_draw_nx4_both_bgs(BLOCK, &source, on_both);
+            }
+            Solid::DryStairs => self.record_non_submerged_stairs(&source, destination, dsto),
+            Solid::WetStairs => {
+                let tiles = self.tiles(tiles::WET_STAIRS);
+                if self.is_drained() {
+                    self.game.room_mut().back_layer = 0;
+                    self.record_non_submerged_stairs(&tiles, destination, dsto);
+                } else {
+                    let old = self.game.room().wet_stairs_up_north;
+                    self.game.set_inner_place(usize::from(old / 2), dsto);
+                    let next = old.wrapping_add(2);
+                    self.game.room_mut().wet_stairs_up_north = next;
+                    self.game.room_mut().active_ladders = next;
+                    self.room_draw_4x4(&tiles, destination);
+                }
+            }
+            Solid::WetLadder => self.load_water_ladder(self.is_drained(), destination, dsto),
+            Solid::DryLadder => self.load_water_ladder(true, destination, dsto),
+            Solid::WaterGate => self.load_large_water_gate(&source, destination, dsto),
+            Solid::DoorStairsUp => {
+                let stairs = (StairKind::UpSpiral, tiles::DOOR_STAIRS_UP);
+                self.load_wall_staircase(stairs, 0, destination, dsto);
+            }
+            Solid::DoorStairsDown => {
+                let stairs = (StairKind::DownSpiral, tiles::DOOR_STAIRS_DOWN);
+                self.load_wall_staircase(stairs, 0, destination, dsto);
+            }
+            Solid::LowDoorStairsUp => {
+                let stairs = (StairKind::UpSpiralInFront, tiles::LOW_DOOR_STAIRS_UP);
+                self.load_wall_staircase(stairs, Tiles::FRONT, destination, dsto);
+            }
+            Solid::LowDoorStairsDown => {
+                let stairs = (StairKind::DownSpiralInFront, tiles::LOW_DOOR_STAIRS_DOWN);
+                self.load_wall_staircase(stairs, Tiles::FRONT, destination, dsto);
+            }
+            Solid::ByTheQuest => {
+                self.hooks
+                    .draw_scene_object(&mut self.game, index, &source, destination, dsto);
+            }
+            Solid::Opening => {
+                const WIDE: usize = 8;
+                const TALL: usize = 7;
+                let base = usize::from(dsto | self.object_layer());
+                for column in 0..WIDE {
+                    for row in 0..TALL {
+                        self.set_bg2(base + xy(column, row), source[column * TALL + row]);
+                    }
+                }
+            }
         }
+    }
+
+    /// Whether this is a room with water that nobody has let out yet.
+    fn is_drained(&self) -> bool {
+        let room = usize::from(self.game.room().number);
+        self.game.room().tags[0x1] == DRAINS && self.game.history().room(room) & DRAINED == 0
     }
 
     /// Exact translation of `LoadType1ObjectSubtype3`.
     pub fn load_type1_object_subtype3(&mut self, index: u8, dst: usize, dsto: u16) {
-        let offset = OBJECT_SUBTYPE3_PARAMS[usize::from(index)];
-        let mut source = self
-            .hooks
-            .dungeon_object_data(usize::from(offset >> 1))
-            .to_vec();
-        match index {
-            0x00 => {
+        /// Rows of water that fall, with a little water or with much.
+        const CLOSED_FACE: usize = 3;
+        const WATERFALL: usize = 5;
+        const LONG_WATERFALL: usize = 7;
+        /// Blocks in the slime of its mother.
+        const SLIME: usize = 5;
+        const SHELL_WIDE: usize = 10;
+        const WINDOWS_WIDE: usize = 6;
+
+        let mut source = self.tiles(OBJECT_SUBTYPE3_PARAMS[usize::from(index)].into());
+        match Single::of(index) {
+            Single::Unknown => panic!("invalid subtype-3 object {index:#04x}"),
+            Single::WaterFace => {
                 let room = usize::from(self.game.room().number);
-                let open = if self.game.room().tags[0x1] == 27 {
-                    self.game.history().room(room) & 0x100 != 0
+                let open = if self.game.room().tags[0x1] == DRAINS {
+                    self.game.history().room(room) & DRAINED != 0
                 } else {
-                    self.game.room().tags[0x1] == 25 && self.game.room().progress & 0x800 != 0
+                    self.game.room().tags[0x1] == FILLS
+                        && self.game.room().progress & WATER_MOVED != 0
                 };
                 if open {
-                    source = self.hooks.dungeon_object_data(0x162c / 2).to_vec();
-                    self.room_draw_water_holding_object(5, &source, dst);
+                    source = self.tiles(tiles::WATERFALL);
+                    self.room_draw_water_holding_object(WATERFALL, &source, dst);
                 } else {
                     self.game.room_mut().water_basin = dsto.wrapping_mul(2);
-                    self.room_draw_water_holding_object(3, &source, dst);
+                    self.room_draw_water_holding_object(CLOSED_FACE, &source, dst);
                 }
             }
-            0x01 => {
-                source = self.hooks.dungeon_object_data(0x162c / 2).to_vec();
-                self.room_draw_water_holding_object(5, &source, dst);
+            Single::Waterfall => {
+                source = self.tiles(tiles::WATERFALL);
+                self.room_draw_water_holding_object(WATERFALL, &source, dst);
             }
-            0x02 => self.room_draw_water_holding_object(7, &source, dst),
-            0x03 | 0x0e => {
+            Single::LongWaterfall => {
+                self.room_draw_water_holding_object(LONG_WATERFALL, &source, dst);
+            }
+            Single::CaneBlock => {
                 self.game.room_mut().has_rails = self.game.room().has_rails.wrapping_add(1);
                 self.set_tile(dst, source[0]);
             }
-            0x04..=0x0c | 0x0f => self.set_tile(dst, source[0]),
-            0x0d | 0x17 => self.load_subtype3_prison_cell(dsto),
-            0x10
-            | 0x11
-            | 0x13
-            | 0x1a
-            | 0x22..=0x25
-            | 0x3e..=0x46
-            | 0x49
-            | 0x4a
-            | 0x4f..=0x53
-            | 0x56..=0x59
-            | 0x5e
-            | 0x5f
-            | 0x63..=0x65
-            | 0x75
-            | 0x7c..=0x7e => {
-                self.room_draw_rightwards_2x2(&source, dst);
-            }
-            0x12 => {
-                if self.game.room().progress & 0x1000 != 0 {
+            Single::CaneNode => self.set_tile(dst, source[0]),
+            Single::PrisonCell => self.load_subtype3_prison_cell(dsto),
+            Single::Small => self.room_draw_rightwards_2x2(&source, dst),
+            Single::MoneyFloor => {
+                /// Three rows of three coins, which are two tiles tall.
+                const ROWS: [usize; 3] = [0, 3, 6];
+                if self.game.room().progress & SOLVED != 0 {
                     return;
                 }
-                source = self.hooks.dungeon_object_data(0x1dd6 / 2).to_vec();
-                let layer = self.object_layer();
-                let base = usize::from(dsto | layer);
-                for column in 0..3 {
-                    for row in [0, 3, 6] {
+                source = self.tiles(tiles::MONEY);
+                let base = usize::from(dsto | self.object_layer());
+                for column in 0..ROWS.len() {
+                    for row in ROWS {
                         self.set_bg2(base + xy(column * 2, row), source[0]);
-                    }
-                    for row in [1, 4, 7] {
-                        self.set_bg2(base + xy(column * 2, row), source[1]);
+                        self.set_bg2(base + xy(column * 2, row + 1), source[1]);
                     }
                 }
             }
-            0x14 | 0x4e | 0x67 | 0x68 | 0x6c | 0x6d | 0x79 => {
-                self.room_draw_1x3_rightwards(4, &source, dst);
+            Single::Wide | Single::OpenBigChest => {
+                self.room_draw_1x3_rightwards(BLOCK, &source, dst);
             }
-            0x15 => {
-                if self.game.room().progress & 0x8000 == 0 {
-                    source = self.hooks.dungeon_object_data(0x1dfa / 2).to_vec();
-                    self.room_draw_some_big_decors(10, &source, usize::from(dsto));
+            Single::IceShell => {
+                if self.game.room().progress & RULER_GONE == 0 {
+                    source = self.tiles(tiles::ICE_SHELL);
+                    self.room_draw_some_big_decors(SHELL_WIDE, &source, usize::from(dsto));
                 }
             }
-            0x16 => self.room_draw_hammer_peg_single(&source, dst, dsto),
-            0x18 => {
+            Single::Peg => self.room_draw_hammer_peg_single(&source, dst, dsto),
+            Single::CellLock => {
                 let count = self.game.room().big_locks_end;
                 let slot = usize::from(count >> 1);
                 self.game.room_mut().big_locks_end = count.wrapping_add(2);
                 if self.game.room().progress & CHEST_OPEN_MASKS[slot] == 0 {
                     self.game.room_mut().chest_places[slot] = dsto.wrapping_mul(2);
-                    source = self.hooks.dungeon_object_data(0x1494 / 2).to_vec();
+                    source = self.tiles(tiles::CELL_LOCK);
                     self.room_draw_rightwards_2x2(&source, dst);
                 } else {
                     self.game.room_mut().chest_places[slot] = 0;
                 }
             }
-            0x19 => self.load_subtype3_chest(dst, dsto),
-            0x1b | 0x1c => {
-                if index == 0x1b {
-                    let end = self.game.stairs().steps_end;
-                    self.game.set_inner_place(usize::from(end / 2), dsto);
-                    self.game.stairs_mut().steps_end = end.wrapping_add(2);
-                } else {
-                    let stairs = self.game.stairs_mut();
-                    let end = stairs.steps_down_end;
-                    stairs.step_places[usize::from(end / 2)] = dsto;
-                    stairs.steps_down_end = end.wrapping_add(2);
-                }
+            Single::Chest => self.load_subtype3_chest(dst, dsto),
+            Single::StepsUp => {
+                let end = self.game.stairs().steps_end;
+                self.game.set_inner_place(usize::from(end / 2), dsto);
+                self.game.stairs_mut().steps_end = end.wrapping_add(2);
                 self.draw_subtype3_stair_both_bgs(&source, dsto);
             }
-            0x1d => self.load_subtype3_wet_stairs(&source, dst, dsto),
-            0x1e..=0x21 => {
-                let kind = match index {
-                    0x1e => StairKind::UpStraightNorth,
-                    0x1f => StairKind::DownStraightNorth,
-                    0x20 => StairKind::UpStraightSouth,
-                    _ => StairKind::DownStraightSouth,
-                };
-                self.game.stairs_mut().record(kind, dsto);
-                self.room_draw_object_nx4(4, &source, dst);
+            Single::StepsDown => {
+                let stairs = self.game.stairs_mut();
+                let end = stairs.steps_down_end;
+                stairs.step_places[usize::from(end / 2)] = dsto;
+                stairs.steps_down_end = end.wrapping_add(2);
+                self.draw_subtype3_stair_both_bgs(&source, dsto);
             }
-            0x26..=0x29 => self.load_subtype3_lower_stairs(index, &source, dsto),
-            0x2a => {
-                for (destination, source_offset) in [
-                    (0x514, 0x16dc),
-                    (0x554, 0x17f6),
-                    (0x1514, 0x1914),
-                    (0x1554, 0x1a2a),
-                ] {
-                    self.room_draw_single_lamp_cone(destination, source_offset);
+            Single::WetStairs => self.load_subtype3_wet_stairs(&source, dst, dsto),
+            Single::StairsUpNorth => {
+                self.load_subtype3_stairs(StairKind::UpStraightNorth, &source, dst, dsto);
+            }
+            Single::StairsDownNorth => {
+                self.load_subtype3_stairs(StairKind::DownStraightNorth, &source, dst, dsto);
+            }
+            Single::StairsUpSouth => {
+                self.load_subtype3_stairs(StairKind::UpStraightSouth, &source, dst, dsto);
+            }
+            Single::StairsDownSouth => {
+                self.load_subtype3_stairs(StairKind::DownStraightSouth, &source, dst, dsto);
+            }
+            Single::LowStairsUpNorth => {
+                self.load_subtype3_lower_stairs(StairKind::UpStraightNorth, false, &source, dsto);
+            }
+            Single::LowStairsDownNorth => {
+                self.load_subtype3_lower_stairs(StairKind::DownStraightNorth, false, &source, dsto);
+            }
+            Single::LowStairsUpSouth => {
+                self.load_subtype3_lower_stairs(StairKind::UpStraightSouth, true, &source, dsto);
+            }
+            Single::LowStairsDownSouth => {
+                self.load_subtype3_lower_stairs(StairKind::DownStraightSouth, true, &source, dsto);
+            }
+            Single::LampLight => {
+                for (place, light) in tiles::LAMP_LIGHTS {
+                    self.room_draw_single_lamp_cone(place, light);
                 }
             }
-            0x2b => self.draw_big_gray_segment(0x1010, &source, dst, dsto),
-            0x2c => {
-                for (state, source_offset, delta) in [
-                    (0x2020, 0xe62, 0u16),
-                    (0x2121, 0xe6a, 2),
-                    (0x2222, 0xe72, 128),
-                    (0x2323, 0xe7a, 130),
-                ] {
-                    source = self.hooks.dungeon_object_data(source_offset / 2).to_vec();
+            Single::Stone => self.draw_big_gray_segment(movable::STONE, &source, dst, dsto),
+            Single::LargeStone => {
+                for (part, tiles) in tiles::LARGE_STONE.into_iter().enumerate() {
+                    source = self.tiles(tiles);
                     self.draw_big_gray_segment(
-                        state,
+                        movable::LARGE_STONE[part],
                         &source,
-                        dst + usize::from(delta),
-                        dsto.wrapping_add(delta),
+                        dst + QUARTERS[part],
+                        dsto.wrapping_add(QUARTERS[part] as u16),
                     );
                 }
             }
-            object @ (0x2d | 0x2e | 0x54) => {
+            Single::ByTheQuest => {
                 self.hooks
-                    .draw_scene_object(&mut self.game, object, &source, dst, dsto);
+                    .draw_scene_object(&mut self.game, index, &source, dst, dsto);
             }
-            0x2f => self.room_draw_single_pot(&source, dst, dsto),
-            0x30 => self.draw_big_gray_segment(0x1212, &source, dst, dsto),
-            0x31 => {
+            Single::Pot => self.room_draw_single_pot(&source, dst, dsto),
+            Single::HeavyStone => {
+                self.draw_big_gray_segment(movable::HEAVY_STONE, &source, dst, dsto);
+            }
+            Single::BigChest => {
+                /// The bit of a chest's place that says it is a large one.
+                const IS_LARGE: u16 = 0x8000;
                 let count = self.game.room().chests_end;
                 let slot = usize::from(count >> 1);
                 let layer = self.object_layer() * 2;
-                self.game.room_mut().chest_places[slot] = dsto.wrapping_mul(2) | 0x8000 | layer;
+                self.game.room_mut().chest_places[slot] = dsto.wrapping_mul(2) | IS_LARGE | layer;
                 let open = self.game.room().progress & CHEST_OPEN_MASKS[slot] != 0;
                 if open {
                     self.game.room_mut().chest_places[slot] = 0;
@@ -1238,22 +1179,23 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 let next = count.wrapping_add(2);
                 self.game.room_mut().chests_end = next;
                 self.game.room_mut().big_locks_end = next;
-                source = self
-                    .hooks
-                    .dungeon_object_data(if open { 0x14c4 / 2 } else { 0x14ac / 2 })
-                    .to_vec();
-                self.room_draw_1x3_rightwards(4, &source, dst);
+                source = self.tiles(if open {
+                    tiles::OPEN_BIG_CHEST
+                } else {
+                    tiles::BIG_CHEST
+                });
+                self.room_draw_1x3_rightwards(BLOCK, &source, dst);
             }
-            0x32 => self.room_draw_1x3_rightwards(4, &source, dst),
-            0x33 => {
-                let room = usize::from(self.game.room().number);
-                if self.game.room().tags[0x1] == 27 && self.game.history().room(room) & 0x100 == 0 {
+            Single::SunkenStairs => {
+                /// How the water above them blends with the room.
+                const SEE_THROUGH: u8 = 0x62;
+                if self.is_drained() {
                     self.game.room_mut().back_layer = 0;
                     self.load_subtype3_wet_stairs(&source, dst, dsto);
                 } else {
-                    if self.game.room().tags[0x1] == 27 {
+                    if self.game.room().tags[0x1] == DRAINS {
                         self.game.display_mut().blend_control = 2;
-                        self.game.display_mut().blend_mode = 0x62;
+                        self.game.display_mut().blend_mode = SEE_THROUGH;
                     }
                     let count = self.game.room().wet_stairs_up_south;
                     self.game.stairs_mut().step_places[usize::from(count / 2)] = dsto;
@@ -1261,94 +1203,103 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     self.room_draw_4x4(&source, dst);
                 }
             }
-            0x34..=0x39 => panic!("invalid subtype-3 object {index:#04x}"),
-            0x3a | 0x3b => {
-                self.room_draw_1x3_rightwards(4, &source, dst);
-                self.room_draw_1x3_rightwards(4, &source[12..], dst + xy(0, 3));
+            Single::PipeMouth => {
+                self.room_draw_1x3_rightwards(BLOCK, &source, dst);
+                self.room_draw_1x3_rightwards(BLOCK, &source[BLOCK * TRIO..], dst + DOWN * TRIO);
             }
-            0x3c | 0x3d | 0x5c => self.room_draw_object_nx4(6, &source, dst),
-            0x47 => self.room_draw_bombable_floor(&source, dst, dsto),
-            0x48 | 0x66 | 0x6b | 0x7a => self.room_draw_4x4(&source, dst),
-            0x4b | 0x76 | 0x77 => self.room_draw_1x3_rightwards(8, &source, dst),
-            0x4c => {
-                source = self.hooks.dungeon_object_data(0x1f92 / 2).to_vec();
-                self.room_draw_some_big_decors(6, &source, usize::from(dsto));
+            Single::WidePipeMouth => self.room_draw_object_nx4(TRIO * 2, &source, dst),
+            Single::BombFloor => self.room_draw_bombable_floor(&source, dst, dsto),
+            Single::Block => self.room_draw_4x4(&source, dst),
+            Single::LongShelf => self.room_draw_1x3_rightwards(BLOCK * 2, &source, dst),
+            Single::WindowWall => {
+                source = self.tiles(tiles::WINDOW_WALL);
+                self.room_draw_some_big_decors(WINDOWS_WIDE, &source, usize::from(dsto));
             }
-            0x4d | 0x5d => self.room_draw_1x3_rightwards(6, &source, dst),
-            0x55 | 0x5b => {
-                for (column, &tile) in source[..3].iter().enumerate() {
-                    self.set_tile(dst + xy(column, 0), tile);
-                }
-                for row in 1..=3 {
-                    for (column, &tile) in source[3..6].iter().enumerate() {
-                        self.set_tile(dst + xy(column, row), tile);
+            Single::Forge => self.room_draw_1x3_rightwards(TRIO * 2, &source, dst),
+            Single::Trough => {
+                for row in 0..=BLOCK {
+                    let part = match row {
+                        0 => 0,
+                        BLOCK => TRIO * 2,
+                        _ => TRIO,
+                    };
+                    for column in 0..TRIO {
+                        self.set_tile(dst + xy(column, row), source[part + column]);
                     }
                 }
-                for (column, &tile) in source[6..9].iter().enumerate() {
-                    self.set_tile(dst + xy(column, 4), tile);
+            }
+            Single::Plate => self.room_draw_water_holding_object(2, &source, dst),
+            Single::WarpDoor => {
+                self.room_draw_1x3_rightwards(TRIO, &source, dst);
+                self.room_draw_1x3_rightwards(TRIO, &source[TRIO * TRIO..], dst + DOWN * TRIO);
+            }
+            Single::Arch => self.load_subtype3_large_bg1_object(dsto),
+            Single::CrackedWall => self.room_draw_object_nx4(TRIO, &source, dst),
+            Single::WindowLight => {
+                self.room_draw_4x4(&source, dst);
+                for (part, tiles) in tiles::WINDOW_LIGHT.into_iter().enumerate() {
+                    source = self.tiles(tiles);
+                    self.room_draw_4x4(&source, dst + xy(0, 2 + part * BLOCK));
                 }
             }
-            0x5a => self.room_draw_water_holding_object(2, &source, dst),
-            0x60 | 0x61 => {
-                self.room_draw_1x3_rightwards(3, &source, dst);
-                self.room_draw_1x3_rightwards(3, &source[9..], dst + xy(0, 3));
-            }
-            0x62 => self.load_subtype3_large_bg1_object(dsto),
-            0x69 | 0x6a | 0x6e | 0x6f => self.room_draw_object_nx4(3, &source, dst),
-            0x70 => {
-                self.room_draw_4x4(&source, dst);
-                source = self.hooks.dungeon_object_data(0x2376 / 2).to_vec();
-                self.room_draw_4x4(&source, dst + xy(0, 2));
-                source = self.hooks.dungeon_object_data(0x2396 / 2).to_vec();
-                self.room_draw_4x4(&source, dst + xy(0, 6));
-            }
-            0x71 => {
+            Single::FloorLight => {
                 if self.game.quest().light_falls_from_above(self.game.memory()) {
                     self.object_draw_8x8(&source, dst);
                 }
             }
-            0x72 => {
-                if self.game.room().progress & 0x8000 == 0 {
-                    self.room_draw_some_big_decors(10, &source, usize::from(dsto));
+            Single::TurtleShell => {
+                if self.game.room().progress & RULER_GONE == 0 {
+                    self.room_draw_some_big_decors(SHELL_WIDE, &source, usize::from(dsto));
                 }
             }
-            0x73 => {
-                source = self.hooks.dungeon_object_data(0xe0 / 2).to_vec();
+            Single::PitEverywhere => {
+                source = self.tiles(tiles::PIT);
                 self.room_draw_floor_chunks(&source);
             }
-            0x74 => self.object_draw_8x8(&source, dst),
-            0x78 => {
+            Single::RulersDoor => self.object_draw_8x8(&source, dst),
+            Single::Emblem => {
+                /// Two more blocks below the first, half a block to each side.
+                const BELOW: usize = DOWN * BLOCK;
                 self.room_draw_4x4(&source, dst);
-                self.room_draw_4x4(&source[16..], dst.wrapping_add_signed(254));
-                self.room_draw_4x4(&source[16..], dst.wrapping_add_signed(258));
+                self.room_draw_4x4(&source[BLOCK * BLOCK..], dst + BELOW - 2);
+                self.room_draw_4x4(&source[BLOCK * BLOCK..], dst + BELOW + 2);
             }
-            0x7b => {
-                self.room_draw_a_many_32x32_blocks(5, &source, dst);
-                self.room_draw_a_many_32x32_blocks(5, &source, dst + xy(0, 4));
+            Single::Slime => {
+                self.room_draw_a_many_32x32_blocks(SLIME, &source, dst);
+                self.room_draw_a_many_32x32_blocks(SLIME, &source, dst + DOWN * BLOCK);
             }
-            _ => panic!("invalid subtype-3 object {index:#04x}"),
         }
     }
 
+    fn load_subtype3_stairs(&mut self, kind: StairKind, source: &[u16], dst: usize, dsto: u16) {
+        self.game.stairs_mut().record(kind, dsto);
+        self.room_draw_4x4(source, dst);
+    }
+
     pub(super) fn load_subtype3_prison_cell(&mut self, dsto: u16) {
-        let source = self.object_data::<6>(0x1488);
-        let layer = self.object_layer();
-        let base = usize::from(dsto | layer);
-        for column in 0..5 {
-            self.set_bg2(base + xy(2 + column, 0), source[1]);
-            self.set_bg2(base + xy(9 + column, 0), source[1]);
-            for (row, source_index) in [(1, 2), (2, 4), (3, 5)] {
-                self.set_bg2(base + xy(2 + column, row), source[source_index]);
-                self.set_bg2(base + xy(9 + column, row), source[source_index] | 0x4000);
+        /// The places of both windows, which are mirrored, and how wide the cell is.
+        const WINDOWS: [(usize, u16); 2] = [(2, 0), (9, MIRRORED)];
+        const WINDOW: usize = 5;
+        const WIDE: usize = 16;
+        const PILLARS: [usize; 4] = [1, 7, 8, 14];
+        const TILES: usize = 6;
+        let [corner, top, bars, side, sill, below] = self.object_data::<TILES>(tiles::PRISON_CELL);
+        let base = usize::from(dsto | self.object_layer());
+        for (first, mirrored) in WINDOWS {
+            for column in first..first + WINDOW {
+                self.set_bg2(base + column, top);
+                for (row, tile) in [bars, sill, below].into_iter().enumerate() {
+                    self.set_bg2(base + xy(column, row + 1), tile | mirrored);
+                }
             }
         }
-        self.set_bg2(base, source[0]);
-        self.set_bg2(base + xy(15, 0), source[0] | 0x4000);
-        for column in [1, 7, 8, 14] {
-            self.set_bg2(base + xy(column, 0), source[1]);
+        self.set_bg2(base, corner);
+        self.set_bg2(base + WIDE - 1, corner | MIRRORED);
+        for column in PILLARS {
+            self.set_bg2(base + column, top);
         }
-        self.set_bg2(base + xy(1, 2), source[3]);
-        self.set_bg2(base + xy(14, 2), source[3] | 0x4000);
+        self.set_bg2(base + xy(1, 2), side);
+        self.set_bg2(base + xy(WIDE - 2, 2), side | MIRRORED);
     }
 
     pub(super) fn load_subtype3_chest(&mut self, dst: usize, dsto: u16) {
@@ -1359,8 +1310,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let slot = usize::from(self.game.room().chests_end >> 1);
         self.game.room_mut().chests_end = count;
         self.game.room_mut().big_locks_end = count;
-        let tag_matches =
-            |tag: u8| tag == 0x27 || tag == 0x3c || tag == 0x3e || (0x29..0x33).contains(&tag);
+        let tag_matches = |tag: u8| SHOWS_CHEST.contains(&tag) || SHOWS_CHEST_LATER.contains(&tag);
         let tag_index = if tag_matches(self.game.room().tags[0]) {
             Some(0usize)
         } else if tag_matches(self.game.room().tags[0x1]) {
@@ -1377,30 +1327,30 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 }
                 self.game.room_mut().tags[tag] = 0;
             }
-            let source = self.object_data::<4>(0x149c);
+            let source = self.object_data::<BLOCK>(tiles::CHEST);
             self.room_draw_rightwards_2x2(&source, dst);
         } else {
             self.game.room_mut().chest_places[slot] = 0;
             if let Some(tag) = tag_index {
                 self.game.room_mut().tags[tag] = 0;
             }
-            let source = self.object_data::<4>(0x14a4);
+            let source = self.object_data::<BLOCK>(tiles::OPEN_CHEST);
             self.room_draw_rightwards_2x2(&source, dst);
         }
     }
 
     pub(super) fn draw_subtype3_stair_both_bgs(&mut self, source: &[u16], dsto: u16) {
-        for column in 0..4 {
-            for row in 0..4 {
-                self.write_both_bgs(dsto, column, row, source[column * 4 + row]);
+        for column in 0..BLOCK {
+            for row in 0..BLOCK {
+                self.write_both_bgs(dsto, column, row, source[column * BLOCK + row]);
             }
         }
     }
 
     /// The bit that says an object is drawn on the front layer.
     pub(super) fn object_layer(&self) -> u16 {
-        if self.game.sequence().rows[0] == 0x4000 {
-            0x1000
+        if self.game.sequence().rows[0] == BACK_ROWS {
+            ON_FRONT
         } else {
             0
         }
@@ -1413,124 +1363,65 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.room_draw_4x4(source, dst);
     }
 
-    pub(super) fn load_subtype3_lower_stairs(&mut self, index: u8, source: &[u16], dsto: u16) {
-        let kind = match index {
-            0x26 => StairKind::UpStraightNorth,
-            0x27 => StairKind::DownStraightNorth,
-            0x28 => StairKind::UpStraightSouth,
-            0x29 => StairKind::DownStraightSouth,
-            _ => unreachable!(),
-        };
+    pub(super) fn load_subtype3_lower_stairs(
+        &mut self,
+        kind: StairKind,
+        down: bool,
+        source: &[u16],
+        dsto: u16,
+    ) {
+        /// Who goes up or down is in front of a whole block next to the stairs.
+        const AWAY: u16 = (DOWN * BLOCK) as u16;
         let layer = self.object_layer();
         self.game.stairs_mut().record(kind, dsto | layer);
-        let down = index >= 0x28;
-        for column in 0..4 {
+        for column in 0..BLOCK {
             if down {
-                for row in 0..3 {
+                for row in 0..TRIO {
                     self.set_bg1(
                         usize::from(dsto) + xy(column, row),
-                        source[column * 4 + row],
+                        source[column * BLOCK + row],
                     );
                 }
-                let value = source[column * 4 + 3];
-                self.set_bg1(usize::from(dsto) + xy(column, 3), value);
-                self.set_bg2(usize::from(dsto) + xy(column, 3), value);
+                let value = source[column * BLOCK + TRIO];
+                self.set_bg1(usize::from(dsto) + xy(column, TRIO), value);
+                self.set_bg2(usize::from(dsto) + xy(column, TRIO), value);
             } else {
-                let value = source[column * 4];
+                let value = source[column * BLOCK];
                 self.set_bg1(usize::from(dsto) + column, value);
                 self.set_bg2(usize::from(dsto) + column, value);
-                for row in 1..4 {
+                for row in 1..BLOCK {
                     self.set_bg1(
                         usize::from(dsto) + xy(column, row),
-                        source[column * 4 + row],
+                        source[column * BLOCK + row],
                     );
                 }
             }
         }
         let priority_base = if down {
-            dsto.wrapping_add(256)
+            dsto.wrapping_add(AWAY)
         } else {
-            dsto.wrapping_sub(256)
+            dsto.wrapping_sub(AWAY)
         };
-        for row in 0..4 {
-            self.raise_tile(usize::from(priority_base.wrapping_add((row * 64) as u16)));
+        for row in 0..BLOCK {
+            self.raise_tile(usize::from(priority_base.wrapping_add((row * DOWN) as u16)));
         }
     }
 
     pub(super) fn load_subtype3_large_bg1_object(&mut self, dsto: u16) {
-        let source = self.object_data::<242>(0x20f6);
+        const WIDE: usize = 22;
+        const TALL: usize = 11;
+        const TRIM_AT: usize = 9;
+        let source = self.object_data::<{ WIDE * TALL }>(tiles::ARCH);
         let base = usize::from(dsto);
-        for column in 0..22 {
-            for row in 0..11 {
-                self.set_bg1(base + xy(column, row), source[column * 11 + row]);
+        for column in 0..WIDE {
+            for row in 0..TALL {
+                self.set_bg1(base + xy(column, row), source[column * TALL + row]);
             }
         }
-        let trim = self.object_data::<6>(0x22da);
-        for column in 0..3 {
-            self.set_bg1(base + xy(9 + column, 11), trim[column]);
-            self.set_bg1(base + xy(9 + column, 12), trim[column + 3]);
-        }
-    }
-
-    pub(super) fn load_type1_object_subtype2_stairs(
-        &mut self,
-        index: u8,
-        destination: usize,
-        dsto: u16,
-        source: &[u16],
-    ) {
-        match index {
-            0x2d => self.record_floor_stairs(StairKind::UpNorth, dsto, destination, 0x1088),
-            0x2e | 0x2f => {
-                self.record_floor_stairs(StairKind::DownSouth, dsto, destination, 0x10a8)
-            }
-            0x30 | 0x3d => panic!("unused subtype-2 object"),
-            0x31 => {
-                let old = self.game.room().inner_stairs_down_south;
-                self.game.set_inner_place(usize::from(old / 2), dsto);
-                let next = old.wrapping_add(2);
-                let room = self.game.room_mut();
-                room.inner_stairs_down_south = next;
-                room.ladders = next;
-                self.game.stairs_mut().dry_ladders_end = next;
-                self.object_draw_nx4_both_bgs(4, source, usize::from(dsto));
-            }
-            0x32 => self.record_non_submerged_stairs(source, destination, dsto),
-            0x33 => {
-                let room = usize::from(self.game.room().number);
-                if self.game.room().tags[0x1] == 27 && self.game.history().room(room) & 0x100 == 0 {
-                    self.game.room_mut().back_layer = 0;
-                    let tiles = self.hooks.dungeon_object_data(0x10c8 / 2).to_vec();
-                    self.record_non_submerged_stairs(&tiles, destination, dsto);
-                } else {
-                    let old = self.game.room().wet_stairs_up_north;
-                    self.game.set_inner_place(usize::from(old / 2), dsto);
-                    let next = old.wrapping_add(2);
-                    self.game.room_mut().wet_stairs_up_north = next;
-                    self.game.room_mut().active_ladders = next;
-                    let tiles = self.hooks.dungeon_object_data(0x10c8 / 2).to_vec();
-                    self.room_draw_4x4(&tiles, destination);
-                }
-            }
-            0x34 => self.room_draw_rightwards_2x2(source, destination),
-            0x35 | 0x36 => self.load_water_ladder(index, destination, dsto),
-            0x37 => self.load_large_water_gate(source, destination, dsto),
-            0x38..=0x3b => self.load_wall_staircase(index, destination, dsto),
-            0x3c => {
-                self.hooks
-                    .draw_scene_object(&mut self.game, 0x3c, source, destination, dsto);
-            }
-            0x3e => self.room_draw_1x3_rightwards(6, source, destination),
-            0x3f => {
-                let layer = self.object_layer();
-                let base = usize::from(dsto | layer);
-                for column in 0..8 {
-                    for row in 0..7 {
-                        self.set_bg2(base + xy(column, row), source[column * 7 + row]);
-                    }
-                }
-            }
-            _ => unreachable!(),
+        let trim = self.object_data::<{ TRIO * 2 }>(tiles::ARCH_TRIM);
+        for column in 0..TRIO {
+            self.set_bg1(base + xy(TRIM_AT + column, TALL), trim[column]);
+            self.set_bg1(base + xy(TRIM_AT + column, TALL + 1), trim[column + TRIO]);
         }
     }
 
@@ -1543,7 +1434,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     ) {
         let layer = self.object_layer();
         self.game.stairs_mut().record(kind, dsto | layer);
-        let tiles = self.hooks.dungeon_object_data(src / 2).to_vec();
+        let tiles = self.tiles(src);
         self.room_draw_4x4(&tiles, dst);
     }
 
@@ -1558,11 +1449,8 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.room_draw_4x4(source, dst);
     }
 
-    pub(super) fn load_water_ladder(&mut self, kind: u8, dst: usize, dsto: u16) {
-        let room = usize::from(self.game.room().number);
-        let inactive = kind == 0x36
-            || self.game.room().tags[0x1] == 27 && self.game.history().room(room) & 0x100 == 0;
-        let tiles = self.hooks.dungeon_object_data(0x1108 / 2).to_vec();
+    pub(super) fn load_water_ladder(&mut self, inactive: bool, dst: usize, dsto: u16) {
+        let tiles = self.tiles(tiles::LADDER);
         if inactive {
             let old = self.game.room().ladders;
             self.game.set_inner_place(usize::from(old / 2), dsto);
@@ -1580,68 +1468,72 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub(super) fn load_large_water_gate(&mut self, source: &[u16], dst: usize, dsto: u16) {
-        if self.game.room().progress & 0x800 == 0 {
-            self.room_draw_object_nx4(10, source, dst);
-            self.game.room_mut().water_gate_step = 0xf;
+        const WIDE: usize = 10;
+        const IS_SHUT: u8 = 0xf;
+        if self.game.room().progress & WATER_MOVED == 0 {
+            self.room_draw_object_nx4(WIDE, source, dst);
+            self.game.room_mut().water_gate_step = IS_SHUT;
             self.game.room_mut().water_gate = dsto.wrapping_mul(2);
         } else {
-            let tiles = self.hooks.dungeon_object_data(0x13e8 / 2).to_vec();
-            self.room_draw_object_nx4(10, &tiles, dst);
+            let tiles = self.tiles(tiles::OPEN_WATER_GATE);
+            self.room_draw_object_nx4(WIDE, &tiles, dst);
             let read_at = self.game.room().read_at;
             self.room_tag_operate_water_flooring();
             self.game.room_mut().read_at = read_at;
         }
     }
 
-    pub(super) fn load_wall_staircase(&mut self, kind: u8, dst: usize, dsto: u16) {
-        let (kind, src, bg1) = match kind {
-            0x38 => (StairKind::UpSpiral, 0x1148, false),
-            0x39 => (StairKind::DownSpiral, 0x1160, false),
-            0x3a => (StairKind::UpSpiralInFront, 0x1178, true),
-            _ => (StairKind::DownSpiralInFront, 0x1190, true),
-        };
+    /// Stairs in a doorway. `first` is where the layer begins that is seen before
+    /// whoever walks there.
+    pub(super) fn load_wall_staircase(
+        &mut self,
+        (kind, src): (StairKind, usize),
+        first: usize,
+        dst: usize,
+        dsto: u16,
+    ) {
         let layer = self.object_layer();
         self.game
             .stairs_mut()
-            .record(kind, dsto.wrapping_sub(0x40) | layer);
-        let tiles = self.hooks.dungeon_object_data(src / 2).to_vec();
-        self.room_draw_1x3_rightwards(4, &tiles, dst);
-        let base = if bg1 { Tiles::FRONT } else { 0 };
-        for p in [dsto.wrapping_sub(1), dsto.wrapping_add(4)] {
-            self.raise_tile(base + usize::from(p));
+            .record(kind, dsto.wrapping_sub(DOWN as u16) | layer);
+        let tiles = self.tiles(src);
+        self.room_draw_1x3_rightwards(BLOCK, &tiles, dst);
+        for p in [dsto.wrapping_sub(1), dsto.wrapping_add(BLOCK as u16)] {
+            self.raise_tile(first + usize::from(p));
         }
     }
 
     pub fn room_draw_rightwards_2x2(&mut self, src: &[u16], dst: usize) {
-        assert!(src.len() >= 4);
+        assert!(src.len() >= BLOCK);
         self.set_tile(dst + xy(0, 0), src[0]);
         self.set_tile(dst + xy(0, 1), src[1]);
         self.set_tile(dst + xy(1, 0), src[2]);
-        self.set_tile(dst + xy(1, 1), src[3]);
+        self.set_tile(dst + xy(1, 1), src[2 + 1]);
     }
 
     pub fn object_draw_3x2(&mut self, src: &[u16], dst: usize) {
-        assert!(src.len() >= 6);
+        assert!(src.len() >= TRIO * 2);
         for row in 0..2 {
-            for column in 0..3 {
-                self.set_tile(dst + xy(column, row), src[row * 3 + column]);
+            for column in 0..TRIO {
+                self.set_tile(dst + xy(column, row), src[row * TRIO + column]);
             }
         }
     }
 
     pub fn room_draw_water_holding_object(&mut self, count: usize, src: &[u16], dst: usize) {
-        assert!(src.len() >= count * 4);
+        assert!(src.len() >= count * BLOCK);
         for row in 0..count {
-            for column in 0..4 {
-                self.set_tile(dst + xy(column, row), src[row * 4 + column]);
+            for column in 0..BLOCK {
+                self.set_tile(dst + xy(column, row), src[row * BLOCK + column]);
             }
         }
     }
 
     pub fn room_draw_some_big_decors(&mut self, width: usize, src: &[u16], destination: usize) {
-        assert!(src.len() >= width * 8);
+        const TALL: usize = 8;
+        assert!(src.len() >= width * TALL);
         let destination = destination | usize::from(self.object_layer());
-        for row in 0..8 {
+        for row in 0..TALL {
             for column in 0..width {
                 self.set_bg2(destination + xy(column, row), src[row * width + column]);
             }
@@ -1649,25 +1541,30 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn object_draw_8x8(&mut self, src: &[u16], dst: usize) {
-        assert!(src.len() >= 64);
-        self.room_draw_4x4(&src[0..16], dst + xy(0, 0));
-        self.room_draw_4x4(&src[16..32], dst + xy(4, 0));
-        self.room_draw_4x4(&src[32..48], dst + xy(0, 4));
-        self.room_draw_4x4(&src[48..64], dst + xy(4, 4));
+        let corners = [xy(0, 0), xy(BLOCK, 0), xy(0, BLOCK), xy(BLOCK, BLOCK)];
+        for (tiles, corner) in src.as_chunks::<{ BLOCK * BLOCK }>().0.iter().zip(corners) {
+            self.room_draw_4x4(tiles, dst + corner);
+        }
     }
 
     pub fn room_draw_floor_chunks(&mut self, src: &[u16]) {
-        assert!(src.len() >= 8);
+        assert!(src.len() >= PATTERN);
+        /// Blocks along each side of a quadrant.
+        const QUADRANT: usize = 8;
         for quadrant in DUNGEON_QUADRANT_OFFSETS {
             let mut destination = self.dsto_ptr(quadrant / 2);
-            for _ in 0..8 {
-                self.room_draw_a_many_32x32_blocks(8, src, destination);
-                destination += xy(0, 4);
+            for _ in 0..QUADRANT {
+                self.room_draw_a_many_32x32_blocks(QUADRANT, src, destination);
+                destination += xy(0, BLOCK);
             }
         }
     }
 
     pub fn room_draw_draw_floors(&mut self, level_data: &[u8]) {
+        /// Both kinds of floor are in one byte. Each has sixteen bytes of tiles.
+        const BACK: u8 = 0xf0;
+        const FRONT: u8 = 0x0f;
+        const FLOOR: u8 = 16;
         let offset = usize::from(self.game.room().read_at);
         assert!(offset < level_data.len());
         self.game
@@ -1675,22 +1572,22 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             .overwrite(&DUNGEON_DRAW_OBJECT_OFFSETS_BG2);
         let floor_types = level_data[offset];
         self.game.room_mut().read_at = self.game.room().read_at.wrapping_add(1);
-        let floor1 = floor_types & 0xf0;
+        let floor1 = floor_types & BACK;
         self.game.room_mut().first_floor_tiles = u16::from(floor1);
         let source = self.hooks.dungeon_object_data(usize::from(floor1) / 2);
-        assert!(source.len() >= 8);
-        let mut tiles = [0u16; 8];
-        tiles.copy_from_slice(&source[..8]);
+        assert!(source.len() >= PATTERN);
+        let mut tiles = [0u16; PATTERN];
+        tiles.copy_from_slice(&source[..PATTERN]);
         self.room_draw_floor_chunks(&tiles);
 
         self.game
             .sequence_mut()
             .overwrite(&DUNGEON_DRAW_OBJECT_OFFSETS_BG1);
-        let floor2 = (floor_types & 0x0f) << 4;
+        let floor2 = (floor_types & FRONT) * FLOOR;
         self.game.room_mut().second_floor_tiles = u16::from(floor2);
         let source = self.hooks.dungeon_object_data(usize::from(floor2) / 2);
-        assert!(source.len() >= 8);
-        tiles.copy_from_slice(&source[..8]);
+        assert!(source.len() >= PATTERN);
+        tiles.copy_from_slice(&source[..PATTERN]);
         self.room_draw_floor_chunks(&tiles);
     }
 
@@ -1698,16 +1595,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     /// by its door stream.  The cursor at `$BA` deliberately has the same
     /// slightly unusual ownership as the original parser.
     pub fn room_draw_draw_all_objects(&mut self, level_data: &[u8]) {
+        /// After the objects come doors, or nothing.
+        const DOORS: u16 = 0xfff0;
+        const END: u16 = 0xffff;
         loop {
             self.game.room_mut().object_width = 0;
             self.game.room_mut().object_height = 0;
             let offset = usize::from(self.game.room().read_at);
             assert!(offset + 1 < level_data.len());
             let descriptor = u16::from_le_bytes([level_data[offset], level_data[offset + 1]]);
-            if descriptor == 0xffff {
+            if descriptor == END {
                 return;
             }
-            if descriptor == 0xfff0 {
+            if descriptor == DOORS {
                 break;
             }
             self.room_data_draw_object(descriptor, level_data);
@@ -1717,7 +1617,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             let offset = usize::from(self.game.room().read_at);
             assert!(offset + 1 < level_data.len());
             let descriptor = u16::from_le_bytes([level_data[offset], level_data[offset + 1]]);
-            if descriptor == 0xffff {
+            if descriptor == END {
                 return;
             }
             self.room_data_draw_object_door(descriptor);
@@ -1725,46 +1625,58 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_data_draw_object(&mut self, descriptor: u16, level_data: &[u8]) {
+        /// An object has three bytes. Most begin with a place and two bits of each size;
+        /// those that have one size have this mark there.
+        const LONG: u16 = 3;
+        const HAS_ONE_SIZE: u16 = 0xfc;
+        /// From this kind on they are single things, whose kind has more bits.
+        const SINGLE_THINGS: u8 = 0xf8;
         let offset = usize::from(self.game.room().read_at);
         assert!(offset + 2 < level_data.len());
-        let mut index = level_data[offset + 2];
-        self.game.room_mut().read_at = (offset as u16).wrapping_add(3);
-        if descriptor & 0xfc != 0xfc {
-            self.game.room_mut().object_width = descriptor & 3;
-            self.game.room_mut().object_height = (descriptor >> 8) & 3;
-            let x = usize::from((descriptor as u8) >> 2);
-            let y = usize::from(descriptor >> 10);
-            let destination = (y * 64 + x) as u16;
-            if index < 0xf8 {
-                self.load_type1_object_subtype1(index, self.dsto_ptr(destination), destination);
+        let kind = level_data[offset + 2];
+        let [first, second] = descriptor.to_le_bytes();
+        self.game.room_mut().read_at = (offset as u16).wrapping_add(LONG);
+        if descriptor & HAS_ONE_SIZE != HAS_ONE_SIZE {
+            const SIZES: u8 = 4;
+            let (across, down) = (first % SIZES, second % SIZES);
+            self.game.room_mut().object_width = across.into();
+            self.game.room_mut().object_height = down.into();
+            let destination = xy((first / SIZES).into(), (second / SIZES).into()) as u16;
+            if kind < SINGLE_THINGS {
+                self.load_type1_object_subtype1(kind, self.dsto_ptr(destination), destination);
             } else {
-                index = ((index & 7) << 4)
-                    | (((descriptor >> 8) as u8 & 3) << 2)
-                    | (descriptor as u8 & 3);
+                let index = (kind - SINGLE_THINGS) * SIZES * SIZES + down * SIZES + across;
                 self.load_type1_object_subtype3(index, self.dsto_ptr(destination), destination);
             }
         } else {
-            let x = usize::from(((descriptor & 3) << 4) | ((descriptor >> 12) & 0xf));
-            let y = usize::from(((descriptor >> 8) & 0xf) << 2 | u16::from(index >> 6));
-            let destination = (y * 64 + x) as u16;
-            self.load_type1_object_subtype2(index & 0x3f, self.dsto_ptr(destination), destination);
+            /// The place is spread over all three bytes: six bits across, six bits down.
+            const LOW_TWO: u8 = 3;
+            const NIBBLE: u8 = 16;
+            const KINDS: u8 = 64;
+            let x = (first & LOW_TWO) * NIBBLE + second / NIBBLE;
+            let y = (second % NIBBLE) * (KINDS / NIBBLE) + kind / KINDS;
+            let destination = xy(x.into(), y.into()) as u16;
+            let index = kind % KINDS;
+            self.load_type1_object_subtype2(index, self.dsto_ptr(destination), destination);
         }
     }
 
     #[must_use]
     pub fn room_draw_check_if_wall_is_moved(&mut self) -> bool {
+        /// What a room does whose walls move.
+        const MOVES_WALLS: core::ops::Range<u8> = tag::WALL_GOES_EAST..tag::PLATE_BURSTS_WALL;
         self.game.room_mut().floor_fraction[0] = 0;
         self.game.room_mut().floor_fraction[0x1] = 0;
         self.game.room_mut().floor_moves = 0;
-        let tag_index = if (0x1c..0x20).contains(&self.game.room().tags[0]) {
+        let tag_index = if MOVES_WALLS.contains(&self.game.room().tags[0]) {
             Some(0usize)
-        } else if (0x1c..0x20).contains(&self.game.room().tags[0x1]) {
+        } else if MOVES_WALLS.contains(&self.game.room().tags[0x1]) {
             Some(1usize)
         } else {
             None
         };
         if let Some(index) = tag_index
-            && self.game.room().progress & (0x1000 >> index) != 0
+            && self.game.room().progress & (SOLVED >> index) != 0
         {
             self.game.room_mut().collision = 0;
             self.game.room_mut().tags[index] = 0;
@@ -1775,22 +1687,27 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn moving_wall_fill_replacement_buffer(&mut self, destination: u16) {
-        for index in 0..64 {
-            self.game.room_mut().behind_wall[index] = 0x1ec;
-        }
-        self.game.room_mut().wall_target =
-            (destination & 0x1f) | if destination & 0x20 != 0 { 0x400 } else { 0 } | 0x1000;
+        /// The tile behind the wall, and the place in a screen that is next to another.
+        const FLOOR: u16 = 0x1ec;
+        const ACROSS: u16 = 0x1f;
+        const NEXT_SCREEN: u16 = 0x20;
+        const SCREEN: u16 = 0x400;
+        self.game.room_mut().behind_wall[..DOWN].fill(FLOOR);
+        let screen = if destination & NEXT_SCREEN != 0 {
+            SCREEN
+        } else {
+            0
+        };
+        self.game.room_mut().wall_target = (destination & ACROSS) | screen | ON_FRONT;
     }
 
     pub fn room_draw_single_lamp_cone(&mut self, destination_x2: u16, source_byte_offset: usize) {
-        let source = self.hooks.dungeon_object_data(source_byte_offset / 2);
-        assert!(source.len() >= 144);
-        let mut tiles = [0u16; 144];
-        tiles.copy_from_slice(&source[..144]);
+        const WIDE: usize = 12;
+        let tiles = self.object_data::<{ WIDE * WIDE }>(source_byte_offset);
         let destination = usize::from(destination_x2) / 2;
-        for row in 0..12 {
-            for column in 0..12 {
-                self.set_bg1(destination + xy(column, row), tiles[row * 12 + column]);
+        for row in 0..WIDE {
+            for column in 0..WIDE {
+                self.set_bg1(destination + xy(column, row), tiles[row * WIDE + column]);
             }
         }
     }
@@ -1801,12 +1718,12 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         src: &[u16],
         mut destination: usize,
     ) {
-        assert!(src.len() >= 8);
+        assert!(src.len() >= PATTERN);
         let count = self.game.room().object_width;
         for _ in 0..count {
             for row in 0..2 {
-                for column in 0..4 {
-                    self.set_tile(destination + xy(column, row), src[row * 4 + column]);
+                for column in 0..BLOCK {
+                    self.set_tile(destination + xy(column, row), src[row * BLOCK + column]);
                 }
             }
             destination += increment_words;
@@ -1814,24 +1731,24 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_draw_draw_object_2x2_and1(&mut self, src: &[u16], destination: usize) -> usize {
-        assert!(src.len() >= 5);
-        for (row, &tile) in src[..5].iter().enumerate() {
+        assert!(src.len() >= SLOPE_TILES);
+        for (row, &tile) in src[..SLOPE_TILES].iter().enumerate() {
             self.set_tile(destination + xy(0, row), tile);
         }
         destination
     }
 
     pub fn room_draw_rightward_shelf_end(&mut self, src: &[u16], destination: usize) -> usize {
-        assert!(src.len() >= 4);
-        for (row, &tile) in src[..4].iter().enumerate() {
+        assert!(src.len() >= BLOCK);
+        for (row, &tile) in src[..BLOCK].iter().enumerate() {
             self.set_tile(destination + xy(0, row), tile);
         }
         destination
     }
 
     pub fn room_draw_rightward_bar_segment(&mut self, src: &[u16], destination: usize) -> usize {
-        assert!(src.len() >= 3);
-        for (row, &tile) in src[..3].iter().enumerate() {
+        assert!(src.len() >= TRIO);
+        for (row, &tile) in src[..TRIO].iter().enumerate() {
             self.set_tile(destination + xy(0, row), tile);
         }
         destination
@@ -1845,7 +1762,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         destination: usize,
         destination_offset: u16,
     ) {
-        assert!(src.len() >= 4 && src_below.len() >= 4);
+        assert!(src.len() >= BLOCK && src_below.len() >= BLOCK);
         let index = usize::from(self.game.room().objects_end >> 1);
         self.game.movables_mut().states[index] = state;
         self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
@@ -1864,14 +1781,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         destination: usize,
         destination_offset: u16,
     ) {
-        assert!(src.len() >= 4);
+        assert!(src.len() >= BLOCK);
         let index = usize::from(self.game.room().objects_end >> 1);
         self.game.movables_mut().states[index] = state;
         self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
         self.game.movables_mut().sources[index] = self.game.room().read_at;
         self.game.movables_mut().places[index] =
             destination_offset.wrapping_mul(2) | (self.object_layer() * 2);
-        let below = [xy(0, 0), xy(0, 1), xy(1, 0), xy(1, 1)].map(|at| self.tile(destination + at));
+        let below = TWO_BY_TWO.map(|at| self.tile(destination + at));
         self.game.movables_mut().set_tiles_below(index, below);
         self.room_draw_rightwards_2x2(src, destination);
     }
@@ -1884,14 +1801,15 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     ) {
         let index = usize::from(self.game.room().objects_end >> 1);
         self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
-        self.game.movables_mut().states[index] = 0x1111;
+        self.game.movables_mut().states[index] = movable::POT;
         self.game.movables_mut().sources[index] = self.game.room().read_at;
         self.game.movables_mut().places[index] =
             destination_offset.wrapping_mul(2) | (self.object_layer() * 2);
-        let below = [0x0d0e, 0x0d1e, 0x4d0e, 0x4d1e];
-        self.game.movables_mut().set_tiles_below(index, below);
+        self.game
+            .movables_mut()
+            .set_tiles_below(index, movable::BELOW_POT);
         if self.game.world_state().world != 0 {
-            let dark = self.object_data::<4>(0xe92);
+            let dark = self.object_data::<BLOCK>(tiles::DARK_POT);
             self.room_draw_rightwards_2x2(&dark, destination);
         } else {
             self.room_draw_rightwards_2x2(src, destination);
@@ -1906,12 +1824,13 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     ) {
         let index = usize::from(self.game.room().objects_end >> 1);
         self.game.room_mut().objects_end = self.game.room().objects_end.wrapping_add(2);
-        self.game.movables_mut().states[index] = 0x4040;
+        self.game.movables_mut().states[index] = movable::PEG;
         self.game.movables_mut().sources[index] = self.game.room().read_at;
         self.game.movables_mut().places[index] =
             destination_offset.wrapping_mul(2) | (self.object_layer() * 2);
-        let below = [0x19d8, 0x19d9, 0x59d8, 0x59d9];
-        self.game.movables_mut().set_tiles_below(index, below);
+        self.game
+            .movables_mut()
+            .set_tiles_below(index, movable::LOW_PEG);
         self.room_draw_rightwards_2x2(src, destination);
     }
 
@@ -1921,10 +1840,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.movables_mut().states[index] = 0;
         self.game.movables_mut().sources[index] = object_slot;
         self.game.movables_mut().places[index] = destination_x2;
-        let destination = self.dsto_ptr((destination_x2 >> 1) & 0x1fff);
-        let below = [xy(0, 0), xy(0, 1), xy(1, 0), xy(1, 1)].map(|at| self.tile(destination + at));
+        let destination = self.dsto_ptr((destination_x2 >> 1) & PLACE);
+        let below = TWO_BY_TWO.map(|at| self.tile(destination + at));
         self.game.movables_mut().set_tiles_below(index, below);
-        let source = self.object_data::<4>(0xe52);
+        let source = self.object_data::<BLOCK>(tiles::PUSHED_BLOCK);
         self.room_draw_rightwards_2x2(&source, destination);
     }
 
@@ -1933,15 +1852,19 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.room_mut().torches_end = self.game.room().torches_end.wrapping_add(2);
         self.game.movables_mut().places[index] = destination_x2;
         self.game.movables_mut().sources[index] = object_slot;
-        let mut source_offset = 0xec2;
-        if destination_x2 & 0x8000 != 0 {
-            source_offset = 0xeca;
-            if self.game.room().lit_torches < 3 {
+        /// The bit of a torch's place that says it burns, and how many make a room as
+        /// bright as it gets.
+        const BURNS: u16 = 0x8000;
+        const BRIGHTEST: u8 = 3;
+        let mut source_offset = tiles::TORCH;
+        if destination_x2 & BURNS != 0 {
+            source_offset = tiles::LIT_TORCH;
+            if self.game.room().lit_torches < BRIGHTEST {
                 self.game.room_mut().lit_torches = self.game.room().lit_torches.wrapping_add(1);
             }
         }
-        let source = self.object_data::<4>(source_offset);
-        let destination = self.dsto_ptr((destination_x2 >> 1) & 0x1fff);
+        let source = self.object_data::<BLOCK>(source_offset);
+        let destination = self.dsto_ptr((destination_x2 >> 1) & PLACE);
         self.room_draw_rightwards_2x2(&source, destination);
     }
 
@@ -1956,33 +1879,31 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         {
             self.game.room_mut().object_width = 0;
             self.game.room_mut().object_height = 0;
-            let hole = self.object_data::<1>(0x5aa);
+            let hole = self.object_data::<1>(tiles::HOLE);
             self.object_hole(&hole, destination);
             return;
         }
-        let source = self.object_data::<16>(0x220);
-        let below = self.object_data::<16>(0x5ba);
-        for (index, (state, offset)) in [(0x3030, 0u16), (0x3131, 2), (0x3232, 128), (0x3333, 130)]
-            .into_iter()
-            .enumerate()
-        {
+        let source = self.object_data::<{ BLOCK * BLOCK }>(tiles::BOMB_FLOOR);
+        let below = self.object_data::<{ BLOCK * BLOCK }>(tiles::BELOW_BOMB_FLOOR);
+        for (part, offset) in QUARTERS.into_iter().enumerate() {
+            let quarter = part * BLOCK..(part + 1) * BLOCK;
             self.object_bombable_floor_helper(
-                state,
-                &source[index * 4..index * 4 + 4],
-                &below[index * 4..index * 4 + 4],
-                destination + usize::from(offset),
-                destination_offset.wrapping_add(offset),
+                movable::BOMB_FLOOR[part],
+                &source[quarter.clone()],
+                &below[quarter],
+                destination + offset,
+                destination_offset.wrapping_add(offset as u16),
             );
         }
     }
 
     pub fn room_draw_16x16_single(&mut self, index_x2: u8) {
         let index = usize::from(index_x2 >> 1);
-        let position = (self.game.movables().places[index] & 0x3fff) >> 1;
+        let position = (self.game.movables().places[index] / 2) & PLACE;
         let tiles = self.game.movables().tiles_below(index);
         let attribute = self
             .hooks
-            .dungeon_tile_attribute(&self.game, usize::from(tiles[3] & 0x3ff));
+            .dungeon_tile_attribute(&self.game, usize::from(tiles[2 + 1] & PICTURE));
         self.dungeon_store_2x2(position, tiles, attribute);
     }
 
@@ -2001,12 +1922,14 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn room_draw_get_object_size_1to15or26(&mut self) {
+        const LONGEST: u16 = 26;
         let size = self.game.room().object_width << 2 | self.game.room().object_height;
-        self.game.room_mut().object_width = if size == 0 { 26 } else { size };
+        self.game.room_mut().object_width = if size == 0 { LONGEST } else { size };
     }
 
     pub fn room_draw_get_object_size_1to15or32(&mut self) {
+        const LONGEST: u16 = 32;
         let size = self.game.room().object_width << 2 | self.game.room().object_height;
-        self.game.room_mut().object_width = if size == 0 { 32 } else { size };
+        self.game.room_mut().object_width = if size == 0 { LONGEST } else { size };
     }
 }

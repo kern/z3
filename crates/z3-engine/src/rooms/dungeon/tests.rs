@@ -456,10 +456,7 @@ fn door_flagging_preserves_remap_trapdoor_and_invisible_paths() {
     let mut hooks = Hooks;
     let mut dungeon = Dungeon::new(&mut bytes, &mut hooks);
     dungeon.game.room_mut().open_doors_around = UPPER_BITMASKS[0];
-    assert_eq!(
-        dungeon.room_draw_flag_doors_and_get_final_type(3, 0x48, 0x123),
-        0x58
-    );
+    assert_eq!(dungeon.list_door(3, 0x48, 0x123), Some(0x58));
     assert_eq!(dungeon.game.doors().directions[0], 3);
     assert_eq!(dungeon.game.doors().places[0], 0x246);
     assert_eq!(dungeon.game.doors().kinds[0], 0x48);
@@ -468,13 +465,10 @@ fn door_flagging_preserves_remap_trapdoor_and_invisible_paths() {
 
     dungeon.game.room_mut().trapdoors_down = 1;
     dungeon.game.room_mut().open_doors_around = UPPER_BITMASKS[1];
-    assert_eq!(
-        dungeon.room_draw_flag_doors_and_get_final_type(0, 68, 7),
-        68
-    );
+    assert_eq!(dungeon.list_door(0, 68, 7), Some(68));
 
     dungeon.game.room_mut().open_doors_around = 0;
-    assert_eq!(dungeon.room_draw_flag_doors_and_get_final_type(2, 26, 9), 0);
+    assert_eq!(dungeon.list_door(2, 26, 9), Some(0));
     assert_eq!(dungeon.game.room().invisible_door, 0x0404);
     assert_eq!(dungeon.game.room().open_doors_around, UPPER_BITMASKS[2]);
 }

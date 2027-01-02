@@ -13,9 +13,11 @@ mod door_pictures;
 mod doors;
 mod layers;
 mod loading;
+mod names;
 mod objects;
 mod quadrants;
 mod saving;
+mod shapes;
 mod stairs;
 mod steps;
 mod tags;
@@ -40,6 +42,7 @@ use crate::sound::{SoundPort, SoundRequest};
 use crate::state::lists::{Block, Lists};
 use crate::state::numbers::Amount;
 use crate::state::shared::WallBlast;
+use crate::words::{HALF_ROOM, NOWHERE, ROOM_DOTS, song};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DungeonEntrance {
@@ -52,7 +55,7 @@ pub struct DungeonEntrance {
     pub camera_y: u16,
     pub camera_x: u16,
     pub door_settings: u16,
-    pub relative_coords: [u8; 8],
+    pub relative_coords: [u8; DungeonEntrance::EDGES],
     pub blockset: u8,
     pub floor: u8,
     pub palace: u8,
@@ -61,6 +64,11 @@ pub struct DungeonEntrance {
     pub quadrant1: u8,
     pub quadrant2: u8,
     pub music: u8,
+}
+
+impl DungeonEntrance {
+    /// Four edges that the camera stops at, down and across.
+    const EDGES: usize = 8;
 }
 
 pub trait DungeonHooks {
@@ -95,7 +103,7 @@ pub trait DungeonHooks {
     ) {
     }
     fn dungeon_movable_block(&self, _index: usize) -> (u16, u16) {
-        (0xffff, 0)
+        (NOWHERE, 0)
     }
     fn dungeon_movable_init_data(&self) -> &[u8] {
         &[]
@@ -107,7 +115,7 @@ pub trait DungeonHooks {
         &[]
     }
     fn dungeon_torch_data(&self, _index: usize) -> u16 {
-        0xffff
+        NOWHERE
     }
     fn dungeon_transition_aux_gfx_sprite(&mut self, _game: &mut Game<'_>) {}
     fn dungeon_transition_aux_gfx(&mut self, _game: &mut Game<'_>) {}
@@ -116,13 +124,13 @@ pub trait DungeonHooks {
         DungeonEntrance::default()
     }
     fn dungeon_entrance_music(&self, _entrance: usize) -> u8 {
-        0xff
+        song::NONE
     }
     fn dungeon_starting_music(&self, _starting_point: usize) -> u8 {
-        0xff
+        song::NONE
     }
     fn dungeon_entrance_music_track(&self, _entrance: usize) -> u8 {
-        0xff
+        song::NONE
     }
     fn hud_rebuild(&mut self, _game: &mut Game<'_>) {}
     fn hud_refill_logic(&mut self, _game: &mut Game<'_>) {}
@@ -314,11 +322,11 @@ pub(crate) fn leave_keys(game: &mut Game<'_>, slot: usize) {
     }
 }
 
-/// Takes a dungeon's keys into the hero's hand. `0xff` is no dungeon.
+/// Takes a dungeon's keys into the hero's hand. See [`NO_DUNGEON`].
 fn take_keys(game: &mut Game<'_>, palace: u8) {
     let slot = game.quest().key_slot(palace);
     let left = at::LINK_KEYS_EARNED_PER_DUNGEON + slot;
-    if palace == 0xff || game.get_u8(left) == NO_KEYS {
+    if palace == NO_DUNGEON || game.get_u8(left) == NO_KEYS {
         game.pack_mut().keys = NO_KEYS;
     } else {
         let keys = game.amount(Amount::DungeonKeys(slot as u8));
@@ -332,6 +340,8 @@ const TWO_BY_TWO: [usize; 4] = [xy(0, 0), xy(0, 1), xy(1, 0), xy(1, 1)];
 /// The number that stored cursors have for the first tile of the upper floor.
 const FIRST_ROOM_TILE: u16 = 0x2000;
 const NO_KEYS: u8 = 0xff;
+/// The number of a room that is in no dungeon.
+const NO_DUNGEON: u8 = 0xff;
 /// The bit of a tile that shows it before the characters.
 const IN_FRONT: u16 = 0x2000;
 
@@ -350,20 +360,20 @@ pub struct RoomBounds {
 
 impl RoomBounds {
     pub fn add_a(&mut self) {
-        self.a0 = self.a0.wrapping_add(0x100);
-        self.a1 = self.a1.wrapping_add(0x100);
+        self.a0 = self.a0.wrapping_add(HALF_ROOM);
+        self.a1 = self.a1.wrapping_add(HALF_ROOM);
     }
     pub fn add_b(&mut self) {
-        self.b0 = self.b0.wrapping_add(0x200);
-        self.b1 = self.b1.wrapping_add(0x200);
+        self.b0 = self.b0.wrapping_add(ROOM_DOTS);
+        self.b1 = self.b1.wrapping_add(ROOM_DOTS);
     }
     pub fn sub_b(&mut self) {
-        self.b0 = self.b0.wrapping_sub(0x200);
-        self.b1 = self.b1.wrapping_sub(0x200);
+        self.b0 = self.b0.wrapping_sub(ROOM_DOTS);
+        self.b1 = self.b1.wrapping_sub(ROOM_DOTS);
     }
     pub fn sub_a(&mut self) {
-        self.a0 = self.a0.wrapping_sub(0x100);
-        self.a1 = self.a1.wrapping_sub(0x100);
+        self.a0 = self.a0.wrapping_sub(HALF_ROOM);
+        self.a1 = self.a1.wrapping_sub(HALF_ROOM);
     }
 }
 
@@ -541,6 +551,13 @@ pub const DOOR_TYPE_SRC_DATA4: [u16; 47] = [
     0x2f42, 0x2f42, 0x2f42, 0x2f42, 0x2f5a, 0x2f72, 0x2f72, 0x2f72, 0x2f72, 0x2f8a, 0x2fa2, 0x2fba,
     0x2fd2, 0x2fea, 0x3002, 0x3002, 0x3002, 0x301a, 0x3032, 0x3032, 0x3052, 0x306a, 0x306a,
 ];
+/// How each kind of door looks from the north, south, west and east.
+const DOOR_PICTURES: [&[u16]; 4] = [
+    &DOOR_TYPE_SRC_DATA,
+    &DOOR_TYPE_SRC_DATA2,
+    &DOOR_TYPE_SRC_DATA3,
+    &DOOR_TYPE_SRC_DATA4,
+];
 pub const DOOR_POSITION_TO_TILEMAP_OFFS_UP: [u16; 12] = [
     0x21c, 0x23c, 0x25c, 0x39c, 0x3bc, 0x3dc, 0x121c, 0x123c, 0x125c, 0x139c, 0x13bc, 0x13dc,
 ];
@@ -656,6 +673,12 @@ pub const DOOR_ANIM_UP_SRC: [u16; 5] = [0x306a, 0x306a, 0x3082, 0x309a, 0x30b2];
 pub const DOOR_ANIM_DOWN_SRC: [u16; 5] = [0x30b2, 0x30ca, 0x30e2, 0x30fa, 0x3112];
 pub const DOOR_ANIM_LEFT_SRC: [u16; 5] = [0x3112, 0x312a, 0x3142, 0x315a, 0x3172];
 pub const DOOR_ANIM_RIGHT_SRC: [u16; 5] = [0x3172, 0x318a, 0x31a2, 0x31ba, 0x31d2];
+const DOORS_HALF_OPEN: [[u16; 5]; 4] = [
+    DOOR_ANIM_UP_SRC,
+    DOOR_ANIM_DOWN_SRC,
+    DOOR_ANIM_LEFT_SRC,
+    DOOR_ANIM_RIGHT_SRC,
+];
 pub const SPIRAL_STAIRCASE_X: [i8; 4] = [-28, -28, 24, 24];
 pub const SPIRAL_STAIRCASE_Y: [i8; 4] = [16, -10, -10, -32];
 

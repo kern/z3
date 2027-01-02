@@ -1,241 +1,126 @@
 //! Doors that open, close, lock and burst.
 
+use super::attributes::LEADS_WHERE;
+use super::door_pictures::is_shutter;
+use super::names::*;
+use super::shapes::tiles;
 use super::*;
+use crate::words::{NOWHERE, ROOM_DOTS, TILE, ground, noise, scene};
+
+/// A wall that burst has two halves, with so many rows in all.
+const BURST_TALL: usize = 12;
+/// Tiles in two columns of it.
+const BURST_SIDE: usize = BURST_TALL * 2;
+/// Turns in which a door is half open, open, and done.
+const HALF_OPEN: u16 = 2;
 
 impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
-    pub fn clear_exploding_wall_from_tile_map_clear_one_pair(
-        &mut self,
-        destination: usize,
-        src: &[u16],
-    ) {
-        assert!(src.len() >= 24);
-        for column in 0..2 {
-            for row in 0..12 {
-                self.set_tile(destination + xy(column, row), src[column * 12 + row]);
-            }
-        }
+    pub(super) fn door_kind(&self, door: usize) -> u8 {
+        self.game.doors().kinds[door] as u8 & door::KIND
     }
 
+    /// What a door looks like. One that is open now looks like another kind.
     #[must_use]
     pub fn get_door_graphics_index(&self, door: usize, raw_door: usize) -> u8 {
-        let mut door_type = self.game.doors().kinds[door] as u8 & 0xfe;
+        let kind = self.door_kind(door);
         if self.game.room().open_doors_around & UPPER_BITMASKS[raw_door] != 0 {
-            door_type = DOOR_TYPE_REMAP[usize::from(door_type >> 1)];
+            DOOR_TYPE_REMAP[usize::from(kind >> 1)]
+        } else {
+            kind
         }
-        door_type
     }
 
-    pub fn draw_door_to_tile_map_north(&mut self, door: usize, raw_door: usize) {
-        let graphics = usize::from(self.get_door_graphics_index(door, raw_door) >> 1);
-        self.object_draw_door_up_4x3(usize::from(DOOR_TYPE_SRC_DATA[graphics]), door);
+    fn draw_still_door(&mut self, direction: u8, door: usize, raw_door: usize) {
+        let kind = self.get_door_graphics_index(door, raw_door);
+        let picture = DOOR_PICTURES[usize::from(direction)][usize::from(kind >> 1)];
+        self.draw_door_picture(direction, picture, door);
     }
 
-    pub fn draw_door_to_tile_map_south(&mut self, door: usize, raw_door: usize) {
-        let graphics = usize::from(self.get_door_graphics_index(door, raw_door) >> 1);
-        self.object_draw_door_down_4x3(usize::from(DOOR_TYPE_SRC_DATA2[graphics]), door);
-    }
-
-    pub fn draw_door_to_tile_map_west(&mut self, door: usize, raw_door: usize) {
-        let graphics = usize::from(self.get_door_graphics_index(door, raw_door) >> 1);
-        self.object_draw_door_left_3x4(usize::from(DOOR_TYPE_SRC_DATA3[graphics]), door);
-    }
-
-    pub fn draw_door_to_tile_map_east(&mut self, door: usize, raw_door: usize) {
-        let graphics = usize::from(self.get_door_graphics_index(door, raw_door) >> 1);
-        self.object_draw_door_right_3x4(usize::from(DOOR_TYPE_SRC_DATA4[graphics]), door);
-    }
-
-    pub fn get_door_draw_data_index_north(&mut self, door: usize, raw_door: usize) {
-        let door_type = self.game.doors().kinds[door] as u8 & 0xfe;
+    /// Draws a door as it is now: shut, open or in between.
+    fn draw_moving_door(&mut self, direction: u8, door: usize, raw_door: usize) {
+        /// From the pictures of most doors to those of doors on the front layer.
+        const LOW_DOORS: u16 = 4;
+        let kind = self.door_kind(door);
         let mut frame = self.game.room().door_counter;
-        if frame == 0 || frame == 4 {
-            self.draw_door_to_tile_map_north(door, raw_door);
+        if frame == 0 || frame == DOOR_MOVED {
+            self.draw_still_door(direction, door, raw_door);
             return;
         }
-        if door_type == 36 || door_type == 38 || door_type >= 0x42 {
-            frame = frame.wrapping_add(4);
+        let is_low_north =
+            direction == door::NORTH && matches!(kind, door::LOW_STAIRS | door::LAST_STAIRS);
+        if kind >= door::LOW_LOCKED || is_low_north {
+            frame = frame.wrapping_add(LOW_DOORS);
         }
-        if door_type == 24 || door_type == 68 {
+        if is_shutter(kind) {
             frame = frame.wrapping_add(2);
         }
-        self.object_draw_door_up_4x3(usize::from(DOOR_ANIM_UP_SRC[usize::from(frame >> 1)]), door);
+        let picture = DOORS_HALF_OPEN[usize::from(direction)][usize::from(frame >> 1)];
+        self.draw_door_picture(direction, picture, door);
     }
 
-    pub fn get_door_draw_data_index_south(&mut self, door: usize, raw_door: usize) {
-        let door_type = self.game.doors().kinds[door] as u8 & 0xfe;
-        let mut frame = self.game.room().door_counter;
-        if frame == 0 || frame == 4 {
-            self.draw_door_to_tile_map_south(door, raw_door);
-            return;
-        }
-        if door_type >= 0x42 {
-            frame = frame.wrapping_add(4);
-        }
-        if door_type == 24 || door_type == 68 {
-            frame = frame.wrapping_add(2);
-        }
-        self.object_draw_door_down_4x3(
-            usize::from(DOOR_ANIM_DOWN_SRC[usize::from(frame >> 1)]),
-            door,
-        );
-    }
-
-    pub fn get_door_draw_data_index_west(&mut self, door: usize, raw_door: usize) {
-        let door_type = self.game.doors().kinds[door] as u8 & 0xfe;
-        let mut frame = self.game.room().door_counter;
-        if frame == 0 || frame == 4 {
-            self.draw_door_to_tile_map_west(door, raw_door);
-            return;
-        }
-        if door_type >= 0x42 {
-            frame = frame.wrapping_add(4);
-        }
-        if door_type == 24 || door_type == 68 {
-            frame = frame.wrapping_add(2);
-        }
-        self.object_draw_door_left_3x4(
-            usize::from(DOOR_ANIM_LEFT_SRC[usize::from(frame >> 1)]),
-            door,
-        );
-    }
-
-    pub fn get_door_draw_data_index_east(&mut self, door: usize, raw_door: usize) {
-        let door_type = self.game.doors().kinds[door] as u8 & 0xfe;
-        let mut frame = self.game.room().door_counter;
-        if frame == 0 || frame == 4 {
-            self.draw_door_to_tile_map_east(door, raw_door);
-            return;
-        }
-        if door_type >= 0x42 {
-            frame = frame.wrapping_add(4);
-        }
-        if door_type == 24 || door_type == 68 {
-            frame = frame.wrapping_add(2);
-        }
-        self.object_draw_door_right_3x4(
-            usize::from(DOOR_ANIM_RIGHT_SRC[usize::from(frame >> 1)]),
-            door,
-        );
-    }
-
-    pub fn get_door_draw_data_index_north_clean_door_index(&mut self, door: usize) {
-        self.get_door_draw_data_index_north(door, door);
-    }
-
-    pub fn get_door_draw_data_index_south_clean_door_index(&mut self, door: usize) {
-        self.get_door_draw_data_index_south(door, door);
-    }
-
-    pub fn get_door_draw_data_index_west_clean_door_index(&mut self, door: usize) {
-        self.get_door_draw_data_index_west(door, door);
-    }
-
-    pub fn get_door_draw_data_index_east_clean_door_index(&mut self, door: usize) {
-        self.get_door_draw_data_index_east(door, door);
-    }
-
-    pub fn door_door_step1_north(&mut self, door: usize, mut transfer: usize) -> usize {
-        let mut position = self.game.doors().places[door];
-        if position & 0x1fff >= DOOR_POSITION_TO_TILEMAP_OFFS_UP[6] {
-            position = position.wrapping_sub(0x500);
-            if self.game.doors().kinds[door] as u8 & 0xfe >= 0x42 {
-                position = position.wrapping_sub(0x300);
+    /// Where the other side of a door is, if it is in the middle of a room.
+    fn other_side(&self, direction: u8, door: usize) -> Option<(u8, u16)> {
+        /// From one side to the other, in bytes: rows or columns between them, and how
+        /// many more there are on the front layer.
+        const DOWN_TO: u16 = DOWN as u16 * 2 * 10;
+        const LOW_DOWN_TO: u16 = DOWN as u16 * 2 * 6;
+        const ACROSS_TO: u16 = 2 * 8;
+        const LOW_ACROSS_TO: u16 = 2 * 6;
+        /// The first door in the middle, seen from the south.
+        const FIRST_SOUTH: usize = 9;
+        /// Doors of all rows have the same place within so many.
+        const COLUMNS: u16 = DOWN as u16 * 2 * 16;
+        let place = self.game.doors().places[door];
+        let is_low = self.door_kind(door) >= door::LOW_LOCKED;
+        let down = DOWN_TO + if is_low { LOW_DOWN_TO } else { 0 };
+        let across = ACROSS_TO + if is_low { LOW_ACROSS_TO } else { 0 };
+        match direction {
+            door::NORTH if place & PLACE >= DOOR_POSITION_TO_TILEMAP_OFFS_UP[OUTER_DOORS] => {
+                Some((door::SOUTH, place.wrapping_sub(down)))
             }
-            self.get_door_draw_data_index_south(door ^ 8, door & 7);
-            transfer =
-                self.hooks
-                    .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-            self.dungeon_load_single_door_attribute(door ^ 8);
-        }
-        self.get_door_draw_data_index_north(door, door & 7);
-        transfer
-    }
-
-    pub fn door_door_step1_south(&mut self, door: usize, mut transfer: usize) -> usize {
-        let mut position = self.game.doors().places[door];
-        if position & 0x1fff < DOOR_POSITION_TO_TILEMAP_OFFS_DOWN[9] {
-            position = position.wrapping_add(0x500);
-            if self.game.doors().kinds[door] as u8 & 0xfe >= 0x42 {
-                position = position.wrapping_add(0x300);
+            door::SOUTH if place & PLACE < DOOR_POSITION_TO_TILEMAP_OFFS_DOWN[FIRST_SOUTH] => {
+                Some((door::NORTH, place.wrapping_add(down)))
             }
-            self.get_door_draw_data_index_north(door ^ 8, door & 7);
-            transfer =
-                self.hooks
-                    .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-            self.dungeon_load_single_door_attribute(door ^ 8);
-        }
-        self.get_door_draw_data_index_south(door, door & 7);
-        transfer
-    }
-
-    pub fn door_door_step1_west(&mut self, door: usize, mut transfer: usize) -> usize {
-        let mut position = self.game.doors().places[door];
-        if position & 0x7ff >= DOOR_POSITION_TO_TILEMAP_OFFS_LEFT[6] {
-            position = position.wrapping_sub(16);
-            if self.game.doors().kinds[door] as u8 & 0xfe >= 0x42 {
-                position = position.wrapping_sub(12);
+            door::WEST if place % COLUMNS >= DOOR_POSITION_TO_TILEMAP_OFFS_LEFT[OUTER_DOORS] => {
+                Some((door::EAST, place.wrapping_sub(across)))
             }
-            self.get_door_draw_data_index_east(door ^ 8, door & 7);
-            transfer =
-                self.hooks
-                    .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-            self.dungeon_load_single_door_attribute(door ^ 8);
-        }
-        self.get_door_draw_data_index_west(door, door & 7);
-        transfer
-    }
-
-    pub fn door_door_step1_east(&mut self, door: usize, mut transfer: usize) -> usize {
-        let mut position = self.game.doors().places[door];
-        if position & 0x7ff < DOOR_POSITION_TO_TILEMAP_OFFS_RIGHT[6] {
-            position = position.wrapping_add(16);
-            if self.game.doors().kinds[door] as u8 & 0xfe >= 0x42 {
-                position = position.wrapping_add(12);
+            door::EAST if place % COLUMNS < DOOR_POSITION_TO_TILEMAP_OFFS_RIGHT[OUTER_DOORS] => {
+                Some((door::WEST, place.wrapping_add(across)))
             }
-            self.get_door_draw_data_index_west(door ^ 8, door & 7);
-            transfer =
-                self.hooks
-                    .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-            self.dungeon_load_single_door_attribute(door ^ 8);
+            _ => None,
         }
-        self.get_door_draw_data_index_east(door, door & 7);
-        transfer
     }
 
-    pub fn draw_door_opening_step1(&mut self, door: usize, transfer: usize) -> usize {
+    /// Gives the way that a door leads, and notes that it is the one that moves.
+    fn begin_door(&mut self, door: usize) -> u8 {
         self.game.room_mut().door = (door * 2) as u16;
         self.game.room_mut().opening_door = (door * 2) as u16;
-        match self.game.doors().directions[door] & 3 {
-            0 => self.door_door_step1_north(door, transfer),
-            1 => self.door_door_step1_south(door, transfer),
-            2 => self.door_door_step1_west(door, transfer),
-            3 => self.door_door_step1_east(door, transfer),
-            _ => unreachable!(),
-        }
+        (self.game.doors().directions[door] % door::WAYS) as u8
     }
 
-    pub fn draw_shutter_door_steps(&mut self, door: usize) {
-        self.game.room_mut().door = (door * 2) as u16;
-        self.game.room_mut().opening_door = (door * 2) as u16;
-        match self.game.doors().directions[door] & 3 {
-            0 => self.get_door_draw_data_index_north_clean_door_index(door),
-            1 => self.get_door_draw_data_index_south_clean_door_index(door),
-            2 => self.get_door_draw_data_index_west_clean_door_index(door),
-            3 => self.get_door_draw_data_index_east_clean_door_index(door),
-            _ => unreachable!(),
+    /// Draws a door that moves from both of its sides.
+    fn draw_door_opening_step1(&mut self, door: usize, mut transfer: usize) -> usize {
+        let direction = self.begin_door(door);
+        let (other, raw_door) = (door ^ OTHER_SIDE, door % OTHER_SIDE);
+        if let Some((other_direction, place)) = self.other_side(direction, door) {
+            self.draw_moving_door(other_direction, other, raw_door);
+            transfer =
+                self.hooks
+                    .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, place);
+            self.dungeon_load_single_door_attribute(other);
         }
+        self.draw_moving_door(direction, door, raw_door);
+        transfer
+    }
+
+    fn draw_shutter_door_steps(&mut self, door: usize) {
+        let direction = self.begin_door(door);
+        self.draw_moving_door(direction, door, door);
     }
 
     pub fn draw_eye_watch_door(&mut self, door: usize) {
-        self.game.room_mut().door = (door * 2) as u16;
-        self.game.room_mut().opening_door = (door * 2) as u16;
-        match self.game.doors().directions[door] & 3 {
-            0 => self.draw_door_to_tile_map_north(door, door),
-            1 => self.draw_door_to_tile_map_south(door, door),
-            2 => self.draw_door_to_tile_map_west(door, door),
-            3 => self.draw_door_to_tile_map_east(door, door),
-            _ => unreachable!(),
-        }
+        let direction = self.begin_door(door);
+        self.draw_still_door(direction, door, door);
     }
 
     pub fn dungeon_load_toggle_door_attr_other_entry(&mut self, door: usize) {
@@ -243,88 +128,86 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.dungeon_load_single_door_tile_attribute();
     }
 
-    pub fn draw_completely_open_door(&mut self) {
-        let mut offset = self.game.stairs().end(StairKind::UpNorth);
-        let mut marker = 0x3030u16.wrapping_add((offset >> 1).wrapping_mul(0x101));
-        while offset != self.game.stairs().end(StairKind::UpSpiral) {
-            let position = usize::from(self.game.stairs().places[usize::from(offset / 2)]);
-            self.write_attr2(position + xy(1, 0), 0x5e5e);
-            self.write_attr2(position + xy(1, 1), marker);
-            self.write_attr2(position + xy(1, 2), 0);
-            self.write_attr2(position + xy(1, 3), 0);
-            offset = offset.wrapping_add(2);
-            marker = marker.wrapping_add(0x101);
-        }
-        while offset != self.game.stairs().end(StairKind::UpSpiralInFront) {
-            let position = usize::from(self.game.stairs().places[usize::from(offset / 2)]);
-            self.write_attr2(position + xy(1, 0), 0x5f5f);
-            self.write_attr2(position + xy(1, 1), marker);
-            self.write_attr2(position + xy(1, 2), 0);
-            self.write_attr2(position + xy(1, 3), 0);
-            offset = offset.wrapping_add(2);
-            marker = marker.wrapping_add(0x101);
-        }
-        let straight_end = self.game.stairs().end(StairKind::UpStraightSouth);
-        marker = marker.wrapping_add(
-            straight_end
-                .wrapping_sub(offset)
-                .wrapping_div(2)
-                .wrapping_mul(0x101),
+    /// Lets the hero use the stairs behind doors that are open now.
+    fn draw_completely_open_door(&mut self) {
+        let first = self.game.stairs().end(StairKind::UpNorth);
+        let number = first / 2;
+        let mut marker =
+            ground::both(ground::LEADS_UP).wrapping_add(number.wrapping_mul(ground::NEXT));
+        let mut offset = self.open_stairs(
+            first,
+            StairKind::UpSpiral,
+            ground::SPIRAL_STAIRS,
+            &mut marker,
         );
-        offset = straight_end;
-        marker = (marker & 0x0707) | 0x3434;
-        marker = marker.wrapping_add(
-            self.game
-                .stairs()
-                .end(StairKind::DownSouth)
-                .wrapping_sub(offset)
-                .wrapping_div(2)
-                .wrapping_mul(0x101),
+        offset = self.open_stairs(
+            offset,
+            StairKind::UpSpiralInFront,
+            ground::SPIRAL_STAIRS_IN_FRONT,
+            &mut marker,
         );
-        offset = self.game.stairs().end(StairKind::DownSouth);
-        while offset != self.game.stairs().end(StairKind::DownSpiral) {
+        // Those without doors between them count too.
+        let down = self.game.stairs().end(StairKind::DownSouth);
+        let up = self.game.stairs().end(StairKind::UpStraightSouth);
+        let skipped = |from: u16, to: u16| (to.wrapping_sub(from) / 2).wrapping_mul(ground::NEXT);
+        marker = marker.wrapping_add(skipped(offset, up));
+        marker = (marker & ground::both(LEADS_WHERE)) | ground::both(ground::LEADS_DOWN);
+        marker = marker.wrapping_add(skipped(up, down));
+        offset = self.open_stairs(
+            down,
+            StairKind::DownSpiral,
+            ground::SPIRAL_STAIRS,
+            &mut marker,
+        );
+        self.open_stairs(
+            offset,
+            StairKind::DownSpiralInFront,
+            ground::SPIRAL_STAIRS_IN_FRONT,
+            &mut marker,
+        );
+    }
+
+    fn open_stairs(
+        &mut self,
+        mut offset: u16,
+        kind: StairKind,
+        stairs: u8,
+        marker: &mut u16,
+    ) -> u16 {
+        while offset != self.game.stairs().end(kind) {
             let position = usize::from(self.game.stairs().places[usize::from(offset / 2)]);
-            self.write_attr2(position + xy(1, 0), 0x5e5e);
-            self.write_attr2(position + xy(1, 1), marker);
-            self.write_attr2(position + xy(1, 2), 0);
-            self.write_attr2(position + xy(1, 3), 0);
+            self.write_rows(position, [ground::both(stairs), *marker, 0, 0]);
             offset = offset.wrapping_add(2);
-            marker = marker.wrapping_add(0x101);
+            *marker = marker.wrapping_add(ground::NEXT);
         }
-        while offset != self.game.stairs().end(StairKind::DownSpiralInFront) {
-            let position = usize::from(self.game.stairs().places[usize::from(offset / 2)]);
-            self.write_attr2(position + xy(1, 0), 0x5f5f);
-            self.write_attr2(position + xy(1, 1), marker);
-            self.write_attr2(position + xy(1, 2), 0);
-            self.write_attr2(position + xy(1, 3), 0);
-            offset = offset.wrapping_add(2);
-            marker = marker.wrapping_add(0x101);
-        }
+        offset
     }
 
     pub fn dungeon_opening_locked_door_combined(&mut self, skip_animation: bool) {
-        let mut counter = 2u8;
+        const SHOWS_HALF: u16 = 4;
+        const SHOWS_OPEN: u16 = 12;
+        const DONE: u16 = 16;
         if skip_animation {
-            self.game.room_mut().door_step = 16;
+            self.game.room_mut().door_step = DONE;
         } else {
             let step = self.game.room().door_step.wrapping_add(1);
             self.game.room_mut().door_step = step;
-            if step != 4 && step != 12 {
-                if step != 16 {
+            if step != SHOWS_HALF && step != SHOWS_OPEN {
+                if step != DONE {
                     return;
                 }
-            } else if step == 4 {
-                self.game.room_mut().door_counter = u16::from(counter);
+            } else if step == SHOWS_HALF {
+                self.game.room_mut().door_counter = HALF_OPEN;
                 let door = usize::from(
                     self.collision_attribute(TileWordIndex::new(usize::from(
                         self.game.room().door_position,
-                    ))) & 0xf,
+                    ))) & ground::WHICH,
                 );
                 let transfer = self.draw_door_opening_step1(door, 0);
                 let position = self.game.doors().places[door];
                 self.hooks
                     .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-                self.game.sounds_mut().effect_b = 21;
+                self.game.sounds_mut().effect_b = noise::DOOR_OPENS;
                 self.game.display_mut().pending_tile_edits = 1;
                 return;
             }
@@ -332,26 +215,25 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let door_attribute = self.collision_attribute(TileWordIndex::new(usize::from(
             self.game.room().door_position,
         )));
-        if self.game.room().door_step == 12 || skip_animation {
-            let mask = UPPER_BITMASKS[usize::from(door_attribute & 7)];
+        if self.game.room().door_step == SHOWS_OPEN || skip_animation {
+            let mask = UPPER_BITMASKS[usize::from(door_attribute) % OTHER_SIDE];
             self.game.room_mut().open_doors_around |= mask;
             self.game.room_mut().open_doors |= mask;
-            counter = 4;
-            self.game.room_mut().door_counter = u16::from(counter);
-            let door = usize::from(door_attribute & 0xf);
+            self.game.room_mut().door_counter = DOOR_MOVED;
+            let door = usize::from(door_attribute & ground::WHICH);
             let transfer = self.draw_door_opening_step1(door, 0);
             let position = self.game.doors().places[door];
             self.hooks
                 .dungeon_prep_overlay_transfer_next(&mut self.game, transfer, position);
-            self.game.sounds_mut().effect_b = 21;
+            self.game.sounds_mut().effect_b = noise::DOOR_OPENS;
             self.game.display_mut().pending_tile_edits = 1;
         }
-        if self.game.room().door_step == 16 {
-            let door = usize::from(door_attribute & 0xf);
+        if self.game.room().door_step == DONE {
+            let door = usize::from(door_attribute & ground::WHICH);
             self.dungeon_load_toggle_door_attr_other_entry(door);
-            if door_attribute >= 0xf0 {
+            if door_attribute >= ground::DOOR {
                 let door_type = self.game.doors().kinds[door] as u8;
-                if (32..=38).contains(&door_type) {
+                if (door::STAIRS..=door::LAST_STAIRS).contains(&door_type) {
                     self.draw_completely_open_door();
                 }
             }
@@ -364,18 +246,22 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub fn operate_shutter_doors(&mut self) {
+        const MOVES: u16 = 4;
+        const IS_THERE: u16 = 8;
+        const DONE: u16 = 16;
+        const DOORS: u16 = 12;
         let mut transfer = 0usize;
-        let mut frame = 2u8;
+        let mut frame = HALF_OPEN;
         let step = self.game.room().door_step.wrapping_add(1);
         self.game.room_mut().door_step = step;
-        if step != 4 {
+        if step != MOVES {
             frame = if self.game.room().trapdoors_down != 0 {
                 0
             } else {
-                4
+                DOOR_MOVED
             };
-            if step != 8 {
-                if step as u8 != 0x10 {
+            if step != IS_THERE {
+                if step != DONE {
                     return;
                 }
                 self.game.scene_mut().step = 0;
@@ -383,19 +269,22 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                 return;
             }
         }
-        self.game.room_mut().door_counter = u16::from(frame);
+        self.game.room_mut().door_counter = frame;
         let mut current = 0u16;
-        while current != 0x18 {
+        while current != DOORS * 2 {
             self.game.room_mut().door_position = current;
             let door = usize::from(current >> 1);
-            let door_type = self.game.doors().kinds[door] as u8 & 0xfe;
-            if door_type == 68 || door_type == 24 {
+            if is_shutter(self.door_kind(door)) {
                 let mask = UPPER_BITMASKS[door];
                 let down = self.game.room().trapdoors_down != 0;
                 let opened = self.game.room().open_doors_around & mask != 0;
                 if down == opened {
-                    if step == 8 {
-                        self.game.sounds_mut().effect_b = if down { 22 } else { 21 };
+                    if step == IS_THERE {
+                        self.game.sounds_mut().effect_b = if down {
+                            noise::DOOR_SHUTS
+                        } else {
+                            noise::DOOR_OPENS
+                        };
                         self.game.room_mut().open_doors_around ^= mask;
                     }
                     self.draw_shutter_door_steps(door);
@@ -405,7 +294,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                         transfer,
                         position,
                     );
-                    if step == 8 {
+                    if step == IS_THERE {
                         self.dungeon_load_toggle_door_attr_other_entry(door);
                     }
                 }
@@ -416,7 +305,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         if transfer != 0 {
             self.game.display_mut().hold_updates = 1;
             self.game.display_mut().pending_tile_edits = 1;
-            if step as u8 != 0x10 {
+            if step != DONE {
                 return;
             }
         }
@@ -424,25 +313,35 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         self.game.display_mut().pending_tile_edits = 0;
     }
 
-    pub fn door_blast_wall_exploding_draw(&mut self, destination: usize) {
-        let source = self.object_data::<49>(0x31ea);
-        self.clear_exploding_wall_from_tile_map_clear_one_pair(destination, &source[..24]);
-        let mut column = destination + 2;
-        let mut remaining = self.game.room().blown_wall_step.wrapping_sub(1);
-        while remaining != 0 {
-            for row in 0..12 {
-                self.set_bg2(column + xy(0, row), source[24]);
-            }
-            column += 1;
-            remaining = remaining.wrapping_sub(1);
+    /// Draws how wide the gap in a wall is by now.
+    fn door_blast_wall_exploding_draw(&mut self, destination: usize) {
+        let source = self.object_data::<{ BURST_SIDE * 2 + 1 }>(tiles::BURST_WALL);
+        self.draw_burst_columns(destination, &source[..BURST_SIDE]);
+        let gap = usize::from(self.game.room().blown_wall_step.wrapping_sub(1));
+        let first = destination + 2;
+        for column in first..first + gap {
+            self.draw_burst_columns(column, &[source[BURST_SIDE]; BURST_TALL]);
         }
-        self.clear_exploding_wall_from_tile_map_clear_one_pair(column, &source[25..]);
+        self.draw_burst_columns(first + gap, &source[BURST_SIDE + 1..]);
+    }
+
+    fn draw_burst_columns(&mut self, destination: usize, source: &[u16]) {
+        for (column, tiles) in source.as_chunks::<BURST_TALL>().0.iter().enumerate() {
+            for (row, &tile) in tiles.iter().enumerate() {
+                self.set_bg2(destination + xy(column, row), tile);
+            }
+        }
     }
 
     pub fn dungeon_clear_away_exploding_wall(&mut self) {
-        self.game.hero_mut().is_held = 6;
-        self.game.cast_mut().are_paused = 6;
-        if self.game.shared::<WallBlast>().frames[0] != 6 {
+        /// The hero and all others wait, and the gap grows once in so many turns.
+        const WAITS: u8 = 6;
+        /// How wide the gap gets.
+        const WIDEST: u16 = 21;
+        const SHOWS_STRIPS: u8 = 3;
+        self.game.hero_mut().is_held = WAITS;
+        self.game.cast_mut().are_paused = WAITS;
+        if self.game.shared::<WallBlast>().frames[0] != WAITS {
             return;
         }
         self.game.room_mut().load_mark = 0;
@@ -456,10 +355,10 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
         let destination = usize::from(address >> 1);
         self.door_blast_wall_exploding_draw(destination);
         self.clear_and_stripe_exploding_wall(destination as u16);
-        self.game.set_u16(at::HOLD_SCREEN_UPDATES, 0xffff);
+        self.game.set_u16(at::HOLD_SCREEN_UPDATES, NOWHERE);
         let width = self.game.room().blown_wall_step.wrapping_add(2);
         self.game.room_mut().blown_wall_step = width;
-        if width == 21 {
+        if width == WIDEST {
             let mask = UPPER_BITMASKS[door];
             self.game.room_mut().open_doors_around |= mask;
             self.game.room_mut().open_doors |= mask;
@@ -480,7 +379,7 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
             self.game.hero_mut().is_held = 0;
             self.game.cast_mut().are_paused = 0;
         }
-        self.game.display_mut().pending_tile_edits = 3;
+        self.game.display_mut().pending_tile_edits = SHOWS_STRIPS;
     }
 
     pub fn change_door_to_switch(&mut self) {
@@ -488,24 +387,30 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
     }
 
     pub(super) fn open_key_door(&mut self, door: usize, position: u16) {
+        const HEARD_FROM: [u8; door::WAYS as usize] = [0, 0, noise::LEFT, noise::RIGHT];
         self.game.room_mut().door_step = 0;
         self.game.room_mut().door_position = position;
-        self.game.scene_mut().step = 4;
-        self.game.sounds_mut().effect_b =
-            20 | [0, 0, 0x80, 0x40][usize::from(self.game.doors().directions[door] & 3)];
+        self.game.scene_mut().step = busy::OPENS_DOOR;
+        let way = usize::from(self.game.doors().directions[door] % door::WAYS);
+        self.game.sounds_mut().effect_b = noise::KEY_TURNS | HEARD_FROM[way];
     }
 
     pub fn bomb_check_for_destructibles(&mut self, x: u16, y: u16, debris: u8) {
-        if self.game.scene().module != 7 {
+        /// It looks at places that are two tiles apart, in rows with as much between them.
+        const PROBES: usize = 3;
+        const APART: i32 = 2;
+        const DOTS: u16 = ROOM_DOTS - TILE;
+        if self.game.scene().module != scene::INDOORS {
             self.hooks.overworld_bomb_tiles_32x32(&mut self.game, x, y);
             return;
         }
         // At the top of a room this looks just before the start of the map.
-        let mut position = i32::from((y & 0x1f8) << 3 | (x & 0x1f8) >> 3) - 0x82;
-        for _ in 0..3 {
-            for probe in 0..3 {
+        let mut position =
+            i32::from((y & DOTS) * TILE + (x & DOTS) / TILE) - APART * xy(1, 1) as i32;
+        for _ in 0..PROBES {
+            for probe in 0..PROBES {
                 let attribute = DungeonAttributes::read_near(&self.game, position);
-                if attribute == 0x62 {
+                if attribute == ground::CRACKED_FLOOR {
                     if let Some(bombed) =
                         self.game.quest().bombed_floor_flag(self.game.room().number)
                     {
@@ -513,80 +418,104 @@ impl<'a, 'h, H: DungeonHooks> Dungeon<'a, 'h, H> {
                     }
                     let mut point = (0, 0);
                     self.draw_lightened_hole(0, 0, &mut point);
-                    self.game.sounds_mut().effect_b = 0x1b;
+                    self.game.sounds_mut().effect_b = noise::SECRET;
                     return;
                 }
-                if attribute & 0xf0 == 0xf0 {
-                    let door = usize::from(attribute & 0xf);
-                    let kind = self.game.doors().kinds[door] as u8 & 0xfe;
-                    if !matches!(kind, 0x28 | 0x2a | 0x2e) {
+                if attribute & ground::GROUP == ground::DOOR {
+                    let door = usize::from(attribute & ground::WHICH);
+                    if !matches!(
+                        self.door_kind(door),
+                        door::CRACKED | door::CRACKED_TOO | door::BOMBED_OPEN
+                    ) {
                         return;
                     }
                     self.game.room_mut().door_position = position as u16;
-                    let address = self.game.doors().places[door];
-                    let debris = usize::from(debris);
-                    self.game.doors_mut().debris_x[debris] =
-                        ((address & 0x7e) << 2).wrapping_add(self.game.room().corner_x);
-                    self.game.doors_mut().debris_y[debris] =
-                        ((address & 0x1f80) >> 4).wrapping_add(self.game.room().corner_y);
-                    self.game.doors_mut().debris_directions[debris] =
-                        self.game.doors().directions[door] as u8 & 3;
-                    self.game.sounds_mut().effect_b = 0x1b;
-                    self.game.scene_mut().step = 9;
+                    self.door_falls_apart(door, debris.into());
+                    self.game.sounds_mut().effect_b = noise::SECRET;
+                    self.game.scene_mut().step = busy::BREAKS_WALL;
                     return;
                 }
-                if probe != 2 {
-                    position += 2;
+                if probe != PROBES - 1 {
+                    position += APART;
                 }
             }
-            position += 0x7c;
+            position += APART * DOWN as i32 - APART * (PROBES as i32 - 1);
         }
     }
 
+    /// Where a place of a list is in the land. Lists count bytes, two for each tile.
+    pub(super) fn dots_of(&self, place: u16) -> (u16, u16) {
+        let place = place / 2 % Tiles::FRONT as u16;
+        let (column, row) = (place % DOWN as u16, place / DOWN as u16);
+        (
+            (column * TILE).wrapping_add(self.game.room().corner_x),
+            (row * TILE).wrapping_add(self.game.room().corner_y),
+        )
+    }
+
+    /// Lets pieces of a door fly from where it is.
+    pub(super) fn door_falls_apart(&mut self, door: usize, debris: usize) {
+        let (x, y) = self.dots_of(self.game.doors().places[door]);
+        let doors = self.game.doors_mut();
+        (doors.debris_x[debris], doors.debris_y[debris]) = (x, y);
+        doors.debris_directions[debris] = (doors.directions[door] % door::WAYS) as u8;
+    }
+
+    /// Lists the columns of a burst wall that the screen is to show anew. Once the gap
+    /// is wide only its two sides change.
     pub fn clear_and_stripe_exploding_wall(&mut self, mut destination: u16) {
-        let mut mode = 0x80u16;
-        let mut second_segment = false;
-        let mut columns = self.game.room().blown_wall_step.wrapping_add(3);
-        let mut table_index = 0u16;
-        if (columns.wrapping_sub(8) as i16) >= 0 {
-            table_index = columns.wrapping_sub(6);
-            second_segment = true;
-            columns = 3;
-        }
+        /// A strip of tiles has its place first, and then how many bytes follow, in the
+        /// upper half, and how they are laid out: in a column.
+        const HEAD: usize = 4;
+        const IN_COLUMN: u16 = 0x80;
+        /// Two strips for each column: the lower one is in another screen.
+        const UPPER: usize = 5;
+        const LOWER_SCREEN: u16 = 0x4a0;
+        const STRIP: usize = HEAD * 2 + BURST_TALL * 2;
+        /// Columns on a side of the gap, and where the other side is far enough away.
+        const SIDE: u16 = 3;
+        const TWO_SIDES: u16 = 8;
+        /// Places in the list of steps to the other side: eight for walls in the south.
+        const STEPS: usize = 8;
         let door = usize::from(self.game.room().door >> 1);
-        if self.game.doors().directions[door] & 2 == 0 {
-            mode = mode.wrapping_add(1);
-        }
+        let leads_down = self.game.doors().directions[door] & 2 == 0;
+        let mode = IN_COLUMN | u16::from(leads_down);
+        let all = self.game.room().blown_wall_step.wrapping_add(SIDE);
+        let has_two_sides = (all.wrapping_sub(TWO_SIDES) as i16) >= 0;
 
         let mut upload = 0;
-        loop {
-            for _ in 0..columns {
-                let tiles: [u16; 12] = core::array::from_fn(|row| {
-                    self.bg2_tile(TileWordIndex::new(usize::from(destination) + xy(0, row)))
+        let mut add_columns = |this: &mut Self, first: u16, count: u16| {
+            for column in 0..count {
+                let column = first.wrapping_add(column);
+                let tiles: [u16; BURST_TALL] = core::array::from_fn(|row| {
+                    this.bg2_tile(TileWordIndex::new(usize::from(column) + xy(0, row)))
                 });
-                let place = Self::dungeon_map_canvas_addr_no_swap(destination);
-                let edits = self.game.edits_mut();
-                edits.set_strip_word(upload, place);
-                edits.set_strip_word(upload + 2, mode | 0xa00);
-                for (row, &tile) in tiles[..5].iter().enumerate() {
-                    edits.set_strip_word(upload + 4 + row * 2, tile);
+                let place = Self::dungeon_map_canvas_addr_no_swap(column);
+                let lower = upload + HEAD + UPPER * 2;
+                let edits = this.game.edits_mut();
+                for (at, place, tiles) in [
+                    (upload, place, &tiles[..UPPER]),
+                    (lower, place.wrapping_add(LOWER_SCREEN), &tiles[UPPER..]),
+                ] {
+                    let bytes = tiles.len() as u8 * 2;
+                    edits.set_strip_word(at, place);
+                    edits.set_strip_word(at + 2, mode | u16::from_le_bytes([0, bytes]));
+                    for (row, &tile) in tiles.iter().enumerate() {
+                        edits.set_strip_word(at + HEAD + row * 2, tile);
+                    }
                 }
-                edits.set_strip_word(upload + 14, place.wrapping_add(0x4a0));
-                edits.set_strip_word(upload + 16, mode | 0xe00);
-                for (row, &tile) in tiles[5..].iter().enumerate() {
-                    edits.set_strip_word(upload + 18 + row * 2, tile);
-                }
-                destination = destination.wrapping_add(1);
-                upload += 32;
+                upload += STRIP;
             }
-            if !second_segment {
-                break;
-            }
-            second_segment = false;
-            let index = usize::from(table_index >> 1) + if mode & 1 != 0 { 0 } else { 8 } - 1;
-            destination = destination.wrapping_add(BLAST_WALL_TAB2[index] >> 1);
-            columns = 3;
+        };
+        if has_two_sides {
+            add_columns(self, destination, SIDE);
+            let size = usize::from(all.wrapping_sub(SIDE * 2) >> 1) - 1;
+            let step = BLAST_WALL_TAB2[size + if leads_down { 0 } else { STEPS }] >> 1;
+            destination = destination.wrapping_add(SIDE).wrapping_add(step);
+            add_columns(self, destination, SIDE);
+        } else {
+            add_columns(self, destination, all);
         }
-        self.game.edits_mut().set_strip_word(upload, 0xffff);
+        self.game.edits_mut().set_strip_word(upload, NOWHERE);
     }
 }
