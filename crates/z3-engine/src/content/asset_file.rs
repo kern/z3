@@ -418,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_assets_with_python_alignment_rules() {
+    fn each_part_starts_at_a_multiple_of_four() {
         let bytes = synthetic_file(&[vec![1], vec![2, 3, 4], vec![5, 6]]);
         let file = AssetFile::parse(&bytes).unwrap();
 

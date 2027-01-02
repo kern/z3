@@ -83,13 +83,16 @@ your own ROM of the US version, with this SHA-256:
 ```
 
 Put it in this folder as `zelda3.sfc` and take the pieces out of it once. This
-writes `zelda3_assets.dat`; it needs Python 3:
+writes `zelda3_assets.dat`:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r extract/requirements.txt
-.venv/bin/python extract/restool.py --extract-from-rom
+cargo run --release -p z3-extract -- --extract-from-rom
 ```
+
+The pieces are in the folder `extract` after that: texts, rooms and lands as files to
+read, and pictures as PNG. You can change them and build `zelda3_assets.dat` again with
+`cargo run --release -p z3-extract`; `--sprites-from-png` takes the characters from
+their pictures too. `--help` shows what else there is, such as other languages.
 
 Then play it in the same window as the quests:
 
@@ -144,6 +147,8 @@ flowchart LR
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-synth` | Plays songs and effects from notes and instruments |
 | `z3-verify` | The original console as the C version has it, where C keeps each of the engine's fields, and the programs that compare all of this with C |
+| `z3-extract` | Takes the original's pictures, rooms, texts and music out of the ROM, and packs them for the game |
+| `z3-tools` | Small helpers for recordings, texts, names in C and MSU music |
 | `z3-audit` | Checks the sources: what belongs where, what pairs with C, and no numbers without a name |
 | `z3-snes` | The chips of that console |
 | `z3-host` | The window, sound output, controllers and shaders |
@@ -193,7 +198,7 @@ cargo run -p z3-audit -- quest-boundary
 ```
 
 The full check compares everything with the C version. It needs `zelda3.sfc`,
-`zelda3_assets.dat` and the `.venv` from above, Clang and ctags, and takes
+`zelda3_assets.dat`, Clang and ctags, and takes
 roughly 35 to 60 minutes on a ten-core Mac. It runs on macOS.
 
 ```sh
