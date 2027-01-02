@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::iter::repeat_n;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -13,6 +14,7 @@ use z3_engine::content::tilesets::{AUX_TILESETS, MAIN_TILESETS};
 use z3_engine::content::{ContentPack, Sheet, Tile};
 use z3_engine::drawing::artwork::Image;
 
+use crate::art::{Dot, NOTHING};
 use crate::sheet::{EFFECTS, Hero, POSES, SWORD, colors_of, is_empty};
 
 /// Seven colors in a row: their name below, the entry and the first byte.
@@ -61,7 +63,7 @@ const ROWS: [(usize, usize); 8] = [
 /// The color that the original's grass lies on.
 const GROUND: [u8; 4] = [74, 156, 74, 255];
 
-type Dots = [[[u8; 4]; 8]; 8];
+type Dots = [[Dot; SMALL]; SMALL];
 
 /// How a picture is put together from tiles of eight dots.
 #[derive(Clone, Copy, Debug)]
@@ -160,6 +162,10 @@ const INDOORS: usize = 79;
 /// How the named picture is made, if the original has one.
 #[must_use]
 pub fn recipe(name: &str) -> Option<Recipe> {
+    /// Small tiles across what is twice as large, and how much larger than its
+    /// small ones the queen is.
+    const WIDE: usize = 4;
+    const QUEEN: usize = 3;
     for (prefix, set) in DUNGEONS {
         if let Some(name) = name.strip_prefix(prefix) {
             return recipe(name).map(|recipe| recipe.in_colors(set));
@@ -182,7 +188,7 @@ pub fn recipe(name: &str) -> Option<Recipe> {
         "plate" => on(FLOOR, "brass b13.10 b13.11 b13.26 b13.27"),
         "plate-down" => on(FLOOR, "brick b13.10 b13.11 b13.26 b13.27"),
         "platform" => Recipe {
-            across: 4,
+            across: WIDE,
             ..tile(
                 "s2 s39.44 s39.45 s39.45x s39.44x s39.60 s39.61 s39.61x s39.60x \
                  s39.60y s39.61y s39.61xy s39.60xy s39.44y s39.45y s39.45xy s39.44xy",
@@ -198,7 +204,7 @@ pub fn recipe(name: &str) -> Option<Recipe> {
         ),
         "pearl" => tile("s2 s91.12 s91.13 s91.28 s91.29"),
         "crab-1" | "crab-2" => Recipe {
-            across: 4,
+            across: WIDE,
             ..tile(if name == "crab-1" {
                 "crab s12.14 s12.15 s12.15x s12.14x s12.30 s12.31 s12.31x s12.30x"
             } else {
@@ -210,7 +216,7 @@ pub fn recipe(name: &str) -> Option<Recipe> {
         "red-slime-1" => tile("s4 s32.2 s32.3 s32.18 s32.19"),
         "red-slime-2" => tile("s4 s32.4 s32.5 s32.20 s32.21"),
         "queen-1" | "queen-2" => Recipe {
-            scale: 3,
+            scale: QUEEN,
             ..tile(if name == "queen-1" {
                 "s6 s32.2 s32.3 s32.18 s32.19"
             } else {
@@ -244,13 +250,15 @@ pub fn recipe(name: &str) -> Option<Recipe> {
     Some(recipe)
 }
 
+const SETS_OF_COLORS: usize = 3;
+
 /// Which sheets and colors the original shows some of its lands with.
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     sheets: u8,
     /// Its sets of colors: for the second to fourth row, for the fifth to
     /// seventh, and for the seventh row's first half.
-    colors: [usize; 3],
+    colors: [usize; SETS_OF_COLORS],
 }
 
 /// A village with hedges, large trees and flower beds.
@@ -532,7 +540,7 @@ impl<'a> Original<'a> {
             .clone()
     }
 
-    fn colors(&self, name: &str, flash: usize, set: Option<usize>) -> [[u8; 4]; 8] {
+    fn colors(&self, name: &str, flash: usize, set: Option<usize>) -> Colors {
         let (entry, mut start) = if let Some((entry, start)) = name.split_once('/') {
             let number = |word: &str| word.parse().expect("a number");
             (number(entry), number(start))
@@ -548,7 +556,7 @@ impl<'a> Original<'a> {
         }
         let row = ROWS.iter().position(|&row| row == (entry, start));
         let (entry, start) = row.map_or((entry, start), |row| ROWS[row ^ flash]);
-        let mut colors = [[0; 4]; 8];
+        let mut colors = Colors::default();
         let own = colors_of(&self.assets.bytes(entry)[start..]);
         for (color, own) in colors[1..].iter_mut().zip(own) {
             *color = own;
@@ -558,7 +566,7 @@ impl<'a> Original<'a> {
 
     /// Tiles with their colors, from the words of a recipe.
     fn tiles(&self, words: &str, flash: usize, set: Option<usize>) -> Vec<Dots> {
-        let mut colors = [[0; 4]; 8];
+        let mut colors = Colors::default();
         let mut tiles = Vec::new();
         for word in words.split_whitespace() {
             let Some((sheet, rest)) = word.split_once('.') else {
@@ -575,10 +583,18 @@ impl<'a> Original<'a> {
             };
             let dots: Tile = self.sheet(sheet)[number.parse::<usize>().expect("a tile")];
             tiles.push(std::array::from_fn(|y| {
-                let y = if flips.contains('y') { 7 - y } else { y };
+                let y = if flips.contains('y') {
+                    SMALL - 1 - y
+                } else {
+                    y
+                };
                 std::array::from_fn(|x| {
-                    let x = if flips.contains('x') { 7 - x } else { x };
-                    colors[usize::from(dots[y][x] & 7)]
+                    let x = if flips.contains('x') {
+                        SMALL - 1 - x
+                    } else {
+                        x
+                    };
+                    colors[usize::from(dots[y][x]) % COLORS]
                 })
             }));
         }
@@ -591,26 +607,26 @@ impl<'a> Original<'a> {
     /// Panics if the file lacks what the recipe wants.
     #[must_use]
     pub fn picture(&self, recipe: Recipe) -> Arc<Image> {
-        const NECK: usize = 8;
+        const NECK: usize = SMALL;
         let tiles = self.tiles(recipe.tiles, recipe.flash, recipe.set);
         let behind = self.tiles(recipe.behind, 0, recipe.set);
-        let width = recipe.across * 8;
+        let width = recipe.across * SMALL;
         let body = self.tiles(recipe.body, recipe.flash, recipe.set);
-        let height = tiles.len() / recipe.across * 8 + if body.is_empty() { 0 } else { NECK };
+        let height = tiles.len() / recipe.across * SMALL + if body.is_empty() { 0 } else { NECK };
         let part = |tiles: &[Dots], x: usize, y: usize| {
-            let tile = tiles.get(y / 8 * recipe.across + x / 8);
-            tile.map_or([0; 4], |tile| tile[y % 8][x % 8])
+            let tile = tiles.get(y / SMALL * recipe.across + x / SMALL);
+            tile.map_or(NOTHING, |tile| tile[y % SMALL][x % SMALL])
         };
         let dot = |x: usize, y: usize| {
             let mut own = part(&tiles, x, y);
-            if own[3] == 0 && y >= NECK {
+            if own == NOTHING && y >= NECK {
                 own = part(&body, x, y - NECK);
             }
-            if own[3] != 0 || behind.is_empty() {
+            if own != NOTHING || behind.is_empty() {
                 return own;
             }
-            let part = (y / 8 % 2 * 2 + x / 8 % 2) % behind.len();
-            behind[part][y % 8][x % 8]
+            let part = (y / SMALL % 2 * 2 + x / SMALL % 2) % behind.len();
+            behind[part][y % SMALL][x % SMALL]
         };
         let rows = (0..height).flat_map(|y| {
             let row = (0..width).flat_map(|x| repeat_n(dot(x, y), recipe.scale));
@@ -625,8 +641,8 @@ impl<'a> Original<'a> {
     /// Panics if the words are not as said there.
     #[must_use]
     pub fn pose(&self, words: &str, (width, height): (usize, usize), flash: usize) -> Arc<Image> {
-        let mut dots = vec![[0; 4]; width * height];
-        let mut colors = [[0; 4]; 8];
+        let mut dots = vec![NOTHING; width * height];
+        let mut colors = Colors::default();
         for word in words.split_whitespace() {
             let Some((tile, place)) = word.split_once('@') else {
                 colors = self.colors(word, flash, None);
@@ -638,7 +654,7 @@ impl<'a> Original<'a> {
             let first = tile.trim_end_matches(['x', 'y']);
             let flips = &tile[first.len()..];
             let (left, top) = place.split_once(',').expect("two numbers");
-            let size = if kind == "S" { 16 } else { 8 };
+            let size = if kind == "S" { TILE_SIDE } else { SMALL };
             let sheet = self.sheet(Sheet::Sprite(number(sheet)));
             let turned = |at: usize, way: char| {
                 if flips.contains(way) {
@@ -649,10 +665,10 @@ impl<'a> Original<'a> {
             };
             for dot in 0..size * size {
                 let (x, y) = (turned(dot % size, 'x'), turned(dot / size, 'y'));
-                let tile = sheet[number(first) + y / 8 * 16 + x / 8];
-                let color = colors[usize::from(tile[y % 8][x % 8] & 7)];
+                let tile = sheet[number(first) + y / SMALL * IN_ROW + x / SMALL];
+                let color = colors[usize::from(tile[y % SMALL][x % SMALL]) % COLORS];
                 let (x, y) = (number(left) + dot % size, number(top) + dot / size);
-                if color[3] != 0 && x < width && y < height {
+                if color != NOTHING && x < width && y < height {
                     dots[y * width + x] = color;
                 }
             }
@@ -665,26 +681,37 @@ impl<'a> Original<'a> {
     #[must_use]
     pub fn effects(&self) -> Image {
         const SHEETS: [usize; 4] = [0, 1, 6, 7];
-        const ACROSS: usize = EFFECTS.0 / 8;
-        let colors = |number: usize| match number {
-            0x20..0x40 | 0x6b..0x6e | 0x7b..0x7e => "s7",
-            0x46..0x49 | 0x56..0x5a => "leaves",
+        const ACROSS: usize = EFFECTS.0 / SMALL;
+        /// The colors of some, and of all others up to each half.
+        const SOME: [(Range<usize>, &str); 9] = [
+            (0x20..0x40, "s7"),
+            (0x6b..0x6e, "s7"),
+            (0x7b..0x7e, "s7"),
+            (0x46..0x49, "leaves"),
+            (0x56..0x5a, "leaves"),
             // Tall grass around the feet.
-            0xc8..0xcc => "s0",
-            0xb6 | 0xea | 0xeb | 0xfa | 0xfb => "s6",
-            ..0x80 => "s3",
-            _ => "s2",
+            (0xc8..0xcc, "s0"),
+            (0xb6..0xb7, "s6"),
+            (0xea..0xec, "s6"),
+            (0xfa..0xfc, "s6"),
+        ];
+        const HALVES: [&str; 2] = ["s3", "s2"];
+        const HALF: usize = SHEETS.len() * SHEET_TILES / 2;
+        let colors = |number: usize| {
+            let some = SOME.iter().find(|(numbers, _)| numbers.contains(&number));
+            some.map_or(HALVES[number / HALF], |(_, colors)| colors)
         };
-        let tiles: Vec<_> = (0..ACROSS * EFFECTS.1 / 8)
+        let tiles: Vec<_> = (0..ACROSS * EFFECTS.1 / SMALL)
             .map(|number| {
-                let dots = self.sheet(Sheet::Sprite(SHEETS[number / 64]))[number % 64];
+                let dots =
+                    self.sheet(Sheet::Sprite(SHEETS[number / SHEET_TILES]))[number % SHEET_TILES];
                 (dots, self.colors(colors(number), 0, None))
             })
             .collect();
         let dots = (0..EFFECTS.1).flat_map(|y| (0..EFFECTS.0).map(move |x| (x, y)));
         let dots = dots.map(|(x, y)| {
-            let (tile, colors) = &tiles[y / 8 * ACROSS + x / 8];
-            colors[usize::from(tile[y % 8][x % 8] & 7)]
+            let (tile, colors) = &tiles[y / SMALL * ACROSS + x / SMALL];
+            colors[usize::from(tile[y % SMALL][x % SMALL]) % COLORS]
         });
         Image::new(EFFECTS.0, dots.collect())
     }
@@ -693,6 +720,15 @@ impl<'a> Original<'a> {
     #[must_use]
     pub fn outdoors(&self, name: &str) -> Option<Arc<Image>> {
         const MOMENTS: usize = 3;
+        /// How wide the edges of two roofs are.
+        const TEMPLE: usize = 5;
+        const CHAPEL: usize = 7;
+        /// A border has one tile for each way in which some corners differ. In
+        /// two of them, opposite corners do. Each is made of two others.
+        const BORDER: usize = 14;
+        const FALLING: usize = 9;
+        const FALLING_HALVES: [usize; 2] = [1, 8];
+        const RISING_HALVES: [usize; 2] = [2, 4];
         let (group, number) = match name.rsplit_once('-') {
             Some((group, number)) if number.parse::<usize>().is_ok() => {
                 (group, number.parse::<usize>().ok()? - 1)
@@ -710,8 +746,8 @@ impl<'a> Original<'a> {
             // Only one half of this one stands alone in the original.
             return Some(match group {
                 "cave" => both_halves(&image),
-                "temple" => with_curb(&with_eaves(&image, 5)),
-                "chapel" => with_eaves(&image, 7),
+                "temple" => with_curb(&with_eaves(&image, TEMPLE)),
+                "chapel" => with_eaves(&image, CHAPEL),
                 _ => image,
             });
         }
@@ -721,16 +757,16 @@ impl<'a> Original<'a> {
             return Some(block(number));
         }
         // Two opposite corners: each half is from the picture with one.
-        let first = number / 14 * 14;
-        let falls = number % 14 + 1 == 9;
-        let halves = if falls { [1, 8] } else { [2, 4] };
+        let first = number / BORDER * BORDER;
+        let falls = number % BORDER + 1 == FALLING;
+        let halves = if falls { FALLING_HALVES } else { RISING_HALVES };
         let halves = halves.map(|corners| block(first + corners - 1));
-        let dots = (0..16 * 16).map(|dot| {
-            let (x, y) = (dot % 16, dot / 16);
-            let second = if falls { x + y > 15 } else { x < y };
+        let dots = (0..TILE_SIDE * TILE_SIDE).map(|dot| {
+            let (x, y) = (dot % TILE_SIDE, dot / TILE_SIDE);
+            let second = if falls { x + y >= TILE_SIDE } else { x < y };
             halves[usize::from(second)].row(y)[x]
         });
-        Some(Arc::new(Image::new(16, dots.collect())))
+        Some(Arc::new(Image::new(TILE_SIDE, dots.collect())))
     }
 
     fn large(
@@ -743,16 +779,18 @@ impl<'a> Original<'a> {
     ) -> Arc<Image> {
         let images = blocks.iter().map(|&block| self.block(theme, block, moment));
         let images: Vec<_> = images.collect();
-        let dots = (0..blocks.len() * 16 * 16).map(|dot| {
-            let (x, y) = (dot % (across * 16), dot / (across * 16));
-            let color = images[y / 16 * across + x / 16].row(y % 16)[x % 16];
+        let width = across * TILE_SIDE;
+        let dots = (0..blocks.len() * TILE_SIDE * TILE_SIDE).map(|dot| {
+            let (x, y) = (dot % width, dot / width);
+            let color =
+                images[y / TILE_SIDE * across + x / TILE_SIDE].row(y % TILE_SIDE)[x % TILE_SIDE];
             if apart && color == GROUND {
-                [0; 4]
+                NOTHING
             } else {
                 color
             }
         });
-        Arc::new(Image::new(across * 16, dots.collect()))
+        Arc::new(Image::new(width, dots.collect()))
     }
 
     /// One of the original's outdoor blocks: 16 by 16 dots. `moment` is one of
@@ -763,27 +801,30 @@ impl<'a> Original<'a> {
         /// Tiles that move, and the sheets with their three pictures.
         const MOVING: std::ops::Range<usize> = 0x1c0..0x1e0;
         const MOVING_SHEET: u8 = 90;
-        const SHEET_TILES: usize = 64;
+        const SHEETS: usize = 8;
+        /// Sheets from here to the last can be the land's own.
+        const OWN: usize = 3;
+        const LAST: usize = 7;
+        /// The parts of the original's word for a tile: its number, its colors,
+        /// and how it is turned.
+        const NUMBER: u16 = 0x1ff;
+        const ROW: u32 = 10;
+        const TURNED_ACROSS: u16 = 0x4000;
+        const TURNED_DOWN: u16 = 0x8000;
         let main = MAIN_TILESETS[OUTDOORS];
         let own = AUX_TILESETS[usize::from(theme.sheets)];
         let own = |part: usize| {
             let sheet = own[part];
-            if sheet == 0 { main[part + 3] } else { sheet }
+            if sheet == 0 { main[OWN + part] } else { sheet }
         };
-        let sheets = [
-            main[0],
-            main[1],
-            main[2],
-            own(0),
-            own(1),
-            own(2),
-            own(3),
-            main[7],
-        ];
+        let sheets: [u8; SHEETS] = std::array::from_fn(|part| match part {
+            OWN..LAST => own(part - OWN),
+            _ => main[part],
+        });
         // These sheets use the second half of a row of colors.
-        const SECOND_HALF: [bool; 8] = [true, false, false, true, true, true, false, false];
+        const SECOND_HALF: [bool; SHEETS] = [true, false, false, true, true, true, false, false];
         let quarters = self.pack.block(block).map(|word| {
-            let mut tile = usize::from(word & 0x1ff);
+            let mut tile = usize::from(word & NUMBER);
             let part = tile / SHEET_TILES;
             let mut sheet = sheets[part];
             if MOVING.contains(&tile) {
@@ -791,37 +832,49 @@ impl<'a> Original<'a> {
                 sheet = MOVING_SHEET + (tile / SHEET_TILES) as u8;
             }
             let dots = self.sheet(Sheet::Background(usize::from(sheet)))[tile % SHEET_TILES];
-            let colors = self.land_colors(theme, usize::from(word >> 10 & 7), SECOND_HALF[part]);
-            let turned = |at: usize, bit: u16| if word & bit != 0 { 7 - at } else { at };
-            std::array::from_fn::<[[u8; 4]; 8], 8, _>(|y| {
+            let colors = self.land_colors(
+                theme,
+                usize::from(word >> ROW) % COLOR_ROWS,
+                SECOND_HALF[part],
+            );
+            let turned = |at: usize, bit: u16| if word & bit != 0 { SMALL - 1 - at } else { at };
+            std::array::from_fn::<Colors, SMALL, _>(|y| {
                 std::array::from_fn(|x| {
-                    colors[usize::from(dots[turned(y, 0x8000)][turned(x, 0x4000)] & 7)]
+                    let dot = dots[turned(y, TURNED_DOWN)][turned(x, TURNED_ACROSS)];
+                    colors[usize::from(dot) % COLORS]
                 })
             })
         });
-        let dots = (0..16 * 16).map(|dot| {
-            let (x, y) = (dot % 16, dot / 16);
-            quarters[y / 8 * 2 + x / 8][y % 8][x % 8]
+        let dots = (0..TILE_SIDE * TILE_SIDE).map(|dot| {
+            let (x, y) = (dot % TILE_SIDE, dot / TILE_SIDE);
+            quarters[y / SMALL * 2 + x / SMALL][y % SMALL][x % SMALL]
         });
-        Arc::new(Image::new(16, dots.collect()))
+        Arc::new(Image::new(TILE_SIDE, dots.collect()))
     }
 
     /// Half a row of the colors that a land is shown with. The first is that
     /// of the ground.
-    fn land_colors(&self, theme: Theme, row: usize, second: bool) -> [[u8; 4]; 8] {
+    fn land_colors(&self, theme: Theme, row: usize, second: bool) -> Colors {
         const MAIN: usize = 87;
         const SETS: usize = 88;
         const LAST: usize = 89;
-        const SET: usize = 21;
+        const SET: usize = 3 * HALF_ROW;
+        /// The rows of the main colors, and of each of the land's sets.
+        const MAIN_ROWS: Range<usize> = 2..7;
+        const LOW: Range<usize> = 2..5;
+        const HIGH: Range<usize> = 5..8;
         let [low, high, last] = theme.colors;
-        let (entry, start) = match (row, second) {
-            (2..=4, true) => (SETS, low * SET + (row - 2) * 7),
-            (5..=7, true) => (SETS, high * SET + (row - 5) * 7),
-            (2..=6, false) => (MAIN, (row - 2) * 7),
-            _ => (LAST, last * 7),
+        let (entry, start) = if second && LOW.contains(&row) {
+            (SETS, low * SET + (row - LOW.start) * HALF_ROW)
+        } else if second && HIGH.contains(&row) {
+            (SETS, high * SET + (row - HIGH.start) * HALF_ROW)
+        } else if !second && MAIN_ROWS.contains(&row) {
+            (MAIN, (row - MAIN_ROWS.start) * HALF_ROW)
+        } else {
+            (LAST, last * HALF_ROW)
         };
-        let mut colors = [GROUND; 8];
-        let own = colors_of(&self.assets.bytes(entry)[start * 2..][..14]);
+        let mut colors = [GROUND; COLORS];
+        let own = colors_of(&self.assets.bytes(entry)[start * 2..][..HALF_ROW * 2]);
         colors[1..].copy_from_slice(&own);
         colors
     }
@@ -836,6 +889,9 @@ impl<'a> Original<'a> {
         const HERO_COLORS: usize = 81;
         const SWORD_COLORS: usize = 82;
         const SWORD_SHEET: Sheet = Sheet::Sprite(94);
+        /// The first colors of the row are the sword's. The others are those of
+        /// the shield.
+        const STEEL: usize = 3;
         let poses = poses(
             self.assets.bytes(POSE_TILES),
             self.assets.bytes(HERO_COLORS),
@@ -848,10 +904,11 @@ impl<'a> Original<'a> {
         let dots = (0..SWORD.1).flat_map(|y| (0..SWORD.0).map(move |x| (x, y)));
         let dots = dots.map(|(x, y)| {
             // Rows of twelve tiles, from a sheet with sixteen in each.
-            let color = usize::from(sword[y / 8 * 16 + x / 8][y % 8][x % 8] & 7);
+            let color =
+                usize::from(sword[y / SMALL * IN_ROW + x / SMALL][y % SMALL][x % SMALL]) % COLORS;
             match color {
-                1..=3 => steel[color - 1],
-                _ => [0; 4],
+                1..=STEEL => steel[color - 1],
+                _ => NOTHING,
             }
         });
         Some(Hero {
@@ -881,7 +938,7 @@ fn with_eaves(building: &Image, wide: usize) -> Arc<Image> {
         let (x, y) = (dot % width, dot / width);
         let side = x.min(width - 1 - x);
         match () {
-            () if side + y < CUT => [0; 4],
+            () if side + y < CUT => NOTHING,
             () if side + y == CUT => building.row(PLAIN)[0],
             () if y < wide && y <= side => building.row(PLAIN)[y],
             () => building.row(y)[x],
@@ -893,7 +950,7 @@ fn with_eaves(building: &Image, wide: usize) -> Arc<Image> {
 /// The temple with an edge around its terrace, which goes on in the original.
 fn with_curb(temple: &Image) -> Arc<Image> {
     const TERRACE: usize = 112;
-    const CURB: [[u8; 4]; 6] = [
+    const CURB: [Dot; 6] = [
         [40, 48, 40, 255],
         [148, 152, 104, 255],
         [226, 230, 184, 255],
@@ -919,23 +976,37 @@ fn with_curb(temple: &Image) -> Arc<Image> {
     });
     Arc::new(Image::new(width, dots.collect()))
 }
-const TILE_SIDE: usize = 16;
+const TILE_SIDE: usize = 2 * SMALL;
+/// Dots across a small tile, and how many of them a row of a sheet has.
+const SMALL: usize = 8;
+const IN_ROW: usize = 16;
+const SHEET_TILES: usize = 64;
+/// Half a row of colors. The first is see-through, and not in the file.
+const COLORS: usize = 8;
+const HALF_ROW: usize = COLORS - 1;
+const COLOR_ROWS: usize = 8;
+type Colors = [Dot; COLORS];
 
 /// The hero's sheet, from tiles in the original's format with 15 colors.
 #[must_use]
 pub fn poses(tiles: &[u8], colors: &[u8]) -> Option<Image> {
+    /// Bytes of a tile. Its first two bits are in one half, the others in the
+    /// other.
     const TILE: usize = 32;
+    const HALF: usize = TILE / 2;
+    const HERO: usize = 15;
     let (width, height) = POSES;
-    if tiles.len() != width * height / 2 || colors.len() < 30 {
+    if tiles.len() != width * height / 2 || colors.len() < 2 * HERO {
         return None;
     }
-    let colors = colors_of(&colors[..30]);
+    let colors = colors_of(&colors[..2 * HERO]);
     let dot = |x: usize, y: usize| {
-        let tile = &tiles[(y / 8 * (width / 8) + x / 8) * TILE..][..TILE];
-        let bit = |byte: usize| usize::from(tile[byte] >> (7 - x % 8) & 1);
-        let row = y % 8 * 2;
-        let color = bit(row) | bit(row + 1) << 1 | bit(row + 16) << 2 | bit(row + 17) << 3;
-        color.checked_sub(1).map_or([0; 4], |color| colors[color])
+        let tile = &tiles[(y / SMALL * (width / SMALL) + x / SMALL) * TILE..][..TILE];
+        let bit = |byte: usize| usize::from(tile[byte] >> (SMALL - 1 - x % SMALL) & 1);
+        let row = y % SMALL * 2;
+        let two = |row: usize| bit(row) | bit(row + 1) << 1;
+        let color = two(row) | two(row + HALF) << 2;
+        color.checked_sub(1).map_or(NOTHING, |color| colors[color])
     };
     let dots = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
     Some(Image::new(width, dots.map(|(x, y)| dot(x, y)).collect()))

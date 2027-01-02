@@ -392,7 +392,8 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
 
     /// Lets someone of a kind appear where who makes them stands, as high.
     pub fn spawn(&mut self, slot: usize, kind: u8) -> Option<usize> {
-        self.spawn_below(slot, kind, 15)
+        const HIGHEST: i32 = 15;
+        self.spawn_below(slot, kind, HIGHEST)
     }
 
     /// The same, with a slot no higher than some.
