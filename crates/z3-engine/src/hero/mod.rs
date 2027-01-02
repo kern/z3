@@ -4,6 +4,7 @@ pub mod companion;
 pub mod ground;
 pub mod hero_file;
 pub mod inventory_receipt;
+mod names;
 pub mod pack;
 pub mod player;
 pub mod player_cel;
@@ -263,6 +264,9 @@ pub struct Hero {
 impl Hero {
     /// The reach of a sword that is not out.
     pub const NO_REACH: i8 = i8::MIN;
+
+    /// The height of one who stands on the ground.
+    pub const ON_GROUND: u16 = u16::MAX;
 
     pub fn put_sword_away(&mut self) {
         self.sword_x = Self::NO_REACH;

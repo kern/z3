@@ -2,6 +2,11 @@
 
 use crate::fields::store::stored;
 
+/// Bottles that the hero can have.
+pub const BOTTLES: usize = 4;
+/// Palaces that have keys of their own.
+pub const PALACES: usize = 14;
+
 /// Tools, gear, money, health and keys.
 ///
 /// The numbers are those of the original. What an expanded quest counts higher
@@ -42,7 +47,7 @@ pub struct Pack {
     pub shield: u8,
     pub armor: u8,
     /// What is in each bottle; 0 is no bottle.
-    pub bottles: [u8; 4],
+    pub bottles: [u8; BOTTLES],
     pub money: u16,
     /// The number on display, which follows the real one.
     pub shown_money: u16,
@@ -72,7 +77,7 @@ pub struct Pack {
     /// 1 halves what magic costs, 2 quarters it.
     pub magic_savings: u8,
     /// The keys left in each dungeon.
-    pub dungeon_keys: [u8; 14],
+    pub dungeon_keys: [u8; PALACES],
 }
 
 stored! {
@@ -104,7 +109,7 @@ stored! {
     LINK_SWORD_TYPE: sword, u8;
     LINK_SHIELD_TYPE: shield, u8;
     LINK_ARMOR: armor, u8;
-    LINK_BOTTLE_INFO: bottles, [u8;4];
+    LINK_BOTTLE_INFO: bottles, [u8; BOTTLES];
     LINK_RUPEES_GOAL: money, u16;
     LINK_RUPEES_ACTUAL: shown_money, u16;
     LINK_COMPASS: compasses, u16;
@@ -127,5 +132,5 @@ stored! {
     LINK_NUM_ARROWS: arrows, u8;
     LINK_ABILITY_FLAGS: abilities, u8;
     LINK_MAGIC_CONSUMPTION: magic_savings, u8;
-    LINK_KEYS_EARNED_PER_DUNGEON: dungeon_keys, [u8; 14];
+    LINK_KEYS_EARNED_PER_DUNGEON: dungeon_keys, [u8; PALACES];
 }

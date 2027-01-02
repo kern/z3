@@ -2,7 +2,9 @@
 //! Addresses and ordered grant data stay in one place.
 use crate::fields::{self as at, Field};
 use crate::game::Game;
+use crate::hero::pack::BOTTLES;
 use crate::state::numbers::Amount;
+use crate::words::bottle;
 
 macro_rules! target_fields {
     ($($name:ident => $field:expr;)*) => {
@@ -117,7 +119,7 @@ const POTION_ITEMS: [u8; 5] = [0x2e, 0x2f, 0x30, 0xff, 0xe];
 struct BottleSlot(u8);
 impl BottleSlot {
     fn all() -> impl Iterator<Item = Self> {
-        (0..4).map(Self)
+        (0..BOTTLES as u8).map(Self)
     }
     fn contents(self, game: &Game<'_>) -> u8 {
         game.pack().bottles[usize::from(self.0)]
@@ -132,16 +134,16 @@ impl BottleSlot {
 pub fn give_bottled_receipt(game: &mut Game<'_>, raw_item: u8) {
     if let Some(index) = BOTTLE_ITEMS.iter().position(|&item| item == raw_item) {
         for slot in BottleSlot::all() {
-            if slot.contents(game) < 2 {
-                slot.set_contents(game, index as u8 + 2);
+            if slot.contents(game) < bottle::EMPTY {
+                slot.set_contents(game, index as u8 + bottle::EMPTY);
                 return;
             }
         }
     }
     if let Some(index) = POTION_ITEMS.iter().position(|&item| item == raw_item) {
         for slot in BottleSlot::all() {
-            if slot.contents(game) == 2 {
-                slot.set_contents(game, index as u8 + 3);
+            if slot.contents(game) == bottle::EMPTY {
+                slot.set_contents(game, index as u8 + bottle::HEARTS);
                 return;
             }
         }

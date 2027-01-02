@@ -177,7 +177,7 @@ fn cardinal_collision_reconstructs_velocity_and_direction_from_safe_position() {
     game.hero_mut().x = 0x0ff;
     game.hero_mut().safe_y_low = 0;
     game.hero_mut().safe_x_low = 0;
-    game.hero_mut().action = PlayerState::Hookshot as u8;
+    game.hero_mut().action = doing::PULLED_BY_HOOKSHOT;
     let mut p = Player {
         game: &mut game,
         runtime: &mut rt,
@@ -363,7 +363,7 @@ fn edge_transition_restores_previous_coordinates_and_stops_recoil() {
     let mut b = GameState::default();
     let mut game = Game::new(&mut b);
     let mut rt = Rt;
-    game.hero_mut().action = PlayerState::RecoilOther as u8;
+    game.hero_mut().action = doing::HOPS;
     game.hero_mut().knocked_back_for = 1;
     game.hero_mut().speed_y = 9;
     game.hero_mut().speed_x = 7;
@@ -615,7 +615,7 @@ fn recoil_jump_entry_runs_the_shared_landing_cleanup() {
     hero.untouchable = 0xff;
     hero.electrocuted = 0xff;
     (game.hero_mut().speed_x, game.hero_mut().speed_y) = (-1, -1);
-    game.hero_mut().action = PlayerState::RecoilOther as u8;
+    game.hero_mut().action = doing::HOPS;
     game.hero_mut().layer = 2;
     let mut p = Player {
         game: &mut game,
@@ -652,7 +652,7 @@ fn victory_spin_selects_direction_table_and_enters_first_delay() {
         applied_movement_to_camera: false,
     };
     p.link_animate_victory_spin();
-    assert_eq!(p.game.hero().action, PlayerState::SpinAttacking as u8);
+    assert_eq!(p.game.hero().action, doing::SPINS);
     assert_eq!(p.game.hero().spin_pose, 24);
     assert_eq!(p.game.hero().spell_frame, LINK_SPIN_GRAPHICS_BY_DIR[24]);
     assert_eq!(p.game.hero().swing_delay, 2);

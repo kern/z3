@@ -2,10 +2,16 @@
 
 #![allow(non_upper_case_globals)]
 
+use crate::features::FEATURE_WIDESCREEN_VISUAL_FIXES;
 use crate::fields as at;
 use crate::hero::Hero;
+use crate::hero::names::*;
 use crate::hero::swim_state::SwimAxis;
-use crate::{drawing::cel::CelCursor, game::Game};
+use crate::words::{HALF_ROOM, TILE, busy, button, doing, faces, ground, scene, shown, tool, way};
+use crate::{
+    drawing::cel::{CelCursor, CelEnt},
+    game::Game,
+};
 
 pub trait PlayerCelHooks {
     /// Runtime visual feature flags, which are not part of the stored state.
@@ -15,7 +21,8 @@ pub trait PlayerCelHooks {
 
     /// Player-owned swimming animation table (`kSwimmingTab1`).
     fn swimming_animation(&self, index: usize) -> u8 {
-        [2, 0, 1, 0][index]
+        const PICTURES: [u8; 4] = [2, 0, 1, 0];
+        PICTURES[index]
     }
 }
 
@@ -25,18 +32,12 @@ pub struct SwordResult {
     pub r12: u8,
 }
 
-const PLAYER_STATE_SPIN_ATTACKING: u8 = 3;
-const PLAYER_STATE_SWIMMING: u8 = 4;
-const PLAYER_STATE_ON_MOVING_PLATFORM: u8 = 5;
-const PLAYER_STATE_ETHER: u8 = 8;
-const PLAYER_STATE_BOMBOS: u8 = 9;
-const PLAYER_STATE_QUAKE: u8 = 10;
-const PLAYER_STATE_HOOKSHOT: u8 = 19;
-const PLAYER_STATE_ASLEEP_IN_BED: u8 = 22;
-const PLAYER_STATE_SPIN_ATTACK_MOTION: u8 = 30;
-const FEATURE_WIDESCREEN_VISUAL_FIXES: u32 = 1024;
-const kPlayerCel_StairsOffsY: &[i8] = &[
-    0, -2, -3, 0, -2, -3, 0, 0, 0, 0, 0, 0, 0, -2, -3, 0, -2, -3, 0, 0, 0, 0, 0, 0,
+/// How the hero bobs on stairs: up and down the north ones, and then the south ones.
+const kPlayerCel_StairsOffsY: [[i8; 6]; 4] = [
+    [0, -2, -3, 0, -2, -3],
+    [0; 6],
+    [0, -2, -3, 0, -2, -3],
+    [0; 6],
 ];
 const kPlayerCel_FloorCelPrio: &[u16] = &[0x2000, 0x1000, 0x3000, 0x2000];
 const kPlayerCel_SortSpritesOffs: &[u16] = &[0x190, 0xe0];
@@ -315,7 +316,8 @@ const kDrawSword_x: &[i8] = &[
     -8, -7, -6, -5, 5, 8, 12, 10, 14, 3, -2, -8, -13, -16, -20, -15, -12, -7, 5, 10, 8, 13, 16, 20,
     15, 12, 7,
 ];
-const kPlayerCel_Rod: &[i8] = &[0x2, 0x4, 0x4];
+/// The colours of each rod.
+const kPlayerCel_Rod: [u16; 3] = [shown::colors(1), shown::colors(2), shown::colors(2)];
 const kSwordTiledata: &[u16] = &[
     0x2a05, 0x2a06, 0xffff, 0x6a06, 0x6a05, 0xffff, 0xaa05, 0xaa06, 0xffff, 0x2a05, 0x2a06, 0xffff,
     0xea06, 0xea05, 0xffff, 0x6a06, 0x6a05, 0xffff, 0x2a05, 0xffff, 0x2a15, 0xaa15, 0xffff, 0xaa05,
@@ -745,6 +747,39 @@ const kLinkShadows_Chardata: &[u16] = &[
 ];
 const kPlayerCel_DrawCel_2X: &[u8] = &[0, 0, 4];
 
+/// The colours of what the hero holds while the colours of the hero are swapped.
+const SWAPPED: u16 = shown::colors(3);
+/// The largest hero that is drawn has so many cels.
+const CELS: usize = 12;
+/// A cel that is four tiles large, for where it is cut off at the left too.
+const LARGE: u8 = 2;
+/// The side of a tile, for places on the screen.
+const SIDE: u8 = TILE as u8;
+/// A sword and a shield have so many pieces: two side by side, and one below.
+const PIECES: usize = 3;
+/// The sword while the smith has it.
+const AT_SMITH: u8 = u8::MAX;
+/// A picture that is not there.
+const NO_TILE: u16 = u16::MAX;
+/// From this step on, one who falls is so small that only the shadow below is left.
+const IS_SMALL: u8 = 6;
+
+/// The first picture of this pose, looking this way.
+fn first_picture(way: usize, pose: u8) -> usize {
+    kPlayerCelOtherOffs[way * pose::COUNT + usize::from(pose)].into()
+}
+
+/// The picture of the hero now.
+fn picture(game: &Game<'_>) -> usize {
+    first_picture(usize::from(game.hero().facing >> 1), game.hero().pose_kind)
+        + usize::from(game.ground().number.to_le_bytes()[0])
+}
+
+/// The first cel of something, from the place of its first byte.
+fn first_cel(game: &Game<'_>, byte: u8) -> CelCursor {
+    CelCursor::from_byte_offset(usize::from(byte) + usize::from(game.drawing().hero_start))
+}
+
 #[inline]
 fn add_i8(value: u8, offset: i8) -> u8 {
     value.wrapping_add(offset as u8)
@@ -757,8 +792,10 @@ fn absolute_screen_x_distance(a: u8, b: u8) -> u16 {
 
 #[inline]
 fn visible_z(game: &Game<'_>) -> u8 {
+    /// Less than this far below the ground is on it.
+    const NEAR: u8 = 0xf0;
     let z = game.hero().z;
-    if (z as i16) >= 0 || (z as u8) < 0xf0 {
+    if (z as i16) >= 0 || (z as u8) < NEAR {
         z as u8
     } else {
         0
@@ -777,78 +814,84 @@ fn write_xy(game: &mut Game<'_>, pos: CelCursor, x: u8, y: u8) {
 
 #[must_use]
 pub fn want_invoke_sword(game: &Game<'_>) -> bool {
+    /// A stance that nobody takes.
+    const OTHER: u8 = 0x20;
+    const STANCES: u8 = stance::SHOVEL | stance::HOOKSHOT | stance::CANE | stance::NET | OTHER;
+    const TOOLS: u8 = holds::ROD | holds::HAMMER | holds::BOW | holds::BOOMERANG;
     let state = game.hero().action;
-    if state != PLAYER_STATE_ETHER
-        && state != PLAYER_STATE_BOMBOS
-        && state != PLAYER_STATE_QUAKE
-        && state != PLAYER_STATE_SPIN_ATTACKING
-        && state != PLAYER_STATE_SPIN_ATTACK_MOTION
-        && game.hero().carries == 0
+    if !matches!(
+        state,
+        doing::CASTS_ETHER
+            | doing::CASTS_BOMBOS
+            | doing::CASTS_QUAKE
+            | doing::SPINS
+            | doing::SPINS_FOR_JOY
+    ) && game.hero().carries == 0
         && game.hero().holds_sword_up == 0
         && game.hero().electrocuted == 0
     {
         let held = game.hero().item_in_hand;
-        if held & 0x40 != 0 {
+        if held & holds::POWDER != 0 {
             return false;
         }
-        if game.hero().item_pose & 0x3d != 0 || held & 0x93 != 0 {
+        if game.hero().item_pose & STANCES != 0 || held & TOOLS != 0 {
             return true;
         }
-        if game.hero().tool_buttons & 0x80 == 0 {
+        if game.hero().tool_buttons & button::SWORD == 0 {
             return false;
         }
     }
-    game.pack().sword.wrapping_add(1) & 0xfe != 0
+    !matches!(game.pack().sword, 0 | AT_SMITH)
 }
 
 pub fn calculate_sword_hit_box(game: &mut Game<'_>) {
+    /// The first step of tapping a wall.
+    const TAPS: u8 = HELD_OUT + 1;
     let sword = game.pack().sword;
-    if sword == 0 || sword == 0xff {
+    if sword == 0 || sword == AT_SMITH {
         return;
     }
     let frames = game.hero().sword_step;
     let dir = usize::from(game.hero().facing >> 1);
-    if sword >= 2 && frames < 9 {
-        let i = usize::from(frames) + dir * 9;
-        if kSwordTipSomething[i] as u8 != 0xff {
+    if sword >= 2 && frames < HELD_OUT {
+        let i = usize::from(frames) + dir * usize::from(HELD_OUT);
+        if kSwordTipSomething[i] as u8 != NONE {
             game.hero_mut().sword_y = kSwordCelYOffs_Good[i];
             game.hero_mut().sword_x = kSwordCelXOffs_Good[i];
             return;
         }
     }
-    let (offs, column) = match frames {
-        9 => return,
-        10.. => (frames.wrapping_sub(10), 3usize),
-        _ => (frames, 39usize),
+    let (offs, pose) = match frames {
+        HELD_OUT => return,
+        TAPS.. => (frames - TAPS, pose::TAPS),
+        _ => (frames, pose::SWINGS),
     };
-    let i = usize::from(kPlayerCelOtherOffs[dir * 40 + column]) + usize::from(offs);
+    let i = first_picture(dir, pose) + usize::from(offs);
     game.hero_mut().sword_y = kSwordCelYOffs[i];
     game.hero_mut().sword_x = kSwordCelXOffs[i];
 }
 
 #[must_use]
 pub fn find_most_significant_bit(value: u8) -> u8 {
-    if value == 0 {
-        0xff
-    } else {
-        7 - value.leading_zeros() as u8
-    }
+    value.checked_ilog2().map_or(NONE, |bit| bit as u8)
 }
 
 #[must_use]
 pub fn set_weapon_canvas_offsets(game: &mut Game<'_>, r2: usize, result: &mut SwordResult) -> bool {
+    /// The first picture that is a tool and not a sword.
+    const TOOLS: u8 = 29;
     let j = kPlayerCel_Main_SwordStuff_array1[r2] as u8;
     result.r6 = j;
-    if j == 0xff {
+    if j == NONE {
         return true;
     }
     result.r12 = kPlayerCel_Main_SwordStuff_array2[usize::from(j)];
     let mut value = kPlayerCel_Main_SwordStuff_array3[usize::from(j)];
-    if j < 29 {
+    if j < TOOLS {
         game.drawing_mut().sword_picture = value;
     } else {
-        if game.hero().item_in_hand & 5 != 0 {
-            value = kPlayerCel_Main_SwordStuff_array4[usize::from(j - 29)];
+        if game.hero().item_in_hand & holds::RODS != 0 {
+            value = kPlayerCel_Main_SwordStuff_array4[usize::from(j - TOOLS)];
         }
         game.drawing_mut().item_picture = value;
     }
@@ -861,21 +904,29 @@ pub fn set_equipment_canvas_offsets(
     r2: usize,
     result: &mut SwordResult,
 ) -> bool {
+    /// The first picture that is a tool and not a shield.
+    const TOOLS: u8 = 8;
+    /// Every eighth is large.
+    const LARGE_ONES: u8 = 8;
     let j = kPlayerCel_ShieldStuff_array1[r2] as u8;
     result.r6 = j;
-    if j == 0xff {
+    if j == NONE {
         return true;
     }
     let mut value = kPlayerCel_ShieldStuff_array2[usize::from(j)];
-    if j >= 8 {
-        if game.hero().item_in_hand & 5 != 0 {
-            value = kPlayerCel_ShieldStuff_array3[usize::from(j - 8)];
+    if j >= TOOLS {
+        if game.hero().item_in_hand & holds::RODS != 0 {
+            value = kPlayerCel_ShieldStuff_array3[usize::from(j - TOOLS)];
         }
         game.drawing_mut().item_picture = value;
-        result.r12 = if value & 7 != 0 { 0 } else { 2 };
+        result.r12 = if value.is_multiple_of(LARGE_ONES) {
+            LARGE
+        } else {
+            0
+        };
     } else {
         game.drawing_mut().shield_picture = value;
-        result.r12 = 2;
+        result.r12 = LARGE;
     }
     false
 }
@@ -886,7 +937,7 @@ pub fn calculate_x_offset_relative_link(game: &mut Game<'_>, x: u8) {
         .x
         .wrapping_add((x as i8 as i16) as u16)
         .wrapping_sub(game.camera().back_x);
-    game.hero_mut().is_left_of_screen = (result >> 8) & 1;
+    game.hero_mut().is_left_of_screen = u16::from(result.to_le_bytes()[1] & 1);
 }
 
 pub fn calculate_sword_sparkle_position(
@@ -899,20 +950,20 @@ pub fn calculate_sword_sparkle_position(
     let frames = game.hero().sword_step;
     if game.hero().action != 0
         || game.hero().gait != 0
-        || matches!(sword, 0 | 1 | 0xff)
-        || game.hero().tool_buttons & 0x80 == 0
-        || frames >= 9
+        || matches!(sword, 0 | 1 | AT_SMITH)
+        || game.hero().tool_buttons & button::SWORD == 0
+        || frames >= HELD_OUT
     {
         return cel_pos;
     }
-    let i = usize::from((game.hero().facing >> 1) * 9 + frames);
+    let i = usize::from((game.hero().facing >> 1) * HELD_OUT + frames);
     let mut tile = kSwordTipSomething[i];
-    if tile == 0xffff {
+    if tile == NO_TILE {
         return cel_pos;
     }
-    tile = (tile & !0x3000) | game.drawing().priority;
+    tile = shown::on_layer(tile, game.drawing().priority);
     if game.hero().palette_bits == 0 {
-        tile = (tile & !0xe00) | 0x600;
+        tile = shown::in_colors(tile, SWAPPED);
     }
     let cursor = CelCursor::from_index(cel_pos);
     write_tile(game, cursor, tile);
@@ -927,18 +978,18 @@ pub fn calculate_sword_sparkle_position(
 }
 
 pub fn unused_weapon_settings(game: &mut Game<'_>, r4loc: usize, cel_x: u8, cel_y: u8) {
-    let mut j = usize::from(game.hero().item_picture) * 4;
+    const THROWN: u16 = 0x609;
+    const PIECES: usize = 4;
+    let mut j = usize::from(game.hero().item_picture) * PIECES;
     let table = if game.hero().wades_in != 0 {
         kSwordStuff_cel_index_ptrs_1
     } else {
         kSwordStuff_cel_index_ptrs_0
     };
-    let mut pos = CelCursor::from_byte_offset(
-        usize::from(table[r4loc]) + usize::from(game.drawing().hero_start),
-    );
-    for _ in 0..4 {
+    let mut pos = first_cel(game, table[r4loc]);
+    for _ in 0..PIECES {
         if kPlayerCel_DrawCel_Throwing_State[j] != -1 {
-            write_tile(game, pos, (0x2609 & !0x3000) | game.drawing().priority);
+            write_tile(game, pos, THROWN | game.drawing().priority);
             write_xy(
                 game,
                 pos,
@@ -953,51 +1004,67 @@ pub fn unused_weapon_settings(game: &mut Game<'_>, r4loc: usize, cel_x: u8, cel_
 }
 
 pub fn draw_dungeon_fall_shadow(game: &mut Game<'_>, r4loc: usize, mut x: u8) {
+    /// Far below, the shadow is small. Nearer, it is large.
+    const SMALL: core::ops::Range<u8> = 96..240;
+    const MIDDLING: core::ops::Range<u8> = 48..96;
+    /// How far the place to land is below the one that was looked at, for the hero and for
+    /// the shadow.
+    const ABOVE: u16 = 12;
+    const SHADOW: u16 = 29 - ABOVE;
     let delta = game.ground().probes[0]
-        .wrapping_sub(12)
+        .wrapping_sub(ABOVE)
         .wrapping_sub(game.hero().y) as u8;
-    let mut yv = if delta >= 240 {
-        0
-    } else if delta >= 96 {
+    let mut yv = if SMALL.contains(&delta) {
         2
-    } else if delta >= 48 {
+    } else if MIDDLING.contains(&delta) {
         1
     } else {
         0
     };
     x = x.wrapping_add(kPlayerCel_DrawCel_2X[yv]);
     let y = game.ground().probes[0]
-        .wrapping_sub(12)
         .wrapping_sub(game.camera().back_y)
-        .wrapping_add(29) as u8;
+        .wrapping_add(SHADOW) as u8;
     let table = if game.hero().wades_in != 0 {
         kShadow_cel_indexes_1
     } else {
         kShadow_cel_indexes_0
     };
-    let mut pos = CelCursor::from_byte_offset(
-        usize::from(table[r4loc]) + usize::from(game.drawing().hero_start),
-    );
+    let mut pos = first_cel(game, table[r4loc]);
     yv *= 2;
     for i in 0..2 {
         let tile = kLinkShadows_Chardata[yv + i];
-        if tile != 0xffff {
-            write_tile(game, pos, (tile & !0x3000) | game.drawing().shadow_priority);
+        if tile != NO_TILE {
+            write_tile(
+                game,
+                pos,
+                shown::on_layer(tile, game.drawing().shadow_priority),
+            );
             write_xy(game, pos, x, y);
         }
         pos.set_extended(game, 0);
-        x = x.wrapping_add(8);
+        x = x.wrapping_add(SIDE);
         pos.advance();
     }
 }
 
 pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8) {
-    let mut primary = game.hero().splash_delay.wrapping_add(1) & 0xf;
+    /// Pictures of a splash and of grass around the feet, and turns of each.
+    const PICTURES: u8 = 3;
+    const TURNS: u8 = 9;
+    /// The pictures of grass, and then of ripples. The last is too much.
+    const GRASS: u8 = 5;
+    const RIPPLES: u8 = GRASS + PICTURES;
+    const END: u8 = RIPPLES + PICTURES;
+    const AFTER_END: (u16, u16) = (0, 0xae);
+    const TILES: u8 = 4;
+    const COUNTS_TO: u8 = 16;
+    let mut primary = game.hero().splash_delay.wrapping_add(1) % COUNTS_TO;
     let mut secondary = game.hero().splash_picture;
-    if primary >= 9 {
+    if primary >= TURNS {
         primary = 0;
-        secondary = secondary.wrapping_add(1) & 3;
-        if secondary == 3 {
+        secondary = secondary.wrapping_add(1) % (PICTURES + 1);
+        if secondary == PICTURES {
             secondary = 0;
         }
         game.hero_mut().splash_picture = secondary;
@@ -1014,14 +1081,14 @@ pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8)
     let ripple = game.hero().wades_in == 2;
     let frame = if ripple {
         let a = game.hero().pose_step;
-        if a >= 3 { a - 3 } else { a }
+        if a >= PICTURES { a - PICTURES } else { a }
     } else {
         secondary
     };
-    game.set_u8(at::OVERLAY_INDEX + 0x1, frame * 4);
-    let yv = usize::from(if ripple { 8 + frame } else { 5 + frame });
-    let (tile0, tile1) = if yv >= 11 {
-        (0, 0xae)
+    game.set_u8(at::OVERLAY_INDEX + 0x1, frame * TILES);
+    let yv = usize::from(if ripple { RIPPLES } else { GRASS } + frame);
+    let (tile0, tile1) = if yv >= usize::from(END) {
+        AFTER_END
     } else {
         (
             kLinkShadows_Chardata[yv * 2],
@@ -1031,11 +1098,11 @@ pub fn draw_foot_object(game: &mut Game<'_>, r4loc: usize, mut x: u8, mut y: u8)
     write_tile(
         game,
         pos,
-        (tile0 & !0x3000) | game.drawing().shadow_priority,
+        shown::on_layer(tile0, game.drawing().shadow_priority),
     );
     write_tile(game, pos.next(), tile1 | game.drawing().shadow_priority);
     write_xy(game, pos, x, y);
-    write_xy(game, pos.next(), x.wrapping_add(8), y);
+    write_xy(game, pos.next(), x.wrapping_add(SIDE), y);
     pos.set_extended_pair(game, 0);
 }
 
@@ -1047,18 +1114,18 @@ pub fn main(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
 }
 
 fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
+    /// The lower half of stairs, as a bit of their kind.
+    const DOWN: u8 = ground::LEADS_DOWN - ground::LEADS_UP;
+    /// Nobody throws like this.
+    const THROWS_ASIDE: u8 = 4;
     let y_backup = game.hero().y;
-    let submodule = game.scene().step;
-    if submodule == 18 || submodule == 19 {
-        let mut t = if submodule == 18 { 0 } else { 12 };
-        if game.room().stairs & 4 != 0 {
-            t += 6;
-        }
-        let anim = game.hero().pose_step;
-        if anim < 6 {
-            t += usize::from(anim);
-        }
-        game.hero_mut().y = y_backup.wrapping_add(kPlayerCel_StairsOffsY[t] as i16 as u16);
+    let stairs = [busy::TAKES_STAIRS_NORTH, busy::TAKES_STAIRS_SOUTH]
+        .iter()
+        .position(|&step| step == game.scene().step);
+    if let Some(stairs) = stairs {
+        let kind = stairs * 2 + usize::from(game.room().stairs & DOWN != 0);
+        let bobs = kPlayerCel_StairsOffsY[kind].get(usize::from(game.hero().pose_step));
+        game.hero_mut().y = y_backup.wrapping_add_signed(bobs.map_or(0, |&by| by.into()));
     }
     let xcoord = game.hero().x.wrapping_sub(game.camera().back_x) as u8;
     let ycoord = game.hero().y.wrapping_sub(game.camera().back_y) as u8;
@@ -1069,24 +1136,24 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
 
     let (yt, rt) = select_pose(game, hooks);
     game.hero_mut().pose_kind = yt;
-    if yt != 5 {
+    if yt != pose::THROWN_BACK {
         game.drawing_mut().shadow_priority = game.drawing().priority;
     }
     at::put_low(rt, &mut game.ground_mut().number);
     let dir = usize::from(game.hero().facing >> 1);
-    let r2 = usize::from(kPlayerCelOtherOffs[dir * 40 + usize::from(yt)]) + usize::from(rt);
+    let r2 = first_picture(dir, yt) + usize::from(rt);
     let mut r4loc = usize::from(kPlayerCelSpriteLocs[r2]);
     game.hero_mut().palette_bits = if game.look().is_swapped != 0 {
         0
     } else {
-        0xe00
+        shown::COLORS
     };
     game.hero_mut().first_item_picture = 0;
     game.hero_mut().second_item_picture = 0;
     draw_extra_body_parts(game, foot, xcoord, ycoord, yt, r2, r4loc);
 
     let mut sr = SwordResult::default();
-    if game.hero().lift_state & 4 != 0 {
+    if game.hero().lift_state & THROWS_ASIDE != 0 {
         unused_weapon_settings(game, r4loc, xcoord, ycoord);
     } else if want_invoke_sword(game) && !set_weapon_canvas_offsets(game, r2, &mut sr) {
         draw_sword(game, foot, xcoord, ycoord, r4loc, sr);
@@ -1097,11 +1164,12 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     {
         draw_shield(game, foot, xcoord, ycoord, r4loc, sr);
     }
-    if game.hero().hidden != 12 && game.hero().action != PLAYER_STATE_ASLEEP_IN_BED {
-        if game.hero().pose_kind != 5 && foot {
+    if game.hero().hidden != HIDDEN && game.hero().action != doing::SLEEPS {
+        if game.hero().pose_kind != pose::THROWN_BACK && foot {
             draw_foot_object(game, r4loc, xcoord, ycoord);
-        } else if game.hero().recoil != 4 && game.hero().action != PLAYER_STATE_SWIMMING {
-            if !matches!(game.hero().pit_state, 0 | 1) && game.hero().fall_step >= 6 {
+        } else if game.hero().recoil != recoil::HOPS_IN_WATER && game.hero().action != doing::SWIMS
+        {
+            if !matches!(game.hero().pit_state, 0 | 1) && game.hero().fall_step >= IS_SMALL {
                 draw_dungeon_fall_shadow(game, r4loc, xcoord);
                 r4loc = 2;
             } else if matches!(game.hero().pit_state, 0 | 1) {
@@ -1111,52 +1179,67 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     }
     draw_body(game, foot, xcoord, ycoord, r2, r4loc);
     apply_visibility(game, hooks, foot, r4loc);
-    if submodule == 18 || submodule == 19 {
+    if stairs.is_some() {
         game.hero_mut().y = y_backup;
     }
 }
 
 fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
+    /// The lower half of stairs, as a bit of their kind.
+    const DOWN: u8 = ground::LEADS_DOWN - ground::LEADS_UP;
+    const PUSH_PICTURES: u8 = 5;
+    const BUNNY_PICTURES: u8 = 4;
+    const SHOCK_PICTURES: u8 = 4;
+    const HOP_PICTURES: u8 = 4;
+    const HOP_TURNS: u8 = 8;
+    /// The first bit of what is carried for which the hero does not turn to the player.
+    const STAYS_TURNED: u8 = 6;
     let state = game.hero().action;
-    if state == PLAYER_STATE_ASLEEP_IN_BED && game.hero().bed_pose != 2 {
-        return (0x1f, game.hero().bed_pose);
+    if state == doing::SLEEPS && game.hero().bed_pose != 2 {
+        return (pose::SLEEPS, game.hero().bed_pose);
     }
     if game.hero().holds_sword_up != 0 {
         game.hero_mut().drawn_facing = game.hero().facing;
-        return (0x24, 0);
+        return (pose::HOLDS_SWORD_UP, 0);
     }
     if game.hero().looks_like_bunny != 0 {
         game.hero_mut().drawn_facing = game.hero().facing;
-        return (0x21, game.hero().pose_step & 3);
+        return (pose::BUNNY, game.hero().pose_step % BUNNY_PICTURES);
     }
-    let mut yt = if game.hero().wades_in != 0 { 10 } else { 0 };
+    let mut yt = if game.hero().wades_in != 0 {
+        pose::WADES
+    } else {
+        pose::WALKS
+    };
     let mut rt;
-    let moving_on_stairs = if game.scene().step == 14 && game.scene().module != 18 {
+    let moving_on_stairs = if game.scene().step == busy::TAKES_SPIRAL_STAIRS
+        && game.scene().module != scene::HERO_FAINTS
+    {
         // Preserve the comma-expression side effect in the C decomp: this selects
         // the foot-object pose even when horizontal velocity is zero.
-        yt = 10;
+        yt = pose::WADES;
         game.hero().speed_x != 0
     } else {
         false
     };
     if moving_on_stairs {
-        if !matches!(game.hero().facing, 4 | 6) {
+        if !matches!(game.hero().facing, faces::LEFT | faces::RIGHT) {
             rt = kPlayerCel_Tab1[usize::from(game.hero().pose_step)] as u8;
-            yt = if game.room().stairs & 4 != 0 {
-                0x1a
+            yt = if game.room().stairs & DOWN != 0 {
+                pose::GOES_DOWNSTAIRS
             } else {
-                0x19
+                pose::GOES_UPSTAIRS
             };
         } else {
             rt = game.hero().pose_step;
         }
-    } else if game.hero().grabs_wall & 3 != 0 {
-        yt = 0x18;
+    } else if game.hero().grabs_wall & (1 | 2) != 0 {
+        yt = pose::GRABS;
         rt = game.hero().tool_step;
     } else {
-        if game.hero().pushes & 0xd != 0 {
-            yt = 0x16;
-            if game.hero().pose_step >= 5 {
+        if game.hero().pushes & (push::WALLS | push::GRAVE) != 0 {
+            yt = pose::PUSHES;
+            if game.hero().pose_step >= PUSH_PICTURES {
                 game.hero_mut().pose_step = 0;
             }
         }
@@ -1164,21 +1247,21 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     }
     game.hero_mut().drawn_facing = game.hero().facing;
     if game.hero().in_deep_water != 0 {
-        game.drawing_mut().priority = 0x2000;
+        game.drawing_mut().priority = shown::layer(2);
     }
-    if state == PLAYER_STATE_SWIMMING {
-        yt = 0x11;
+    if state == doing::SWIMS {
+        yt = pose::FLOATS;
         rt &= 1;
-        if (game.scene().step == 0 && game.buttons().held & 0xf != 0)
+        if (game.scene().step == 0 && game.buttons().held & way::ALL != 0)
             || (game.swim_axis(SwimAxis::Vertical).speed()
                 | game.swim_axis(SwimAxis::Horizontal).speed())
                 != 0
         {
-            yt = 0x13;
+            yt = pose::SWIMS;
             rt = game.hero().swim_arm_step;
         }
         if game.hero().swim_stroke != 0 {
-            yt = 0x12;
+            yt = pose::STROKES;
             rt = game.hero().swim_stroke - 1;
         }
         return (yt, rt);
@@ -1186,33 +1269,33 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     if game.hero().receive_pose != 0 {
         return (
             if game.hero().receive_pose != 2 {
-                0x1d
+                pose::HOLDS_UP
             } else {
-                0x1e
+                pose::HOLDS_UP_IN_BOTH_HANDS
             },
             0,
         );
     }
     if game.hero().travels_by_map & 1 != 0 {
-        return (0x1b, game.hero().tool_step);
+        return (pose::TRAVELS, game.hero().tool_step);
     }
-    if game.hero().recoil == 4 {
+    if game.hero().recoil == recoil::HOPS_IN_WATER {
         return (
-            0x13,
-            hooks.swimming_animation(usize::from((game.scene().frame & 0x18) >> 3)),
+            pose::SWIMS,
+            hooks.swimming_animation(usize::from(game.scene().frame / HOP_TURNS % HOP_PICTURES)),
         );
     }
-    let skip_to_empty = if game.hero().recoil == 1 {
-        if state == PLAYER_STATE_ON_MOVING_PLATFORM {
+    let skip_to_empty = if game.hero().recoil == recoil::THROWN_BACK {
+        if state == doing::SLIDES {
             if game.hero().keeps_priority == 0 {
-                game.drawing_mut().priority = 0x3000;
+                game.drawing_mut().priority = shown::LAYER;
             }
             true
-        } else if state != PLAYER_STATE_HOOKSHOT && game.hero().wears_cape == 0 {
+        } else if state != doing::PULLED_BY_HOOKSHOT && game.hero().wears_cape == 0 {
             return if game.hero().electrocuted != 0 {
-                (0x14, game.hero().action_step & 3)
+                (pose::SHOCKED, game.hero().action_step % SHOCK_PICTURES)
             } else {
-                (5, 0)
+                (pose::THROWN_BACK, 0)
             };
         } else {
             false
@@ -1222,28 +1305,28 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     };
     if !skip_to_empty {
         if !matches!(game.hero().pit_state, 0 | 1) {
-            if game.hero().pit_state == 3 {
+            if game.hero().pit_state == GONE {
                 game.drawing_mut().hero_start = 0;
             }
-            if game.hero().fall_step >= 6 {
-                game.drawing_mut().priority |= 0x3000;
+            if game.hero().fall_step >= IS_SMALL {
+                game.drawing_mut().priority |= shown::LAYER;
             }
-            return (4, game.hero().fall_step);
+            return (pose::FALLS, game.hero().fall_step);
         }
         let bits = game.hero().carries;
         if bits != 0 {
             let bit = find_most_significant_bit(bits);
-            if bit < 6 {
-                game.hero_mut().drawn_facing = 2;
+            if bit < STAYS_TURNED {
+                game.hero_mut().drawn_facing = faces::DOWN;
             }
             let mut pose = kPlayerCel_Tab4[usize::from(bit)] as u8;
-            if pose >= 0xd {
+            if pose >= pose::CARRIES {
                 if game.hero().lift_state & 2 != 0 {
                     pose += 1;
                 }
                 if game.hero().lift_state & 1 != 0 {
-                    pose = 0x10;
-                } else if bits & 0x80 != 0 {
+                    pose = pose::THROWS;
+                } else if bits & OVERHEAD != 0 {
                     return (pose, rt);
                 }
             }
@@ -1251,7 +1334,7 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
         }
     }
     if game.hero().raised_sword_pose != 0 {
-        return (0x17, game.hero().raised_sword_pose - 1);
+        return (pose::RAISES_SWORD, game.hero().raised_sword_pose - 1);
     }
     if game.hero().item_in_hand != 0 {
         return (
@@ -1267,27 +1350,36 @@ fn select_pose(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) -> (u8, u8) {
     }
     if matches!(
         state,
-        PLAYER_STATE_QUAKE | PLAYER_STATE_ETHER | PLAYER_STATE_BOMBOS
+        doing::CASTS_QUAKE | doing::CASTS_ETHER | doing::CASTS_BOMBOS
     ) {
-        return (0x15, game.hero().spell_frame);
+        return (pose::CASTS, game.hero().spell_frame);
     }
-    if matches!(
-        state,
-        PLAYER_STATE_SPIN_ATTACK_MOTION | PLAYER_STATE_SPIN_ATTACKING
-    ) {
-        return (0xf, game.hero().spell_frame);
+    if matches!(state, doing::SPINS_FOR_JOY | doing::SPINS) {
+        return (pose::SPINS, game.hero().spell_frame);
     }
-    if game.hero().tool_buttons & 0x80 != 0 {
+    if game.hero().tool_buttons & button::SWORD != 0 {
         let frames = game.hero().sword_step;
-        if frames == 9 {
-            return (2, rt);
+        if frames == HELD_OUT {
+            return (pose::SWORD_OUT, rt);
         }
-        if frames >= 9 {
-            return (3, frames.wrapping_sub(10));
+        if frames >= HELD_OUT {
+            return (pose::TAPS, frames.wrapping_sub(HELD_OUT + 1));
         }
-        return (0x27, frames);
+        return (pose::SWINGS, frames);
     }
     (yt, rt)
+}
+
+/// How a part is turned. Each has half a byte, and the first byte is not for them.
+fn turns_of(part: u8) -> u16 {
+    const HALF_A_BYTE: u32 = 4;
+    let byte = u16::from(kPlayerCel_Prio[usize::from(part >> 1) + 1]);
+    let turns = if part % 2 != 0 {
+        byte << HALF_A_BYTE
+    } else {
+        byte
+    };
+    (turns << u8::BITS) & shown::TURNS
 }
 
 fn draw_extra_body_parts(
@@ -1299,16 +1391,20 @@ fn draw_extra_body_parts(
     r2: usize,
     r4: usize,
 ) {
+    /// The pictures of the two parts.
+    const FIRST: u16 = 4;
+    const SECOND: u16 = 0x14;
     let Some(xt) = kPlayerCel_Tab5.iter().position(|&v| v == yt) else {
         return;
     };
-    let j = usize::from(kPlayerCel_Tab6[xt + usize::from(game.hero().facing >> 1) * 7])
-        + usize::from(game.ground().number.to_le_bytes()[0]);
+    let j = usize::from(
+        kPlayerCel_Tab6[xt + usize::from(game.hero().facing >> 1) * kPlayerCel_Tab5.len()],
+    ) + usize::from(game.ground().number.to_le_bytes()[0]);
     game.work_mut().looked_at[1] = j as u16;
     let z = visible_z(game);
     let sort = usize::from(game.drawing().hero_start);
     let bank1 = kPlayerCel_Spr1Bank[j] as u8;
-    if bank1 != 0xff {
+    if bank1 != NONE {
         game.hero_mut().first_item_picture = u16::from(bank1) * 2;
         let pos = CelCursor::from_byte_offset(
             usize::from(if foot {
@@ -1317,9 +1413,7 @@ fn draw_extra_body_parts(
                 kPlayerCel_Tab19A[r4]
             }) + sort,
         );
-        let qi = usize::from(bank1 >> 1);
-        let q0 = u16::from(kPlayerCel_Prio[qi]) | (u16::from(kPlayerCel_Prio[qi + 1]) << 8);
-        let q = if bank1 & 1 != 0 { q0 << 4 } else { q0 };
+        let turns = turns_of(bank1);
         write_xy(
             game,
             pos,
@@ -1329,12 +1423,12 @@ fn draw_extra_body_parts(
         write_tile(
             game,
             pos,
-            (q & 0xc000) | game.drawing().priority | game.hero().palette_bits | 4,
+            turns | game.drawing().priority | game.hero().palette_bits | FIRST,
         );
         pos.set_extended(game, 0);
     }
     let bank2 = kPlayerCel_Spr2Bank[j] as u8;
-    if bank2 != 0xff {
+    if bank2 != NONE {
         game.hero_mut().second_item_picture = u16::from(bank2) * 2;
         let pos = CelCursor::from_byte_offset(
             usize::from(if foot {
@@ -1343,9 +1437,7 @@ fn draw_extra_body_parts(
                 kPlayerCel_Tab20A[r4]
             }) + sort,
         );
-        let qi = usize::from(bank2 >> 1);
-        let q0 = u16::from(kPlayerCel_Prio[qi]) | (u16::from(kPlayerCel_Prio[qi + 1]) << 8);
-        let q = if bank2 & 1 != 0 { q0 << 4 } else { q0 };
+        let turns = turns_of(bank2);
         write_xy(
             game,
             pos,
@@ -1355,7 +1447,7 @@ fn draw_extra_body_parts(
         write_tile(
             game,
             pos,
-            (q & 0xc000) | game.drawing().priority | game.hero().palette_bits | 0x14,
+            turns | game.drawing().priority | game.hero().palette_bits | SECOND,
         );
         pos.set_extended(game, 0);
     }
@@ -1363,106 +1455,98 @@ fn draw_extra_body_parts(
 }
 
 fn draw_sword(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: SwordResult) {
-    let mut oy = add_i8(
-        y.wrapping_sub(visible_z(game)),
-        kDrawSword_y[usize::from(
-            kPlayerCelOtherOffs
-                [usize::from(game.hero().facing >> 1) * 40 + usize::from(game.hero().pose_kind)],
-        ) + usize::from(game.ground().number.to_le_bytes()[0])],
-    );
-    let r2 = usize::from(
-        kPlayerCelOtherOffs
-            [usize::from(game.hero().facing >> 1) * 40 + usize::from(game.hero().pose_kind)],
-    ) + usize::from(game.ground().number.to_le_bytes()[0]);
+    /// The turns that are left of the last picture when the hammer hits.
+    const HITS: u8 = 15;
+    let r2 = picture(game);
+    let mut oy = add_i8(y.wrapping_sub(visible_z(game)), kDrawSword_y[r2]);
     let mut ox = add_i8(x, kDrawSword_x[r2]);
     let held = game.hero().item_in_hand;
-    if if held & 2 != 0 {
-        game.hero().action_step == 2 && game.hero().swing_delay == 15
+    if if held & holds::HAMMER != 0 {
+        game.hero().action_step == 2 && game.hero().swing_delay == HITS
     } else {
-        held & 5 == 0
+        held & holds::RODS == 0
     } {
         game.hero_mut().sword_y = kSwordCelYOffs[r2];
         game.hero_mut().sword_x = kSwordCelXOffs[r2];
     }
-    let mut pal = if held & 5 != 0 {
-        u16::from(kPlayerCel_Rod[usize::from(game.hero().rod - 1)] as u8) << 8
+    let mut pal = if held & holds::RODS != 0 {
+        kPlayerCel_Rod[usize::from(game.hero().rod - 1)]
     } else {
         0
     };
-    if game.hero().item_pose & 8 != 0 && game.hero().item_in_use == 13 {
-        pal = 0x400;
+    if game.hero().item_pose & stance::CANE != 0 && game.hero().item_in_use == tool::SPARK_CANE {
+        pal = shown::colors(2);
     }
     let table = if foot {
         kSwordStuff_cel_index_ptrs_1
     } else {
         kSwordStuff_cel_index_ptrs_0
     };
-    let pos = CelCursor::from_byte_offset(
-        usize::from(table[r4]) + usize::from(game.drawing().hero_start),
-    );
+    let pos = first_cel(game, table[r4]);
     let mut pos = CelCursor::from_index(calculate_sword_sparkle_position(game, pos.index(), x, y));
-    let mut j = usize::from(sr.r6) * 3;
-    for i in 0..3 {
+    let mut j = usize::from(sr.r6) * PIECES;
+    for i in 0..PIECES {
         let mut tile = kSwordTiledata[j];
         j += 1;
-        if tile != 0xffff {
-            tile = (tile & !0x3000) | game.drawing().priority;
-            if tile & 0xe00 != 0x200 && game.hero().palette_bits == 0 {
-                tile = (tile & !0xe00) | 0x600;
+        if tile != NO_TILE {
+            tile = shown::on_layer(tile, game.drawing().priority);
+            if tile & shown::COLORS != shown::colors(1) && game.hero().palette_bits == 0 {
+                tile = shown::in_colors(tile, SWAPPED);
             }
             if pal != 0 {
-                tile = (tile & !0xe00) | pal;
+                tile = shown::in_colors(tile, pal);
             }
             write_tile(game, pos, tile);
             write_xy(game, pos, ox, oy);
             let abs = absolute_screen_x_distance(x, ox);
-            pos.set_extended(game, sr.r12 | u8::from(abs >= 0x80));
+            pos.set_extended(game, sr.r12 | u8::from(abs >= u16::from(HALF)));
             pos.advance();
         }
-        ox = ox.wrapping_add(8);
+        ox = ox.wrapping_add(SIDE);
         if i == 1 {
-            ox = ox.wrapping_sub(16);
-            oy = oy.wrapping_add(8);
+            ox = ox.wrapping_sub(2 * SIDE);
+            oy = oy.wrapping_add(SIDE);
         }
     }
 }
 
 fn draw_shield(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r4: usize, sr: SwordResult) {
-    let r2 = usize::from(
-        kPlayerCelOtherOffs
-            [usize::from(game.hero().facing >> 1) * 40 + usize::from(game.hero().pose_kind)],
-    ) + usize::from(game.ground().number.to_le_bytes()[0]);
+    /// The colours of shields.
+    const SHIELD: u16 = 5;
+    let r2 = picture(game);
     let mut oy = add_i8(
         y.wrapping_sub(1).wrapping_sub(visible_z(game)),
         kShieldStuff_y[r2],
     );
     let mut ox = add_i8(x, kShieldStuff_x[r2]);
     calculate_x_offset_relative_link(game, kShieldStuff_x[r2] as u8);
-    let pal = if game.hero().palette_bits >> 8 != 0 {
-        0xa00
+    let pal = if game.hero().palette_bits & shown::COLORS != 0 {
+        shown::colors(SHIELD)
     } else {
-        0x600
+        SWAPPED
     };
     let table = if foot {
         kShieldStuff_cel_index_ptrs_1
     } else {
         kShieldStuff_cel_index_ptrs_0
     };
-    let pos = CelCursor::from_byte_offset(
-        usize::from(table[r4]) + usize::from(game.drawing().hero_start),
-    );
-    let mut j = usize::from(sr.r6) * 3;
-    for i in 0..3 {
+    let pos = first_cel(game, table[r4]);
+    let mut j = usize::from(sr.r6) * PIECES;
+    for i in 0..PIECES {
         let tile0 = kShieldStuff_CelData[j];
         j += 1;
-        if tile0 != 0xffff {
-            write_tile(game, pos, (tile0 & 0xc1ff) | pal | game.drawing().priority);
+        if tile0 != NO_TILE {
+            write_tile(
+                game,
+                pos,
+                (tile0 & (shown::TURNS | shown::PICTURE)) | pal | game.drawing().priority,
+            );
             write_xy(game, pos, ox, oy);
             pos.set_extended(game, sr.r12 | game.hero().is_left_of_screen as u8);
-            ox = ox.wrapping_add(8);
+            ox = ox.wrapping_add(SIDE);
             if i == 1 {
-                ox = ox.wrapping_sub(16);
-                oy = oy.wrapping_add(8);
+                ox = ox.wrapping_sub(2 * SIDE);
+                oy = oy.wrapping_add(SIDE);
             }
         }
     }
@@ -1477,7 +1561,7 @@ fn draw_normal_shadow(game: &mut Game<'_>, foot: bool, x: u8, r4: usize) {
         .y
         .wrapping_sub(game.camera().back_y)
         .wrapping_add(kOffsToShadowGivenDir_Y[dir] as i16 as u16);
-    if oy >= 256 {
+    if oy >= HALF_ROOM {
         return;
     }
     let ox = add_i8(x, kOffsToShadowGivenDir_X[dir]);
@@ -1486,64 +1570,76 @@ fn draw_normal_shadow(game: &mut Game<'_>, foot: bool, x: u8, r4: usize) {
     } else {
         kShadow_cel_indexes_0
     };
-    let pos = CelCursor::from_byte_offset(
-        usize::from(table[r4]) + usize::from(game.drawing().hero_start),
+    let pos = first_cel(game, table[r4]);
+    let mut tile = shown::on_layer(
+        kLinkShadows_Chardata[idx * 2],
+        game.drawing().shadow_priority,
     );
-    let mut tile = (kLinkShadows_Chardata[idx * 2] & !0x3000) | game.drawing().shadow_priority;
     if game.hero().palette_bits == 0 {
-        tile = (tile & !0xe00) | 0x600;
+        tile = shown::in_colors(tile, SWAPPED);
     }
     write_tile(game, pos, tile);
-    write_tile(game, pos.next(), (tile & !0xc000) | 0x4000);
+    write_tile(game, pos.next(), (tile & !shown::TURNS) | shown::MIRRORED);
     write_xy(game, pos, ox, oy as u8);
-    write_xy(game, pos.next(), ox.wrapping_add(8), oy as u8);
+    write_xy(game, pos.next(), ox.wrapping_add(SIDE), oy as u8);
     pos.set_extended(game, 0);
     pos.next().set_extended(game, 0);
 }
 
 fn draw_body(game: &mut Game<'_>, foot: bool, x: u8, y: u8, r2: usize, r4: usize) {
+    /// How a half is turned, and that there is none.
+    const TURNS: u8 = 0xf0;
+    const NO_HALF: u16 = 0xf000;
+    /// From here on, it is cut off at the left.
+    const LEFT: u8 = 0u8.wrapping_sub(SIDE);
+    /// The picture of the lower half.
+    const LOWER: u16 = 2;
     let table = if foot {
         kLinkBody_cel_index_1
     } else {
         kLinkBody_cel_index_0
     };
-    let pos = CelCursor::from_byte_offset(
-        usize::from(table[r4]) + usize::from(game.drawing().hero_start),
-    );
+    let pos = first_cel(game, table[r4]);
     let j = usize::from(kLinkTransferGraphicsIndices[r2]);
     game.drawing_mut().hero_picture = (j * 2) as u16;
-    if game.hero().hidden == 12 {
+    if game.hero().hidden == HIDDEN {
         return;
     }
     let z = visible_z(game);
     let sp = kLinkSpriteBodys[j];
-    let td = u16::from(sp.2) << 8;
+    let [upper, lower] =
+        [sp.2 & TURNS, sp.2 << TURNS.trailing_zeros()].map(|turns| u16::from_be_bytes([turns, 0]));
     let oy = add_i8(y.wrapping_sub(z), sp.0);
     let ox = add_i8(x, sp.1);
-    if td & 0xf000 != 0xf000 {
+    if upper != NO_HALF {
         write_tile(
             game,
             pos,
-            (td & 0xf000) | game.drawing().priority | game.hero().palette_bits,
+            upper | game.drawing().priority | game.hero().palette_bits,
         );
         write_xy(game, pos, ox, oy);
-        pos.set_extended(game, 2 + u8::from(ox >= 0xf8));
+        pos.set_extended(game, LARGE + u8::from(ox >= LEFT));
     }
-    if (td << 4) & 0xf000 != 0xf000 {
+    if lower != NO_HALF {
         write_tile(
             game,
             pos.next(),
-            ((td << 4) & 0xf000) | game.drawing().priority | game.hero().palette_bits | 2,
+            lower | game.drawing().priority | game.hero().palette_bits | LOWER,
         );
-        write_xy(game, pos.next(), x, y.wrapping_sub(z).wrapping_add(8));
-        pos.next().set_extended(game, 2);
+        write_xy(game, pos.next(), x, y.wrapping_sub(z).wrapping_add(SIDE));
+        pos.next().set_extended(game, LARGE);
     }
 }
 
 pub fn apply_visibility(game: &mut Game<'_>, hooks: &impl PlayerCelHooks, foot: bool, r4: usize) {
+    /// Within this, one in a doorway is seen.
+    const ACROSS: core::ops::Range<u16> = 4..252;
+    const DOWN: core::ops::Range<u16> = 4..224;
+    /// The last turns are without blinking.
+    const NO_BLINKS: u8 = 4;
     let x = game.hero().x.wrapping_sub(game.camera().back_x);
     let y = game.hero().y.wrapping_sub(game.camera().back_y);
-    let doorway = game.hero().in_doorway != 0 && (!(4..252).contains(&x) || !(4..224).contains(&y));
+    let doorway = game.hero().in_doorway != 0 && (!ACROSS.contains(&x) || !DOWN.contains(&y));
     let mut hide_shadow = true;
     let mut blink_hide = false;
     if !doorway {
@@ -1551,32 +1647,32 @@ pub fn apply_visibility(game: &mut Game<'_>, hooks: &impl PlayerCelHooks, foot: 
         if game.scene().step == 0 && game.hero().blinks_for != 0 {
             let n = game.hero().blinks_for - 1;
             game.hero_mut().blinks_for = n;
-            blink_hide = n >= 4 && n & 1 == 0;
+            blink_hide = n >= NO_BLINKS && n % 2 == 0;
         }
     }
-    if !(doorway || blink_hide || game.hero().hidden == 12 || game.hero().wears_cape != 0) {
+    if !(doorway || blink_hide || game.hero().hidden == HIDDEN || game.hero().wears_cape != 0) {
         return;
     }
-    let shadow = if !hide_shadow && game.hero().hidden != 12 {
+    let shadow = if !hide_shadow && game.hero().hidden != HIDDEN {
         Some(
             usize::from(if foot {
                 kShadow_cel_indexes_1[r4]
             } else {
                 kShadow_cel_indexes_0[r4]
-            }) >> 2,
+            }) / size_of::<CelEnt>(),
         )
     } else {
         None
     };
     let base = CelCursor::from_byte_offset(usize::from(game.drawing().hero_start));
     if hooks.enhanced_features0() & FEATURE_WIDESCREEN_VISUAL_FIXES != 0 {
-        for i in 0..12 {
+        for i in 0..CELS {
             if shadow.is_none_or(|s| i < s || i > s + 1) {
                 base.offset(i).hide(game);
             }
         }
     } else {
-        for i in 0..12 {
+        for i in 0..CELS {
             base.offset(i).set_extended(game, 1);
         }
         if let Some(s) = shadow {
@@ -1697,13 +1793,13 @@ mod tests {
     fn pose_control_flow_matches_swimming_and_turtle_rock_gotos() {
         let mut bytes = GameState::default();
         let mut game = Game::new(&mut bytes);
-        game.hero_mut().action = PLAYER_STATE_SWIMMING;
+        game.hero_mut().action = doing::SWIMS;
         game.hero_mut().pit_state = 3;
         game.drawing_mut().hero_start = 0x190;
         assert_eq!(select_pose(&mut game, &Hooks), (0x11, 0));
         assert_eq!(game.drawing().hero_start, 0x190);
 
-        game.hero_mut().action = PLAYER_STATE_ON_MOVING_PLATFORM;
+        game.hero_mut().action = doing::SLIDES;
         game.hero_mut().recoil = 1;
         game.hero_mut().keeps_priority = 0;
         game.hero_mut().raised_sword_pose = 2;

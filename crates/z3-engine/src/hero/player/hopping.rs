@@ -10,7 +10,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().speed_y = 0;
         self.game.hero_mut().wades_in = 0;
         if self.game.hero().knocked_back_for == 0 && self.game.hero().jump_speed_z == 0 {
-            self.runtime.ancilla_sfx2_near(self.game, 32);
+            self.runtime.ancilla_sfx2_near(self.game, act::FALLS);
             self.link_hop_find_tile_to_land_on_south();
             if self.game.scene().indoors == 0 {
                 self.game.hero_mut().layer = 2
@@ -28,26 +28,26 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             .cast_signed();
         self.link_move_position();
         if (self.game.hero().speed_z) < 0 {
-            if self.game.hero().speed_z.cast_unsigned() < 0xa0 {
-                self.game.hero_mut().speed_z = -96
+            if self.game.hero().speed_z < FALLS_AT_MOST {
+                self.game.hero_mut().speed_z = FALLS_AT_MOST
             }
-            if self.game.hero().z >= 0xfff0 {
+            if self.game.hero().z >= LANDED {
                 self.game.hero_mut().z = 0;
                 self.link_splash_upon_landing();
                 if self.game.hero().pit_state != 0 {
-                    self.game.hero_mut().action = PlayerState::FallingIntoHole as u8
+                    self.game.hero_mut().action = doing::FALLS
                 }
-                if self.game.hero().action != PlayerState::Swimming as u8
-                    && self.game.hero().action != PlayerState::FallingIntoHole as u8
+                if self.game.hero().action != doing::SWIMS
+                    && self.game.hero().action != doing::FALLS
                     && self.game.hero().in_deep_water == 0
                 {
-                    self.runtime.ancilla_sfx2_near(self.game, 33);
+                    self.runtime.ancilla_sfx2_near(self.game, act::LANDS);
                 }
                 self.game.hero_mut().untouchable = 0;
                 self.game.camera_mut().follows_height = 0;
                 self.game.hero_mut().recoil = 0;
                 self.game.hero_mut().speed_z = -1;
-                self.game.hero_mut().z = 0xffff;
+                self.game.hero_mut().z = Hero::ON_GROUND;
                 self.game.hero_mut().knocked_back_for = 0;
                 if self.game.scene().indoors == 0 {
                     self.game.hero_mut().layer = 0
@@ -74,32 +74,34 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().speed_z = vz.cast_signed();
         self.link_move_position();
         if (vz as i8) < 0 {
-            if vz < 0xa0 {
-                self.game.hero_mut().speed_z = -96;
+            if vz.cast_signed() < FALLS_AT_MOST {
+                self.game.hero_mut().speed_z = FALLS_AT_MOST;
             }
-            if self.game.hero().z_low() >= 0xf0 {
+            if self.game.hero().z_low() >= LANDED as u8 {
                 self.game.hero_mut().z = 0;
-                if matches!(self.game.hero().action, 12 | 14) {
-                    self.tile_detect_main_handler(0);
+                if matches!(
+                    self.game.hero().action,
+                    doing::HOPS_ACROSS | doing::HOPS_DOWN_ASKEW
+                ) {
+                    self.tile_detect_main_handler(looks::BELOW);
                     if self.game.ground().deep_water & 1 != 0 {
-                        self.game.hero_mut().action = PlayerState::Swimming as u8;
+                        self.game.hero_mut().action = doing::SWIMS;
                         self.link_set_to_deep_water();
                         self.link_reset_sword_and_item_usage();
-                        self.runtime.ancilla_add_splash(self.game, 21, 0);
-                    } else if self.game.get_u16(at::TILEDETECT_PIT_TILE) & 1 != 0 {
-                        self.game.hero_mut().fall_delay = 9;
+                        self.runtime
+                            .ancilla_add_splash(self.game, effect::SPLASH, 0);
+                    } else if self.game.ground().pit & 1 != 0 {
+                        self.game.hero_mut().fall_delay = FALL_TURNS;
                         self.game.hero_mut().fall_step = 0;
                         self.game.hero_mut().pit_state = 1;
-                        self.game.hero_mut().action = PlayerState::FallingIntoHole as u8;
+                        self.game.hero_mut().action = doing::FALLS;
                         self.link_finish_jump_landing();
                         return;
                     }
                 }
                 self.link_splash_upon_landing();
-                if self.game.hero().action != PlayerState::Swimming as u8
-                    && self.game.hero().in_deep_water == 0
-                {
-                    self.runtime.ancilla_sfx2_near(self.game, 33);
+                if self.game.hero().action != doing::SWIMS && self.game.hero().in_deep_water == 0 {
+                    self.runtime.ancilla_sfx2_near(self.game, act::LANDS);
                 }
                 self.link_finish_jump_landing();
                 return;
@@ -118,15 +120,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub(super) fn link_finish_jump_landing(&mut self) {
-        if self.game.hero().action != PlayerState::Swimming as u8
-            || self.game.hero().looks_like_bunny == 0
-        {
+        if self.game.hero().action != doing::SWIMS || self.game.hero().looks_like_bunny == 0 {
             self.game.hero_mut().untouchable = 0;
         }
         self.game.camera_mut().follows_height = 0;
         self.game.hero_mut().recoil = 0;
         self.game.hero_mut().speed_z = -1;
-        self.game.hero_mut().z = 0xffff;
+        self.game.hero_mut().z = Hero::ON_GROUND;
         self.game.hero_mut().knocked_back_for = 0;
         if self.game.scene().indoors == 0 {
             self.game.hero_mut().layer = 0;
@@ -138,7 +138,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn link_state_hopping_horizontally_ow(&mut self) {
-        self.game.hero_mut().direction = if (self.game.hero().speed_x) < 0 { 6 } else { 5 };
+        self.game.hero_mut().direction = if (self.game.hero().speed_x) < 0 {
+            way::DOWN | way::LEFT
+        } else {
+            way::DOWN | way::RIGHT
+        };
         self.game.hero_mut().keeps_facing = 0;
         self.game.hero_mut().speed_y = 0;
         self.game.hero_mut().wades_in = 0;
@@ -155,15 +159,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.link_move_position();
         if (self.game.hero().z_low() as i8) < 0 {
             self.link_splash_upon_landing();
-            if self.game.hero().action != PlayerState::Swimming as u8
-                && self.game.hero().in_deep_water == 0
-            {
-                self.runtime.ancilla_sfx2_near(self.game, 33);
+            if self.game.hero().action != doing::SWIMS && self.game.hero().in_deep_water == 0 {
+                self.runtime.ancilla_sfx2_near(self.game, act::LANDS);
             }
             self.game.hero_mut().untouchable = 0;
             self.game.hero_mut().recoil = 0;
             self.game.hero_mut().speed_z = -1;
-            self.game.hero_mut().z = 0xffff;
+            self.game.hero_mut().z = Hero::ON_GROUND;
             self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().keeps_facing = 0;
         }
@@ -174,7 +176,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             4, 4, 4, 10, 10, 10, 11, 18, 18, 18, 20, 20, 20, 20, 22, 22, 26, 26, 26, 26, 28, 28,
             28, 28,
         ];
-        let direction = if (self.game.hero().speed_x) < 0 { 2 } else { 3 };
+        let direction = towards::by_speed_across(self.game.hero().speed_x);
         self.game.hero_mut().moves_towards = direction;
         self.game.hero_mut().keeps_facing = 0;
         self.game.hero_mut().speed_y = 0;
@@ -182,11 +184,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         if self.game.hero().knocked_back_for == 0 && self.game.hero().jump_speed_z == 0 {
             self.game.hero_mut().moves_towards = 1;
             let old_x = self.game.hero().x;
-            self.runtime.ancilla_sfx2_near(self.game, 32);
+            self.runtime.ancilla_sfx2_near(self.game, act::FALLS);
             self.link_hop_find_landing_spot_diagonally_down();
             self.game.hero_mut().x = old_x;
             let distance = self.game.hero().y.wrapping_sub(self.game.hero().landing_y);
-            let velocity = VX[usize::from(((distance >> 3).min(23)) as u8)];
+            let velocity = VX[usize::from(distance / TILE).min(VX.len() - 1)];
             self.game.hero_mut().speed_x = (if direction != 2 {
                 velocity
             } else {
@@ -203,23 +205,25 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     pub fn link_splash_upon_landing(&mut self) {
         if self.game.hero().looks_like_bunny != 0 {
             if self.game.hero().in_deep_water != 0 {
-                self.runtime.ancilla_add_splash(self.game, 21, 0);
+                self.runtime
+                    .ancilla_add_splash(self.game, effect::SPLASH, 0);
                 self.link_state_bunny_recache();
                 return;
             }
             self.game.hero_mut().action = if self.game.hero_keeps_shape() {
-                PlayerState::TempBunny as u8
+                doing::IS_BUNNY_FOR_NOW
             } else {
-                PlayerState::PermaBunny as u8
+                doing::IS_BUNNY
             }
         } else if self.game.hero().in_deep_water != 0 {
-            if self.game.hero().action != PlayerState::RecoilOther as u8 {
-                self.runtime.ancilla_add_splash(self.game, 21, 0);
+            if self.game.hero().action != doing::HOPS {
+                self.runtime
+                    .ancilla_add_splash(self.game, effect::SPLASH, 0);
             }
             self.link_force_unequip_cape_quietly();
-            self.game.hero_mut().action = PlayerState::Swimming as u8
+            self.game.hero_mut().action = doing::SWIMS
         } else {
-            self.game.hero_mut().action = PlayerState::Ground as u8
+            self.game.hero_mut().action = doing::STANDS
         }
     }
 
@@ -230,7 +234,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 let timer = self.game.hero().ledge_delay.wrapping_sub(1);
                 self.game.hero_mut().ledge_delay = timer;
                 if (timer as i8) < 0 {
-                    self.game.hero_mut().ledge_delay = 19;
+                    self.game.hero_mut().ledge_delay = LEDGE_FOR;
                     return true;
                 }
             } else {
@@ -245,6 +249,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub(super) fn link_hop_in_or_out_of_water_y(&mut self) {
+        const IN_AIR: u8 = 16;
         const VELOCITY: [i8; 3] = [24, 16, 16];
         const VELOCITY_Z: [u8; 3] = [36, 24, 24];
         let index = if self.game.scene().indoors == 0 {
@@ -263,15 +268,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().speed_z = VELOCITY_Z[index].cast_signed();
         self.game.hero_mut().recoil_speed_z = VELOCITY_Z[index];
         self.game.hero_mut().z = 0;
-        self.game.hero_mut().knocked_back_for = 16;
+        self.game.hero_mut().knocked_back_for = IN_AIR;
         if self.game.hero().recoil != 2 {
             self.game.hero_mut().recoil = 1;
             self.game.hero_mut().electrocuted = 0
         }
-        self.game.hero_mut().action = PlayerState::RecoilOther as u8
+        self.game.hero_mut().action = doing::HOPS
     }
 
     pub(super) fn link_hop_in_or_out_of_water_x(&mut self) {
+        const IN_AIR: u8 = 16;
         const VELOCITY: [i8; 3] = [28, 24, 16];
         const VELOCITY_Z: [u8; 3] = [32, 24, 24];
         let index = if self.game.scene().indoors == 0 {
@@ -289,16 +295,16 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().speed_y = 0;
         self.game.hero_mut().speed_z = VELOCITY_Z[index].cast_signed();
         self.game.hero_mut().recoil_speed_z = VELOCITY_Z[index];
-        self.game.hero_mut().knocked_back_for = 16;
+        self.game.hero_mut().knocked_back_for = IN_AIR;
         if self.game.hero().recoil != 2 {
             self.game.hero_mut().recoil = 1;
             self.game.hero_mut().electrocuted = 0
         }
-        self.game.hero_mut().action = PlayerState::RecoilOther as u8
+        self.game.hero_mut().action = doing::HOPS
     }
 
     pub(super) fn outdoor_water_recoil_y(&mut self) {
-        self.runtime.ancilla_sfx2_near(self.game, 0x20);
+        self.runtime.ancilla_sfx2_near(self.game, act::FALLS);
         self.restore_safe_coordinates();
         self.game.hero_mut().untouchable = 1;
         self.link_hop_in_or_out_of_water_y()
@@ -321,13 +327,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 | self.game.ground().rubble
                 | self.game.ground().grass
                 | self.game.ground().deep_water;
-            if tiles & 7 == 7 {
+            if points::all(tiles) {
                 break;
             }
         }
-        if self.game.ground().deep_water & 7 != 0 {
+        if points::any(self.game.ground().deep_water) {
             self.game.hero_mut().in_deep_water = 1;
-            if self.game.hero().recoil != 4 {
+            if self.game.hero().recoil != recoil::HOPS_IN_WATER {
                 self.game.hero_mut().recoil = 2
             }
             self.game.hero_mut().carried_direction = self.game.hero().last_direction;
@@ -335,8 +341,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().grabs_wall = 0;
             self.game.hero_mut().gait = 0
         }
-        if self.game.ground().pit & 7 != 0 {
-            self.game.hero_mut().fall_delay = 9;
+        if points::any(self.game.ground().pit) {
+            self.game.hero_mut().fall_delay = FALL_TURNS;
             self.game.hero_mut().fall_step = 0;
             self.game.hero_mut().pit_state = 1
         }
@@ -344,9 +350,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().y = add_i8(self.game.hero().y, Y2[direction]);
         let y = self.game.hero().y;
         self.game.hero_mut().safe_y_low = y as u8;
-        self.game.hero_mut().safe_y_high = (y >> 8) as u8;
+        self.game.hero_mut().safe_y_high = y.to_le_bytes()[1];
         self.game.hero_mut().knocked_back_for = 1;
-        let z = if self.game.hero().z_low() >= 0xf0 {
+        let z = if self.game.hero().z_low() >= LANDED as u8 {
             0
         } else {
             self.game.hero().z_low()
@@ -357,6 +363,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub(super) fn link_hopping_horizontally_find_tile_y(&mut self) {
+        /// The speeds are for every so much of the speed before.
+        const SPEEDS: u8 = 16;
         const Y: [i8; 2] = [-8, 8];
         const Y2: [i8; 2] = [-16, 16];
         const VEL_Z: [u8; 8] = [32, 32, 32, 40, 48, 56, 64, 72];
@@ -373,11 +381,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             | self.game.ground().rubble
             | self.game.ground().grass
             | self.game.ground().deep_water;
-        if tiles & 7 != 7 {
+        if !points::all(tiles) {
             self.game.hero_mut().y = original;
             self.game.hero_mut().knocked_back_for = 1;
             let original_vel = self.game.hero().speed_x;
-            let index = (original_vel.unsigned_abs() >> 4) as usize;
+            let index = (original_vel.unsigned_abs() / SPEEDS) as usize;
             self.game.hero_mut().jump_speed_z = VEL_Z[index];
             self.game.hero_mut().jump_speed_z_first = VEL_Z[index];
             let vel = VEL_X[index];
@@ -391,9 +399,9 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().y = add_i8(self.game.hero().y, Y2[direction]);
             let y = self.game.hero().y;
             self.game.hero_mut().safe_y_low = y as u8;
-            self.game.hero_mut().safe_y_high = (y >> 8) as u8;
+            self.game.hero_mut().safe_y_high = y.to_le_bytes()[1];
             self.game.hero_mut().knocked_back_for = 1;
-            let z = if self.game.hero().z_low() == 0xff {
+            let z = if self.game.hero().z_low() == ON_GROUND {
                 0
             } else {
                 self.game.hero().z_low()
@@ -402,13 +410,15 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().jump_z = z;
             self.game.hero_mut().z = z
         }
-        if self.game.ground().deep_water & 7 != 0 {
+        if points::any(self.game.ground().deep_water) {
             self.game.hero_mut().recoil = 2;
             self.enter_deep_water()
         }
     }
 
     pub(super) fn link_hopping_horizontally_find_tile_x(&mut self, offset: u8) -> u8 {
+        /// Tiles that the hero leaps over at most, besides the first.
+        const AT_MOST: u8 = 7;
         const STEP: [i8; 2] = [-8, 8];
         const FALLBACK: [i8; 2] = [-32, 32];
         const EXTRA: [i8; 2] = [-16, 16];
@@ -423,7 +433,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let side = usize::from(offset >> 1);
         let original = self.game.hero().x;
         self.game.hero_mut().landing_y = original;
-        let mut remaining = 7u8;
+        let mut remaining = AT_MOST;
         loop {
             self.game.hero_mut().x = add_i8(self.game.hero().x, STEP[side]);
             let direction = self.game.hero().moves_towards;
@@ -433,8 +443,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
                 | self.game.ground().grass
                 | self.game.ground().deep_water
                 | u16::from(self.game.ground().pit);
-            if tiles & 7 == 7 {
-                if self.game.ground().deep_water & 7 == 7 {
+            if points::all(tiles) {
+                if points::all(self.game.ground().deep_water) {
                     self.game.hero_mut().in_deep_water = 1;
                     self.game.hero_mut().recoil = 2;
                     self.game.hero_mut().carried_direction = self.game.hero().last_direction;
@@ -447,13 +457,13 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             if remaining == 0 {
                 self.game.hero_mut().x = add_i8(original, FALLBACK[side]);
-                remaining = 0xff;
+                remaining = NONE;
                 break;
             }
             remaining = remaining.wrapping_sub(1);
         }
         self.game.hero_mut().x = add_i8(self.game.hero().x, EXTRA[side]);
-        let distance = original.abs_diff(self.game.hero().x) >> 3;
+        let distance = original.abs_diff(self.game.hero().x) / TILE;
         let mut velocity = VEL_X[distance as usize];
         if offset != 2 {
             velocity = 0u8.wrapping_sub(velocity)
@@ -468,7 +478,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.restore_safe_coordinates();
         self.game.hero_mut().untouchable = 1;
         self.link_hop_in_or_out_of_water_x();
-        self.runtime.ancilla_sfx2_near(self.game, 0x20);
+        self.runtime.ancilla_sfx2_near(self.game, act::FALLS);
     }
 
     pub(super) fn restore_safe_coordinates(&mut self) {
@@ -479,6 +489,8 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub(super) fn link_find_valid_landing_tile_north(&mut self) {
+        /// Dots from one place to look at to the next.
+        const STEP: u16 = 2 * TILE;
         const DY: [u8; 32] = [
             16, 16, 20, 20, 24, 24, 28, 28, 32, 32, 36, 36, 40, 40, 44, 44, 48, 48, 48, 48, 48, 48,
             48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
@@ -494,18 +506,18 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         let original = self.game.hero().y;
         self.game.hero_mut().landing_y = original;
         loop {
-            self.game.hero_mut().y = self.game.hero().y.wrapping_sub(16);
+            self.game.hero_mut().y = self.game.hero().y.wrapping_sub(STEP);
             let direction = self.game.hero().moves_towards;
             self.runtime.tile_detect_movement_y(self.game, direction);
             let tiles = self.game.ground().plain
                 | self.game.ground().rubble
                 | self.game.ground().grass
                 | self.game.ground().deep_water;
-            if tiles & 7 == 7 {
+            if points::all(tiles) {
                 break;
             }
         }
-        if self.game.ground().deep_water & 7 != 0 {
+        if points::any(self.game.ground().deep_water) {
             self.game.hero_mut().recoil = 1;
             self.game.hero_mut().electrocuted = 0;
             self.game.hero_mut().in_deep_water = 1;
@@ -514,11 +526,11 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             self.game.hero_mut().grabs_wall = 0;
             self.game.hero_mut().gait = 0
         }
-        self.game.hero_mut().y = self.game.hero().y.wrapping_sub(16);
+        self.game.hero_mut().y = self.game.hero().y.wrapping_sub(STEP);
         let distance = original.wrapping_sub(self.game.hero().y);
         self.game.hero_mut().landing_y = distance;
         self.game.hero_mut().y = original;
-        let index = (distance as u8 >> 3) as usize;
+        let index = usize::from(distance as u8 / TILE as u8);
         let mut dy = DY[index] as i8;
         if self.game.hero().moves_towards == 0 {
             dy = -dy
@@ -531,7 +543,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().knocked_back_for = TIMER[index];
         self.game.hero_mut().recoil = 2;
         self.game.hero_mut().electrocuted = 0;
-        self.game.hero_mut().action = PlayerState::RecoilOther as u8
+        self.game.hero_mut().action = doing::HOPS
     }
 
     pub(super) fn link_find_valid_landing_tile_diagonal_north(&mut self) {
@@ -557,7 +569,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().safe_y_low = saved_y_safe;
         let original_y = self.game.hero().landing_y;
         let distance = original_y.wrapping_sub(self.game.hero().y);
-        let index = (distance >> 3) as usize;
+        let index = usize::from(distance / TILE);
         self.game.hero_mut().y = original_y;
         self.game.hero_mut().speed_y = 0u8.wrapping_sub(DY[index]).cast_signed();
         self.game.hero_mut().speed_x = (if direction != 2 {
@@ -572,7 +584,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().set_jump_z_low(0);
         self.game.hero_mut().recoil = 2;
         self.game.hero_mut().electrocuted = 0;
-        self.game.hero_mut().action = 13
+        self.game.hero_mut().action = doing::HOPS_UP_ASKEW
     }
 
     pub(super) fn link_hop_find_landing_spot_diagonally_down(&mut self) {
@@ -612,7 +624,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
         self.game.hero_mut().y = add_i8(self.game.hero().y, DY2[direction]);
         let y = self.game.hero().y;
         self.game.hero_mut().safe_y_low = y as u8;
-        self.game.hero_mut().safe_y_high = (y >> 8) as u8;
+        self.game.hero_mut().safe_y_high = y.to_le_bytes()[1];
         self.game.hero_mut().knocked_back_for = 1;
         let mirror = y
             .wrapping_sub(original)
