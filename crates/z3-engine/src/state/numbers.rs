@@ -70,9 +70,9 @@ impl Amount {
     /// The most the bytes can show. The highest key count means no keys at all.
     const fn most_shown(self) -> i64 {
         match self {
-            Self::Money | Self::ShownMoney => 0xffff,
-            Self::Keys | Self::DungeonKeys(_) => 0xfe,
-            _ => 0xff,
+            Self::Money | Self::ShownMoney => u16::MAX as i64,
+            Self::Keys | Self::DungeonKeys(_) => u8::MAX as i64 - 1,
+            _ => u8::MAX as i64,
         }
     }
 
@@ -88,55 +88,47 @@ impl Amount {
         }
     }
 
+    /// Those that there is one of, in the order of their codes.
+    const PLAIN: [Self; 12] = [
+        Self::Money,
+        Self::ShownMoney,
+        Self::MaxHealth,
+        Self::Health,
+        Self::HealthRefill,
+        Self::Magic,
+        Self::MagicRefill,
+        Self::Bombs,
+        Self::BombRefill,
+        Self::Arrows,
+        Self::ArrowRefill,
+        Self::Keys,
+    ];
+    /// The groups of the other codes.
+    const OF_DUNGEONS: u8 = 1;
+    const OF_CHARACTERS: u8 = 2;
+    const OF_HERO: u8 = 3;
+
     pub(crate) fn code(self) -> u16 {
-        const PLAIN: [Amount; 12] = [
-            Amount::Money,
-            Amount::ShownMoney,
-            Amount::MaxHealth,
-            Amount::Health,
-            Amount::HealthRefill,
-            Amount::Magic,
-            Amount::MagicRefill,
-            Amount::Bombs,
-            Amount::BombRefill,
-            Amount::Arrows,
-            Amount::ArrowRefill,
-            Amount::Keys,
-        ];
         match self {
-            Self::DungeonKeys(dungeon) => 0x100 | u16::from(dungeon),
-            Self::CharacterHealth(slot) => 0x200 | u16::from(slot),
-            Self::HeroDamage => 0x300,
+            Self::DungeonKeys(dungeon) => u16::from_be_bytes([Self::OF_DUNGEONS, dungeon]),
+            Self::CharacterHealth(slot) => u16::from_be_bytes([Self::OF_CHARACTERS, slot]),
+            Self::HeroDamage => u16::from_be_bytes([Self::OF_HERO, 0]),
             _ => {
-                let place = PLAIN.iter().position(|&plain| plain == self);
+                let place = Self::PLAIN.iter().position(|&plain| plain == self);
                 place.expect("a plain amount") as u16
             }
         }
     }
 
     pub(crate) fn from_code(code: u16) -> Option<Self> {
-        let number = code as u8;
-        Some(match code >> 8 {
-            0 => match number {
-                0 => Self::Money,
-                1 => Self::ShownMoney,
-                2 => Self::MaxHealth,
-                3 => Self::Health,
-                4 => Self::HealthRefill,
-                5 => Self::Magic,
-                6 => Self::MagicRefill,
-                7 => Self::Bombs,
-                8 => Self::BombRefill,
-                9 => Self::Arrows,
-                10 => Self::ArrowRefill,
-                11 => Self::Keys,
-                _ => return None,
-            },
-            1 => Self::DungeonKeys(number),
-            2 => Self::CharacterHealth(number),
-            3 => Self::HeroDamage,
-            _ => return None,
-        })
+        let [group, number] = code.to_be_bytes();
+        match group {
+            0 => Self::PLAIN.get(usize::from(number)).copied(),
+            Self::OF_DUNGEONS => Some(Self::DungeonKeys(number)),
+            Self::OF_CHARACTERS => Some(Self::CharacterHealth(number)),
+            Self::OF_HERO => Some(Self::HeroDamage),
+            _ => None,
+        }
     }
 }
 
@@ -247,7 +239,7 @@ impl GameState {
     pub fn lose_health(&mut self, loss: i64) -> i64 {
         let mut left = self.amount(Amount::Health) - loss;
         if self.limits().is_none() {
-            left &= 0xff;
+            left &= i64::from(u8::MAX);
             if left >= WRAPPED_HEALTH {
                 left = 0;
             }
@@ -274,7 +266,7 @@ impl GameState {
         if self.limits().is_some() {
             (left >= 0).then_some(left)
         } else {
-            let left = left & 0xff;
+            let left = left & i64::from(u8::MAX);
             (left < FULL_MAGIC).then_some(left)
         }
     }
@@ -324,8 +316,10 @@ impl GameState {
     /// never longer than a few seconds for a large number.
     #[must_use]
     pub(crate) fn counting_step(&self, total: i64) -> i64 {
+        /// The steps that a large number takes.
+        const STEPS: i64 = 32;
         if self.limits().is_some() {
-            (total / 32).max(1)
+            (total / STEPS).max(1)
         } else {
             1
         }

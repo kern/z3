@@ -5,6 +5,7 @@
 //! fixed-point behavior.
 
 use crate::fields::{self as at, Field};
+use crate::words::{HALF_ROOM, effect};
 use crate::{drawing::cel, game::Game, state::position::SplitPosition};
 
 mod handlers;
@@ -16,7 +17,7 @@ const Y_POSITION: SplitPosition<16> =
     SplitPosition::world(at::ANCILLA_Y_SUBPIXEL, at::ANCILLA_Y_LO, at::ANCILLA_Y_HI);
 const HEIGHT: SplitPosition<8> = SplitPosition::height(at::ANCILLA_Z_SUBPIXEL, at::ANCILLA_Z);
 
-pub const PFLAGS: [u8; 68] = [
+pub const PFLAGS: [u8; effect::KINDS] = [
     0, 8, 0xc, 0x10, 0x10, 4, 0x10, 0x18, 8, 8, 8, 0, 0x14, 0, 0x10, 0x28, 0x18, 0x10, 0x10, 0x10,
     0x10, 0xc, 8, 8, 0x50, 0, 0x10, 8, 0x40, 0, 0xc, 0x24, 0x10, 0xc, 8, 0x10, 0x10, 4, 0xc, 0x1c,
     0, 0x10, 0x14, 0x14, 0x10, 8, 0x20, 0x10, 0x10, 0x10, 4, 0, 0x80, 0x10, 4, 0x30, 0x14, 0x10, 0,
@@ -39,6 +40,20 @@ pub struct AncillaRadialProjection {
     pub r2: u8,
     pub r4: u8,
     pub r6: u8,
+}
+
+impl AncillaRadialProjection {
+    /// A place so far from a middle.
+    pub(crate) fn from(self, x: u16, y: u16) -> (u16, u16) {
+        let place = |middle: u16, is_before: u8, far: u8| {
+            if is_before != 0 {
+                middle.wrapping_sub(far.into())
+            } else {
+                middle.wrapping_add(far.into())
+            }
+        };
+        (place(x, self.r6, self.r4), place(y, self.r2, self.r0))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -84,10 +99,16 @@ pub trait AncillaRuntime {
     fn hud_refresh_icon(&mut self, _game: &mut Game<'_>) {}
     fn load_gear_palettes_bunny(&mut self, _game: &mut Game<'_>) {}
     fn terminate_sparkle_objects(&mut self, game: &mut Game<'_>) {
-        for slot in 0..5 {
+        for slot in 0..effect::COUNT {
             if matches!(
                 game.ancilla(slot).kind(),
-                0x2a | 0x2b | 0x30 | 0x31 | 0x18 | 0x19 | 0x0c
+                effect::SPIN_SPARKS
+                    | effect::SPIN_SPARKS_TOO
+                    | effect::CANE_WAKES
+                    | effect::CANE_SPARKS
+                    | effect::ETHER
+                    | effect::BOMBOS
+                    | effect::SWORD_BEAM
             ) {
                 game.ancilla_mut(slot).set_kind(0);
             }
@@ -284,14 +305,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn set_cel(&mut self, index: usize, x: u16, y: u16, charnum: u8, flags: u8, mut big: u8) {
-        let mut visible_y = 0xf0;
-        let xt = self.game.side_reach(0x40);
-        let visible_x = x.wrapping_add(xt) < 0x100 + xt * 2;
+        /// How far beside the screen a cel may be.
+        const BESIDE: u16 = 0x40;
+        let mut visible_y = cel::GONE;
+        let xt = self.game.side_reach(BESIDE);
+        let visible_x = x.wrapping_add(xt) < HALF_ROOM + xt * 2;
         let mut entry = cel::read(self.game, index);
-        if visible_x && y < 256 {
-            big |= (x >> 8) as u8 & 1;
+        if visible_x && y < HALF_ROOM {
+            big |= x.to_le_bytes()[1] & 1;
             entry.x = x as u8;
-            if y < 0xf0 {
+            if y < u16::from(cel::GONE) {
                 visible_y = y as u8
             }
         }
@@ -312,11 +335,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         flags: u8,
         mut big: u8,
     ) {
-        let mut visible_y = 0xf0;
-        let xt = self.game.side_reach(0x48);
-        if x.wrapping_add(0x80) < 0x180 + xt {
-            big |= (x >> 8) as u8 & 1;
-            if y.wrapping_add(0x10) < 0x100 {
+        /// How far beside and above the screen a cel may be.
+        const BESIDE: u16 = 0x80;
+        const ABOVE: u16 = 0x10;
+        const MORE_BESIDE: u16 = 0x48;
+        let mut visible_y = cel::GONE;
+        let xt = self.game.side_reach(MORE_BESIDE);
+        if x.wrapping_add(BESIDE) < HALF_ROOM + BESIDE + xt {
+            big |= x.to_le_bytes()[1] & 1;
+            if y.wrapping_add(ABOVE) < HALF_ROOM {
                 visible_y = y as u8
             }
         }
@@ -359,8 +386,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn execute_one(&mut self, kind: u8, k: usize) {
-        assert!((1..=67).contains(&kind));
-        if k < 6 {
+        assert!((1..=effect::LAST).contains(&kind));
+        if k < effect::SLOTS {
             let size = self.sprite_count(k);
             let index = self.runtime.allocate_cel(self.game, k, size);
             self.set_cel_index(k, index);
@@ -379,7 +406,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         }
         match kind {
-            20 | 37 => panic!("unused ancilla type {kind:#x}"),
+            effect::UNUSED | effect::UNUSED_TOO => panic!("unused ancilla type {kind:#x}"),
             // Never disguise local ancilla logic as an external dependency.
             // Each remaining arm is replaced with its local port in source order.
             _ => panic!("unported local ancilla handler {kind:#x} in slot {k}"),

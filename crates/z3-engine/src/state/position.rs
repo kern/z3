@@ -43,19 +43,22 @@ pub type WorldPosition = FixedPosition<16>;
 pub type Height = FixedPosition<8>;
 
 impl<const INTEGER_BITS: u32> FixedPosition<INTEGER_BITS> {
+    const FRACTION_BITS: u32 = u8::BITS;
+    /// A velocity counts sixteenths of a pixel.
+    const VELOCITY: i32 = 16;
     const MASK: u32 = {
-        assert!(INTEGER_BITS == 8 || INTEGER_BITS == 16);
-        (1 << (INTEGER_BITS + 8)) - 1
+        assert!(INTEGER_BITS == u8::BITS || INTEGER_BITS == u16::BITS);
+        (1 << (INTEGER_BITS + Self::FRACTION_BITS)) - 1
     };
 
     #[must_use]
     pub const fn from_parts(pixels: u16, fraction: u8) -> Self {
-        Self(((pixels as u32) << 8 | fraction as u32) & Self::MASK)
+        Self(((pixels as u32) << Self::FRACTION_BITS | fraction as u32) & Self::MASK)
     }
 
     #[must_use]
     pub const fn pixels(self) -> u16 {
-        (self.0 >> 8) as u16
+        (self.0 >> Self::FRACTION_BITS) as u16
     }
 
     #[must_use]
@@ -70,7 +73,7 @@ impl<const INTEGER_BITS: u32> FixedPosition<INTEGER_BITS> {
     /// necessary; the most negative velocity (-128) moves back eight pixels.
     #[must_use]
     pub const fn advanced(self, velocity: i8) -> Self {
-        let delta = (velocity as i32) * 16;
+        let delta = (velocity as i32) * Self::VELOCITY;
         Self(self.0.wrapping_add(delta as u32) & Self::MASK)
     }
 }

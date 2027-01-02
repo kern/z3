@@ -1,7 +1,7 @@
 //! Names for the numbers that much of the hero's code shares.
 
 /// How fast the hero goes, as steps of two: the odd ones are for those who go askew.
-pub(super) mod gait {
+pub(crate) mod gait {
     pub const WALKS: u8 = 0;
     pub const ON_STAIRS: u8 = 2;
     pub const AT_PIT: u8 = 4;
@@ -19,7 +19,7 @@ pub(super) mod gait {
 }
 
 /// What the hero pushes against, one bit each.
-pub(super) mod push {
+pub(crate) mod push {
     pub const WALL: u8 = 1;
     pub const LEANS: u8 = 2;
     pub const GRAVE: u8 = 4;
@@ -32,7 +32,7 @@ pub(super) mod push {
 }
 
 /// Tools in the hero's hand, one bit each.
-pub(super) mod holds {
+pub(crate) mod holds {
     pub const ROD: u8 = 1;
     /// Any rod. Nobody holds the second kind.
     pub const RODS: u8 = ROD | 4;
@@ -43,7 +43,7 @@ pub(super) mod holds {
 }
 
 /// Tools that need a stance, one bit each.
-pub(super) mod stance {
+pub(crate) mod stance {
     pub const SHOVEL: u8 = 1;
     pub const PRAYS: u8 = 2;
     pub const HOOKSHOT: u8 = 4;
@@ -54,7 +54,7 @@ pub(super) mod stance {
 
 /// Points at the edge that the hero goes towards: one at each end, one in the middle.
 /// Some records hold several kinds of tiles, each with four bits of its own.
-pub(super) mod points {
+pub(crate) mod points {
     pub const LAST: u16 = 4;
     pub const ENDS: u16 = 1 | LAST;
     pub const ALL: u16 = 7;
@@ -122,7 +122,7 @@ pub(super) mod points {
 }
 
 /// The ways of belts on the floor.
-pub(super) mod belt {
+pub(crate) mod belt {
     pub const UP: u8 = 1;
     pub const DOWN: u8 = 2;
     pub const LEFT: u8 = 3;
@@ -130,7 +130,7 @@ pub(super) mod belt {
 }
 
 /// Why the hero is in the air.
-pub(super) mod recoil {
+pub(crate) mod recoil {
     pub const THROWN_BACK: u8 = 1;
     pub const HOPS: u8 = 2;
     /// Off a ledge from one water to another.
@@ -138,7 +138,7 @@ pub(super) mod recoil {
 }
 
 /// What of a room moves, or stops the hero.
-pub(super) mod floors {
+pub(crate) mod floors {
     pub const ONE: u8 = 0;
     pub const BOTH: u8 = 1;
     pub const BACK_MOVES: u8 = 2;
@@ -147,7 +147,7 @@ pub(super) mod floors {
 }
 
 /// The places around the hero where the ground is looked at, by what for.
-pub(super) mod looks {
+pub(crate) mod looks {
     pub const BELOW: u8 = 0;
     pub const TOOL: u8 = 1;
     pub const SHOVEL: u8 = 2;
@@ -160,22 +160,22 @@ pub(super) mod looks {
 }
 
 /// How a slanted wall leads the hero, besides the way: what it does not stop.
-pub(super) mod slant {
+pub(crate) mod slant {
     pub const LED_ACROSS: u8 = 0x10;
     pub const LED_DOWN: u8 = 0x20;
 }
 
 /// How something gets into the hero's hands.
-pub(super) mod receipt {
+pub(crate) mod receipt {
     pub const BY_HAND: u8 = 0;
     pub const FROM_CHEST: u8 = 1;
     pub const AFTER_TEXT: u8 = 3;
 }
 
 /// What is lifted, if it takes both arms and some time.
-pub(super) const LARGE_STONES: [u8; 2] = [5, 6];
+pub(crate) const LARGE_STONES: [u8; 2] = [5, 6];
 /// What the hero looks like: the kinds of pictures that there are, each way.
-pub(super) mod pose {
+pub(crate) mod pose {
     pub const COUNT: usize = 40;
     pub const WALKS: u8 = 0;
     pub const SWORD_OUT: u8 = 2;
@@ -206,7 +206,7 @@ pub(super) mod pose {
 }
 
 /// What the action button does.
-pub(super) mod acts {
+pub(crate) mod acts {
     pub const PRAYS: u8 = 0;
     pub const LIFTS: u8 = 1;
     pub const RUNS: u8 = 2;
@@ -218,9 +218,9 @@ pub(super) mod acts {
 }
 
 /// The steps of pulling. The first is for who does not pull yet.
-pub(super) const PULL_STEPS: u8 = 7;
+pub(crate) const PULL_STEPS: u8 = 7;
 /// What magic is used for, in the order of its costs.
-pub(super) mod magic {
+pub(crate) mod magic {
     pub const ROD: u8 = 0;
     pub const SPELL: u8 = 1;
     pub const POWDER: u8 = 2;
@@ -234,56 +234,56 @@ pub(super) mod magic {
 }
 
 /// Something is over the hero's head.
-pub(super) const OVERHEAD: u8 = 0x80;
+pub(crate) const OVERHEAD: u8 = 0x80;
 /// The sword is held out once its swing has come this far.
-pub(super) const HELD_OUT: u8 = 9;
+pub(crate) const HELD_OUT: u8 = 9;
 /// Who has fallen into a pit is gone.
-pub(super) const GONE: u8 = 3;
-pub(super) const HIDDEN: u8 = 12;
+pub(crate) const GONE: u8 = 3;
+pub(crate) const HIDDEN: u8 = 12;
 /// Turns to push before something gives way, and to walk at a ledge before the hop.
-pub(super) const PUSHES_FOR: u8 = 32;
-pub(super) const LEDGE_FOR: u8 = 19;
+pub(crate) const PUSHES_FOR: u8 = 32;
+pub(crate) const LEDGE_FOR: u8 = 19;
 /// Turns that nothing hurts one who was hurt, or was between walls.
-pub(super) const SAFE_FOR: u8 = 58;
+pub(crate) const SAFE_FOR: u8 = 58;
 /// A run begins at the first of these and is at its fastest at the second.
-pub(super) const RUN_BEGINS: u8 = 64;
-pub(super) const RUN_IS_FAST: u8 = 32;
+pub(crate) const RUN_BEGINS: u8 = 64;
+pub(crate) const RUN_IS_FAST: u8 = 32;
 /// Pictures of one who runs or walks with something, and of one who just walks. The first
 /// of the latter is for standing.
-pub(super) const RUN_PICTURES: u8 = 6;
-pub(super) const WALK_PICTURES: u8 = 9;
+pub(crate) const RUN_PICTURES: u8 = 6;
+pub(crate) const WALK_PICTURES: u8 = 9;
 /// Turns between two pictures of one who falls.
-pub(super) const FALL_TURNS: u8 = 9;
+pub(crate) const FALL_TURNS: u8 = 9;
 /// Turns to push at a grave or at a block before it gives way.
-pub(super) const GRAVE_FOR: u8 = 52;
-pub(super) const BLOCK_FOR: u8 = 21;
+pub(crate) const GRAVE_FOR: u8 = 52;
+pub(crate) const BLOCK_FOR: u8 = 21;
 /// What a fall costs, and what spikes do. It is a whole heart.
-pub(super) const HEART: u8 = 8;
+pub(crate) const HEART: u8 = 8;
 /// The speed up of a hop from a ledge.
-pub(super) const HOP: u8 = 20;
+pub(crate) const HOP: u8 = 20;
 /// The speed to the side of that hop.
-pub(super) const HOP_ACROSS: i8 = 16;
+pub(crate) const HOP_ACROSS: i8 = 16;
 /// A step that swaps the shape of the hero, or hides it, takes this long.
-pub(super) const CHANGE_TURNS: u8 = 20;
+pub(crate) const CHANGE_TURNS: u8 = 20;
 /// The bounce after which one who was thrown back lies still.
-pub(super) const LAST_BOUNCE: u8 = 3;
+pub(crate) const LAST_BOUNCE: u8 = 3;
 /// A place above the ground that is so low that the hero landed: the last this many dots
 /// below it.
-pub(super) const LANDED: u16 = 0xfff0;
+pub(crate) const LANDED: u16 = 0xfff0;
 /// The speed of the fastest fall.
-pub(super) const FALLS_AT_MOST: i8 = -96;
+pub(crate) const FALLS_AT_MOST: i8 = -96;
 /// On both layers of a room, as the bits of what was checked.
-pub(super) const ON_BOTH: u8 = 3;
+pub(crate) const ON_BOTH: u8 = 3;
 /// The room one floor down has a number that is so much higher.
-pub(super) const FLOOR_BELOW: u8 = 16;
+pub(crate) const FLOOR_BELOW: u8 = 16;
 /// Nothing was found, as a number.
-pub(super) const NONE: u8 = 0xff;
+pub(crate) const NONE: u8 = 0xff;
 /// Half of the screen, for a place within it.
-pub(super) const HALF: u8 = 0x80;
+pub(crate) const HALF: u8 = 0x80;
 /// Dots within a tile.
-pub(super) const IN_TILE: u16 = 7;
+pub(crate) const IN_TILE: u16 = 7;
 /// Turns of each step of a hard stroke.
-pub(super) const STROKE_TURNS: u8 = 7;
+pub(crate) const STROKE_TURNS: u8 = 7;
 /// The speeds of one who swims or slides, in parts of a dot each turn.
-pub(super) const SWIM_CALM: u16 = 240;
-pub(super) const SWIM_FULL: u16 = 384;
+pub(crate) const SWIM_CALM: u16 = 240;
+pub(crate) const SWIM_FULL: u16 = 384;

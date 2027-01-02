@@ -50,6 +50,7 @@ pub mod opens {
     pub const PRAYS: u8 = 5;
     pub const MAGIC_FILLS: u8 = 8;
     pub const BOTH_FILL: u8 = 9;
+    pub const BIRD_MAP: u8 = 10;
 }
 
 /// The edges of a room.
@@ -170,6 +171,7 @@ pub mod ground {
     /// sinks for good.
     pub const PLATE: u8 = 0x23;
     pub const SWITCH: u8 = 0x24;
+    pub const OTHER_SWITCH: u8 = 0x25;
     /// A chest that is open, and much else that one can walk up to.
     pub const FURNITURE: u8 = 0x27;
     /// Where stairs to other rooms begin: the first that go up, and the first down.
@@ -311,6 +313,9 @@ pub mod ground {
     /// Pits that lead somewhere of their own.
     pub const HOLES: u8 = 0xb0;
     pub const LAST_HOLE: u8 = 0xbd;
+    /// Rails over a pit, and the two kinds of their ends, where a platform may wait.
+    pub const RAILS: u8 = 0xb0;
+    pub const RAIL_ENDS: [u8; 2] = [0xb6, 0xbc];
     pub const LAST_TORCH: u8 = 0xcf;
 }
 
@@ -318,13 +323,18 @@ pub mod ground {
 pub mod noise {
     pub const BUMPS: u8 = 3;
     pub const MONEY: u8 = 0x0a;
+    pub const HEART_FILLS: u8 = 0x0d;
+    pub const GIFT: u8 = 0x0f;
+    pub const WINGS_BEAT: u8 = 0x1e;
     pub const FALLS_DEEP: u8 = 0x1f;
     pub const SWIRLS: u8 = 0x23;
     pub const SPARKS_TURN: u8 = 0x2a;
     pub const SHOCK: u8 = 0x2b;
     pub const BREAKS: u8 = 0x32;
     pub const SHIELD_BACK: u8 = 0x2e;
+    pub const CANE_HUMS: u8 = 0x30;
     pub const CHEST_OPENS: u8 = 0x0e;
+    pub const THROWS: u8 = 0x13;
     pub const KEY_TURNS: u8 = 0x14;
     pub const DOOR_OPENS: u8 = 0x15;
     pub const DOOR_SHUTS: u8 = 0x16;
@@ -343,11 +353,21 @@ pub mod act {
     pub const WHICH: u8 = 0x3f;
     pub const TAPS: u8 = 5;
     pub const TAPS_HOLLOW: u8 = 6;
+    pub const SHOOTS_ARROW: u8 = 7;
+    pub const ARROW_HITS: u8 = 8;
+    pub const BOOMERANG_WHIRLS: u8 = 9;
+    pub const CHAIN_RUNS: u8 = 0x0a;
+    pub const POWDER: u8 = 0x0d;
+    pub const SHOOTS_FIRE: u8 = 0x0e;
+    pub const SHOOTS_ICE: u8 = 0x0f;
     pub const EARTH_SHAKES: u8 = 0x0c;
+    pub const PUTS_DOWN: u8 = 0x0b;
     pub const HAMMER: u8 = 0x10;
     pub const DIGS: u8 = 0x12;
     pub const FLUTE: u8 = 0x13;
     pub const CHANGES_SHAPE: u8 = 0x15;
+    pub const ITEM_SPLASHES: u8 = 0x28;
+    pub const WINGS: u8 = 0x31;
     pub const IN_GRASS: u8 = 0x1a;
     pub const IN_SWAMP: u8 = 0x1b;
     pub const IN_WATER: u8 = 0x1c;
@@ -357,6 +377,7 @@ pub mod act {
     pub const SPLASHES: u8 = 0x24;
     pub const SWIMS: u8 = 0x25;
     pub const HURT: u8 = 0x26;
+    pub const BURNS: u8 = 0x2a;
     pub const SPELL: u8 = 0x2c;
     pub const NET: u8 = 0x32;
     pub const CHARGED: u8 = 0x37;
@@ -366,6 +387,7 @@ pub mod act {
     pub const CAME_UP: u8 = 0x17;
     pub const GOES_DOWN: u8 = 0x18;
     pub const CAME_DOWN: u8 = 0x19;
+    pub const LIFTS: u8 = 0x1d;
     pub const SWORD_CUTS: u8 = 0x1e;
     /// One who falls, or hops.
     pub const FALLS: u8 = 0x20;
@@ -538,11 +560,28 @@ pub mod bottle {
 
 /// Effects, by kind: shots, sparks, tools in use and what the hero receives.
 pub mod effect {
+    pub const BLOCK_SHOT: u8 = 1;
     pub const FIRE_SHOT: u8 = 2;
+    pub const NOTHING: u8 = 3;
+    pub const BEAM_HIT: u8 = 4;
     pub const BOOMERANG: u8 = 5;
+    pub const WALL_HIT: u8 = 6;
     pub const BOMB: u8 = 7;
+    pub const DOOR_DEBRIS: u8 = 8;
     pub const ARROW: u8 = 9;
+    pub const STUCK_ARROW: u8 = 0x0a;
     pub const ICE_SHOT: u8 = 0x0b;
+    pub const SWORD_BEAM: u8 = 0x0c;
+    pub const CHARGED_SPARK: u8 = 0x0d;
+    /// Numbers for bursts that nobody uses.
+    pub const BURSTS: u8 = 0x0e;
+    pub const LAST_BURST: u8 = 0x10;
+    pub const ICE_HIT: u8 = 0x11;
+    pub const OTHER_BURST: u8 = 0x12;
+    pub const ICE_SPARKLE: u8 = 0x13;
+    /// Nobody made these two.
+    pub const UNUSED: u8 = 0x14;
+    pub const UNUSED_TOO: u8 = 0x25;
     pub const SPLASH: u8 = 0x15;
     pub const HIT_STARS: u8 = 0x16;
     pub const DUG_EARTH: u8 = 0x17;
@@ -551,6 +590,7 @@ pub mod effect {
     pub const POWDER: u8 = 0x1a;
     pub const WALL_SPARK: u8 = 0x1b;
     pub const QUAKE: u8 = 0x1c;
+    pub const SHAKE: u8 = 0x1d;
     pub const DUST: u8 = 0x1e;
     pub const HOOKSHOT: u8 = 0x1f;
     pub const BLANKET: u8 = 0x20;
@@ -560,15 +600,37 @@ pub mod effect {
     pub const GRAVE: u8 = 0x24;
     pub const SWING_SPARKLE: u8 = 0x26;
     pub const BIRD: u8 = 0x27;
+    pub const ITEM_IN_POND: u8 = 0x28;
     pub const PRIZE: u8 = 0x29;
     pub const SPIN_SPARKS: u8 = 0x2a;
     pub const SPIN_SPARKS_TOO: u8 = 0x2b;
     pub const BLOCK: u8 = 0x2c;
+    pub const BLOCK_FIZZES: u8 = 0x2d;
+    pub const BLOCK_BURSTS: u8 = 0x2e;
     pub const LAMP_FLAME: u8 = 0x2f;
     pub const CANE_WAKES: u8 = 0x30;
     pub const CANE_SPARKS: u8 = 0x31;
+    pub const WALL_FIREBALL: u8 = 0x32;
+    pub const WALL_BURSTS: u8 = 0x33;
+    pub const FOREST_BURNS: u8 = 0x34;
     pub const LANDMARK_BURSTS: u8 = 0x37;
+    pub const BIRD_ARRIVES: u8 = 0x38;
+    pub const PLATFORM_POOF: u8 = 0x39;
+    pub const BIG_BLAST: u8 = 0x3a;
+    pub const SWORD_GLEAMS: u8 = 0x3b;
+    pub const CHARGE_SPARKLE: u8 = 0x3c;
+    pub const ITEM_SPLASH: u8 = 0x3d;
+    pub const PRIZE_RISES: u8 = 0x3e;
+    pub const BUSH_POOF: u8 = 0x3f;
     pub const FOLLOWER_CHANGES: u8 = 0x40;
+    pub const FALL_SPLASH: u8 = 0x41;
+    pub const THROWN_MONEY: u8 = 0x42;
+    pub const GATE_OPENS: u8 = 0x43;
+    pub const LAST: u8 = GATE_OPENS;
+    /// Kinds, with one for none.
+    pub const KINDS: usize = LAST as usize + 1;
+    /// Slots of effects that do something. The ones after them only decorate.
+    pub const SLOTS: usize = 6;
     /// How many there can be of those that the hero makes.
     pub const COUNT: usize = 5;
     /// As the last slot that one may use, when it may use any.
@@ -655,6 +717,16 @@ pub mod song {
     pub const LOUD: u8 = 0xf3;
 }
 
+/// How near the hero must be to an effect, by what it is for.
+pub mod near {
+    pub const BLAST: usize = 0;
+    pub const BIRD: usize = 1;
+    pub const ITEM: usize = 2;
+    pub const UNUSED: usize = 3;
+    pub const BLOCK: usize = 4;
+    pub const COUNT: usize = 5;
+}
+
 /// How a tile is shown, as the bits beside the number of its picture.
 pub mod shown {
     pub const PICTURE: u16 = 0x1ff;
@@ -675,6 +747,29 @@ pub mod shown {
     #[must_use]
     pub const fn layer(layer: u16) -> u16 {
         layer << LAYER.trailing_zeros()
+    }
+
+    /// The layer of who stands on each floor: the back, the front, and above all.
+    pub const LAYERS: [u16; 4] = [layer(2), layer(1), layer(3), layer(2)];
+
+    /// The same bits where they have a byte of their own.
+    pub mod bits {
+        pub const COLORS: u8 = 0x0e;
+        pub const LAYER: u8 = 0x30;
+        pub const MIRRORED: u8 = 0x40;
+        pub const UPSIDE_DOWN: u8 = 0x80;
+        pub const TURNS: u8 = MIRRORED | UPSIDE_DOWN;
+        pub const LAYERS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
+
+        #[must_use]
+        pub const fn colors(set: u8) -> u8 {
+            set << COLORS.trailing_zeros()
+        }
+
+        #[must_use]
+        pub const fn layer(layer: u8) -> u8 {
+            layer << LAYER.trailing_zeros()
+        }
     }
 
     /// A tile in other colours.
@@ -705,3 +800,26 @@ pub const NOWHERE: u16 = 0xffff;
 
 /// How many characters a group has.
 pub const GROUP_SIZE: usize = 16;
+
+/// What one can be given, as far as the engine does something of its own about it.
+pub mod gift {
+    pub const ARMOR: u8 = 0x22;
+    pub const BEST_ARMOR: u8 = 0x23;
+    pub const HEART_PIECE: u8 = 0x17;
+    /// A heart made of pieces, one from a guard, and one from a friend.
+    pub const HEART_OF_PIECES: u8 = 0x26;
+    pub const HEART_OF_GUARD: u8 = 0x3e;
+    pub const HEART_OF_FRIEND: u8 = 0x3f;
+    pub const SMALL_HEART: u8 = 0x42;
+    pub const SMALL_MAGIC: u8 = 0x45;
+    /// Money, and how much each is worth.
+    pub const MONEY: [(u8, u16); 7] = [
+        (0x34, 1),
+        (0x35, 5),
+        (0x36, 20),
+        (0x40, 100),
+        (0x41, 50),
+        (0x46, 300),
+        (0x47, 20),
+    ];
+}

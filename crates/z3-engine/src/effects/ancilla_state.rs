@@ -5,6 +5,7 @@ use crate::fields::store::{Stored, part};
 use crate::fields::{self as at, Place};
 use crate::game::Game;
 use crate::game_state::GameState;
+use crate::words::effect;
 
 #[derive(Clone, Copy)]
 pub struct AncillaRef<'a> {
@@ -133,7 +134,7 @@ impl Effects {
 }
 
 macro_rules! effect_fields {
-    ($($get:ident, $set:ident, $write:ident => $part:tt [$slots:literal] = $place:expr;)*) => {
+    ($($get:ident, $set:ident, $write:ident => $part:tt [$slots:ident] = $place:expr;)*) => {
         impl Stored for Effects {
             fn name(&self) -> &'static str {
                 "effects"
@@ -201,46 +202,53 @@ macro_rules! effect_fields {
     };
 }
 
+/// For how many effects the original has room, by field.
+const EVERY: usize = ANCILLA_COUNT;
+const MOST: usize = 9;
+const MANY: usize = 8;
+const SOME: usize = effect::SLOTS;
+const FEW: usize = effect::COUNT;
+
 effect_fields! {
-    object_priority, set_object_priority, set_ancilla_object_priority => (whole object_priority) [10] = at::ANCILLA_OBJPRIO;
-    state_u, set_state_u, set_ancilla_state_u => (whole state_u) [10] = at::ANCILLA_U;
-    z_velocity, set_z_velocity, set_ancilla_z_velocity => (signed z_velocity) [10] = at::ANCILLA_Z_VEL;
-    height, set_height, set_ancilla_height => (whole height) [10] = at::ANCILLA_Z;
-    z_fraction, set_z_fraction, set_ancilla_z_fraction => (whole z_fraction) [10] = at::ANCILLA_Z_SUBPIXEL;
-    state_k, set_state_k, set_ancilla_state_k => (whole state_k) [5] = at::ANCILLA_K;
-    state_l, set_state_l, set_ancilla_state_l => (whole state_l) [5] = at::ANCILLA_L;
-    state_a, set_state_a, set_ancilla_state_a => (whole state_a) [5] = at::ANCILLA_A;
-    state_b, set_state_b, set_ancilla_state_b => (whole state_b) [5] = at::ANCILLA_B;
-    state_g, set_state_g, set_ancilla_state_g => (whole state_g) [5] = at::ANCILLA_G;
-    arr3, set_arr3, set_ancilla_arr3 => (whole arr3) [5] = at::ANCILLA_ARR3;
-    arr1, set_arr1, set_ancilla_arr1 => (whole arr1) [5] = at::ANCILLA_ARR1;
-    state_s, set_state_s, set_ancilla_state_s => (whole state_s) [8] = at::ANCILLA_S;
-    aux_timer, set_aux_timer, set_ancilla_aux_timer => (whole aux_timer) [10] = at::ANCILLA_AUX_TIMER;
-    state_h, set_state_h, set_ancilla_state_h => (whole state_h) [5] = at::ANCILLA_H;
-    floor2, set_floor2, set_ancilla_floor2 => (whole floor2) [5] = at::ANCILLA_FLOOR2;
-    arr23, set_arr23, set_ancilla_arr23 => (whole arr23) [6] = at::ANCILLA_ARR23;
-    state_t, set_state_t, set_ancilla_state_t => (whole state_t) [6] = at::ANCILLA_T;
-    arr24, set_arr24, set_ancilla_arr24 => (whole arr24) [9] = at::ANCILLA_ARR24;
-    tile_attribute, set_tile_attribute, set_ancilla_tile_attribute => (whole tile_attribute) [5] = at::ANCILLA_TILE_ATTR;
-    state_r, set_state_r, set_ancilla_state_r => (whole state_r) [5] = at::ANCILLA_R;
-    arr26, set_arr26, set_ancilla_arr26 => (whole arr26) [5] = at::ANCILLA_ARR26;
-    arr25, set_arr25, set_ancilla_arr25 => (whole arr25) [5] = at::ANCILLA_ARR25;
-    arr22, set_arr22, set_ancilla_arr22 => (whole arr22) [10] = at::ANCILLA_ARR22;
-    arr4, set_arr4, set_ancilla_arr4 => (whole arr4) [10] = at::ANCILLA_ARR4;
-    y_low, set_y_low, set_ancilla_y_low => (low y) [10] = at::ANCILLA_Y_LO;
-    x_low, set_x_low, set_ancilla_x_low => (low x) [10] = at::ANCILLA_X_LO;
-    y_high, set_y_high, set_ancilla_y_high => (high y) [10] = at::ANCILLA_Y_HI;
-    x_high, set_x_high, set_ancilla_x_high => (high x) [10] = at::ANCILLA_X_HI;
-    y_velocity, set_y_velocity, set_ancilla_y_velocity => (signed y_velocity) [10] = at::ANCILLA_Y_VEL;
-    x_velocity, set_x_velocity, set_ancilla_x_velocity => (signed x_velocity) [10] = at::ANCILLA_X_VEL;
-    y_fraction, set_y_fraction, set_ancilla_y_fraction => (whole y_fraction) [10] = at::ANCILLA_Y_SUBPIXEL;
-    x_fraction, set_x_fraction, set_ancilla_x_fraction => (whole x_fraction) [10] = at::ANCILLA_X_SUBPIXEL;
-    kind, set_kind, set_ancilla_kind => (whole kind) [10] = at::ANCILLA_TYPE;
-    step, set_step, set_ancilla_step => (whole step) [10] = at::ANCILLA_STEP;
-    item_to_link, set_item_to_link, set_ancilla_item_to_link => (whole item_to_link) [10] = at::ANCILLA_ITEM_TO_LINK;
-    timer, set_timer, set_ancilla_timer => (whole timer) [10] = at::ANCILLA_TIMER;
-    direction, set_direction, set_ancilla_direction => (whole direction) [10] = at::ANCILLA_DIR;
-    floor, set_floor, set_ancilla_floor => (whole floor) [10] = at::ANCILLA_FLOOR;
-    cel_index, set_cel_index, set_ancilla_cel_index => (whole cel_index) [10] = at::ANCILLA_CEL_IDX;
-    sprite_count, set_sprite_count, set_ancilla_sprite_count => (whole sprite_count) [10] = at::ANCILLA_NUMSPR;
+    object_priority, set_object_priority, set_ancilla_object_priority => (whole object_priority) [EVERY] = at::ANCILLA_OBJPRIO;
+    state_u, set_state_u, set_ancilla_state_u => (whole state_u) [EVERY] = at::ANCILLA_U;
+    z_velocity, set_z_velocity, set_ancilla_z_velocity => (signed z_velocity) [EVERY] = at::ANCILLA_Z_VEL;
+    height, set_height, set_ancilla_height => (whole height) [EVERY] = at::ANCILLA_Z;
+    z_fraction, set_z_fraction, set_ancilla_z_fraction => (whole z_fraction) [EVERY] = at::ANCILLA_Z_SUBPIXEL;
+    state_k, set_state_k, set_ancilla_state_k => (whole state_k) [FEW] = at::ANCILLA_K;
+    state_l, set_state_l, set_ancilla_state_l => (whole state_l) [FEW] = at::ANCILLA_L;
+    state_a, set_state_a, set_ancilla_state_a => (whole state_a) [FEW] = at::ANCILLA_A;
+    state_b, set_state_b, set_ancilla_state_b => (whole state_b) [FEW] = at::ANCILLA_B;
+    state_g, set_state_g, set_ancilla_state_g => (whole state_g) [FEW] = at::ANCILLA_G;
+    arr3, set_arr3, set_ancilla_arr3 => (whole arr3) [FEW] = at::ANCILLA_ARR3;
+    arr1, set_arr1, set_ancilla_arr1 => (whole arr1) [FEW] = at::ANCILLA_ARR1;
+    state_s, set_state_s, set_ancilla_state_s => (whole state_s) [MANY] = at::ANCILLA_S;
+    aux_timer, set_aux_timer, set_ancilla_aux_timer => (whole aux_timer) [EVERY] = at::ANCILLA_AUX_TIMER;
+    state_h, set_state_h, set_ancilla_state_h => (whole state_h) [FEW] = at::ANCILLA_H;
+    floor2, set_floor2, set_ancilla_floor2 => (whole floor2) [FEW] = at::ANCILLA_FLOOR2;
+    arr23, set_arr23, set_ancilla_arr23 => (whole arr23) [SOME] = at::ANCILLA_ARR23;
+    state_t, set_state_t, set_ancilla_state_t => (whole state_t) [SOME] = at::ANCILLA_T;
+    arr24, set_arr24, set_ancilla_arr24 => (whole arr24) [MOST] = at::ANCILLA_ARR24;
+    tile_attribute, set_tile_attribute, set_ancilla_tile_attribute => (whole tile_attribute) [FEW] = at::ANCILLA_TILE_ATTR;
+    state_r, set_state_r, set_ancilla_state_r => (whole state_r) [FEW] = at::ANCILLA_R;
+    arr26, set_arr26, set_ancilla_arr26 => (whole arr26) [FEW] = at::ANCILLA_ARR26;
+    arr25, set_arr25, set_ancilla_arr25 => (whole arr25) [FEW] = at::ANCILLA_ARR25;
+    arr22, set_arr22, set_ancilla_arr22 => (whole arr22) [EVERY] = at::ANCILLA_ARR22;
+    arr4, set_arr4, set_ancilla_arr4 => (whole arr4) [EVERY] = at::ANCILLA_ARR4;
+    y_low, set_y_low, set_ancilla_y_low => (low y) [EVERY] = at::ANCILLA_Y_LO;
+    x_low, set_x_low, set_ancilla_x_low => (low x) [EVERY] = at::ANCILLA_X_LO;
+    y_high, set_y_high, set_ancilla_y_high => (high y) [EVERY] = at::ANCILLA_Y_HI;
+    x_high, set_x_high, set_ancilla_x_high => (high x) [EVERY] = at::ANCILLA_X_HI;
+    y_velocity, set_y_velocity, set_ancilla_y_velocity => (signed y_velocity) [EVERY] = at::ANCILLA_Y_VEL;
+    x_velocity, set_x_velocity, set_ancilla_x_velocity => (signed x_velocity) [EVERY] = at::ANCILLA_X_VEL;
+    y_fraction, set_y_fraction, set_ancilla_y_fraction => (whole y_fraction) [EVERY] = at::ANCILLA_Y_SUBPIXEL;
+    x_fraction, set_x_fraction, set_ancilla_x_fraction => (whole x_fraction) [EVERY] = at::ANCILLA_X_SUBPIXEL;
+    kind, set_kind, set_ancilla_kind => (whole kind) [EVERY] = at::ANCILLA_TYPE;
+    step, set_step, set_ancilla_step => (whole step) [EVERY] = at::ANCILLA_STEP;
+    item_to_link, set_item_to_link, set_ancilla_item_to_link => (whole item_to_link) [EVERY] = at::ANCILLA_ITEM_TO_LINK;
+    timer, set_timer, set_ancilla_timer => (whole timer) [EVERY] = at::ANCILLA_TIMER;
+    direction, set_direction, set_ancilla_direction => (whole direction) [EVERY] = at::ANCILLA_DIR;
+    floor, set_floor, set_ancilla_floor => (whole floor) [EVERY] = at::ANCILLA_FLOOR;
+    cel_index, set_cel_index, set_ancilla_cel_index => (whole cel_index) [EVERY] = at::ANCILLA_CEL_IDX;
+    sprite_count, set_sprite_count, set_ancilla_sprite_count => (whole sprite_count) [EVERY] = at::ANCILLA_NUMSPR;
 }

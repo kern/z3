@@ -4,7 +4,7 @@ pub mod companion;
 pub mod ground;
 pub mod hero_file;
 pub mod inventory_receipt;
-mod names;
+pub(crate) mod names;
 pub mod pack;
 pub mod player;
 pub mod player_cel;

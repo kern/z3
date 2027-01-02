@@ -2,26 +2,61 @@
 
 use super::*;
 
+/// How far around a block rails are looked for, as points in front of it each way.
+const PROBES: usize = 3 * towards::COUNT;
+/// Turns of each picture as it goes away.
+const BURST_TURNS: u8 = 3;
+const RED: u8 = shown::bits::colors(1);
+/// Its noise as it bursts.
+const BURSTS: u8 = 1;
+
 impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn somarian_blast_draw(&mut self, k: usize) {
         self.somaria_blast_draw(k);
     }
 
+    /// Nothing is under it but the ground, or it just touched that.
+    fn is_on_ground(&self, k: usize) -> bool {
+        matches!(self.height(k), 0 | ON_GROUND)
+    }
+
+    /// The hero pushes it no longer.
+    fn end_push(&mut self) {
+        if self.game.hero().gait == gait::PUSHES {
+            self.game.hero_mut().pushes = 0;
+            self.game.hero_mut().gait = gait::WALKS;
+        }
+    }
+
+    /// A wall throws back a block that flies, once.
+    fn block_hits_wall(&mut self, k: usize, old_priority: u8) {
+        /// It falls off a wall with this speed.
+        const FALLS: i8 = -4;
+        if old_priority != 0 || self.arr4(k) != 0 || self.height(k) == 0 {
+            return;
+        }
+        self.bounce_off_wall(k);
+        if self.direction(k) == towards::DOWN {
+            self.set_y_velocity(k, FALLS.cast_unsigned());
+            self.set_state_l(k, 2);
+        }
+    }
+
     /// Exact port of `SomariaBlock_CheckForTransitTile`. The reverse scan is
     /// observable when more than one probe touches a transit line.
     pub fn somaria_block_check_for_transit_tile(&mut self, k: usize) {
-        const X: [i8; 12] = [-8, 0, 8, -8, 0, 8, -16, -16, -16, 16, 16, 16];
-        const Y: [i8; 12] = [-16, -16, -16, 16, 16, 16, -8, 0, 8, -8, 0, 8];
+        const X: [i8; PROBES] = [-8, 0, 8, -8, 0, 8, -16, -16, -16, 16, 16, 16];
+        const Y: [i8; PROBES] = [-16, -16, -16, 16, 16, 16, -8, 0, 8, -8, 0, 8];
         if self.game.room().has_rails == 0 {
             return;
         }
-        for j in (0..12).rev() {
+        for j in (0..PROBES).rev() {
             let x = self.get_x(k).wrapping_add(i16::from(X[j]) as u16);
             let y = self.get_y(k).wrapping_add(i16::from(Y[j]) as u16);
             let priority = self.object_priority(k);
             self.check_tile_collision_targeted(k, x, y);
             self.set_object_priority(k, priority);
-            if matches!(self.tile_attribute(k), 0xb6 | 0xbc) {
+            if ground::RAIL_ENDS.contains(&self.tile_attribute(k)) {
                 self.set_xy(k, x, y);
                 self.add_somaria_platform_poof(k);
                 return;
@@ -36,9 +71,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     /// Exact port of `AncillaAdd_ExplodingSomariaBlock`.
     pub fn add_exploding_somaria_block(&mut self, k: usize) {
-        self.set_kind(k, 0x2e);
-        self.set_sprite_count(k, PFLAGS[0x2e]);
-        self.set_aux_timer(k, 3);
+        self.set_kind(k, effect::BLOCK_BURSTS);
+        self.set_sprite_count(k, PFLAGS[usize::from(effect::BLOCK_BURSTS)]);
+        self.set_aux_timer(k, BURST_TURNS);
         self.set_step(k, 0);
         self.set_item_to_link(k, 0);
         self.set_arr3(k, 0);
@@ -47,18 +82,24 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_object_priority(k, 0);
         self.game.room_mut().block_on_switch = 0;
         self.game.sounds_mut().effect_b =
-            frame_support::calculate_sfx_pan(self.game, self.get_x(k)) | 1;
+            frame_support::calculate_sfx_pan(self.game, self.get_x(k)) | BURSTS;
     }
 
     /// Exact port of `AncillaAdd_SomariaBlock`. This constructor was hidden by
     /// the old suffix-based audit because the exploding-block constructor had
     /// a similar name.
     pub fn ancilla_add_somaria_block(&mut self, kind: u8, limit: u8) -> Option<usize> {
+        /// Turns before it is there, before pits matter, and before it hurts.
+        const WAITS: u8 = 12;
+        const SAFE_FROM_PITS: u8 = 18;
+        const HURTS_AFTER: u8 = 9;
+        /// Where it is if the place in front is taken.
+        const DOWN: u16 = 16;
         const X: [i8; 4] = [8, 8, -8, 23];
         const Y: [i8; 4] = [-8, 31, 17, 17];
         let k = self.add_ancilla(kind, limit)?;
-        for j in (0..=4).rev() {
-            if j == k || self.kind(j) != 0x2c {
+        for j in (0..effect::COUNT).rev() {
+            if j == k || self.kind(j) != effect::BLOCK {
                 continue;
             }
             if usize::from(self.game.hero().near_effect) == j + 1 {
@@ -67,14 +108,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.add_exploding_somaria_block(j);
             self.clear(k);
             self.game.room_mut().block_on_switch = 0;
-            if self.game.hero().gait == 0x12 {
-                self.game.hero_mut().pushes = 0;
-                self.game.hero_mut().gait = 0;
-            }
+            self.end_push();
             return Some(k);
         }
 
-        frame_support::ancilla_sfx3_near(self.game, 0x2a);
+        frame_support::ancilla_sfx3_near(self.game, noise::SPARKS_TURN);
         self.set_step(k, 0);
         self.set_y_velocity(k, 0);
         self.set_x_velocity(k, 0);
@@ -83,21 +121,21 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_arr3(k, 0);
         self.set_arr1(k, 0);
         self.set_state_h(k, 0);
-        self.set_state_g(k, 12);
-        self.set_timer(k, 18);
+        self.set_state_g(k, WAITS);
+        self.set_timer(k, SAFE_FROM_PITS);
         self.set_state_l(k, 0);
         self.set_height(k, 0);
         self.set_state_k(k, 0);
         self.set_state_r(k, 0);
         self.set_arr4(k, 0);
-        self.set_state_s(k, 9);
+        self.set_state_s(k, HURTS_AFTER);
         self.set_state_t(k, 0);
         let direction = usize::from(self.game.hero().facing >> 1);
         self.set_direction(k, direction as u8);
         let link_x = self.game.hero().x;
         let link_y = self.game.hero().y;
         if self.check_initial_tile_collision_class2(k) {
-            self.set_xy(k, link_x.wrapping_add(8), link_y.wrapping_add(16));
+            self.set_xy(k, link_x.wrapping_add(HALF_HERO), link_y.wrapping_add(DOWN));
         } else {
             self.set_xy(
                 k,
@@ -110,21 +148,25 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn somaria_block_spawn_bullets(&mut self, k: usize) {
+        /// They are large from the start.
+        const FIRST: u8 = 4;
+        /// No creature is meant, as the one that is counted.
+        const NOBODY: u8 = u8::MAX;
         const X: [i8; 4] = [-8, -8, -9, -4];
         const Y: [i8; 4] = [-15, -4, -8, -8];
         const X_VEL: [i8; 4] = [0, 0, -40, 40];
         const Y_VEL: [i8; 4] = [-40, 40, 0, 0];
         let z = match self.height(k) {
-            0xff => 0,
+            ON_GROUND => 0,
             z => z,
         };
         let x = self.get_x(k);
         let y = self.get_y(k).wrapping_sub(u16::from(z));
-        for direction in (0..4).rev() {
-            if let Some(j) = self.alloc_init(1, 4) {
-                self.set_kind(j, 1);
-                self.set_sprite_count(j, PFLAGS[1]);
-                self.set_step(j, 4);
+        for direction in (0..towards::COUNT).rev() {
+            if let Some(j) = self.alloc_init(effect::BLOCK_SHOT, effect::ANY) {
+                self.set_kind(j, effect::BLOCK_SHOT);
+                self.set_sprite_count(j, PFLAGS[usize::from(effect::BLOCK_SHOT)]);
+                self.set_step(j, FIRST);
                 self.set_item_to_link(j, 0);
                 self.set_object_priority(j, 0);
                 self.set_direction(j, direction as u8);
@@ -140,41 +182,43 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.set_floor2(j, self.game.hero().collision_layer);
             }
         }
-        self.game.cast_mut().counter = 0xff;
+        self.game.cast_mut().counter = NOBODY;
     }
 
     pub fn somaria_block_fizz(&mut self, k: usize) {
-        const X: [i8; 6] = [-4, -1, -8, 0, -6, -2];
-        const Y: [i8; 6] = [-4, -1, -4, -4, -4, -4];
-        const CHAR: [u8; 6] = [0x92, 0xff, 0xf9, 0xf9, 0xf9, 0xf9];
-        const FLAGS: [u8; 6] = [6, 0xff, 0x86, 0xc6, 0x86, 0xc6];
+        const PICTURES: usize = 3;
+        const PARTS: usize = 2;
+        const X: [i8; PICTURES * PARTS] = [-4, -1, -8, 0, -6, -2];
+        const Y: [i8; PICTURES * PARTS] = [-4, -1, -4, -4, -4, -4];
+        const CHAR: [u8; PICTURES * PARTS] = [0x92, 0xff, 0xf9, 0xf9, 0xf9, 0xf9];
+        const FLAGS: [u8; PICTURES * PARTS] = [6, 0xff, 0x86, 0xc6, 0x86, 0xc6];
         let timer = self.aux_timer(k).wrapping_sub(1);
         self.set_aux_timer(k, timer);
         if (timer as i8) < 0 {
-            self.set_aux_timer(k, 3);
+            self.set_aux_timer(k, BURST_TURNS);
             let frame = self.item_to_link(k).wrapping_add(1);
             self.set_item_to_link(k, frame);
-            if frame == 3 {
+            if usize::from(frame) == PICTURES {
                 self.clear(k);
                 return;
             }
         }
         let (x, y) = self.prep_adjusted_cel_coord(k);
         let mut z = self.height(k);
-        if z == 0xff {
+        if z == ON_GROUND {
             z = 0;
         }
         let y = y.wrapping_sub(i16::from(z as i8) as u16);
-        let mut j = usize::from(self.item_to_link(k)) * 2;
+        let mut j = usize::from(self.item_to_link(k)) * PARTS;
         let mut index = self.current_cel_index();
-        for _ in 0..2 {
-            if CHAR[j] != 0xff {
+        for _ in 0..PARTS {
+            if CHAR[j] != NO_PICTURE {
                 self.set_cel(
                     index,
                     x.wrapping_add(i16::from(X[j]) as u16),
                     y.wrapping_add(i16::from(Y[j]) as u16),
                     CHAR[j],
-                    FLAGS[j] & !0x30 | (self.game.drawing().priority >> 8) as u8,
+                    FLAGS[j] & !shown::bits::LAYER | self.layer_bits(),
                     0,
                 );
             }
@@ -184,19 +228,23 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn somaria_block_fission(&mut self, k: usize) {
-        const X: [i8; 16] = [-8, 0, -8, 0, -10, -10, 2, 2, -8, 0, -8, 0, -12, -12, 4, 4];
-        const Y: [i8; 16] = [-10, -10, 2, 2, -8, 0, -8, 0, -12, -12, 4, 4, -8, 0, -8, 0];
-        const CHAR: [u8; 16] = [
+        const PICTURES: usize = 2;
+        const PARTS: usize = 8;
+        const X: [i8; PICTURES * PARTS] =
+            [-8, 0, -8, 0, -10, -10, 2, 2, -8, 0, -8, 0, -12, -12, 4, 4];
+        const Y: [i8; PICTURES * PARTS] =
+            [-10, -10, 2, 2, -8, 0, -8, 0, -12, -12, 4, 4, -8, 0, -8, 0];
+        const CHAR: [u8; PICTURES * PARTS] = [
             0xc6, 0xc6, 0xc6, 0xc6, 0xc4, 0xc4, 0xc4, 0xc4, 0xd2, 0xd2, 0xd2, 0xd2, 0xc5, 0xc5,
             0xc5, 0xc5,
         ];
-        const FLAGS: [u8; 16] = [
+        const FLAGS: [u8; PICTURES * PARTS] = [
             0xc6, 0x86, 0x46, 6, 0x46, 0xc6, 6, 0x86, 0xc6, 0x86, 0x46, 6, 0x46, 0xc6, 6, 0x86,
         ];
         let timer = self.aux_timer(k).wrapping_sub(1);
         self.set_aux_timer(k, timer);
         if (timer as i8) < 0 {
-            self.set_aux_timer(k, 3);
+            self.set_aux_timer(k, BURST_TURNS);
             let frame = self.item_to_link(k).wrapping_add(1);
             self.set_item_to_link(k, frame);
             if frame == 2 {
@@ -207,19 +255,19 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         }
         let (x, y) = self.prep_adjusted_cel_coord(k);
         let mut z = self.height(k);
-        if self.state_k(k) == 3 && self.game.hero().z_low() != 0xff {
+        if self.state_k(k) == IS_CARRIED && self.game.hero().z_low() != ON_GROUND {
             z = z.wrapping_add(self.game.hero().z_low());
         }
-        let mut j = usize::from(self.item_to_link(k)) * 8;
+        let mut j = usize::from(self.item_to_link(k)) * PARTS;
         let mut index = self.current_cel_index();
-        for _ in 0..8 {
+        for _ in 0..PARTS {
             self.set_cel(
                 index,
                 x.wrapping_add(i16::from(X[j]) as u16),
                 y.wrapping_add(i16::from(Y[j]) as u16)
                     .wrapping_sub(i16::from(z as i8) as u16),
                 CHAR[j],
-                FLAGS[j] & !0x30 | (self.game.drawing().priority >> 8) as u8,
+                FLAGS[j] & !shown::bits::LAYER | self.layer_bits(),
                 0,
             );
             index += 1;
@@ -228,11 +276,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn add_somaria_platform_poof(&mut self, k: usize) {
-        self.set_kind(k, 0x39);
-        self.set_aux_timer(k, 7);
+        const TURNS: u8 = 7;
+        self.set_kind(k, effect::PLATFORM_POOF);
+        self.set_aux_timer(k, TURNS);
         for number in 0..self.game.group_count() {
             let group = self.game.enter_group(number);
-            for sprite in (0..16).rev() {
+            for sprite in (0..SPRITE_CAPACITY).rev() {
                 if self.game.sprite(sprite).kind() == props::PLATFORM {
                     self.game.set_sprite_state(sprite, 0);
                     self.game.hero_mut().on_platform = 0;
@@ -248,49 +297,52 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         const Y: [i8; 4] = [-4, 4, 0, 0];
         self.game.room_mut().block_on_switch = 0;
         self.set_arr24(k, 0);
-        for j in (0..4).rev() {
+        for j in (0..towards::COUNT).rev() {
             let x = self.get_x(k).wrapping_add(i16::from(X[j]) as u16);
             let y = self.get_y(k).wrapping_add(i16::from(Y[j]) as u16);
             let priority = self.object_priority(k);
             self.check_tile_collision_targeted(k, x, y);
             self.set_object_priority(k, priority);
-            if matches!(self.tile_attribute(k), 0x23 | 0x24 | 0x25 | 0x3b) {
+            if matches!(
+                self.tile_attribute(k),
+                ground::PLATE | ground::SWITCH | ground::OTHER_SWITCH | ground::STAR
+            ) {
                 self.set_arr24(k, self.arr24(k).wrapping_add(1));
             }
         }
-        self.arr24(k) != 4
+        usize::from(self.arr24(k)) != towards::COUNT
     }
 
     pub(super) fn somaria_block_fizzle_away(&mut self, k: usize) {
-        if self.game.hero().gait == 18 {
-            self.game.hero_mut().pushes = 0;
-            self.game.hero_mut().gait = 0;
-        }
+        self.end_push();
         self.game.room_mut().block_on_switch = 0;
-        self.set_kind(k, 0x2d);
+        self.set_kind(k, effect::BLOCK_FIZZES);
         self.set_aux_timer(k, 0);
         self.set_step(k, 0);
         self.set_item_to_link(k, 0);
         self.set_arr3(k, 0);
         self.set_arr1(k, 0);
         self.set_state_r(k, 0);
-        if usize::from(self.game.hero().near_effect) == k + 1 {
+        if self.is_near_hero(k) {
             self.game.hero_mut().near_effect = 0;
-            self.game.hero_mut().carries &= 0x80;
+            self.game.hero_mut().carries &= OVERHEAD;
         }
         self.somaria_block_fizz(k);
     }
 
     pub(super) fn somaria_block_draw(&mut self, k: usize) {
-        const X: [i8; 12] = [-8, 0, -8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        const Y: [i8; 12] = [-8, -8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        const FLAGS: [u8; 12] = [
+        /// The block is one picture, turned in each quarter. The others are never drawn.
+        const PICTURE: u8 = 0xe9;
+        const PICTURES: usize = 3;
+        const X: [i8; PICTURES * QUARTERS] = [-8, 0, -8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        const Y: [i8; PICTURES * QUARTERS] = [-8, -8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        const FLAGS: [u8; PICTURES * QUARTERS] = [
             0, 0x40, 0x80, 0xc0, 0, 0x40, 0x80, 0xc0, 0, 0x40, 0x80, 0xc0,
         ];
-        let picked = usize::from(self.game.hero().near_effect) == k + 1;
+        let picked = self.is_near_hero(k);
         if picked
-            && self.game.hero().carries & 0x80 != 0
-            && self.state_k(k) != 3
+            && self.is_overhead()
+            && self.state_k(k) != IS_CARRIED
             && self.game.hero().facing == 0
         {
             self.runtime.allocate_cel_region(
@@ -304,27 +356,27 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             );
         } else if self.game.drawing().sorts != 0
             && self.floor(k) != 0
-            && (self.state_l(k) != 0 || picked && self.game.hero().carries & 0x80 != 0)
+            && (self.state_l(k) != 0 || picked && self.is_overhead())
         {
-            cel::CelPointers::for_cursor(cel::CelCursor::from_byte_offset(0xd0))
+            cel::CelPointers::for_cursor(cel::CelCursor::from_index(IN_FRONT_AT))
                 .publish_entry_first(self.game);
         }
         let (x, mut y) = self.prep_adjusted_cel_coord(k);
         let z = self.height(k) as i8;
-        if z != 0 && z != -1 && self.state_k(k) != 3 && self.object_priority(k) != 0 {
-            self.game.drawing_mut().priority = 0x3000;
+        if z != 0 && z != -1 && self.state_k(k) != IS_CARRIED && self.object_priority(k) != 0 {
+            self.game.drawing_mut().priority = shown::LAYER;
         }
         y = y.wrapping_sub(i16::from(z) as u16);
         let original = self.current_cel_index();
-        let mut table = usize::from(self.arr1(k)) * 4;
-        let priority = (self.game.drawing().priority >> 8) as u8;
-        for i in 0..4 {
+        let mut table = usize::from(self.arr1(k)) * QUARTERS;
+        let priority = self.layer_bits();
+        for i in 0..QUARTERS {
             self.set_cel_safe(
                 original + i,
                 x.wrapping_add(i16::from(X[table]) as u16),
                 y.wrapping_add(i16::from(Y[table]) as u16),
-                0xe9,
-                FLAGS[table] & !0x30 | 2 | priority,
+                PICTURE,
+                FLAGS[table] & !shown::bits::LAYER | RED | priority,
                 0,
             );
             table += 1;
@@ -334,7 +386,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.clear(k);
             if picked {
                 self.game.hero_mut().near_effect = 0;
-                if self.game.hero().carries & 0x80 != 0 {
+                if self.is_overhead() {
                     self.game.hero_mut().carries = 0;
                 }
             }
@@ -342,41 +394,46 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn somaria_block(&mut self, k: usize) {
-        const COLLISION_X: [i8; 12] = [0, 0, -8, 8, 0, 0, 0, 0, 8, -8, -8, 8];
-        const COLLISION_Y: [i8; 12] = [-8, 8, 0, 0, 0, 0, 0, 0, -8, 8, -8, 8];
+        /// Where it sinks, above where it lies.
+        const SINKS_ABOVE: u16 = 24;
+        /// It can hurt so often, with so many turns between.
+        const HURTS: u8 = 5;
+        const HURTS_EVERY: u8 = 7;
+        const COLLISION_X: [i8; PROBES] = [0, 0, -8, 8, 0, 0, 0, 0, 8, -8, -8, 8];
+        const COLLISION_Y: [i8; PROBES] = [-8, 8, 0, 0, 0, 0, 0, 0, -8, 8, -8, 8];
         let cycle = self.state_g(k).wrapping_sub(1);
         self.set_state_g(k, cycle);
         if (cycle as i8) >= 0 {
             return;
         }
         self.set_state_g(k, 0);
-        let mut picked = usize::from(self.game.hero().near_effect) == k + 1;
+        let mut picked = self.is_near_hero(k);
         if self.state_h(k) == 0 {
-            if matches!(self.game.scene().step, 0 | 8 | 16) {
+            if matches!(
+                self.game.scene().step,
+                0 | busy::TAKES_STEPS_NORTH | busy::TAKES_STEPS_SOUTH
+            ) {
                 self.handle_lift_logic(k);
-                picked = usize::from(self.game.hero().near_effect) == k + 1;
+                picked = self.is_near_hero(k);
             } else if picked && self.state_k(k) != 0 {
-                if self.state_k(k) != 3 {
-                    self.latch_link_coordinates(k, 3);
+                if self.state_k(k) != IS_CARRIED {
+                    self.latch_link_coordinates(k, IS_CARRIED.into());
                     self.latch_altitude_above_link(k);
-                    self.set_state_k(k, 3);
+                    self.set_state_k(k, IS_CARRIED);
                 }
                 self.latch_carried_position(k);
             }
             if self.game.scene().indoors != 0 {
-                if self.state_k(k) == 0
-                    && self.game.hero().carries & 0x80 == 0
-                    && matches!(self.height(k), 0 | 0xff)
-                {
+                if self.state_k(k) == 0 && !self.is_overhead() && self.is_on_ground(k) {
                     if self.game.room().has_rails != 0 {
-                        let mut j = usize::from(self.game.scene().frame & 3);
-                        while j < 12 {
+                        let mut j = usize::from(self.game.scene().frame) % towards::COUNT;
+                        while j < PROBES {
                             let priority = self.object_priority(k);
                             let x = self.get_x(k).wrapping_add(i16::from(COLLISION_X[j]) as u16);
                             let y = self.get_y(k).wrapping_add(i16::from(COLLISION_Y[j]) as u16);
                             self.check_tile_collision_targeted(k, x, y);
                             self.set_object_priority(k, priority);
-                            if matches!(self.tile_attribute(k), 0xb6 | 0xbc) {
+                            if ground::RAIL_ENDS.contains(&self.tile_attribute(k)) {
                                 self.set_xy(k, x, y);
                                 self.add_somaria_platform_poof(k);
                                 if picked {
@@ -384,11 +441,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                                 }
                                 return;
                             }
-                            j += 4;
+                            j += towards::COUNT;
                         }
-                    } else if !self.somaria_block_check_for_switch(k)
-                        && matches!(self.height(k), 0 | 0xff)
-                    {
+                    } else if !self.somaria_block_check_for_switch(k) && self.is_on_ground(k) {
                         self.game.room_mut().block_on_switch =
                             self.game.room().block_on_switch.wrapping_add(1);
                     }
@@ -404,77 +459,25 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let mut old_priority = self.object_priority(k);
         self.set_object_priority(k, 0);
         let collision = self.check_tile_collision_class2(k);
-        if self.game.scene().indoors != 0 && self.state_l(k) != 0 && self.tile_attribute(k) == 0x1c
+        if self.game.scene().indoors != 0
+            && self.state_l(k) != 0
+            && self.tile_attribute(k) == ground::ENTERS_WATER
         {
             self.set_state_t(k, 1);
         }
-        if collision && (self.game.hero().carries & 0x80 == 0 || self.game.hero().lift_state != 0) {
-            if old_priority == 0 && self.arr4(k) == 0 && self.height(k) != 0 {
-                self.set_arr4(k, 1);
-                let y_speed = if self.direction(k) == 1 { 16 } else { 4 };
-                if self.y_velocity(k) != 0 {
-                    self.set_y_velocity(
-                        k,
-                        if (self.y_velocity(k) as i8) < 0 {
-                            y_speed
-                        } else {
-                            (-(y_speed as i8)) as u8
-                        },
-                    );
-                }
-                if self.x_velocity(k) != 0 {
-                    self.set_x_velocity(
-                        k,
-                        if (self.x_velocity(k) as i8) < 0 {
-                            4
-                        } else {
-                            (-4_i8) as u8
-                        },
-                    );
-                }
-                if self.direction(k) == 1 {
-                    self.set_y_velocity(k, (-4_i8) as u8);
-                    self.set_state_l(k, 2);
-                }
-            }
-        } else if self.game.hero().carries & 0x80 == 0 && matches!(self.height(k), 0 | 0xff) {
-            self.set_direction(k, 16);
+        if collision && (!self.is_overhead() || self.game.hero().lift_state != 0) {
+            self.block_hits_wall(k, old_priority);
+        } else if !self.is_overhead() && self.is_on_ground(k) {
+            self.set_direction(k, UNDER);
             let priority = self.object_priority(k);
             self.check_tile_collision(k);
             self.set_object_priority(k, priority);
             let attribute = self.tile_attribute(k);
-            if attribute == 0x26 {
-                if old_priority == 0 && self.arr4(k) == 0 && self.height(k) != 0 {
-                    self.set_arr4(k, 1);
-                    let y_speed = if self.direction(k) == 1 { 16 } else { 4 };
-                    if self.y_velocity(k) != 0 {
-                        self.set_y_velocity(
-                            k,
-                            if (self.y_velocity(k) as i8) < 0 {
-                                y_speed
-                            } else {
-                                (-(y_speed as i8)) as u8
-                            },
-                        );
-                    }
-                    if self.x_velocity(k) != 0 {
-                        self.set_x_velocity(
-                            k,
-                            if (self.x_velocity(k) as i8) < 0 {
-                                4
-                            } else {
-                                (-4_i8) as u8
-                            },
-                        );
-                    }
-                    if self.direction(k) == 1 {
-                        self.set_y_velocity(k, (-4_i8) as u8);
-                        self.set_state_l(k, 2);
-                    }
-                }
-            } else if matches!(attribute, 0x0c | 0x1c) {
-                if self.game.room().collision != 3 {
-                    if self.floor(k) == 0 && !matches!(self.height(k), 0 | 0xff) {
+            if attribute == ground::STAIR_LANDING {
+                self.block_hits_wall(k, old_priority);
+            } else if matches!(attribute, ground::MOVING_FLOOR | ground::ENTERS_WATER) {
+                if self.game.room().collision != floors::FLOOR_MOVES {
+                    if self.floor(k) == 0 && !self.is_on_ground(k) {
                         self.set_floor(k, 1);
                     }
                 } else {
@@ -484,32 +487,30 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         self.get_x(k).wrapping_add(self.game.room().floor_speed_x),
                     );
                 }
-            } else if attribute == 0x20
-                || attribute & 0xf0 == 0xb0 && !matches!(attribute, 0xb6 | 0xbc)
+            } else if attribute == ground::PIT
+                || attribute & ground::GROUP == ground::HOLES
+                    && !ground::RAIL_ENDS.contains(&attribute)
             {
-                if self.game.hero().carries & 0x80 == 0 {
+                if !self.is_overhead() {
                     if picked {
                         self.game.hero_mut().near_effect = 0;
                     }
                     if self.timer(k) == 0 {
-                        if self.game.hero().gait == 18 {
-                            self.game.hero_mut().gait = 0;
-                            self.game.hero_mut().pushes = 0;
-                        }
+                        self.end_push();
                         self.clear(k);
                         return;
                     }
                 }
-            } else if attribute == 8 {
+            } else if attribute == ground::DEEP_WATER {
                 if picked {
                     self.game.hero_mut().near_effect = 0;
                 }
                 if self.timer(k) == 0 {
-                    self.set_y(k, self.get_y(k).wrapping_sub(24));
+                    self.set_y(k, self.get_y(k).wrapping_sub(SINKS_ABOVE));
                     self.transmute_to_splash(k);
                     return;
                 }
-            } else if matches!(attribute, 0x68..=0x6b) {
+            } else if matches!(attribute, ground::BELTS..=ground::LAST_BELT) {
                 self.apply_conveyor(k);
                 old_y = self.get_y(k);
             } else {
@@ -524,17 +525,17 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
         }
         old_priority |= self.object_priority(k);
-        if self.game.hero().carries & 0x80 == 0 {
+        if !self.is_overhead() {
             let timer = self.state_s(k).wrapping_sub(1);
             self.set_state_s(k, timer);
             if timer == 0 {
                 self.set_state_s(k, 1);
                 self.set_object_priority(k, 0);
                 if self.check_basic_sprite_collision(k).is_some() {
-                    self.set_state_s(k, 7);
+                    self.set_state_s(k, HURTS_EVERY);
                     let step = self.step(k).wrapping_add(1);
                     self.set_step(k, step);
-                    if step == 5 {
+                    if step == HURTS {
                         self.somaria_block_fizzle_away(k);
                         return;
                     }
@@ -548,6 +549,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn somaria_platform_poof(&mut self, k: usize) {
+        /// The middle of a tile.
+        const MIDDLE: u16 = TILE / 2;
+        /// The tiles of both layers of a room are in one row.
+        const ROW: usize = ROOM_TILES as usize;
+        const LAYER: usize = ROW * ROW;
         const DIRECTION: [u8; 4] = [1, 0, 3, 2];
         let timer = self.aux_timer(k).wrapping_sub(1);
         self.set_aux_timer(k, timer);
@@ -555,10 +561,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return;
         }
         self.clear(k);
-        let x = self.get_x(k) & !7 | 4;
-        let y = self.get_y(k) & !7 | 4;
+        let x = self.get_x(k) / TILE * TILE + MIDDLE;
+        let y = self.get_y(k) / TILE * TILE + MIDDLE;
         let floor = self.floor(k);
-        if let Some(sprite) = self.runtime.spawn_sprite_dynamically(self.game, k, 0xed) {
+        if let Some(sprite) = self
+            .runtime
+            .spawn_sprite_dynamically(self.game, k, props::PLATFORM)
+        {
             self.game.hero_mut().on_platform = 0;
             let [x_lo, x_hi] = x.to_le_bytes();
             let [y_lo, y_hi] = y.to_le_bytes();
@@ -566,15 +575,17 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.set_sprite_x_high(sprite, x_hi);
             self.game.set_sprite_y_low(sprite, y_lo);
             self.game.set_sprite_y_high(sprite, y_hi);
-            let position = usize::from((x & 0x1f8) >> 3)
-                + usize::from((y & 0x1f8) << 3)
-                + if floor >= 1 { 0x1000 } else { 0 };
+            let position = usize::from(x % ROOM_DOTS / TILE)
+                + usize::from(y % ROOM_DOTS / TILE) * ROW
+                + if floor >= 1 { LAYER } else { 0 };
+            let has_rail =
+                |place: usize| self.game.tiles().kinds[place] & ground::GROUP == ground::RAILS;
             let mut direction = 0;
-            if self.game.tiles().kinds[position - 64] & 0xf0 != 0xb0 {
+            if !has_rail(position - ROW) {
                 direction += 1;
-                if self.game.tiles().kinds[position + 64] & 0xf0 != 0xb0 {
+                if !has_rail(position + ROW) {
                     direction += 1;
-                    if self.game.tiles().kinds[position - 1] & 0xf0 != 0xb0 {
+                    if !has_rail(position - 1) {
                         direction += 1;
                     }
                 }
@@ -587,6 +598,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn somaria_bullet(&mut self, k: usize) {
+        /// It is small and slow at first. The last two pictures are then shown in turns.
+        const STEPS: u8 = MASK.len() as u8;
+        const TURNS: u8 = 3;
         const MASK: [u8; 6] = [7, 3, 1, 0, 0, 0];
         if self.game.scene().step == 0 {
             if self.game.scene().frame & MASK[usize::from(self.step(k))] == 0 {
@@ -594,10 +608,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.move_y(k);
             }
             if self.timer(k) == 0 {
-                self.set_timer(k, 3);
+                self.set_timer(k, TURNS);
                 let mut step = self.step(k).wrapping_add(1);
-                if step >= 6 {
-                    step = 4;
+                if step >= STEPS {
+                    step = STEPS - 2;
                 }
                 self.set_step(k, step);
             }
@@ -605,62 +619,65 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             let tile_hit =
                 ((self.game.scene().frame ^ k as u8) & 1) != 0 && self.check_tile_collision(k) != 0;
             if sprite_hit || tile_hit {
-                self.set_kind(k, 4);
-                self.set_timer(k, 7);
-                self.set_sprite_count(k, 16);
+                self.show_beam_hit(k);
             }
         }
         self.somaria_blast_draw(k);
     }
 
     pub(super) fn somaria_blast_draw(&mut self, k: usize) {
-        const X0: [i8; 24] = [
+        const STEPS: usize = 6;
+        /// A part that is not drawn, as a place.
+        const NOT_THERE: u8 = BELOW_ZERO;
+        /// The colours of the shot of a block, and of a guard's.
+        const COLORS: [u8; 2] = [RED, shown::bits::colors(3)];
+        const X0: [i8; STEPS * towards::COUNT] = [
             0, 0, 0, 0, 4, 4, 0, 0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         ];
-        const X1: [i8; 24] = [
+        const X1: [i8; STEPS * towards::COUNT] = [
             8, 8, 8, 8, 4, 4, 8, 8, 8, 8, 4, 4, 0, 0, 0, 0, 8, 8, 0, 0, 0, 0, 8, 8,
         ];
-        const Y0: [u8; 24] = [
+        const Y0: [u8; STEPS * towards::COUNT] = [
             0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 0, 0, 0, 0, 4, 4,
         ];
-        const Y1: [u8; 24] = [
+        const Y1: [u8; STEPS * towards::COUNT] = [
             0, 0, 0, 0, 8, 8, 0x80, 0, 0, 0, 8, 8, 0x80, 8, 8, 8, 4, 4, 0x80, 8, 8, 8, 4, 4,
         ];
-        const FLAGS0: [u8; 24] = [
+        const FLAGS0: [u8; STEPS * towards::COUNT] = [
             0xc0, 0xc0, 0xc0, 0xc0, 0x80, 0xc0, 0x40, 0x40, 0x40, 0x40, 0, 0x40, 0x40, 0x40, 0x40,
             0x40, 0x40, 0xc0, 0, 0, 0, 0, 0, 0x80,
         ];
-        const FLAGS1: [u8; 24] = [
+        const FLAGS1: [u8; STEPS * towards::COUNT] = [
             0x80, 0x80, 0x80, 0x80, 0x80, 0xc0, 0, 0, 0, 0, 0, 0x40, 0xc0, 0xc0, 0xc0, 0xc0, 0x40,
             0xc0, 0x80, 0x80, 0x80, 0x80, 0, 0x80,
         ];
-        const CHAR0: [u8; 24] = [
-            0x50, 0x50, 0x44, 0x44, 0x52, 0x52, 0x50, 0x50, 0x44, 0x44, 0x51, 0x51, 0x43, 0x43,
-            0x42, 0x42, 0x41, 0x41, 0x43, 0x43, 0x42, 0x42, 0x40, 0x40,
+        const CHAR0: [u8; STEPS * towards::COUNT] = [
+            0xd2, 0xd2, 0xc6, 0xc6, 0xd4, 0xd4, 0xd2, 0xd2, 0xc6, 0xc6, 0xd3, 0xd3, 0xc5, 0xc5,
+            0xc4, 0xc4, 0xc3, 0xc3, 0xc5, 0xc5, 0xc4, 0xc4, 0xc2, 0xc2,
         ];
-        const CHAR1: [u8; 24] = [
-            0x50, 0x50, 0x44, 0x44, 0x51, 0x51, 0x50, 0x50, 0x44, 0x44, 0x52, 0x52, 0x43, 0x43,
-            0x42, 0x42, 0x40, 0x40, 0x43, 0x43, 0x42, 0x42, 0x41, 0x41,
+        const CHAR1: [u8; STEPS * towards::COUNT] = [
+            0xd2, 0xd2, 0xc6, 0xc6, 0xd3, 0xd3, 0xd2, 0xd2, 0xc6, 0xc6, 0xd4, 0xd4, 0xc5, 0xc5,
+            0xc4, 0xc4, 0xc2, 0xc2, 0xc5, 0xc5, 0xc4, 0xc4, 0xc3, 0xc3,
         ];
         let Some(mut info) = self.return_if_outside_bounds(k) else {
             return;
         };
-        info.flags |= [2, 6][usize::from(self.item_to_link(k))];
+        info.flags |= COLORS[usize::from(self.item_to_link(k))];
         if self.object_priority(k) != 0 {
-            info.flags |= 0x30;
+            info.flags |= shown::bits::LAYER;
         }
-        let frame = usize::from(self.direction(k)) * 6 + usize::from(self.step(k));
+        let frame = usize::from(self.direction(k)) * STEPS + usize::from(self.step(k));
         let index = self.current_cel_index();
         cel::set_plain(
             self.game,
             index,
             info.x.wrapping_add(X0[frame] as u8),
-            if (Y0[frame] as i8) < 0 {
-                0xf0
+            if Y0[frame] == NOT_THERE {
+                cel::GONE
             } else {
                 info.y.wrapping_add(Y0[frame])
             },
-            0x82_u8.wrapping_add(CHAR0[frame]),
+            CHAR0[frame],
             info.flags | FLAGS0[frame],
             0,
         );
@@ -668,12 +685,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game,
             index + 1,
             info.x.wrapping_add(X1[frame] as u8),
-            if (Y1[frame] as i8) < 0 {
-                0xf0
+            if Y1[frame] == NOT_THERE {
+                cel::GONE
             } else {
                 info.y.wrapping_add(Y1[frame])
             },
-            0x82_u8.wrapping_add(CHAR1[frame]),
+            CHAR1[frame],
             info.flags | FLAGS1[frame],
             0,
         );

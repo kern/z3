@@ -1,7 +1,8 @@
 //! No magic constants in the engine or the kit: a number with a meaning has a
 //! name, or a quest supplies it. Numbers inside `const`, `static` and `type`
 //! items have one, and so do those in a list of a macro that makes such items, as
-//! in `NAME = 7, 2;`. 0, 1 and 2 may stand for themselves.
+//! in `NAME = 7, 2;`. In a table of places, `LIST + 7: field` says that the field
+//! begins at the seventh byte. 0, 1 and 2 may stand for themselves.
 //!
 //! Older files still have some. `constants-left.txt` says how many, and no file
 //! may have more than that; a file that is not listed there has none. After
@@ -78,7 +79,9 @@ fn count(source: &str) -> usize {
 fn unnamed(code: &str) -> String {
     // A parameter as in `<const N: usize>` is no item, and names nothing.
     static PARAMETER: LazyLock<Regex> = LazyLock::new(|| regex(r"([<,]\s*)const\s+(\w+\s*:)"));
-    let code = &*PARAMETER.replace_all(code, "$1$2");
+    let code = PARAMETER.replace_all(code, "$1$2");
+    static PLACE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?m)^( {4}[A-Z][A-Z0-9_]*) \+ \w+:"));
+    let code = &*PLACE.replace_all(&code, "$1:");
     static NAMED: LazyLock<Regex> = LazyLock::new(|| {
         regex(r"\b(?:(?:const|static)\s+\w+\s*:|type\s+\w+\s*=)|(?m)^ {4}[A-Z][A-Z0-9_]* =")
     });
@@ -151,6 +154,7 @@ mod tests {
         assert_eq!(count("const A: [u8; 3] = [4, 5, 6];\nlet b = A[0];"), 0);
         assert_eq!(count("let a = b.7 + c7; // 8\nlet d = \"9\";"), 0);
         assert_eq!(count("fields! { A:\n    NAME = 7, 0x30;\n}\nlet b = 9;"), 1);
+        assert_eq!(count("stored! { A;\n    LIST + 7: field, [u8; 4];\n}"), 1);
         assert_eq!(count("const fn a() -> u8 { 9 }"), 1);
         assert_eq!(count("fn a<const N: usize>() { b(9); }\nc(8);"), 2);
         assert_eq!(count("a(9);\n#[cfg(test)]\nmod tests { b(8); }"), 1);

@@ -68,14 +68,18 @@ impl Game<'_> {
 #[derive(Clone, Debug, Default)]
 pub struct Ring {
     /// Where on the ring each is, 64 being once around.
-    pub angles: [u8; 8],
+    pub angles: [u8; Ring::BALLS],
     pub radius: u8,
     pub center_x: u16,
     pub center_y: u16,
 }
 
+impl Ring {
+    pub const BALLS: usize = 8;
+}
+
 stored! { Ring, "ring";
-    QUAKE_ARR1: angles, [u8; 8];
+    QUAKE_ARR1: angles, [u8; Ring::BALLS];
     QUAKE_ARR2 + 3: radius, u8;
     QUAKE_VAR2 + 1: center_x, u16;
     ETHER_Y3: center_y, u16;
@@ -104,8 +108,8 @@ stored! { Lightning, "lightning";
 /// Cracks that run through the ground.
 #[derive(Clone, Debug, Default)]
 pub struct Earthquake {
-    pub delays: [u8; 5],
-    pub frames: [u8; 5],
+    pub delays: [u8; Earthquake::CRACKS],
+    pub frames: [u8; Earthquake::CRACKS],
     /// The first crack that still grows.
     pub part: u8,
     pub y: u16,
@@ -115,9 +119,13 @@ pub struct Earthquake {
     pub shift: u16,
 }
 
+impl Earthquake {
+    pub const CRACKS: usize = 5;
+}
+
 stored! { Earthquake, "earthquake";
-    QUAKE_ARR1: delays, [u8; 5];
-    QUAKE_ARR2: frames, [u8; 5];
+    QUAKE_ARR1: delays, [u8; Earthquake::CRACKS];
+    QUAKE_ARR2: frames, [u8; Earthquake::CRACKS];
     QUAKE_VAR5: part, u8;
     QUAKE_VAR1: y, u16;
     QUAKE_VAR2: x, u16;
@@ -128,41 +136,46 @@ stored! { Earthquake, "earthquake";
 /// Columns of fire that go around, and then blasts all over the screen.
 #[derive(Clone, Debug, Default)]
 pub struct Firestorm {
-    pub column_delays: [u8; 10],
-    pub column_frames: [u8; 10],
+    pub column_delays: [u8; Firestorm::COLUMNS],
+    pub column_frames: [u8; Firestorm::COLUMNS],
     pub angle: u8,
-    pub y_low: [u8; 10],
-    pub y_high: [u8; 10],
-    pub x_low: [u8; 10],
-    pub x_high: [u8; 10],
+    pub y_low: [u8; Firestorm::COLUMNS],
+    pub y_high: [u8; Firestorm::COLUMNS],
+    pub x_low: [u8; Firestorm::COLUMNS],
+    pub x_high: [u8; Firestorm::COLUMNS],
     pub center_y: u16,
     pub center_x: u16,
     pub step: u8,
-    pub blast_frames: [u8; 16],
-    pub blast_delays: [u8; 16],
-    pub blast_y: [u16; 16],
-    pub blast_x: [u16; 16],
+    pub blast_frames: [u8; Firestorm::BLASTS],
+    pub blast_delays: [u8; Firestorm::BLASTS],
+    pub blast_y: [u16; Firestorm::BLASTS],
+    pub blast_x: [u16; Firestorm::BLASTS],
     pub time: u8,
     /// Whether no more blasts come.
     pub ends: u8,
     pub radius: u8,
 }
 
+impl Firestorm {
+    pub const COLUMNS: usize = 10;
+    pub const BLASTS: usize = 16;
+}
+
 stored! { Firestorm, "firestorm";
-    QUAKE_ARR1: column_delays, [u8; 10];
-    ETHER_Y3: column_frames, [u8; 10];
+    QUAKE_ARR1: column_delays, [u8; Firestorm::COLUMNS];
+    ETHER_Y3: column_frames, [u8; Firestorm::COLUMNS];
     BOMBOS_ARR7: angle, u8;
-    BOMBOS_Y_LO: y_low, [u8; 10];
-    BOMBOS_Y_HI: y_high, [u8; 10];
-    BOMBOS_X_LO: x_low, [u8; 10];
-    BOMBOS_X_HI: x_high, [u8; 10];
+    BOMBOS_Y_LO: y_low, [u8; Firestorm::COLUMNS];
+    BOMBOS_Y_HI: y_high, [u8; Firestorm::COLUMNS];
+    BOMBOS_X_LO: x_low, [u8; Firestorm::COLUMNS];
+    BOMBOS_X_HI: x_high, [u8; Firestorm::COLUMNS];
     BOMBOS_Y_COORD2: center_y, u16;
     BOMBOS_X_COORD2: center_x, u16;
     BOMBOS_VAR4: step, u8;
-    BOMBOS_ARR3: blast_frames, [u8; 16];
-    BOMBOS_ARR4: blast_delays, [u8; 16];
-    BOMBOS_Y_COORD: blast_y, [u16; 16];
-    BOMBOS_X_COORD: blast_x, [u16; 16];
+    BOMBOS_ARR3: blast_frames, [u8; Firestorm::BLASTS];
+    BOMBOS_ARR4: blast_delays, [u8; Firestorm::BLASTS];
+    BOMBOS_Y_COORD: blast_y, [u16; Firestorm::BLASTS];
+    BOMBOS_X_COORD: blast_x, [u16; Firestorm::BLASTS];
     BOMBOS_VAR3: time, u8;
     BOMBOS_VAR2: ends, u8;
     BOMBOS_VAR1: radius, u8;
@@ -177,10 +190,10 @@ pub struct WallBlast {
     pub center_y: u16,
     pub center_x: u16,
     pub direction: u16,
-    pub y: [u16; 8],
-    pub x: [u16; 8],
+    pub y: [u16; WallBlast::BLASTS],
+    pub x: [u16; WallBlast::BLASTS],
     /// How long each effect that is a ball of fire lasts.
-    pub fire_times: [u8; 16],
+    pub fire_times: [u8; WallBlast::FIRES],
 }
 
 stored! { WallBlast, "wall blast";
@@ -190,12 +203,16 @@ stored! { WallBlast, "wall blast";
     BLASTWALL_VAR8: center_y, u16;
     BLASTWALL_VAR9: center_x, u16;
     BLASTWALL_VAR7: direction, u16;
-    BLASTWALL_VAR10: y, [u16; 8];
-    BLASTWALL_VAR11: x, [u16; 8];
-    BLASTWALL_VAR12: fire_times, [u8; 16];
+    BLASTWALL_VAR10: y, [u16; WallBlast::BLASTS];
+    BLASTWALL_VAR11: x, [u16; WallBlast::BLASTS];
+    BLASTWALL_VAR12: fire_times, [u8; WallBlast::FIRES];
 }
 
 impl WallBlast {
+    pub const BLASTS: usize = 8;
+    /// As many as there could be effects.
+    pub const FIRES: usize = 16;
+
     /// Two bytes that the original clears and never looks at.
     pub(crate) fn unused_mut(&mut self) -> &mut [u8; 2] {
         &mut self.unused

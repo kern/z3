@@ -7,7 +7,7 @@ use crate::fields::store::{Stored, stored};
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Sequence {
     /// Where the first rows of the layer are that a room is drawn on.
-    pub rows: [u16; 4],
+    pub rows: [u16; Sequence::ROWS],
     /// How fast the hero was thrown up last.
     pub thrown_up: u8,
     /// What a scene counts, or the line of a menu that is chosen.
@@ -16,19 +16,23 @@ pub struct Sequence {
     pub timer: u16,
     /// The saved game to copy.
     pub source: u16,
-    pub rest: [u8; 18],
+    pub rest: [u8; Sequence::REST],
 }
 
 stored! { Sequence, "sequence";
-    DUNG_LINE_PTRS_ROW0: rows, [u16; 4];
+    DUNG_LINE_PTRS_ROW0: rows, [u16; Sequence::ROWS];
     DUNG_LINE_PTRS_ROW0 + 8: thrown_up, u8;
     SEQUENCE_COUNTER: counter, u16;
     SEQUENCE_TIMER: timer, u16;
     R20: source, u16;
-    DUNG_LINE_PTRS_ROW0 + 15: rest, [u8; 18];
+    DUNG_LINE_PTRS_ROW0 + 15: rest, [u8; Sequence::REST];
 }
 
 impl Sequence {
+    pub const ROWS: usize = 4;
+    /// Bytes after those with a name, that only some scenes fill.
+    pub const REST: usize = 18;
+
     /// Overwrites the values from the first on, as the original does when it
     /// draws a room or changes how pictures are stored.
     pub fn overwrite(&mut self, bytes: &[u8]) {
