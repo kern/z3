@@ -853,7 +853,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         flies(self, k);
     }
 
-    /// A head that has left its body, and spits.
+    /// A head that has left its body, and spits once in so many turns.
     pub fn flying_head(
         &mut self,
         k: usize,
@@ -862,7 +862,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         /// The engine's recoil just after a hit.
         const HIT_AT: u8 = 14;
         const ANGLES: u8 = 16;
-        const SPITS_SLOWLY: u8 = 0x1f;
+        const SPITS_EVERY: u8 = 32;
         const LIFT: u8 = 4;
         const SPEED: u8 = 32;
         const RECOILS: u8 = 8;
@@ -894,7 +894,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         self.check_damage_to_and_from_link(k);
         self.game
             .set_sprite_subtype2(k, self.game.sprite(k).subtype2().wrapping_add(1));
-        if let Some(j) = spits(self, k, SPITS_SLOWLY) {
+        if let Some(j) = spits(self, k, SPITS_EVERY) {
             let z = self.game.sprite(k).subpixel_z().wrapping_sub(1);
             self.game.set_sprite_subpixel_z(k, z);
             if (z as i8) < 0 {
