@@ -1,5 +1,5 @@
 //! Every rule of [`Quest`](z3_engine::quest::Quest) that decides something about
-//! play. `scripts/audit-quest-boundary.rb` checks that none is missing.
+//! play. `audit quest-boundary` checks that none is missing.
 //!
 //! `pure` rules depend on their arguments alone, `live` ones also on the state,
 //! and `acts` ones change it.

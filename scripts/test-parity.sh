@@ -44,19 +44,7 @@ scripts/test-c-oracle.sh
 scripts/build-strict-oracle.sh
 scripts/build-rule-oracle.sh
 cargo fmt --all --check
-ruby scripts/audit-rust-port.rb
-ruby scripts/audit-quest-boundary.rb
-ruby scripts/audit-constants.rb
-ruby scripts/audit-spc-mapping.rb
-ruby scripts/audit-spc-data.rb
-ruby scripts/audit-swim-state.rb
-ruby scripts/audit-garnish-state.rb
-ruby scripts/audit-controller-state.rb
-ruby scripts/audit-inventory-receipt.rb
-ruby scripts/audit-recording-abi.rb
-ruby scripts/audit-recorder-reference.rb
-ruby scripts/test-replay-ranges.rb
-ruby scripts/test-recording-sweeps.rb
+cargo run -q --profile parity -p z3-audit
 END
 
 echo "== Builds"

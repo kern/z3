@@ -2,7 +2,7 @@
 
 This is the index of every place where the original quest, or the original
 console, had leaked into the engine, and what stands there now.
-`scripts/audit-quest-boundary.rb` fails when one of them comes back.
+`cargo run -p z3-audit` fails when one of them comes back.
 
 ## The crates
 
@@ -402,7 +402,7 @@ hero must do, and the gates and bridges that open for it; `pilot.rs` finds ways,
 `session.rs` runs the turns of any quest and keeps its games.
 
 The engine and the kit have no magic constants: a number with a meaning has a name, or the
-quest supplies it. `scripts/audit-constants.rb` counts those that older files still have,
+quest supplies it. `audit constants` counts those that older files still have,
 and no file may get more.
 
 For a whole adventure like The Hollow Crown there is more, and `crown/` shows how to
@@ -444,7 +444,7 @@ and the asset file. It never touches the `saves` folder of the person who runs i
 | The other `check_*` programs | Single parts, such as tile detection and the sound processor, on their own |
 | `crates/z3-quests/tests` | Every example quest can be won, also from a saved game; no order of using keys closes the way through a dungeon; the engine's 16-bit window on a land cannot be noticed; whoever is left far behind falls asleep; nothing large is cut off on any land; saved tiles outlast new numbers |
 | `test-gpu.sh` | The graphics card draws every dot as expected. A machine without one reports this as skipped |
-| `audit-quest-boundary.rb` | No quest rule inside the engine, no console words outside the parity crates |
+| `audit quest-boundary` | No quest rule inside the engine, no console words outside the parity crates |
 
 `verify scenes` takes a number that picks other moments (`Z3_SCENE_SEED` in the
 gate), and a second one that switches on C's optional improvements; the gate

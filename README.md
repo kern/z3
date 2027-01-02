@@ -144,6 +144,7 @@ flowchart LR
 | `z3-game` | The original adventure as a quest, on `z3-kit` |
 | `z3-synth` | Plays songs and effects from notes and instruments |
 | `z3-verify` | The original console as the C version has it, where C keeps each of the engine's fields, and the programs that compare all of this with C |
+| `z3-audit` | Checks the sources: what belongs where, what pairs with C, and no numbers without a name |
 | `z3-snes` | The chips of that console |
 | `z3-host` | The window, sound output, controllers and shaders |
 
@@ -188,11 +189,11 @@ These need no ROM:
 ```sh
 cargo test --profile parity -p z3-quests -p z3-kit -p z3-player
 cargo clippy --workspace --all-targets -- -D warnings
-ruby scripts/audit-quest-boundary.rb
+cargo run -p z3-audit -- quest-boundary
 ```
 
 The full check compares everything with the C version. It needs `zelda3.sfc`,
-`zelda3_assets.dat` and the `.venv` from above, Clang, Ruby and ctags, and takes
+`zelda3_assets.dat` and the `.venv` from above, Clang and ctags, and takes
 roughly 35 to 60 minutes on a ten-core Mac. It runs on macOS.
 
 ```sh
