@@ -175,7 +175,9 @@ impl Shop<'_> {
 
 fn show(state: &mut GameState, offer: &Offer) {
     let (column, row) = offer.place;
-    let (x, y) = (column * TILE_SIZE + 8, row * TILE_SIZE + 13);
+    /// How far down in its tile it stands.
+    const FEET: i64 = 13;
+    let (x, y) = (column * TILE_SIZE + TILE_SIZE / 2, row * TILE_SIZE + FEET);
     stage::stand(state, &looks::image(offer.picture), (x, y));
     let label = art::words(&offer.price.to_string(), stage::LIGHT);
     let left = x - label.width() as i64 / 2;

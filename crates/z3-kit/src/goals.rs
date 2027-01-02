@@ -6,10 +6,14 @@
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Inhabitant, Land, Tile, TilePlace, WidePlace};
 
+use crate::art::Color;
 use crate::cast::Cast;
 use crate::sounds;
 use crate::stage::{self, facts};
 use crate::worlds;
+
+/// So many turns take a second.
+const SECOND: u64 = 60;
 
 /// Something to do on the land outdoors.
 #[derive(Clone, Copy, Debug)]
@@ -73,9 +77,12 @@ pub(crate) fn show_counts(state: &mut GameState, goals: &[Goal]) {
         }
         _ => None,
     });
+    const LEFT: i64 = 8;
+    const TOP: i64 = 20;
+    const APART: i64 = 10;
     let counted: Vec<_> = counted.collect();
     for (line, text) in (0..).zip(counted) {
-        stage::write(state, &text, 8, 20 + line * 10, stage::LIGHT);
+        stage::write(state, &text, LEFT, TOP + line * APART, stage::LIGHT);
     }
 }
 
@@ -127,18 +134,17 @@ impl Devices {
 
     /// Shows how long the next bridge to go is still there.
     pub(crate) fn show_clock(&self, state: &mut GameState) {
-        const SOON: u64 = 180;
+        const SOON: u64 = 3 * SECOND;
+        const ALARM: Color = [250, 100, 90];
+        const TENTH: u64 = SECOND / 10;
+        const PLACE: (i64, i64) = (222, 8);
         let clocks = self.bridges.iter().map(|bridge| state.clock(bridge.clock));
         let Some(turns) = clocks.filter(|&turns| turns > 0).min() else {
             return;
         };
-        let color = if turns < SOON {
-            [250, 100, 90]
-        } else {
-            stage::LIGHT
-        };
-        let text = format!("{}.{}", turns / 60, turns % 60 / 6);
-        stage::write(state, &text, 222, 8, color);
+        let color = if turns < SOON { ALARM } else { stage::LIGHT };
+        let text = format!("{}.{}", turns / SECOND, turns % SECOND / TENTH);
+        stage::write(state, &text, PLACE.0, PLACE.1, color);
     }
 }
 
@@ -176,7 +182,7 @@ impl Bridge {
                 stage::play(state, sounds::OPENED);
             }
             state.set_clock(self.clock, self.turns);
-        } else if left % 60 == 1 && left > 1 {
+        } else if left % SECOND == 1 && left > 1 {
             stage::play(state, sounds::TICK);
         }
         for &place in &self.plates {

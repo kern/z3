@@ -21,6 +21,9 @@ const UNKNOWN: Dot = [48, 50, 96, 210];
 const BUSY: Dot = [178, 116, 112, 230];
 const DONE: Dot = [104, 126, 186, 230];
 const PIT: Dot = [20, 16, 34, 230];
+const LOCKED: Dot = [240, 176, 64, 255];
+const GREAT: Dot = [240, 84, 84, 255];
+const SHUTTER: Dot = [150, 150, 160, 255];
 const WATER: Dot = [58, 108, 196, 230];
 const SPOTS: [Dot; 3] = [
     // The hero, a chest and a ruler.
@@ -130,9 +133,9 @@ impl<'a> Chart<'a> {
             // Nobody sees a crack on a map.
             (_, Way::Cracked) if !self.opened[number] => NOTHING,
             (Known::Form, _) => UNKNOWN,
-            (_, Way::Locked) if !self.opened[number] => [240, 176, 64, 255],
-            (_, Way::Great) if !self.opened[number] => [240, 84, 84, 255],
-            (_, Way::Shutter) if !self.opened[number] => [150, 150, 160, 255],
+            (_, Way::Locked) if !self.opened[number] => LOCKED,
+            (_, Way::Great) if !self.opened[number] => GREAT,
+            (_, Way::Shutter) if !self.opened[number] => SHUTTER,
             _ => DONE,
         }
     }
@@ -181,20 +184,31 @@ impl Known {
 
 /// Shows the map of the dungeon that the hero is in.
 pub fn show(state: &mut GameState, number: usize, works: &Works) {
-    let blinks = stage::turns(state) / 16 % 2 == 0;
+    /// The hero is shown for so many turns, and then not.
+    const BLINK: i64 = 16;
+    let blinks = stage::turns(state) / BLINK % 2 == 0;
     let chart = Chart::new(state, number, works);
     if !state.flag(facts::MAP) {
         let map = chart.paint(2, 1, blinks);
         let (wide, high) = (map.width() as i64, map.height() as i64);
-        show_on_screen(state, &map, 250 - wide, 218 - high);
+        /// Where its bottom right corner is.
+        const CORNER: (i64, i64) = (250, 218);
+        show_on_screen(state, &map, CORNER.0 - wide, CORNER.1 - high);
         return;
     }
     const PAPER: Dot = [12, 12, 28, 190];
+    const EDGE: i64 = 4;
+    const MIDDLE: (i64, i64) = (128, 118);
+    const TITLE: i64 = 14;
     let map = chart.paint(1, 2, blinks);
     let (wide, high) = (map.width() as i64, map.height() as i64);
-    let paper = art::paint(wide as usize + 8, high as usize + 8, |_, _| PAPER);
-    let (left, top) = (128 - wide / 2, 118 - high / 2);
-    show_on_screen(state, &paper, left - 4, top - 4);
+    let paper = art::paint(
+        (wide + EDGE * 2) as usize,
+        (high + EDGE * 2) as usize,
+        |_, _| PAPER,
+    );
+    let (left, top) = (MIDDLE.0 - wide / 2, MIDDLE.1 - high / 2);
+    show_on_screen(state, &paper, left - EDGE, top - EDGE);
     show_on_screen(state, &map, left, top);
-    write(state, works.plan.name, left, top - 14, LIGHT);
+    write(state, works.plan.name, left, top - TITLE, LIGHT);
 }

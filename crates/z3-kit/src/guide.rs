@@ -3,7 +3,7 @@
 //! dungeon to its end.
 
 use z3_engine::game_state::GameState;
-use z3_engine::overworld::land::{Ground, TilePlace, WidePlace};
+use z3_engine::overworld::land::{Ground, TILE_SIZE, TilePlace, WidePlace};
 use z3_engine::state::numbers::Amount;
 
 use crate::adventure::{Adventure, Below, Doors};
@@ -29,6 +29,34 @@ enum Step {
     Use(u8),
 }
 
+/// The hero drinks with fewer hearts than two of five, and looks for more with
+/// fewer than two of three.
+const LOW: (i64, i64) = (2, 5);
+const HURT: (i64, i64) = (2, 3);
+
+/// Half a tile, in dots.
+const HALF: i64 = TILE_SIZE / 2;
+
+/// How close someone must be for what the hero does, in dots.
+mod near {
+    /// To matter outdoors at all.
+    pub const OUTDOORS: i64 = 48;
+    /// For a blow with the hammer.
+    pub const HAMMER: i64 = 52;
+    /// For frost, if they are strong.
+    pub const FROST: i64 = 90;
+    /// Closer than this, the sword is better than a bolt.
+    pub const SWORD: i64 = 26;
+    /// To fight them over a pit, and at all.
+    pub const CROSSING: i64 = 40;
+    pub const FIGHT: i64 = 44;
+}
+
+/// Whether something is less than a part of a whole.
+const fn is_below(amount: i64, (part, of): (i64, i64), whole: i64) -> bool {
+    amount * of < whole * part
+}
+
 /// Something to do in a dungeon.
 #[derive(Clone, Copy, Debug)]
 enum Goal {
@@ -48,7 +76,8 @@ const fn toward((across, down): (i64, i64)) -> u16 {
 
 /// Presses for a moment, again and again.
 const fn tap(button: u16, turn: u64) -> u16 {
-    if turn % 8 < 2 { button } else { 0 }
+    const AGAIN: u64 = 8;
+    if turn % AGAIN < 2 { button } else { 0 }
 }
 
 /// The buttons to the middle of the hero's tile, but only across the way that
@@ -60,9 +89,14 @@ fn line_up(state: &GameState, here: TilePlace, way: (i64, i64), turn: u64) -> u1
 
 /// Now and then, the number of a place from where to lure someone.
 const fn lures(turn: u64) -> Option<usize> {
-    let time = turn / 100;
-    if time % 6 == 5 {
-        Some(time as usize * 7)
+    /// It takes so many turns, one time of six. The places are far from each
+    /// other.
+    const WHILE: u64 = 100;
+    const TIMES: u64 = 6;
+    const APART: usize = 7;
+    let time = turn / WHILE;
+    if time % TIMES == TIMES - 1 {
+        Some(time as usize * APART)
     } else {
         None
     }
@@ -115,11 +149,13 @@ impl Guide {
     /// The ways from here. Those over what has to be opened first are longer.
     #[must_use]
     pub fn ways(&self, state: &GameState) -> Ways {
+        /// As long as so many steps.
+        const OPENING: i64 = 5;
         let bounds = self.field(state).land.bounds();
         let size = bounds.map_or((0, 0), |[columns, rows]| (columns.end, rows.end));
         Ways::new(state, size, |place| {
             let step = self.step_over(state, place)?;
-            Some(if step == Step::Walk { 1 } else { 5 })
+            Some(if step == Step::Walk { 1 } else { OPENING })
         })
     }
 
@@ -164,7 +200,7 @@ impl Guide {
         }
         let potions = state.number(self.gear().numbers.potions);
         let hearts = state.amount(Amount::MaxHealth);
-        let low = state.amount(Amount::Health) * 5 < hearts * 2;
+        let low = is_below(state.amount(Amount::Health), LOW, hearts);
         if low && potions > 0 {
             return tap(L, turn);
         }
@@ -247,18 +283,21 @@ impl Guide {
     }
 
     fn fight(&self, state: &GameState, ways: &Ways, turn: u64) -> Option<u16> {
+        const SOME_MAGIC: i64 = 3;
+        const MUCH_MAGIC: i64 = 12;
         let (gear, cast, dungeons) = (self.gear(), self.adventure.cast, self.below().dungeons);
         let (x, y) = stage::middle(state);
         let outdoors = dungeons.current(state).is_none();
-        let far =
-            |(other_x, other_y): WidePlace| (other_x + 8 - x).abs().max((other_y + 8 - y).abs());
+        let far = |(other_x, other_y): WidePlace| {
+            (other_x + HALF - x).abs().max((other_y + HALF - y).abs())
+        };
         let mut near = cast.awake(state);
         near.retain(|&(_, _, place)| {
             dungeons.share_room(state, tile_of(middle_of_character(place)))
-                && (!outdoors || far(place) < 48)
+                && (!outdoors || far(place) < near::OUTDOORS)
         });
         let &(slot, kind, place) = near.iter().min_by_key(|(_, _, place)| far(*place))?;
-        let (across, down) = (place.0 + 8 - x, place.1 + 8 - y);
+        let (across, down) = (place.0 + HALF - x, place.1 + HALF - y);
         let magic = state.amount(Amount::Magic);
         let way = if across.abs() > down.abs() {
             (across.signum(), 0)
@@ -269,7 +308,7 @@ impl Guide {
             && let Some(hammer) = gear.sending(state, What::Quake)
         {
             let cost = gear.weapons[usize::from(hammer)].cost;
-            if far(place) < 52 && magic >= cost {
+            if far(place) < near::HAMMER && magic >= cost {
                 return Some(self.use_weapon(state, hammer, way, turn));
             }
             if magic < cost {
@@ -278,12 +317,14 @@ impl Guide {
             }
         }
         let in_line = across.abs().min(down.abs()) < kind.size.reach() + 2;
-        let shoots = if cast.is_frozen(state, slot) || !in_line || magic < 3 {
+        let shoots = if cast.is_frozen(state, slot) || !in_line || magic < SOME_MAGIC {
             None
-        } else if kind.is_strong() && far(place) < 90 && gear.sending(state, What::Frost).is_some()
+        } else if kind.is_strong()
+            && far(place) < near::FROST
+            && gear.sending(state, What::Frost).is_some()
         {
             gear.sending(state, What::Frost)
-        } else if far(place) > 26 && magic > 12 {
+        } else if far(place) > near::SWORD && magic > MUCH_MAGIC {
             gear.sending(state, What::Bolt)
         } else {
             None
@@ -292,11 +333,11 @@ impl Guide {
             return Some(self.use_weapon(state, weapon, way, turn));
         }
         let tile = tile_of(middle_of_character(place));
-        if ways.far(tile).is_none() && far(place) > 40 {
+        if ways.far(tile).is_none() && far(place) > near::CROSSING {
             // Over a pit or water: they come by themselves.
             return self.wait_for(state, ways, tile, turn);
         }
-        if far(place) > 44 {
+        if far(place) > near::FIGHT {
             return Some(self.go(state, ways, tile, turn));
         }
         // Someone common may be stuck behind a corner.
@@ -304,9 +345,9 @@ impl Guide {
             return self.wait_for(state, ways, tile, turn);
         }
         // The near edge of someone large is what counts.
-        let edge = kind.size.reach() - 8;
-        let near = |from: i64, to: i64| to + (from - to).clamp(-edge, edge);
-        let place = (near(x - 8, place.0), near(y - 8, place.1));
+        let edge = kind.size.reach() - HALF;
+        let closest = |from: i64, to: i64| to + (from - to).clamp(-edge, edge);
+        let place = (closest(x - HALF, place.0), closest(y - HALF, place.1));
         let buttons = pilot::fight(state, place, turn);
         // Around a pillar between the two.
         let to = [
@@ -338,15 +379,18 @@ impl Guide {
         (column, row): TilePlace,
         turn: u64,
     ) -> Option<u16> {
+        /// Steps to somewhere else, and turns from one blow to the next.
+        const FARTHEST: i64 = 40;
+        const AGAIN: u64 = 14;
         let (_, works) = self.below().dungeons.current(state)?;
         let room = works.plan.room_at(ways.from)?;
         let near = works.plan.rooms[room].places();
         let near = near.filter_map(|(place, _)| Some((place, ways.far(place)?)));
-        let mut near: Vec<_> = near.filter(|(_, far)| *far < 40).collect();
+        let mut near: Vec<_> = near.filter(|(_, far)| *far < FARTHEST).collect();
         near.sort_by_key(|((x, y), far)| ((x - column).abs() + (y - row).abs(), *far, *x, *y));
         let &(goal, _) = near.get(lures(turn).unwrap_or(0) % near.len().max(1))?;
         if goal == ways.from {
-            return Some(if turn % 14 < 2 { B } else { 0 });
+            return Some(if turn % AGAIN < 2 { B } else { 0 });
         }
         Some(self.go(state, ways, goal, turn))
     }
@@ -361,6 +405,8 @@ impl Guide {
     ) -> u16 {
         /// Steps that count more than all others.
         const LAST: i64 = 1000;
+        /// A brazier is as far as so many more.
+        const LIGHTING: i64 = 4;
         let bow = self.gear().sending(state, What::Bolt);
         let mut goals: Vec<(i64, TilePlace, Goal)> = Vec::new();
         let mut add = |place: TilePlace, goal: Goal, more: i64| {
@@ -390,7 +436,7 @@ impl Guide {
             }
             if bow.is_some() {
                 for (place, way) in shots(state, (number, works), room) {
-                    add(place, Goal::Light(way), 4);
+                    add(place, Goal::Light(way), LIGHTING);
                 }
             }
             if let Some((place, more)) = self.visit(state, ways, (number, works), room, turn) {
@@ -450,11 +496,13 @@ impl Guide {
         let plan = &works.plan.rooms[room];
         let has_ruler = plan.role == Role::Ruler;
         // Whoever is left may be anywhere, so look into the corners too.
+        const WHILE: u64 = 200;
         const CORNERS: [(i64, i64); 5] = [(1, 1), (12, 8), (12, 1), (1, 8), (6, 5)];
         let (cell, (across, down)) = if is_here {
-            let part = (turn / 200) as usize;
+            let part = (turn / WHILE) as usize;
             let cells = &plan.cells;
-            (cells[part / 5 % cells.len()], CORNERS[part % 5])
+            let (round, corner) = (part / CORNERS.len(), part % CORNERS.len());
+            (cells[round % cells.len()], CORNERS[corner])
         } else {
             (plan.cells[0], (ROOM.0 / 2 - 1, ROOM.1 / 2))
         };
@@ -463,11 +511,15 @@ impl Guide {
         let place = places
             .filter(|place| ways.far(*place).is_some())
             .min_by_key(|(x, y)| (x - left - across).abs() + (y - top - down).abs())?;
+        /// In steps, as if it were so much farther.
+        const HERE: i64 = -100;
+        const ELSEWHERE: i64 = 10;
+        const RULER: i64 = 500;
         let more = match (is_here, has_ruler) {
-            (true, _) => -100,
+            (true, _) => HERE,
             // The ruler comes last.
-            (_, true) => 500,
-            _ => 10,
+            (_, true) => RULER,
+            _ => ELSEWHERE,
         };
         Some((place, more))
     }
@@ -475,15 +527,17 @@ impl Guide {
 
 /// Something to pick up that is worth the way.
 fn find(state: &GameState, ways: &Ways) -> Option<TilePlace> {
+    /// Steps.
+    const WORTH_IT: i64 = 30;
     let hearts = state.amount(Amount::MaxHealth);
-    let hurt = state.amount(Amount::Health) * 3 < hearts * 2;
+    let hurt = is_below(state.amount(Amount::Health), HURT, hearts);
     let wants =
         |what: What| matches!(what, What::BigHeart | What::Shard) || hurt && what == What::Heart;
     let finds = things::all(state).into_iter();
     finds
         .filter(|(_, thing)| wants(thing.what))
         .map(|(_, thing)| tile_of(thing.dot()))
-        .filter(|place| ways.far(*place).is_some_and(|far| far < 30))
+        .filter(|place| ways.far(*place).is_some_and(|far| far < WORTH_IT))
         .min_by_key(|place| ways.far(*place))
 }
 

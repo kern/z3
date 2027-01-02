@@ -31,9 +31,14 @@ pub fn stand<S: QuestScenes>(
 pub fn show(state: &mut GameState, slot: usize, name: &str) {
     let place = state.character_place(slot);
     let bodies = pictures(name);
-    let step = (stage::turns(state) / 40) as usize % bodies.len();
+    /// A picture stays so many turns.
+    const STAYS: i64 = 40;
+    let step = (stage::turns(state) / STAYS) as usize % bodies.len();
     stage::stand_on_shadow(state, &bodies[step], place);
 }
+
+/// They do not hear the hero for so many turns after they said something.
+const DEAF: u8 = 64;
 
 /// Whether the hero talks to someone who stands in a place now.
 pub fn is_asked<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, slot: usize) -> bool {
@@ -47,7 +52,7 @@ pub fn is_asked<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, slo
         .is_some();
     if is_asked {
         // They do not start over with the button that ends their words.
-        game.set_sprite_aux4_delay(slot, 64);
+        game.set_sprite_aux4_delay(slot, DEAF);
     }
     is_asked
 }
@@ -69,7 +74,7 @@ pub fn answer<S: QuestScenes>(
     }
     game.set_sprite_ai_state(slot, 0);
     // They do not start over with the button that chose.
-    game.set_sprite_aux4_delay(slot, 64);
+    game.set_sprite_aux4_delay(slot, DEAF);
     Some(Mind::new(game, host).hears_yes())
 }
 

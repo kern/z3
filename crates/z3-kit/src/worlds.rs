@@ -8,6 +8,8 @@ use std::sync::{Mutex, PoisonError};
 
 use z3_engine::game_state::GameState;
 
+use crate::dice::hash;
+
 /// How many worlds there are.
 pub const WORLDS: u64 = 1 << 29;
 /// The number of a land in a world has this bit, and the lands of other quests
@@ -86,11 +88,7 @@ pub fn home(state: &GameState) -> u64 {
 /// The world that someone asks for with a number or any other word.
 #[must_use]
 pub fn called(name: &str) -> u64 {
-    let code = || {
-        let mix = |code: u64, byte: u8| (code ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
-        name.bytes().fold(0xcbf2_9ce4_8422_2325, mix)
-    };
-    let number: u64 = name.parse().unwrap_or_else(|_| code());
+    let number: u64 = name.parse().unwrap_or_else(|_| hash(name.bytes()));
     number % WORLDS
 }
 

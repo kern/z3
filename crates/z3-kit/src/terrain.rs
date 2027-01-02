@@ -11,6 +11,7 @@ use std::sync::Arc;
 use z3_engine::drawing::artwork::Image;
 use z3_engine::overworld::land::{Ground, Land, Tile, TileLook, TilePlace};
 
+use crate::dice::hash;
 use crate::sheet::{picture, pictures};
 
 /// Which corners of a tile have the second kind of ground: a bit each for the
@@ -57,8 +58,7 @@ pub struct Looks {
 
 /// A number for a name that stays the same for good.
 fn code(name: &str) -> u64 {
-    let mix = |code: u64, byte: u8| (code ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
-    name.bytes().fold(0xcbf2_9ce4_8422_2325, mix)
+    hash(name.bytes())
 }
 
 impl Looks {
@@ -228,14 +228,15 @@ fn part(
         let below = ground.row(y)[x];
         let [red, green, blue, alpha] = image.row(down)[across];
         let mix = |own: u8, below: u8| {
+            const WHOLE: u32 = u8::MAX as u32;
             let alpha = u32::from(alpha);
-            ((u32::from(own) * alpha + u32::from(below) * (255 - alpha)) / 255) as u8
+            ((u32::from(own) * alpha + u32::from(below) * (WHOLE - alpha)) / WHOLE) as u8
         };
         [
             mix(red, below[0]),
             mix(green, below[1]),
             mix(blue, below[2]),
-            255,
+            u8::MAX,
         ]
     });
     Arc::new(Image::new(SIZE, dots.collect()))

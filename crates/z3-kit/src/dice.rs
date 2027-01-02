@@ -64,6 +64,16 @@ impl Chance {
     }
 }
 
+/// A number for some bytes, which stays the same from one build to the next.
+#[must_use]
+pub fn hash(bytes: impl IntoIterator<Item = u8>) -> u64 {
+    // FNV-1a, with the numbers that it was published with.
+    const FIRST: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x100_0000_01b3;
+    let mix = |hash: u64, byte: u8| (hash ^ u64::from(byte)).wrapping_mul(PRIME);
+    bytes.into_iter().fold(FIRST, mix)
+}
+
 #[derive(Clone, Debug)]
 pub struct Dice(u64);
 
@@ -74,11 +84,16 @@ impl Dice {
     }
 
     fn roll(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        // SplitMix64, with the numbers that it was published with.
+        const STEP: u64 = 0x9e37_79b9_7f4a_7c15;
+        const FIRST: (u32, u64) = (30, 0xbf58_476d_1ce4_e5b9);
+        const SECOND: (u32, u64) = (27, 0x94d0_49bb_1331_11eb);
+        const LAST: u32 = 31;
+        self.0 = self.0.wrapping_add(STEP);
         let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^ (mixed >> 31)
+        mixed = (mixed ^ (mixed >> FIRST.0)).wrapping_mul(FIRST.1);
+        mixed = (mixed ^ (mixed >> SECOND.0)).wrapping_mul(SECOND.1);
+        mixed ^ (mixed >> LAST)
     }
 
     /// One of the numbers from `first` to `last`, both included.

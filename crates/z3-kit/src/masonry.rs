@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use z3_engine::drawing::artwork::Image;
 
-use crate::art;
+use crate::art::{self, Color, Dot};
 use crate::sheet::{picture, pictures};
 use crate::terrain::over;
 
@@ -108,12 +108,15 @@ fn nearest(
     best
 }
 
+/// How many sides a tile has, each with pictures of its own.
+const SIDES: usize = 4;
+
 const fn plain((across, down): Away) -> (i64, i64) {
     (across.abs(), down.abs())
 }
 
 /// The dot of a picture for one side, so far behind its edge.
-fn dot_of(image: &Image, side: Side, (x, y): Away, behind: i64) -> [u8; 4] {
+fn dot_of(image: &Image, side: Side, (x, y): Away, behind: i64) -> Dot {
     let (first, last) = (behind % TILE, TILE - 1 - behind % TILE);
     let (x, y) = match side {
         Side::Below => (x, last),
@@ -124,7 +127,7 @@ fn dot_of(image: &Image, side: Side, (x, y): Away, behind: i64) -> [u8; 4] {
     image.row(y as usize)[x as usize]
 }
 
-fn paint(dot: impl Fn(Away) -> [u8; 4]) -> Arc<Image> {
+fn paint(dot: impl Fn(Away) -> Dot) -> Arc<Image> {
     art::paint(TILE as usize, TILE as usize, |x, y| {
         dot((x.into(), y.into()))
     })
@@ -135,7 +138,7 @@ impl Masonry {
     #[must_use]
     pub fn new(prefix: &str) -> Self {
         let own = |name: &str| format!("{prefix}{name}");
-        let black = art::flat([0; 3]);
+        let black = art::flat(Color::default());
         let walls = pictures(&own("wall"));
         Self {
             walls: walls.iter().map(|image| over(image, &black)).collect(),
@@ -163,7 +166,7 @@ impl Masonry {
             let found = nearest((x, y), 2, |away| !is_wall(away), plain);
             match found.map(|(far, side)| (far - 1, side)) {
                 Some((behind @ 0..32, side)) => {
-                    let image = &self.walls[1 + (behind / TILE * 4) as usize + side as usize];
+                    let image = &self.walls[1 + (behind / TILE) as usize * SIDES + side as usize];
                     dot_of(image, side, (x, y), behind)
                 }
                 _ => self.walls[0].row(y as usize)[x as usize],
@@ -175,7 +178,7 @@ impl Masonry {
     pub fn ground(&self, is_wall: impl Fn(Away) -> bool) -> Arc<Image> {
         let trims = paint(|dot| {
             let Some((far @ 1..=TILE, side)) = nearest(dot, 1, &is_wall, plain) else {
-                return [0; 4];
+                return Dot::default();
             };
             dot_of(self.trim(side), side, dot, far - 1)
         });
@@ -184,11 +187,15 @@ impl Masonry {
 
     /// The trims are in the order above, below, left, right.
     fn trim(&self, side: Side) -> &Image {
+        const ABOVE: usize = 0;
+        const BELOW: usize = 1;
+        const LEFT: usize = 2;
+        const RIGHT: usize = 3;
         &self.trims[match side {
-            Side::Above => 0,
-            Side::Below => 1,
-            Side::Left => 2,
-            Side::Right => 3,
+            Side::Above => ABOVE,
+            Side::Below => BELOW,
+            Side::Left => LEFT,
+            Side::Right => RIGHT,
         }]
     }
 
@@ -196,7 +203,9 @@ impl Masonry {
     /// whether that goes on some way from it.
     pub fn sunken(&self, inside: &Image, lip: Lip, is_same: impl Fn(Away) -> bool) -> Arc<Image> {
         const WHOLE: i64 = 256;
-        const OUTLINE: [u8; 4] = [20, 14, 24, 255];
+        const OUTLINE: Dot = [20, 14, 24, 255];
+        /// How bright it is at the edge. It gets darker from there.
+        const BRIGHTEST: i64 = WHOLE * 5 / 4;
         let measure = |(across, down): Away| {
             let high = if down < 0 { lip.above } else { lip.below };
             (across.abs() * WHOLE / lip.beside, down.abs() * WHOLE / high)
@@ -228,9 +237,12 @@ impl Masonry {
                 _ => &self.walls[1 + side as usize],
             };
             let [red, green, blue, _] = dot_of(image, side, (x, y), behind);
-            let dim =
-                |part: u8| (i64::from(part) * (WHOLE * 5 / 4 - far / 2) / WHOLE).min(255) as u8;
-            [dim(red), dim(green), dim(blue), 255]
+            let light = BRIGHTEST - far / 2;
+            let dim = |part: u8| {
+                let part = i64::from(part) * light / WHOLE;
+                part.min(u8::MAX.into()) as u8
+            };
+            [dim(red), dim(green), dim(blue), u8::MAX]
         })
     }
 }

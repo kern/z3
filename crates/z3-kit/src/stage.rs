@@ -86,7 +86,7 @@ pub const HEART: i64 = 8;
 pub const MESSAGE_MODULE: u8 = 14;
 pub(crate) const LOAD_FILE: u8 = 5;
 const FAINTING: u8 = 0x12;
-const LAND: u8 = 9;
+pub(crate) const LAND: u8 = 9;
 
 /// How a quest begins.
 #[derive(Clone, Copy, Debug)]
@@ -279,6 +279,10 @@ pub fn show_on_screen(state: &mut GameState, image: &Arc<Image>, x: i64, y: i64)
 }
 
 pub const LIGHT: Color = [250, 246, 226];
+/// The screen in dots, without what is beside the original's.
+pub const SCREEN: (i64, i64) = (256, 224);
+/// How wide a letter is.
+pub const LETTER: i64 = 6;
 
 pub fn write(state: &mut GameState, text: &str, x: i64, y: i64, color: Color) {
     show_on_screen(state, &art::words(text, color), x, y);

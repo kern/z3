@@ -5,10 +5,10 @@ use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::state::numbers::Amount;
 
-use crate::art::{self, Color};
+use crate::art::{self, Color, Dot};
 use crate::sheet::picture;
 use crate::sounds;
-use crate::stage::{self, HEART, LIGHT, facts, show_on_screen, write};
+use crate::stage::{self, HEART, LETTER, LIGHT, SCREEN, facts, show_on_screen, write};
 use crate::worlds;
 
 /// How many games are kept.
@@ -42,6 +42,10 @@ impl Purpose {
 /// Runs a turn of the screen. True once a game was chosen, which is then loaded
 /// if it was kept. Without any kept game there is nothing to choose.
 pub fn choose(game: &mut Game<'_>, save_file: &mut [u8]) -> bool {
+    const UP: u8 = 8;
+    const DOWN: u8 = 4;
+    /// A, B, Y and Start.
+    const AGREES: u8 = 0xd0;
     let state = game.bytes_mut();
     if state.current_land().is_some() {
         return true;
@@ -56,12 +60,12 @@ pub fn choose(game: &mut Game<'_>, save_file: &mut [u8]) -> bool {
         return true;
     }
     let pressed = state.buttons().pressed;
-    let agrees = (pressed | state.buttons().pressed_more) & 0xd0 != 0;
+    let agrees = (pressed | state.buttons().pressed_more) & AGREES != 0;
     let line = state.number(facts::SLOT);
     let purpose = Purpose::now(state);
     let mut chosen = false;
-    if pressed & 0xc != 0 {
-        let step = if pressed & 8 != 0 { ERASE } else { 1 };
+    if pressed & (UP | DOWN) != 0 {
+        let step = if pressed & UP != 0 { ERASE } else { 1 };
         state.set_number(facts::SLOT, (line + step) % (ERASE + 1));
         if purpose == Purpose::EraseForSure {
             state.set_number(facts::ERASING, 1);
@@ -114,14 +118,29 @@ fn show(state: &mut GameState, kept: &[Option<GameState>]) {
     const TOP: i64 = 64;
     const APART: i64 = 32;
     const LEFT: i64 = 60;
+    /// The window is so far from the edges of the screen.
+    const WINDOW: (i32, i32) = (32, 48);
+    const WINDOW_BELOW: i32 = 24;
+    const FRAME: Dot = [214, 176, 96, 255];
+    const INSIDE: Dot = [24, 26, 52, 255];
+    const TITLE: i64 = 28;
+    /// Down to a single line, and to the second of two.
+    const SINGLE: i64 = 4;
+    const SECOND: i64 = 11;
+    /// Where the time ends, and the left edge of the cursor.
+    const TIME: i64 = 212;
+    const CURSOR: i64 = 42;
+    /// Minutes in an hour. A minute is as many seconds, and each as many turns.
+    const SIXTY: i64 = 60;
     let purpose = Purpose::now(state);
     let line = state.number(facts::SLOT);
-    let night = art::paint(256, 224, |x, y| {
-        let edge = (x - 32).min(223 - x).min(y - 48).min(199 - y);
-        match edge {
-            0 | 1 => [214, 176, 96, 255],
-            2.. => [24, 26, 52, 255],
-            _ => [0; 4],
+    let night = art::paint(SCREEN.0 as usize, SCREEN.1 as usize, |x, y| {
+        let (right, bottom) = (SCREEN.0 as i32 - 1 - x, SCREEN.1 as i32 - 1 - y);
+        let edge = x.min(right) - WINDOW.0;
+        match edge.min(y - WINDOW.1).min(bottom - WINDOW_BELOW) {
+            0 | 1 => FRAME,
+            2.. => INSIDE,
+            _ => Dot::default(),
         }
     });
     show_on_screen(state, &night, 0, 0);
@@ -129,21 +148,21 @@ fn show(state: &mut GameState, kept: &[Option<GameState>]) {
         Purpose::Play => "Whose journey goes on?",
         _ => "Which one is over?",
     };
-    let middle = |text: &str| 128 - text.len() as i64 * 3;
-    write(state, title, middle(title), 28, LIGHT);
+    let middle = |text: &str| (SCREEN.0 - text.len() as i64 * LETTER) / 2;
+    write(state, title, middle(title), TITLE, LIGHT);
     for (number, game) in kept.iter().enumerate() {
         let y = TOP + number as i64 * APART;
         let Some(game) = game else {
-            write(state, "A new journey", LEFT, y + 4, DIM);
+            write(state, "A new journey", LEFT, y + SINGLE, DIM);
             continue;
         };
         if purpose == Purpose::EraseForSure && line == number as i64 {
-            write(state, "Really? Press again.", LEFT, y + 4, ALARM);
+            write(state, "Really? Press again.", LEFT, y + SINGLE, ALARM);
             continue;
         }
         let hearts = game.amount(Amount::MaxHealth) / HEART;
         let coins = game.amount(Amount::Money);
-        let minutes = stage::turns(game) / 3600;
+        let minutes = stage::turns(game) / (SIXTY * SIXTY);
         let won = if game.flag(facts::WON) { ", won" } else { "" };
         let place = format!("Journey {}{won}", number + 1);
         write(state, &place, LEFT, y, LIGHT);
@@ -152,15 +171,15 @@ fn show(state: &mut GameState, kept: &[Option<GameState>]) {
             seed => format!(", world {seed}"),
         };
         let has = format!("{hearts} hearts, {coins} coins{world}");
-        write(state, &has, LEFT, y + 11, DIM);
-        let time = format!("{}:{:02}", minutes / 60, minutes % 60);
-        write(state, &time, 212 - time.len() as i64 * 6, y, DIM);
+        write(state, &has, LEFT, y + SECOND, DIM);
+        let time = format!("{}:{:02}", minutes / SIXTY, minutes % SIXTY);
+        write(state, &time, TIME - time.len() as i64 * LETTER, y, DIM);
     }
     let last = match purpose {
         Purpose::Play => "Erase one",
         _ => "Go back",
     };
     let y = TOP + ERASE * APART;
-    write(state, last, LEFT, y + 4, LIGHT);
-    show_on_screen(state, &picture("coin-1"), 42, TOP + line * APART);
+    write(state, last, LEFT, y + SINGLE, LIGHT);
+    show_on_screen(state, &picture("coin-1"), CURSOR, TOP + line * APART);
 }

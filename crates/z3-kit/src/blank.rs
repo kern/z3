@@ -14,9 +14,11 @@ pub fn plain_content() -> ContentPack {
     let mut pack = ContentPack::blank();
     letters::write_letters(&mut pack);
     // Shades for the text and the menu, the same in each of their palettes.
-    let shades: [u16; 4] = [0, 0x0421, 0x3def, 0x7fff];
-    let shades = shades.map(u16::to_le_bytes).concat();
-    pack.replace(HUD_COLORS, shades.repeat(16));
+    /// Nothing, black, gray and white, and how many groups of four there are.
+    const SHADES: [u16; 4] = [0, 0x0421, 0x3def, 0x7fff];
+    const GROUPS: usize = 16;
+    let shades = SHADES.map(u16::to_le_bytes).concat();
+    pack.replace(HUD_COLORS, shades.repeat(GROUPS));
     pack.set_entrance(0, &ARRIVAL);
     pack.set_room(BARE_ROOM, &Room::default());
     pack

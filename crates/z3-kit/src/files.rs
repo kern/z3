@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use z3_engine::drawing::artwork::Image;
 
+use crate::art::Dot;
 use crate::sheet::Artwork;
 
 /// The file that the original's extraction makes.
@@ -102,8 +103,8 @@ pub fn read_png(path: &Path) -> Result<Image, String> {
         .next_frame(&mut bytes)
         .map_err(|error| about(path, error))?;
     let bytes = &bytes[..info.buffer_size()];
-    let mut dots: Vec<[u8; 4]> = match info.color_type {
-        png::ColorType::Rgba => bytes.as_chunks::<4>().0.to_vec(),
+    let mut dots: Vec<Dot> = match info.color_type {
+        png::ColorType::Rgba => bytes.as_chunks().0.to_vec(),
         png::ColorType::GrayscaleAlpha => {
             let pairs = bytes.as_chunks::<2>().0.iter();
             pairs
@@ -113,10 +114,10 @@ pub fn read_png(path: &Path) -> Result<Image, String> {
         other => return Err(about(path, format!("cannot read {other:?} pictures"))),
     };
     if let Some(&first) = dots.first()
-        && dots.iter().all(|dot| dot[3] == 255)
+        && dots.iter().all(|[.., alpha]| *alpha == u8::MAX)
     {
         for dot in dots.iter_mut().filter(|dot| **dot == first) {
-            *dot = [0; 4];
+            *dot = Dot::default();
         }
     }
     Ok(Image::new(info.width as usize, dots))

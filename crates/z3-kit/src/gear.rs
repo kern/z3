@@ -179,7 +179,7 @@ impl<'a> Field<'a> {
                 continue;
             }
             state.set_land_tile(land, (column, row), fuel.ash);
-            things::add(state, What::Flame, stage::middle_of((column, row)), (0, -4));
+            things::add(state, What::Flame, stage::middle_of((column, row)), RISES);
             if fuel.spreads {
                 waiting.extend([
                     (column + 1, row),
@@ -232,25 +232,60 @@ pub struct Blow {
     pub from: WidePlace,
 }
 
-/// How far ahead of the hero a shot starts, how fast it is, and its sound.
-const fn start_of(what: What) -> (i64, i64, u64) {
+/// How a shot begins.
+#[derive(Clone, Copy)]
+struct Start {
+    /// How far ahead of the hero, in dots.
+    ahead: i64,
+    speed: i64,
+    sound: u64,
+}
+
+const fn start_of(what: What) -> Start {
+    const BOLT: Start = Start {
+        ahead: 10,
+        speed: 60,
+        sound: sounds::BOLT,
+    };
+    const FROST: Start = Start {
+        ahead: 8,
+        speed: 52,
+        sound: sounds::FREEZE,
+    };
+    const QUAKE: Start = Start {
+        ahead: 18,
+        speed: 0,
+        sound: sounds::QUAKE,
+    };
+    const DISC: Start = Start {
+        ahead: 8,
+        speed: 56,
+        sound: sounds::DISC,
+    };
     match what {
-        What::Bolt => (10, 60, sounds::BOLT),
-        What::Frost => (8, 52, sounds::FREEZE),
-        What::Quake => (18, 0, sounds::QUAKE),
-        _ => (8, 56, sounds::DISC),
+        What::Bolt => BOLT,
+        What::Frost => FROST,
+        What::Quake => QUAKE,
+        _ => DISC,
     }
 }
 
 /// How far from its middle a shot hits.
 const fn reach_of(thing: &Thing) -> i64 {
+    const BOLT: i64 = 5;
+    const FROST: i64 = 6;
+    const DISC: i64 = 7;
     match thing.what {
-        What::Bolt => 5,
-        What::Frost => 6,
+        What::Bolt => BOLT,
+        What::Frost => FROST,
         What::Quake => things::quake_reach(thing.age),
-        _ => 7,
+        _ => DISC,
     }
 }
+
+/// How what is only to see rises.
+const RISES: (i64, i64) = (0, -4);
+const RISES_FAST: (i64, i64) = (0, -8);
 
 /// A disc comes back after so many turns.
 const DISC_TURNS: i64 = 26;
@@ -368,7 +403,7 @@ impl Gear {
             state.add_number(self.numbers.potions, -1);
             stage::heal(state, hearts);
             stage::play(state, sounds::FOUND);
-            things::add(state, What::Chill, stage::middle(state), (0, -8));
+            things::add(state, What::Chill, stage::middle(state), RISES_FAST);
         }
     }
 
@@ -387,7 +422,11 @@ impl Gear {
         state.set_clock(self.numbers.busy, own.wait);
         let (across, down) = stage::facing(state);
         let (x, y) = stage::middle(state);
-        let (ahead, speed, sound) = start_of(own.what);
+        let Start {
+            ahead,
+            speed,
+            sound,
+        } = start_of(own.what);
         stage::play(state, sound);
         things::add(
             state,
@@ -442,6 +481,19 @@ impl Gear {
 
     /// False once it is gone.
     fn run_thing(&self, state: &mut GameState, field: &Field<'_>, thing: &mut Thing) -> bool {
+        /// When the hammer shakes the walls, and how far.
+        const SHAKES_AT: i64 = 6;
+        const SHAKES: i64 = 44;
+        /// How far ahead the sword is, and how far from it it cuts.
+        const SWORD: i64 = 14;
+        const CUTS: i64 = 13;
+        /// How close a shot hits, and what it takes.
+        const HITS: i64 = 9;
+        const LIGHT: u8 = 4;
+        const HEAVY: u8 = 8;
+        /// A find can be picked up once it has landed, from so close.
+        const LANDED: i64 = 14;
+        const TOUCH: i64 = 13;
         let dot = thing.dot();
         let tile = stage::tile_of(dot);
         let hero = stage::middle(state);
@@ -462,23 +514,23 @@ impl Gear {
                     return false;
                 }
             }
-            What::Quake if thing.age == 6 => {
+            What::Quake if thing.age == SHAKES_AT => {
                 if let Some(place) = field.dungeon {
-                    dungeon::shake(state, place, dot, 44);
+                    dungeon::shake(state, place, dot, SHAKES);
                 }
             }
             What::Disc => return run_disc(state, field, thing),
             what if what.hurts_hero() => {
                 // A swing cuts what comes from the front.
                 let (across, down) = stage::facing(state);
-                let front = (hero.0 + across * 14, hero.1 + down * 14);
-                if stage::is_swinging(state) && thing.is_near(front, 13) {
+                let front = (hero.0 + across * SWORD, hero.1 + down * SWORD);
+                if stage::is_swinging(state) && thing.is_near(front, CUTS) {
                     things::add(state, What::Spark, dot, (0, 0));
                     stage::play(state, sounds::TICK);
                     return false;
                 }
-                if thing.is_near(hero, 9) {
-                    stage::hurt(state, dot, if what == What::Rock { 4 } else { 8 });
+                if thing.is_near(hero, HITS) {
+                    stage::hurt(state, dot, if what == What::Rock { LIGHT } else { HEAVY });
                     return false;
                 }
                 if field.stops(state, tile) {
@@ -486,7 +538,7 @@ impl Gear {
                     return false;
                 }
             }
-            what if what.is_find() && thing.age > 14 && thing.is_near(hero, 13) => {
+            what if what.is_find() && thing.age > LANDED && thing.is_near(hero, TOUCH) => {
                 self.pick_up(state, what);
                 return false;
             }
@@ -496,9 +548,12 @@ impl Gear {
     }
 
     fn pick_up(&self, state: &mut GameState, what: What) {
+        const RED_COIN: i64 = 5;
+        /// So many jars fill up all magic.
+        const JARS: i64 = 4;
         let sound = match what {
             What::Coin | What::RedCoin => {
-                stage::earn(state, if what == What::Coin { 1 } else { 5 });
+                stage::earn(state, if what == What::Coin { 1 } else { RED_COIN });
                 sounds::COIN
             }
             What::Heart => {
@@ -506,7 +561,7 @@ impl Gear {
                 sounds::FOUND
             }
             What::Jar => {
-                let magic = state.amount(Amount::Magic) + self.magic / 4;
+                let magic = state.amount(Amount::Magic) + self.magic / JARS;
                 state.set_amount(Amount::Magic, magic.min(self.magic));
                 sounds::FOUND
             }
@@ -525,6 +580,12 @@ impl Gear {
 
 /// A disc turns around at walls and brings what it finds.
 fn run_disc(state: &mut GameState, field: &Field<'_>, thing: &mut Thing) -> bool {
+    /// How fast it comes back, and from how close it takes something along.
+    const BACK: i64 = 60;
+    const TAKES: i64 = 14;
+    /// It is caught so close to the hero, but not right after it turned.
+    const CAUGHT: i64 = 10;
+    const LEAVES: i64 = 4;
     let dot = thing.dot();
     let hero = stage::middle(state);
     if thing.age < DISC_TURNS && field.stops(state, stage::tile_of(dot)) {
@@ -532,27 +593,39 @@ fn run_disc(state: &mut GameState, field: &Field<'_>, thing: &mut Thing) -> bool
         thing.age = DISC_TURNS;
     }
     if thing.age >= DISC_TURNS {
-        thing.speed = stage::toward(dot, hero, 60);
+        thing.speed = stage::toward(dot, hero, BACK);
     }
     for (number, mut find) in things::all(state) {
-        if find.what.is_find() && find.is_near(dot, 14) {
+        if find.what.is_find() && find.is_near(dot, TAKES) {
             find.place = thing.place;
             things::set(state, number, Some(find));
         }
     }
-    thing.age < DISC_TURNS + 4 || !thing.is_near(hero, 10)
+    thing.age < DISC_TURNS + LEAVES || !thing.is_near(hero, CAUGHT)
 }
 
 /// Leaves something behind, now and then.
 pub fn drop_prize(state: &mut GameState, place: WidePlace, chance: u64) {
     let low = state.amount(Amount::Health) * 2 < state.amount(Amount::MaxHealth);
-    let what = match chance % 12 {
-        0..3 => What::Heart,
-        3 | 4 if low => What::Heart,
-        3 | 4 => What::Jar,
-        5..8 => What::Coin,
-        8 => What::RedCoin,
-        _ => return,
+    /// Each of twelve is as likely as any other.
+    const PRIZES: [Option<What>; 12] = [
+        Some(What::Heart),
+        Some(What::Heart),
+        Some(What::Heart),
+        Some(What::Jar),
+        Some(What::Jar),
+        Some(What::Coin),
+        Some(What::Coin),
+        Some(What::Coin),
+        Some(What::RedCoin),
+        None,
+        None,
+        None,
+    ];
+    let what = match PRIZES[(chance % PRIZES.len() as u64) as usize] {
+        Some(What::Jar) if low => What::Heart,
+        Some(what) => what,
+        None => return,
     };
     things::add(state, what, place, (0, 0));
 }
