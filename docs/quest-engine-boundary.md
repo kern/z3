@@ -393,7 +393,8 @@ around; `gear.rs` runs weapons, magic and potions from a list of what the hero c
 find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `partner.rs` someone who goes
 with the hero; `panel.rs` shows what the hero
 carries, and darkness; `sketch.rs` has maps drawn with letters; `wilds.rs` makes
-endless land from a seed and a list of what there is; `goals.rs` has what the
+endless land from a seed and a list of what there is, and `worlds.rs` gives each new game
+a seed of its own, which is part of the land's number and so of the saved game; `goals.rs` has what the
 hero must do, and the gates and bridges that open for it; `pilot.rs` finds ways, and
 `seeker.rs` plays a quest from its goals, so a test can play it to its end;
 `session.rs` runs the turns of any quest and keeps its games.

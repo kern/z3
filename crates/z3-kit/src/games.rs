@@ -9,6 +9,7 @@ use crate::art::{self, Color};
 use crate::sheet::picture;
 use crate::sounds;
 use crate::stage::{self, HEART, LIGHT, facts, show_on_screen, write};
+use crate::worlds;
 
 /// How many games are kept.
 pub const GAMES: usize = 3;
@@ -146,7 +147,11 @@ fn show(state: &mut GameState, kept: &[Option<GameState>]) {
         let won = if game.flag(facts::WON) { ", won" } else { "" };
         let place = format!("Journey {}{won}", number + 1);
         write(state, &place, LEFT, y, LIGHT);
-        let has = format!("{hearts} hearts, {coins} coins");
+        let world = match worlds::seed_of(worlds::home(game)) {
+            0 => String::new(),
+            seed => format!(", world {seed}"),
+        };
+        let has = format!("{hearts} hearts, {coins} coins{world}");
         write(state, &has, LEFT, y + 11, DIM);
         let time = format!("{}:{:02}", minutes / 60, minutes % 60);
         write(state, &time, 212 - time.len() as i64 * 6, y, DIM);

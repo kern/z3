@@ -55,7 +55,8 @@ cargo run --release -- crown
 
 A game controller works too. Each quest keeps three games in `.z3-play` in your
 home folder, and asks which one goes on. Add `--watch` to let a quest play itself,
-`--new` to begin another game without asking, and `--help` for everything else.
+`--new` to begin another game without asking, `--seed` with a number or any word to
+choose the world of a quest without an end, and `--help` for everything else.
 
 ### Change the pictures
 

@@ -64,7 +64,7 @@ static ADVENTURE: LazyLock<Adventure> = LazyLock::new(|| Adventure {
     goals: &[
         Goal::All {
             called: "Gears",
-            of: gears,
+            of: |_| gears(),
         },
         Goal::Reach(|| MAP.all(b'E')),
     ],

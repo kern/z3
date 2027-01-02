@@ -10,7 +10,7 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use z3_engine::drawing::artwork::Image;
 use z3_engine::drawing::screen::Margins;
@@ -21,6 +21,7 @@ use z3_host::{
 use z3_kit::art::{self, Color};
 use z3_kit::files::{Wish, write_png};
 use z3_kit::session::{Entry, Keeps, Session};
+use z3_kit::worlds;
 use z3_player::player::Player;
 use z3_quests::shelf::{SHELF, choose};
 
@@ -38,6 +39,8 @@ QUEST is original, crown, shores, garden, clockwork or lamp. Without it, choose
 in the window.
 
   --new          begin a new game without asking, if one of three is free
+  --seed WORLD   begin new games in this world: a number, or any word. Each one
+                 is in another world otherwise, in quests without an end
   --watch        let the quest play itself
   --plain        show the original's 256 by 224 dots instead of a wide picture
   --saves DIR    where saved games are kept
@@ -74,6 +77,7 @@ const AUDIO_RATE: i32 = 48_000;
 struct Options {
     quest: Option<String>,
     new: bool,
+    seed: Option<u64>,
     watch: bool,
     plain: bool,
     mute: bool,
@@ -89,6 +93,7 @@ fn options() -> Result<Option<Options>, String> {
     let mut options = Options {
         quest: None,
         new: false,
+        seed: None,
         watch: false,
         plain: false,
         mute: false,
@@ -106,6 +111,7 @@ fn options() -> Result<Option<Options>, String> {
         match word.as_str() {
             "--help" | "-h" => return Ok(None),
             "--new" => options.new = true,
+            "--seed" => options.seed = Some(worlds::called(&value()?)),
             "--watch" => options.watch = true,
             "--plain" => options.plain = true,
             "--mute" => options.mute = true,
@@ -499,6 +505,12 @@ impl<'window> Program<'window> {
             );
             session = new();
         }
+        // Only new games begin there.
+        let chance = || {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH);
+            now.map_or(1, |now| worlds::called(&format!("{now:?}")))
+        };
+        session.choose_world(self.options.seed.unwrap_or_else(chance));
         if go_on
             && entry.keeps == Keeps::WholeFile
             && let Ok(snapshot) = fs::read(self.snapshot_path(0))
