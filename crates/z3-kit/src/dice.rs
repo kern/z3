@@ -1,5 +1,58 @@
 //! Chance that comes out the same each time it starts from the same seed.
 
+use crate::art::scatter;
+
+/// A number for each place of a land that goes on forever, in any order.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Chance {
+    /// How far away another seed looks. The seed 0 looks at the place itself.
+    aside: (i64, i64),
+}
+
+impl Chance {
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
+        let mut dice = Dice::new(seed);
+        let mut far = || {
+            if seed == 0 {
+                0
+            } else {
+                dice.roll().cast_signed()
+            }
+        };
+        Self {
+            aside: (far(), far()),
+        }
+    }
+
+    /// A number that nobody can guess.
+    #[must_use]
+    pub const fn at(self, x: i64, y: i64) -> u64 {
+        scatter(x.wrapping_add(self.aside.0), y.wrapping_add(self.aside.1))
+    }
+
+    /// Smooth hills and valleys from 0 to 1, as wide as `size` tiles. Each
+    /// `layer` has others.
+    #[must_use]
+    pub fn hills(self, (column, row): (i64, i64), size: i64, layer: i64) -> f64 {
+        let corner = |across: i64, down: i64| {
+            let (x, y) = (
+                column.div_euclid(size) + across,
+                row.div_euclid(size) + down,
+            );
+            (self.at(x + layer, y - layer) % 1000) as f64 / 999.0
+        };
+        let part = |place: i64| {
+            let part = place.rem_euclid(size) as f64 / size as f64;
+            part * part * (3.0 - 2.0 * part)
+        };
+        let (x, y) = (part(column), part(row));
+        let above = corner(0, 0) * (1.0 - x) + corner(1, 0) * x;
+        let below = corner(0, 1) * (1.0 - x) + corner(1, 1) * x;
+        above * (1.0 - y) + below * y
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Dice(u64);
 

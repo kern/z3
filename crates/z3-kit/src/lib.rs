@@ -72,3 +72,4 @@ pub mod stage;
 pub mod tale;
 pub mod terrain;
 pub mod things;
+pub mod wilds;
