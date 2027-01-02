@@ -62,6 +62,8 @@ pub mod facts {
     pub const CAME: u64 = SAVE + 17;
     /// Where the hero came to this land, across and down.
     pub const ENTRY: [u64; 2] = [SAVE + 18, SAVE + 19];
+    /// The seed of the world for a new game.
+    pub const SEED: u64 = SAVE + 20;
 }
 
 pub const HEART: i64 = 8;

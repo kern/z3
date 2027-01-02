@@ -62,7 +62,7 @@ static ADVENTURE: LazyLock<Adventure> = LazyLock::new(|| {
         words: words::ALL,
         goals: &[Goal::All {
             called: "",
-            of: || everyone(&*GARDEN, &CAST, b"12Q"),
+            of: |_| everyone(&*GARDEN, &CAST, b"12Q"),
         }],
         devices: Some(|| &DEVICES),
         won: words::DONE,

@@ -104,6 +104,12 @@ impl Session {
         }
     }
 
+    /// Says which world a new game begins in, in quests that have more than one.
+    pub fn choose_world(&mut self, seed: u64) {
+        let state = &mut self.player.state;
+        state.set_number(stage::facts::SEED, seed.cast_signed());
+    }
+
     /// Takes what [`Self::turn`] returned to store. The quest then begins with
     /// the choice of a game, or `anew` with a new one if there is room. False
     /// if it cannot be read.

@@ -47,6 +47,29 @@ fn far_shores_can_be_won() {
     is_won_within("shores", 8_000);
 }
 
+/// Every world can be won, and no two are the same.
+#[test]
+fn each_world_has_shores_of_its_own() {
+    use z3_kit::worlds;
+    let places: Vec<_> = std::thread::scope(|scope| {
+        let worlds = [1, 2, 77, worlds::called("a green hill")];
+        let played = worlds.map(|seed| {
+            scope.spawn(move || {
+                let mut session = session("shores");
+                session.choose_world(seed);
+                let won = play(&mut session, 10_000);
+                assert!(won.is_some(), "world {seed} was not won");
+                let state = &session.player.state;
+                assert_eq!(worlds::seed_of(worlds::home(state)), seed);
+                hero_tile(state)
+            })
+        });
+        played.map(|one| one.join().expect("a world")).into()
+    });
+    let different: std::collections::BTreeSet<_> = places.iter().collect();
+    assert_eq!(different.len(), places.len());
+}
+
 /// The whole adventure: three dungeons with all their doors, chests and rulers.
 #[test]
 fn the_hollow_crown_can_be_won() {

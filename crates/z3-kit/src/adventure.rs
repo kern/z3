@@ -23,6 +23,7 @@ use crate::sounds;
 use crate::stage::{self, Beginning, Host, facts, hero_tile, standing_on};
 use crate::tale::Tale;
 use crate::things::{self, What};
+use crate::worlds;
 
 /// The way into a dungeon.
 #[derive(Clone, Copy, Debug)]
@@ -60,6 +61,9 @@ pub struct Adventure {
     pub words: &'static [&'static str],
     /// The land outdoors, which has the number 0.
     pub land: fn() -> &'static dyn Land,
+    /// The same land in other worlds, by their seed. With it, each new game has a
+    /// world of its own.
+    pub worlds: Option<fn(u64) -> &'static dyn Land>,
     /// What that land is called when the hero comes to it, if anything.
     pub place: &'static str,
     /// Its song is that of the land outdoors.
@@ -97,6 +101,7 @@ impl Adventure {
             name,
             words: &[],
             land,
+            worlds: None,
             place: "",
             beginning,
             cast,
@@ -117,6 +122,11 @@ impl Adventure {
     pub fn land(&self, land: u64) -> Option<&'static dyn Land> {
         if land == 0 {
             return Some((self.land)());
+        }
+        if let Some(worlds) = self.worlds
+            && worlds::seed_of(land) != 0
+        {
+            return Some(worlds(worlds::seed_of(land)));
         }
         Some(&self.below?.dungeons.land(land)?.grid)
     }
@@ -158,7 +168,12 @@ impl Adventure {
         runner: &mut IntegratedGame<'_, '_, Host<'_, S>>,
         game: &mut Game<'_>,
     ) {
-        if stage::begin(runner, game, &self.beginning) {
+        let mut beginning = self.beginning;
+        if self.worlds.is_some() {
+            let seed = game.memory().number(facts::SEED);
+            beginning.arrival.land = worlds::outdoors(seed.cast_unsigned());
+        }
+        if stage::begin(runner, game, &beginning) {
             game.set_amount(Amount::Magic, self.limits().magic);
         }
         if game.memory().scene().module == stage::LOAD_FILE {

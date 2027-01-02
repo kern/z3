@@ -40,7 +40,7 @@ pub fn walk_to(state: &GameState, goal: TilePlace, turn: u64) -> u16 {
     let way = way_to(state, here, goal);
     let next = way.first().copied().unwrap_or(goal);
     if state.hero().in_deep_water != 0 {
-        return swim(state, &way);
+        return swim(state, &way, turn);
     }
     step_to(state, next, turn)
 }
@@ -83,9 +83,10 @@ pub fn can_reach(state: &GameState, goal: TilePlace) -> bool {
 }
 
 /// Swimmers glide on, so they aim at a place farther ahead.
-fn swim(state: &GameState, way: &[TilePlace]) -> u16 {
-    const AHEAD: usize = 3;
-    let Some(&next) = way.get(..way.len().min(AHEAD)).and_then(<[_]>::last) else {
+fn swim(state: &GameState, way: &[TilePlace], turn: u64) -> u16 {
+    // Now and then they aim at the next one, in case a slanted bank holds them.
+    let ahead = if turn % 128 < 40 { 1 } else { 3 };
+    let Some(&next) = way.get(..way.len().min(ahead)).and_then(<[_]>::last) else {
         return 0;
     };
     let (x, y) = state.hero_place();

@@ -9,6 +9,7 @@ use z3_engine::overworld::land::{Inhabitant, Land, Tile, TilePlace, WidePlace};
 use crate::cast::Cast;
 use crate::sounds;
 use crate::stage::{self, facts};
+use crate::worlds;
 
 /// Something to do on the land outdoors.
 #[derive(Clone, Copy, Debug)]
@@ -17,7 +18,7 @@ pub enum Goal {
     /// is shown.
     All {
         called: &'static str,
-        of: fn() -> Vec<Inhabitant>,
+        of: fn(&GameState) -> Vec<Inhabitant>,
     },
     /// The hero must stand beside one of some tiles.
     Reach(fn() -> Vec<TilePlace>),
@@ -29,8 +30,9 @@ impl Goal {
     pub fn left(&self, state: &GameState) -> Vec<Inhabitant> {
         match self {
             Self::All { of, .. } => {
-                let mut all = of();
-                all.retain(|one| !state.is_gone(0, one.number));
+                let home = worlds::home(state);
+                let mut all = of(state);
+                all.retain(|one| !state.is_gone(home, one.number));
                 all
             }
             Self::Reach(_) => Vec::new(),
@@ -66,7 +68,7 @@ pub fn everyone(land: &dyn Land, cast: &Cast, letters: &[u8]) -> Vec<Inhabitant>
 pub(crate) fn show_counts(state: &mut GameState, goals: &[Goal]) {
     let counted = goals.iter().filter_map(|goal| match goal {
         Goal::All { called, of } if !called.is_empty() => {
-            let all = of().len();
+            let all = of(state).len();
             Some(format!("{called} {}/{all}", all - goal.left(state).len()))
         }
         _ => None,

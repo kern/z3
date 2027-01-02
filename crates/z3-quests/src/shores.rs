@@ -3,8 +3,6 @@
 //! The land is made up from its places' numbers. The hero starts billions of
 //! steps from its corner, where 16 or 32 bits could not say where they are.
 
-use std::sync::LazyLock;
-
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Arrival, Inhabitant, TILE_SIZE, TilePlace};
 
@@ -14,6 +12,7 @@ use z3_kit::goals::Goal;
 use z3_kit::stage::{self, Beginning, standing_on};
 use z3_kit::tale::Tale;
 use z3_kit::wilds::{Home, Landmark, Nature, Resident, Trail, Wilds};
+use z3_kit::worlds::{self, Made};
 use z3_kit::{panel, sounds};
 
 pub const PEARLS: u64 = 7;
@@ -59,9 +58,10 @@ static ADVENTURE: Adventure = Adventure {
         of: pearls,
     }],
     won: words::DONE,
+    worlds: Some(|seed| SEAS.get(seed)),
     ..Adventure::on(
         "Far Shores",
-        || &*SEA,
+        || SEAS.get(0),
         Beginning {
             arrival: Arrival {
                 land: 0,
@@ -160,7 +160,12 @@ static NATURE: Nature = Nature {
         count: PEARLS,
     }),
 };
-static SEA: LazyLock<Wilds> = LazyLock::new(|| Wilds::new(&NATURE, 0));
+/// The sea of each world. Games from before there were seeds are on the first.
+static SEAS: Made<Wilds> = Made::new(|seed| Wilds::new(&NATURE, seed));
+
+fn sea(state: &GameState) -> &'static Wilds {
+    SEAS.get(worlds::seed_of(worlds::home(state)))
+}
 
 #[derive(Debug)]
 pub struct FarShores;
@@ -184,20 +189,22 @@ impl Tale for FarShores {
 
 #[must_use]
 pub fn pearls_found(state: &GameState) -> u64 {
+    let home = worlds::home(state);
     (0..PEARLS)
-        .map(|number| u64::from(state.is_gone(0, number)))
+        .map(|number| u64::from(state.is_gone(home, number)))
         .sum()
 }
 
-fn pearls() -> Vec<Inhabitant> {
-    SEA.on_trail()
+fn pearls(state: &GameState) -> Vec<Inhabitant> {
+    sea(state).on_trail()
 }
 
 fn nearest_pearl(state: &GameState) -> Option<TilePlace> {
     let here = stage::hero_tile(state);
-    let left = pearls()
+    let home = worlds::home(state);
+    let left = pearls(state)
         .into_iter()
-        .filter(|one| !state.is_gone(0, one.number));
+        .filter(|one| !state.is_gone(home, one.number));
     left.map(|one| (one.place.0 / TILE_SIZE, one.place.1 / TILE_SIZE))
         .min_by_key(|place| place.0.abs_diff(here.0).max(place.1.abs_diff(here.1)))
 }
@@ -211,7 +218,10 @@ mod tests {
     #[test]
     fn nothing_large_is_cut_off() {
         for far in [0, 5_000_000_000] {
-            let cuts = SEA.looks().cuts(&*SEA, [far - 200..far + 200, -200..200]);
+            let cuts = SEAS
+                .get(0)
+                .looks()
+                .cuts(SEAS.get(0), [far - 200..far + 200, -200..200]);
             assert!(cuts.is_empty(), "{cuts:?}");
         }
     }
@@ -223,10 +233,13 @@ mod tests {
         let mut add = |number: u64| sum = (sum ^ number).wrapping_mul(0x0100_0000_01b3);
         for row in top..top + SIZE {
             for column in left..left + SIZE {
-                add(SEA.tile((column, row)));
+                add(SEAS.get(0).tile((column, row)));
             }
         }
-        for one in SEA.inhabitants([left..left + SIZE, top..top + SIZE]) {
+        for one in SEAS
+            .get(0)
+            .inhabitants([left..left + SIZE, top..top + SIZE])
+        {
             add(one.number);
             add(u64::from(one.kind));
             add(one.place.0.cast_unsigned());
