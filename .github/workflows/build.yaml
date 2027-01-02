@@ -65,7 +65,7 @@ jobs:
     - name: Test the engine and the quests
       run: >
         cargo test --profile parity --locked --no-fail-fast
-        -p z3-engine -p z3-player -p z3-kit -p z3-quests -p z3-synth -p z3-play --
+        -p z3-engine -p z3-player -p z3-kit -p z3-quests -p z3-synth -p z3-play -p z3-audit --
         --skip content::tests::an_unchanged_pack
         --skip content::tests::every_original
 
@@ -75,10 +75,9 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - name: Install dependencies
-      run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libopus-dev pkg-config ruby
+      run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libopus-dev pkg-config
     - name: Install Rust
       run: rustup toolchain install "$RUST" --profile minimal -c clippy -c rustfmt && rustup default "$RUST"
     - run: cargo fmt --check
-    - run: ruby scripts/audit-quest-boundary.rb
-    - run: ruby scripts/audit-constants.rb
+    - run: cargo run --locked -p z3-audit -- quest-boundary constants
     - run: cargo clippy --workspace --all-targets --locked -- -D warnings
