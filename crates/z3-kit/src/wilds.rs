@@ -6,20 +6,27 @@
 //! billions of tiles. A quest says in a [`Nature`] what there is, and the same
 //! [seed](Chance) always makes the same land.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use z3_engine::drawing::artwork::Image;
+use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Ground, Inhabitant, Land, TILE_SIZE, Tile, TileLook, TilePlace};
 
+use crate::adventure::Region;
 use crate::art::Color;
 use crate::blocks::{Block, BlockTiles};
-use crate::dice::Chance;
+use crate::dice::{Chance, Dice};
+use crate::dungeon::{Customs, Works};
+use crate::gear::{Field, Fuel};
 use crate::meadow::{BED, DRY, Level, Meadow, SHOAL, Water, has_bush, near};
+use crate::places::{self, Place, Sites, Supplies};
 use crate::sheet::{picture, pictures};
 use crate::soils::{Soil, Soils, cut_out, dyed};
+use crate::stage;
 use crate::terrain::{ALL, Looks, Piece, corners, over};
+use crate::worlds::{self, Plot};
 
 /// Something large and how it is placed: 1 in `rare` cells of the land has it.
 #[derive(Clone, Copy, Debug)]
@@ -178,6 +185,8 @@ pub struct Nature {
     /// The first that fits is taken. A land without any is all meadow; that is
     /// also the first here, around the start. Its landmarks are those above.
     pub biomes: &'static [Biome],
+    /// What someone built there.
+    pub sites: Sites,
 }
 
 /// The parts of the numbers by chance that a cell's many choices are made of.
@@ -197,6 +206,9 @@ mod choices {
     /// The rows for the ways of a trail, and for how far they go.
     pub const TRAIL_WAY: i64 = 3;
     pub const TRAIL_LENGTH: i64 = 4;
+    /// The columns for the places on the land, and for what is below them.
+    pub const PLACE: i64 = 50_000_017;
+    pub const BELOW: i64 = 60_000_011;
 }
 
 /// What a biome has on a land.
@@ -205,6 +217,7 @@ struct Kinds {
     landmarks: Vec<Piece>,
     plants: Vec<Tile>,
     crags: Option<BlockTiles>,
+    supplies: Supplies,
 }
 
 /// So many spots in a cell are tried.
@@ -219,6 +232,7 @@ type Standing = Option<(TilePlace, Piece)>;
 #[derive(Debug)]
 pub struct Wilds {
     nature: &'static Nature,
+    seed: u64,
     chance: Chance,
     looks: Looks,
     meadow: Meadow,
@@ -229,6 +243,12 @@ pub struct Wilds {
     trail: Vec<TilePlace>,
     soils: Option<Soils>,
     kinds: Vec<Kinds>,
+    walls: BTreeMap<&'static str, BlockTiles>,
+    /// What stops walkers but not what flies, and what burns.
+    low: Vec<Tile>,
+    burns: [Fuel; 2],
+    /// What was built on the plots that were looked at before.
+    places: Mutex<HashMap<Plot, Option<Arc<Place>>>>,
     /// Cells that were looked at before.
     cells: [Mutex<HashMap<TilePlace, Standing>>; 2],
     /// Tiles that were looked at last, each at the remainders of its place.
@@ -252,7 +272,7 @@ fn cell_of((column, row): TilePlace, size: i64) -> TilePlace {
 }
 
 impl Kinds {
-    fn new(looks: &mut Looks, biome: &Biome) -> Self {
+    fn new(looks: &mut Looks, biome: &Biome, sites: &Sites) -> Self {
         let grass = picture("grass-1");
         let ground = &biome.soil.images()[0];
         let mut plant = |plant: &Plant| {
@@ -266,6 +286,7 @@ impl Kinds {
             plants: biome.plants.iter().map(&mut plant).collect(),
             landmarks: pieces(looks, biome.landmarks, ground),
             crags: biome.crags.map(|block| block.tiles(looks)),
+            supplies: Supplies::new(looks, sites, biome.name, ground),
         }
     }
 }
@@ -277,10 +298,18 @@ impl Wilds {
     pub fn new(nature: &'static Nature, seed: u64) -> Self {
         let mut looks = Looks::default();
         let grass = picture("grass-1");
+        let meadow = Meadow::new(&mut looks, Water::Swim);
+        let burns = [
+            (meadow.bush, meadow.stubble, false),
+            (meadow.tall, meadow.mown, true),
+        ];
+        let burns = burns.map(|(tile, ash, spreads)| Fuel { tile, spreads, ash });
         let mut wilds = Self {
             nature,
+            seed,
             chance: Chance::new(seed),
-            meadow: Meadow::new(&mut looks, Water::Swim),
+            meadow,
+            burns,
             tufts: looks.each(Ground::Open, "tuft"),
             rock: looks.still(Ground::Wall, picture("rock")),
             landmarks: pieces(&mut looks, nature.landmarks, &grass),
@@ -289,13 +318,18 @@ impl Wilds {
             kinds: nature
                 .biomes
                 .iter()
-                .map(|biome| Kinds::new(&mut looks, biome))
+                .map(|biome| Kinds::new(&mut looks, biome, &nature.sites))
                 .collect(),
+            walls: places::walls_of(&mut looks, &nature.sites),
+            low: Vec::new(),
+            places: Mutex::default(),
             looks,
             trail: Vec::new(),
             cells: Default::default(),
             known: Mutex::new(vec![None; (KNOWN * KNOWN) as usize]),
         };
+        let kinds = wilds.kinds.iter();
+        wilds.low = kinds.flat_map(|kinds| kinds.supplies.low()).collect();
         if let Some(trail) = nature.trail {
             wilds.trail = wilds.trail_places(trail);
         }
@@ -372,6 +406,7 @@ impl Wilds {
             let is_here = columns.contains(&place.0)
                 && rows.contains(&place.1)
                 && self.steps_away(place) > self.nature.clearing.residents
+                && self.place_at(place).is_none()
                 && self.look(self.tile(place)).ground == Ground::Open
                 && homes.iter().any(|&home| self.lives_well(home, place));
             is_here.then(|| inhabitant(spot | RETURNS, kind, place, true))
@@ -418,6 +453,9 @@ impl Wilds {
 
     /// Whether the grass is worn off at a tile's corner. Never next to water.
     fn is_dirt(&self, corner: TilePlace) -> bool {
+        if let Some(place) = self.place_at(corner) {
+            return place.is_bare(corner);
+        }
         let home = self.steps_away(corner) <= self.nature.clearing.earth;
         (home || self.is_in(self.nature.lie.worn, corner))
             && near(corner, 1).all(|near| self.level(near) == DRY)
@@ -449,11 +487,17 @@ impl Wilds {
             BED => Soil::Deep,
             SHOAL => Soil::Shallow,
             _ => match self.nature.biomes.get(self.biome(corner)) {
+                _ if self.has_path(corner) => Soil::Dirt,
                 Some(biome) if biome.soil != Soil::Grass => biome.soil,
                 _ if self.is_dirt(corner) => Soil::Dirt,
                 _ => Soil::Grass,
             },
         }
+    }
+
+    fn has_path(&self, corner: TilePlace) -> bool {
+        let place = self.place_at(corner);
+        place.is_some_and(|place| place.is_bare(corner))
     }
 
     fn soils_around(&self, (column, row): TilePlace) -> [Soil; 4] {
@@ -484,7 +528,9 @@ impl Wilds {
         let Some(biome) = self.biome_of(place) else {
             return false;
         };
-        self.nature.biomes[biome].crags.is_some() && self.is_in(self.nature.lie.crags, place)
+        self.nature.biomes[biome].crags.is_some()
+            && self.is_in(self.nature.lie.crags, place)
+            && self.place_at(place).is_none()
     }
 
     /// A tile in the middle of a biome that is not a meadow.
@@ -496,6 +542,10 @@ impl Wilds {
         {
             return crags.tile(place, |beside| self.is_crag(beside));
         }
+        let soils = self.soils.as_ref().expect("the soils of its biomes");
+        if self.is_clear(place) {
+            return soils.ground(biome.soil, chance);
+        }
         if let Some(tile) = self.landmark(place, false) {
             return tile;
         }
@@ -506,7 +556,6 @@ impl Wilds {
             }
             roll -= plant.often;
         }
-        let soils = self.soils.as_ref().expect("the soils of its biomes");
         soils.ground(biome.soil, chance)
     }
 
@@ -578,7 +627,9 @@ impl Wilds {
             }
         };
         let fits = |place: TilePlace| {
-            if island {
+            if self.place_at(place).is_some() {
+                false
+            } else if island {
                 corners(place, |corner| self.level(corner) == BED) == ALL
             } else if biome.is_some() {
                 self.biome_of(place) == biome && !self.is_crag(place)
@@ -624,6 +675,10 @@ impl Wilds {
 
     fn grass_tile(&self, place: TilePlace) -> Tile {
         let meadow = &self.meadow;
+        let (column, row) = place;
+        if self.is_clear(place) {
+            return meadow.lawn(place, self.chance.at(column, row), None);
+        }
         if let Some(tile) = self.landmark(place, false) {
             return tile;
         }
@@ -639,7 +694,6 @@ impl Wilds {
         const WAYS: [TilePlace; 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
         const SIDES: [(usize, usize); 4] = [(0, 2), (0, 3), (1, 2), (1, 3)];
         // Tall grass on two sides reaches into the corner between them.
-        let (column, row) = place;
         let tall = WAYS.map(|(across, down)| self.has_tall((column + across, row + down)));
         let mut sides = SIDES.iter();
         if let Some(corner) = sides.position(|&(one, other)| tall[one] && tall[other]) {
@@ -656,6 +710,10 @@ impl Wilds {
     fn new_tile(&self, place: TilePlace) -> Tile {
         let meadow = &self.meadow;
         let chance = self.chance.at(place.1, place.0);
+        let built = self.place_at(place).and_then(|own| own.tile(place));
+        if let Some(tile) = built {
+            return tile;
+        }
         if self.level(place) == BED
             && let Some(tile) = self.landmark(place, true)
         {
@@ -668,6 +726,244 @@ impl Wilds {
             .water_tile(place, chance, |corner| self.level(corner))
             .or_else(|| meadow.earth_tile(corners(place, |corner| self.is_dirt(corner)), chance))
             .unwrap_or_else(|| self.grass_tile(place))
+    }
+}
+
+/// What someone built on the land.
+impl Wilds {
+    fn plot_at(&self, (column, row): TilePlace) -> Option<Plot> {
+        let (start, apart) = (self.nature.start, self.nature.sites.apart);
+        // The start is in the middle of a plot.
+        let place = |at: i64, start: i64| (at - start + apart / 2).div_euclid(apart);
+        Some(Plot {
+            column: i16::try_from(place(column, start.0)).ok()?,
+            row: i16::try_from(place(row, start.1)).ok()?,
+        })
+    }
+
+    /// What was built on a plot, if anything.
+    #[must_use]
+    pub fn place_of(&self, plot: Plot) -> Option<Arc<Place>> {
+        let mut places = self.places.lock().unwrap_or_else(PoisonError::into_inner);
+        let place = places
+            .entry(plot)
+            .or_insert_with(|| self.found(plot).map(Arc::new));
+        place.clone()
+    }
+
+    /// The place that a tile, or a corner of one, belongs to.
+    #[must_use]
+    pub fn place_at(&self, place: TilePlace) -> Option<Arc<Place>> {
+        if self.nature.sites.all.is_empty() {
+            return None;
+        }
+        let own = self.place_of(self.plot_at(place)?)?;
+        own.has(place).then_some(own)
+    }
+
+    fn is_clear(&self, place: TilePlace) -> bool {
+        let own = self.place_at(place);
+        own.is_some_and(|own| own.is_clear(place))
+    }
+
+    /// Chooses what is on a plot, and lays it out. This must not ask for the
+    /// places on the land, or it would wait for itself.
+    fn found(&self, plot: Plot) -> Option<Place> {
+        /// So many sites are tried, and so many spots for each. Most spots are in
+        /// water, or between two biomes.
+        const CHOICES: usize = 4;
+        const TRIES: usize = 40;
+        let sites = &self.nature.sites;
+        let (column, row) = (i64::from(plot.column), i64::from(plot.row));
+        let mut dice = Dice::new(self.chance.at(column + choices::PLACE, row));
+        let lay_out = |number: usize, corner: TilePlace, biome: usize, dice: Dice| {
+            let site = (number, &sites.all[number]);
+            let supplies = &self.kinds[biome].supplies;
+            places::lay_out(site, (plot, corner), supplies, &self.walls, dice)
+        };
+        let start = self.nature.start;
+        if let Some(first) = sites.first.filter(|_| (column, row) == (0, 0)) {
+            let size = sites.all[first].size;
+            let corner = (start.0 - size.0 / 2, start.1 - size.1 / 2);
+            // Something does not fit now and then.
+            return (0..).find_map(|number| {
+                let chance = self.chance.at(choices::PLACE, number);
+                lay_out(first, corner, self.biome(start), Dice::new(chance))
+            });
+        }
+        let left = start.0 + column * sites.apart - sites.apart / 2;
+        let top = start.1 + row * sites.apart - sites.apart / 2;
+        let far = self.steps_away((left + sites.apart / 2, top + sites.apart / 2));
+        let all = sites.all.iter().enumerate();
+        let all = all.filter(|(_, site)| site.from <= far);
+        let all: Vec<_> = all.map(|(number, site)| (number, site.often)).collect();
+        (0..CHOICES).find_map(|_| {
+            let number = *dice.weigh(&all)?;
+            let site = &sites.all[number];
+            (0..TRIES).find_map(|_| {
+                // The edge of a plot belongs to nobody.
+                let corner = (
+                    left + dice.between(1, sites.apart - site.size.0 - 1),
+                    top + dice.between(1, sites.apart - site.size.1 - 1),
+                );
+                let middle = (corner.0 + site.size.0 / 2, corner.1 + site.size.1 / 2);
+                let biome = self.biome(middle);
+                let name = self.nature.biomes.get(biome)?.name;
+                let fits = site.biomes.contains(&name) && self.is_even(corner, site.size, biome);
+                fits.then(|| lay_out(number, corner, biome, dice.clone()))?
+            })
+        })
+    }
+
+    /// Whether a rectangle is dry land of a single biome.
+    fn is_even(&self, (left, top): TilePlace, (columns, rows): TilePlace, biome: usize) -> bool {
+        /// A few corners far from each other tell most of what does not fit.
+        const COARSE: usize = 7;
+        [COARSE, 1].into_iter().all(|step| {
+            let mut all = (top..=top + rows).step_by(step).flat_map(|row| {
+                let columns = (left..=left + columns).step_by(step);
+                columns.map(move |column| (column, row))
+            });
+            all.all(|corner| self.level(corner) == DRY && self.biome(corner) == biome)
+        })
+    }
+
+    /// The places that are at most so many tiles away.
+    #[must_use]
+    pub fn places_around(&self, (column, row): TilePlace, reach: i64) -> Vec<Arc<Place>> {
+        self.places_on(&[column - reach..column + reach, row - reach..row + reach])
+    }
+
+    fn places_on(&self, [columns, rows]: &[Range<i64>; 2]) -> Vec<Arc<Place>> {
+        if self.nature.sites.all.is_empty() {
+            return Vec::new();
+        }
+        let first = self.plot_at((columns.start, rows.start));
+        let last = self.plot_at((columns.end, rows.end));
+        let Some((first, last)) = first.zip(last) else {
+            return Vec::new();
+        };
+        let plots = (first.row..=last.row)
+            .flat_map(|row| (first.column..=last.column).map(move |column| Plot { column, row }));
+        plots.filter_map(|plot| self.place_of(plot)).collect()
+    }
+
+    /// The tiles that a place is built from.
+    pub(crate) fn supplies_of(&self, place: &Place) -> Option<&Supplies> {
+        Some(&self.kinds.get(self.biome(place.middle))?.supplies)
+    }
+
+    /// Everyone who is at home in the places on some tiles.
+    fn folk(&self, tiles: &[Range<i64>; 2]) -> Vec<Inhabitant> {
+        /// Their numbers have this bit, and then those of the plot and their own.
+        const FOLK: u64 = 1 << 62;
+        const OWN: u32 = 8;
+        let places = self.places_on(tiles).into_iter();
+        let all = places.flat_map(|place| {
+            let first = FOLK | place.plot.code() << OWN;
+            let folk = (first..).zip(place.folk());
+            let folk = folk
+                .map(|(number, &(spot, kind, returns))| inhabitant(number, kind, spot, returns));
+            folk.collect::<Vec<_>>()
+        });
+        all.collect()
+    }
+
+    /// The land that a tile leads down to.
+    #[must_use]
+    pub fn land_behind(&self, place: TilePlace) -> Option<u64> {
+        let own = self.place_at(place)?;
+        own.leads_down(place)
+            .then(|| worlds::below(self.seed, own.plot))
+    }
+
+    /// Where the hero comes out of a land below this one.
+    #[must_use]
+    pub fn outside(&self, land: u64) -> Option<TilePlace> {
+        self.place_of(worlds::plot_of(land)?)?.outside()
+    }
+
+    /// Makes what is below a place of this world.
+    #[must_use]
+    pub fn dig(&self, land: u64, customs: Customs) -> Option<Works> {
+        let plot = worlds::plot_of(land)?;
+        let place = self.place_of(plot)?;
+        let far = self.steps_away(place.outside()?);
+        let (column, row) = (i64::from(plot.column), i64::from(plot.row));
+        place.dig(far, self.chance.at(column + choices::BELOW, row), customs)
+    }
+
+    /// Where the closest way down is, among those that are asked for.
+    #[must_use]
+    pub fn nearest_below(
+        &self,
+        from: TilePlace,
+        is_asked: impl Fn(&Place) -> bool,
+    ) -> Option<Arc<Place>> {
+        /// So many plots to each side are searched.
+        const FARTHEST: i16 = 8;
+        let steps = |place: TilePlace| place.0.abs_diff(from.0).max(place.1.abs_diff(from.1));
+        let middle = self.plot_at(from)?;
+        let mut best: Option<Arc<Place>> = None;
+        for reach in 0..=FARTHEST {
+            let is_last = best.is_some();
+            let sides = -reach..=reach;
+            let ring = sides
+                .clone()
+                .flat_map(|down| sides.clone().map(move |across| (across, down)))
+                .filter(|(across, down)| across.abs().max(down.abs()) == reach);
+            let ring = ring.filter_map(|(across, down)| {
+                let plot = Plot {
+                    column: middle.column.checked_add(across)?,
+                    row: middle.row.checked_add(down)?,
+                };
+                let place = self.place_of(plot)?;
+                (place.outside().is_some() && is_asked(&place)).then_some(place)
+            });
+            let far = |place: &Arc<Place>| place.outside().map(steps);
+            best = ring.chain(best.take()).min_by_key(far);
+            // One in the next ring may still be closer than one in a corner.
+            if is_last {
+                break;
+            }
+        }
+        best
+    }
+
+    /// The place or the biome that the hero is in, with its name and its song.
+    #[must_use]
+    pub fn region(&self, state: &GameState) -> Option<Region> {
+        /// Those of biomes are smaller.
+        const PLACES: i64 = 1 << 32;
+        let here = stage::hero_tile(state);
+        if let Some(place) = self.place_at(here)
+            && let Some(song) = place.site.song
+        {
+            return Some(Region {
+                number: PLACES + place.plot.code().cast_signed(),
+                name: place.name,
+                song,
+            });
+        }
+        let (number, biome) = self.biome_at(here)?;
+        Some(Region {
+            number: number as i64,
+            name: biome.name,
+            song: biome.song,
+        })
+    }
+
+    /// The land as weapons see it. Nobody needs ice where they can swim.
+    #[must_use]
+    pub fn field(&self) -> Field<'_> {
+        Field {
+            land: self,
+            low: &self.low,
+            water: &[],
+            ice: self.meadow.deep,
+            burns: &self.burns,
+            dungeon: None,
+        }
     }
 }
 
@@ -704,6 +1000,7 @@ impl Land for Wilds {
         for number in 0..self.nature.residents.len() {
             all.extend(self.residents(number as i64, &tiles));
         }
+        all.extend(self.folk(&tiles).into_iter().filter(is_within));
         all
     }
 }

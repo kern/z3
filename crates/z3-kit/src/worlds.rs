@@ -15,6 +15,48 @@ pub const WORLDS: u64 = 1 << 29;
 const WORLD: u64 = 1 << 62;
 const SEED_BIT: u32 = 33;
 
+/// The lands below a world have this bit, and then the number of their plot.
+const BELOW: u64 = 1 << 32;
+
+/// One of the squares that an endless land is divided into. Each has room for
+/// one place, and for one land below it.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Plot {
+    pub column: i16,
+    pub row: i16,
+}
+
+impl Plot {
+    /// A number for it, which is less than 2 to the power of 32.
+    #[must_use]
+    pub const fn code(self) -> u64 {
+        (self.row.cast_unsigned() as u64) << u16::BITS | self.column.cast_unsigned() as u64
+    }
+
+    const fn of_code(code: u64) -> Self {
+        Self {
+            column: code as i16,
+            row: (code >> u16::BITS) as i16,
+        }
+    }
+}
+
+/// The number of the land below a plot of a world.
+#[must_use]
+pub const fn below(seed: u64, plot: Plot) -> u64 {
+    WORLD | (seed % WORLDS) << SEED_BIT | BELOW | plot.code()
+}
+
+/// The plot that a land is below, unless it is outdoors or in a quest without
+/// an endless land.
+#[must_use]
+pub const fn plot_of(land: u64) -> Option<Plot> {
+    if land & WORLD == 0 || land & BELOW == 0 {
+        return None;
+    }
+    Some(Plot::of_code(land))
+}
+
 /// The number of the land outdoors in a world. The world 0 has the land 0, as
 /// every quest with a single world.
 #[must_use]
@@ -88,6 +130,14 @@ mod tests {
         }
         // The dungeons of a quest with one world.
         assert_eq!(seed_of(3), 0);
+        for (column, row) in [(0, 0), (-1, 5), (i16::MIN, i16::MAX)] {
+            let plot = Plot { column, row };
+            for seed in [0, 1, WORLDS - 1] {
+                let land = below(seed, plot);
+                assert_eq!((seed_of(land), plot_of(land)), (seed, Some(plot)));
+                assert_eq!(plot_of(outdoors(seed)), None);
+            }
+        }
         assert_eq!(called("77"), 77);
         assert!(called("a green hill") < WORLDS);
     }

@@ -13,6 +13,7 @@
 //! the same dungeon, and each one is [proved](crate::proof) before anyone sees
 //! it.
 
+pub mod chambers;
 mod furnish;
 
 use std::collections::BTreeMap;

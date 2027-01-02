@@ -11,7 +11,7 @@ use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Arrival, Ground, Land as _, TilePlace};
 
 use super::cast::{self, CAST, PIP};
-use super::dungeon::DUNGEONS;
+use super::dungeon::WORKS;
 use super::maps::DUNGEONS as DUNGEON_RECIPES;
 use super::world::{self, ISLAND};
 use super::{ADVENTURE, fact, hero, words};
@@ -42,7 +42,7 @@ fn home_of(letter: u8) -> TilePlace {
 /// hammer.
 #[test]
 fn no_key_can_be_wasted() {
-    for (works, recipe) in DUNGEONS.0.iter().zip(DUNGEON_RECIPES) {
+    for (works, recipe) in WORKS.iter().zip(DUNGEON_RECIPES) {
         let (weapon, sends) = recipe.weapon;
         let teaches = |found| (found == weapon).then_some(sends);
         let left = |had: &[What]| prove(&works.plan, Pack::with(had), teaches);
@@ -67,7 +67,7 @@ fn no_key_can_be_wasted() {
 #[test]
 fn a_game_with_old_dungeons_goes_on() {
     let mut session = begun();
-    go_to(&mut session, 2, DUNGEONS.0[1].plan.doorway());
+    go_to(&mut session, 2, WORKS[1].plan.doorway());
     let state = &mut session.player.state;
     state.set_flag(kept::fell(0), true);
     for dungeon in 0..3 {
@@ -91,14 +91,14 @@ fn a_game_with_old_dungeons_goes_on() {
     assert_eq!(hero_tile(state).1, row);
     assert_eq!(state.number(fact::WEAPONS), 1);
     assert!(state.flag(kept::fell(0)));
-    for (dungeon, works) in DUNGEONS.0.iter().enumerate() {
+    for (dungeon, works) in WORKS.iter().enumerate() {
         assert_eq!(state.number(kept::keys(dungeon)), 0);
         let edition = state.number(kept::edition(dungeon));
         assert_eq!(edition, works.plan.edition());
     }
     // The ruler stays away, and only that one.
     let ruler = |dungeon: usize| {
-        let works = &DUNGEONS.0[dungeon];
+        let works = &WORKS[dungeon];
         let mut rooms = works.plan.rooms.iter();
         let room = rooms.position(|room| room.role == Role::Ruler);
         let land = dungeon as u64 + 1;
@@ -111,7 +111,7 @@ fn a_game_with_old_dungeons_goes_on() {
 #[test]
 fn the_map_grows() {
     let mut session = begun();
-    let works = &DUNGEONS.0[0];
+    let works = &WORKS[0];
     let (column, row) = works.plan.doorway();
     go_to(&mut session, 1, (column, row - 1));
     let count = |session: &mut Session| {
@@ -251,7 +251,7 @@ fn every_text_fits_its_panel() {
 
 #[test]
 fn nothing_large_is_cut_off() {
-    let grids = DUNGEONS.0.iter().map(|works| &works.grid);
+    let grids = WORKS.iter().map(|works| &works.grid);
     for (land, grid) in grids.chain([&ISLAND.grid]).enumerate() {
         let cuts = grid.looks.cuts(grid, [0..grid.size.0, 0..grid.size.1]);
         assert!(cuts.is_empty(), "{land}: {cuts:?}");
@@ -269,7 +269,7 @@ fn saved_tiles_outlast_new_numbers() {
     let mut state = new_state();
     let ash = island.meadow.stubble;
     state.set_land_tile(0, thorn, ash);
-    let works = &*DUNGEONS.0[0];
+    let works = &*WORKS[0];
     let chest = works
         .plan
         .rooms
@@ -371,7 +371,7 @@ fn a_penguin_goes_with_the_hero() {
     let state = &session.player.state;
     assert_eq!(state.amount(Amount::Money), coins + 5);
     // And everywhere else.
-    go_to(&mut session, 1, DUNGEONS.0[0].plan.doorway());
+    go_to(&mut session, 1, WORKS[0].plan.doorway());
     assert!(PIP.is_along(&session.player.state));
 }
 
@@ -445,7 +445,7 @@ fn the_smith_asks_first() {
 #[test]
 fn a_floor_gets_up() {
     let mut session = begun();
-    let works = &DUNGEONS.0[2];
+    let works = &WORKS[2];
     let has_loose = |room: &Room| room.places().any(|(_, letter)| letter == b'l');
     let room = works.plan.rooms.iter().position(has_loose);
     let room = room.expect("a room with a loose floor");

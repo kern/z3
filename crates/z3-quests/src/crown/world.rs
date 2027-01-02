@@ -160,7 +160,7 @@ const fn offer(goods: Goods, picture: &'static str, price: i64, place: TilePlace
         place,
     }
 }
-static SHOP: Shop = Shop {
+static SHOP: Shop<'_> = Shop {
     gear: &GEAR,
     offers: &[
         offer(Goods::Potion(4), "potion-1", 15, (49, 80)),

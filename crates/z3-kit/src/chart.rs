@@ -56,7 +56,7 @@ struct Chart<'a> {
 
 impl<'a> Chart<'a> {
     fn new(state: &GameState, number: usize, works: &'a Works) -> Self {
-        let land = number as u64 + 1;
+        let land = dungeon::land_of(number);
         let has_map = state.flag(fact::map(number));
         let count = works.plan.rooms.len();
         let know = |room: usize| match state.flag(fact::seen(number, room)) {

@@ -2,9 +2,9 @@
 //! braziers and plates work.
 //!
 //! A [`Dungeon`] is rooms as plans of letters, and the links between them. Most
-//! are drawn by an [architect](crate::architect). [`build`] makes a land of it, whose number is one more than
-//! the dungeon's; the land with number 0 is left to the outdoors. [`run`] does
-//! the rest each turn. What happened to a tile is seen on the tile itself.
+//! are drawn by an [architect](crate::architect). [`build`] makes a land of it,
+//! whose number is one more than the dungeon's; the land with number 0 is left
+//! to the outdoors. [`run`] does the rest each turn. What happened to a tile is seen on the tile itself.
 //!
 //! In a plan `.` is floor, `#` wall, ` ` a pit, `~` water, `P` a pillar that
 //! reaches into the tile below, `B` a cold brazier, `L` one that burns, `x` a
@@ -23,6 +23,7 @@ use z3_engine::overworld::land::{
 };
 
 use crate::art;
+use crate::cast::Cast;
 use crate::grid::Grid;
 use crate::masonry::{Lip, Masonry};
 use crate::sheet::{picture, pictures};
@@ -30,6 +31,7 @@ use crate::sounds;
 use crate::stage::{self, TALK, facts, hero_tile, middle_of, presses, tile_ahead, tile_of};
 use crate::terrain::over;
 use crate::things::{self, What};
+use crate::worlds;
 
 /// A quarter of a screenful, more or less. Rooms are one or more of these.
 pub const ROOM: (i64, i64) = (14, 10);
@@ -119,42 +121,61 @@ pub struct Dungeon {
 /// The numbers that a dungeon keeps. Small ones are left to the quest.
 pub mod fact {
     const DUNGEON: u64 = 1000;
+    const KEYS: u64 = 100;
+    const GREAT_KEY: u64 = 101;
+    const FELL: u64 = 102;
+    const MAP: u64 = 103;
+    const EDITION: u64 = 104;
+    const SEEN: u64 = 200;
+    /// Dungeons of an endless land keep theirs from here on, one after the other.
+    const ENDLESS: u64 = 1 << 50;
+
+    /// The first number of a dungeon. A game has one world, so those of an
+    /// endless land need not say which.
+    const fn first(dungeon: usize) -> u64 {
+        let land = super::land_of(dungeon);
+        match crate::worlds::plot_of(land) {
+            Some(plot) => ENDLESS + plot.code() * DUNGEON,
+            None => land * DUNGEON,
+        }
+    }
+
     /// Whether a link's door was opened.
     #[must_use]
     pub const fn door(dungeon: usize, link: usize) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + link as u64
+        first(dungeon) + link as u64
     }
     #[must_use]
     pub const fn keys(dungeon: usize) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + 100
+        first(dungeon) + KEYS
     }
     #[must_use]
     pub const fn great_key(dungeon: usize) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + 101
+        first(dungeon) + GREAT_KEY
     }
     /// Whether the ruler of a dungeon fell.
     #[must_use]
     pub const fn fell(dungeon: usize) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + 102
+        first(dungeon) + FELL
     }
     /// Whether the hero found the map.
     #[must_use]
     pub const fn map(dungeon: usize) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + 103
+        first(dungeon) + MAP
     }
     /// Which [plan](super::Dungeon::edition) all of this is about.
     #[must_use]
     pub const fn edition(dungeon: usize) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + 104
+        first(dungeon) + EDITION
     }
     /// Whether the hero was in a room.
     #[must_use]
     pub const fn seen(dungeon: usize, room: usize) -> u64 {
-        (dungeon as u64 + 1) * DUNGEON + 200 + room as u64
+        first(dungeon) + SEEN + room as u64
     }
     /// All that depends on the plan, besides its edition.
     pub(super) fn of_plan(dungeon: usize) -> impl Iterator<Item = u64> {
-        let first = (dungeon as u64 + 1) * DUNGEON;
+        let first = first(dungeon);
         let all = (0..DUNGEON).map(move |fact| first + fact);
         all.filter(move |&fact| fact != fell(dungeon) && fact != edition(dungeon))
     }
@@ -205,16 +226,36 @@ pub struct Works {
     pub customs: Customs,
 }
 
-/// All dungeons of a quest. The land of dungeon 0 is 1, and so on.
+/// All dungeons of a quest. Each is a land of its own.
 #[derive(Debug)]
-pub struct Dungeons(pub &'static [LazyLock<Works>]);
+pub enum Dungeons {
+    /// The land of dungeon 0 is 1, and so on.
+    Listed(&'static [LazyLock<Works>]),
+    /// Those [below](crate::worlds::below) an endless land, which are made when
+    /// the hero comes there.
+    Endless(fn(u64) -> Option<&'static Works>),
+}
+
+/// The number of a dungeon's land.
+#[must_use]
+pub const fn land_of(number: usize) -> u64 {
+    number as u64 + 1
+}
 
 impl Dungeons {
     /// The dungeon that is a land.
     #[must_use]
     pub fn land(&self, land: u64) -> Option<&'static Works> {
-        let number = usize::try_from(land).ok()?.checked_sub(1)?;
-        self.0.get(number).map(|works| &**works)
+        match self {
+            Self::Listed(all) => {
+                let number = usize::try_from(land).ok()?.checked_sub(1)?;
+                all.get(number).map(|works| &**works)
+            }
+            Self::Endless(make) => {
+                worlds::plot_of(land)?;
+                make(land)
+            }
+        }
     }
 
     /// The dungeon that the hero is in, and its number.
@@ -447,9 +488,19 @@ impl Link {
     }
 }
 
+/// The letters of a plan that are not for who lives there.
+const OWN_LETTERS: &[u8] = b".# ~PBLxCc";
+
 /// Lays out the tiles of a plan.
+///
+/// # Panics
+/// Panics if someone has a letter that means something else in a plan.
 #[must_use]
 pub fn build(plan: Dungeon, customs: Customs) -> Works {
+    for &letter in OWN_LETTERS {
+        let is_free = (customs.kind_of)(letter).is_none();
+        assert!(is_free, "{:?} is not for the cast", char::from(letter));
+    }
     let (size, letters) = plan.letters();
     let at = |(column, row): TilePlace| {
         // The way out goes on below the map.
@@ -690,7 +741,7 @@ pub fn shake(
 
 /// Runs everything in the dungeon that is not alive.
 pub fn run(game: &mut Game<'_>, number: usize, works: &'static Works) {
-    let land = number as u64 + 1;
+    let land = land_of(number);
     let place = hero_tile(game.memory());
     let ahead = tile_ahead(game.memory());
     let here = works.plan.room_at(place);
@@ -758,7 +809,7 @@ pub fn run(game: &mut Game<'_>, number: usize, works: &'static Works) {
 }
 
 fn run_chest(game: &mut Game<'_>, (number, works): (usize, &Works), room: usize) {
-    let land = number as u64 + 1;
+    let land = land_of(number);
     let plan = &works.plan.rooms[room];
     let Some((place, treasure)) = plan.chest().zip(plan.holds) else {
         return;
@@ -810,7 +861,30 @@ fn take(state: &mut GameState, (number, works): (usize, &Works), treasure: Treas
 pub fn show_way_out(state: &mut GameState, number: usize, works: &Works, room: usize) {
     let [columns, rows] = works.plan.rooms[room].bounds();
     let place = (i64::midpoint(columns.start, columns.end), rows.start + 1);
-    state.set_land_tile(number as u64 + 1, place, works.tiles.light);
+    state.set_land_tile(land_of(number), place, works.tiles.light);
+}
+
+/// The ruler of a dungeon fell in a place: it leaves some finds, apart from
+/// each other, and the way out appears.
+pub fn fall(
+    state: &mut GameState,
+    cast: &Cast,
+    (number, works): (usize, &Works),
+    place: WidePlace,
+    finds: &[What],
+) {
+    /// Dots from one to the next.
+    const APART: i64 = 28;
+    state.set_flag(fact::fell(number), true);
+    let left = -APART * (finds.len() as i64 - 1) / 2;
+    for (find, away) in finds.iter().zip((0..).map(|find| left + find * APART)) {
+        // Not into a wall.
+        let place = cast.floor_near(state, (place.0 + away, place.1));
+        things::add(state, *find, place, (0, 0));
+    }
+    if let Some(room) = works.plan.room_at(tile_of(place)) {
+        show_way_out(state, number, works, room);
+    }
 }
 
 /// Whether the hero is leaving: through the doorway or by the light.
@@ -826,7 +900,7 @@ pub fn leaves(state: &GameState, works: &Works) -> bool {
 /// who fell stays fallen, and the rest is as in the beginning. Returns whether
 /// that was so.
 pub fn settle(state: &mut GameState, number: usize, works: &Works) -> bool {
-    let (land, edition) = (number as u64 + 1, works.plan.edition());
+    let (land, edition) = (land_of(number), works.plan.edition());
     let before = state.number(fact::edition(number));
     if before == edition {
         return false;

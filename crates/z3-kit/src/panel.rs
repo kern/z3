@@ -11,7 +11,7 @@ use z3_engine::state::numbers::Amount;
 use crate::art::{self, Color, shade};
 use crate::cast::Cast;
 use crate::chart;
-use crate::dungeon::{self, Works, fact};
+use crate::dungeon::{self, Way, Works, fact};
 
 use crate::gear::Gear;
 use crate::looks;
@@ -127,6 +127,9 @@ pub fn show_dungeon(state: &mut GameState, number: usize, works: &Works) {
     let glows = glows(state);
     show_darkness(state, number, works, &glows);
     chart::show(state, number, works);
+    if works.plan.links.iter().all(|link| link.way != Way::Locked) {
+        return;
+    }
     let keys = state.number(fact::keys(number));
     show_on_screen(state, &picture("key"), 185, 24);
     write(state, &keys.to_string(), 194, 30, LIGHT);
@@ -162,7 +165,7 @@ fn show_darkness(state: &mut GameState, number: usize, works: &Works, glows: &[(
     if !plan.dark {
         return;
     }
-    let (lit, all) = dungeon::braziers(state, number as u64 + 1, works, room);
+    let (lit, all) = dungeon::braziers(state, dungeon::land_of(number), works, room);
     let dark = if all == 0 {
         DARKEST * 3 / 4
     } else {

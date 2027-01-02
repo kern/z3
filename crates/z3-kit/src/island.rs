@@ -56,7 +56,7 @@ pub struct Chart {
     pub fences: &'static [(TilePlace, i64)],
     /// Who lives in the village: their letters in the cast, and where.
     pub folk: &'static [(u8, TilePlace)],
-    pub shop: &'static Shop,
+    pub shop: &'static Shop<'static>,
     pub wild: Wild,
 }
 
@@ -373,7 +373,8 @@ impl Island {
     #[must_use]
     pub fn field(&self) -> Field<'_> {
         Field {
-            grid: &self.grid,
+            land: &self.grid,
+            low: &self.grid.low,
             water: &self.water,
             ice: self.ice,
             burns: &self.burns,

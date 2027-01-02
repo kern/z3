@@ -161,13 +161,13 @@
 41 crates/z3-kit/src/cast.rs
 22 crates/z3-kit/src/chart.rs
 6 crates/z3-kit/src/dice.rs
-10 crates/z3-kit/src/dungeon.rs
+4 crates/z3-kit/src/dungeon.rs
 5 crates/z3-kit/src/files.rs
 3 crates/z3-kit/src/folk.rs
 31 crates/z3-kit/src/games.rs
 35 crates/z3-kit/src/gear.rs
 12 crates/z3-kit/src/goals.rs
-34 crates/z3-kit/src/guide.rs
+33 crates/z3-kit/src/guide.rs
 12 crates/z3-kit/src/habits.rs
 35 crates/z3-kit/src/island.rs
 13 crates/z3-kit/src/letters.rs

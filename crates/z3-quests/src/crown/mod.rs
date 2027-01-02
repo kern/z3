@@ -21,7 +21,7 @@ use cast::CAST;
 use dungeon::DUNGEONS;
 use world::ISLAND;
 
-use z3_kit::adventure::{Adventure, Below};
+use z3_kit::adventure::{Adventure, Below, Doors};
 use z3_kit::cast::Kind;
 use z3_kit::gear;
 use z3_kit::sounds;
@@ -48,10 +48,10 @@ pub(crate) mod fact {
 static ADVENTURE: Adventure = Adventure {
     words: words::ALL,
     place: "Hearthome Isle",
-    field: Some(|| ISLAND.field()),
+    field: Some(|_| ISLAND.field()),
     below: Some(Below {
         dungeons: &DUNGEONS,
-        doors: world::DOORS,
+        doors: Doors::Listed(world::DOORS),
         song: sounds::HOLLOW_SONG,
         ruler_song: sounds::BOSS_SONG,
     }),
