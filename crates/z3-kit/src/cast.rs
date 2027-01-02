@@ -336,13 +336,16 @@ enum Note {
     Pose,
     Turned,
     Hidden,
+    /// Where someone rises again, across and down.
+    HomeX,
+    HomeY,
 }
 
 impl Note {
     /// The quest's numbers from here on are for notes.
     const FIRST: u64 = 1 << 21;
-    const COUNT: u64 = 8;
-    const ALL: [Self; 7] = [
+    const COUNT: u64 = 16;
+    const ALL: [Self; 9] = [
         Self::Power,
         Self::Frozen,
         Self::Cracks,
@@ -350,6 +353,8 @@ impl Note {
         Self::Pose,
         Self::Turned,
         Self::Hidden,
+        Self::HomeX,
+        Self::HomeY,
     ];
 
     const fn place(self, slot: usize) -> u64 {
@@ -661,6 +666,8 @@ impl Actor {
                 return Some(Look::pose((turns(game.memory()) / 12 % 2) as u8));
             }
             Act::Like(native) => {
+                let home = [Note::HomeX, Note::HomeY].map(|note| note.read(game.memory(), slot));
+                native.knows_home(game, slot, (home[0], home[1]));
                 live(host, game, slot, |mind| mind.lives_as(slot, native));
                 if native.is_under_ground(game.sprite(slot).field(STAGE)) {
                     return Some(Look::HIDDEN);
@@ -1078,6 +1085,9 @@ impl Cast {
         }
         if let Some(Act::Like(native)) = self.get(game.sprite(slot).kind()).map(|kind| kind.act) {
             native.begins(game, slot);
+            let (x, y) = game.memory().character_place(slot);
+            Note::HomeX.write(game.bytes_mut(), slot, x);
+            Note::HomeY.write(game.bytes_mut(), slot, y);
         }
         // Platforms and switches count their steps with it.
         game.set_sprite_graphics(slot, 0);

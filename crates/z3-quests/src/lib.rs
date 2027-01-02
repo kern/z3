@@ -14,6 +14,7 @@
 
 pub mod clockwork;
 pub mod crown;
+pub mod endless;
 pub mod garden;
 pub mod lamp;
 pub mod shelf;

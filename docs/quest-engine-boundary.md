@@ -371,6 +371,7 @@ flashes in the original's colors, or tinted ones for a sheet's own characters.
 | Quest | Shows |
 | --- | --- |
 | The Hollow Crown (`crown/`) | A whole adventure: an isle with a village, a shop and a smith; three drawn dungeons with maps, keys, loops, darkness, ice and cracked walls; four weapons and 18 kinds of foes, among them four rulers |
+| The Endless Wilds (`endless.rs`) | A new world for each game, with six biomes that each have plants, creatures and music of their own |
 | Far Shores (`shores.rs`) | An endless land made up from its places' numbers, billions of tiles from its corner |
 | Slime Garden (`garden.rs`) | Fights, health in the thousands, gates that open for good |
 | Clockwork Paths (`clockwork.rs`) | Clocks, plates and bridges, a platform that rides over a pit, and a switch to pull |
@@ -393,11 +394,16 @@ around; `gear.rs` runs weapons, magic and potions from a list of what the hero c
 find; `shop.rs` sells goods, `folk.rs` has people and signs to talk to, and `partner.rs` someone who goes
 with the hero; `panel.rs` shows what the hero
 carries, and darkness; `sketch.rs` has maps drawn with letters; `wilds.rs` makes
-endless land from a seed and a list of what there is, and `worlds.rs` gives each new game
+endless land from a seed and a list of what there is, with biomes by height, warmth and
+wetness; `soils.rs` lets any ground meet any other, and `blocks.rs` has rocks and walls that join, and `worlds.rs` gives each new game
 a seed of its own, which is part of the land's number and so of the saved game; `goals.rs` has what the
 hero must do, and the gates and bridges that open for it; `pilot.rs` finds ways, and
 `seeker.rs` plays a quest from its goals, so a test can play it to its end;
 `session.rs` runs the turns of any quest and keeps its games.
+
+The engine and the kit have no magic constants: a number with a meaning has a name, or the
+quest supplies it. `scripts/audit-constants.rb` counts those that older files still have,
+and no file may get more.
 
 For a whole adventure like The Hollow Crown there is more, and `crown/` shows how to
 fill it in: `cast.rs` takes a list of everyone, friend or foe, with their pictures,

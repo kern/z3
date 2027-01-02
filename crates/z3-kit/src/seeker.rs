@@ -17,6 +17,8 @@ use crate::pilot::{self, WAYS};
 use crate::rides;
 use crate::stage::{hero_tile, middle_of_character, tile_of};
 
+/// The state of someone who is there.
+const AWAKE: u8 = 9;
 /// Turns that the hero takes for a tile, and a little more.
 const STEP: u64 = 12;
 
@@ -112,7 +114,7 @@ fn step(state: &GameState, adventure: &Adventure, next: TilePlace, turn: u64) ->
     let is_there = || {
         (0..16).any(|slot| {
             let kind = adventure.cast.get(state.sprite(slot).kind());
-            state.sprite(slot).state() == 9
+            state.sprite(slot).state() == AWAKE
                 && kind.is_some_and(|kind| matches!(kind.act, Act::Ride))
                 && tile_of(state.character_place(slot)) == next
         })
@@ -188,6 +190,21 @@ pub fn buttons(adventure: &Adventure, state: &GameState, turn: u64) -> u16 {
     if let Some(buttons) = pilot::read_on(state, turn) {
         return buttons;
     }
+    if adventure.goals.is_empty() {
+        /// Dots to someone who has to be fought.
+        const CLOSE: i64 = 40;
+        let (x, y) = state.hero_place();
+        let near = |place: &WidePlace| (place.0 - x).abs().max((place.1 - y).abs()) < CLOSE;
+        let foes = (0..16).filter(|&slot| {
+            let kind = adventure.cast.get(state.sprite(slot).kind());
+            state.sprite(slot).state() == AWAKE && kind.is_some_and(|kind| kind.is_foe())
+        });
+        let foe = foes.map(|slot| state.character_place(slot)).find(near);
+        return foe.map_or_else(
+            || pilot::roam(state, turn),
+            |place| pilot::fight(state, place, turn),
+        );
+    }
     let Some(goal) = adventure.goals.iter().find(|goal| !goal.is_done(state)) else {
         return 0;
     };
@@ -200,7 +217,7 @@ pub fn buttons(adventure: &Adventure, state: &GameState, turn: u64) -> u16 {
     let far = |(other_x, other_y): WidePlace| (other_x - x).pow(2) + (other_y - y).pow(2);
     let low = state.amount(Amount::Health) * 2 < state.amount(Amount::MaxHealth);
     let mut present: Vec<_> = (0..16)
-        .filter(|&slot| state.sprite(slot).state() == 9)
+        .filter(|&slot| state.sprite(slot).state() == AWAKE)
         .filter_map(|slot| {
             let kind = cast.get(state.sprite(slot).kind())?;
             let place = state.character_place(slot);

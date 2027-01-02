@@ -80,4 +80,5 @@ jobs:
       run: rustup toolchain install "$RUST" --profile minimal -c clippy -c rustfmt && rustup default "$RUST"
     - run: cargo fmt --check
     - run: ruby scripts/audit-quest-boundary.rb
+    - run: ruby scripts/audit-constants.rb
     - run: cargo clippy --workspace --all-targets --locked -- -D warnings

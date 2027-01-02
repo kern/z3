@@ -34,6 +34,14 @@ pub struct Door {
     pub outside: TilePlace,
 }
 
+/// A part of the land outdoors with a name and a song of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct Region {
+    pub number: i64,
+    pub name: &'static str,
+    pub song: u64,
+}
+
 /// The dungeons below a land.
 #[derive(Clone, Copy, Debug)]
 pub struct Below {
@@ -64,6 +72,8 @@ pub struct Adventure {
     /// The same land in other worlds, by their seed. With it, each new game has a
     /// world of its own.
     pub worlds: Option<fn(u64) -> &'static dyn Land>,
+    /// The part of the land outdoors that the hero is in, if it has parts.
+    pub region: Option<fn(&GameState) -> Option<Region>>,
     /// What that land is called when the hero comes to it, if anything.
     pub place: &'static str,
     /// Its song is that of the land outdoors.
@@ -102,6 +112,7 @@ impl Adventure {
             words: &[],
             land,
             worlds: None,
+            region: None,
             place: "",
             beginning,
             cast,
@@ -201,6 +212,7 @@ impl Adventure {
     /// Runs everything that is not alive, and the quest's own rules.
     pub fn end_turn<T: Tale>(&self, game: &mut Game<'_>) {
         arrive(game.bytes_mut());
+        self.wander(game.bytes_mut());
         if stage::is_playing(game.memory()) {
             self.play::<T>(game);
         }
@@ -262,6 +274,39 @@ impl Adventure {
         }
     }
 
+    /// The region that the hero is in, and has been for a little while.
+    fn region(&self, state: &GameState) -> Option<Region> {
+        if self.dungeon(state).is_some() {
+            return None;
+        }
+        let region = self.region?(state)?;
+        (state.number(facts::REGION) == region.number + 1).then_some(region)
+    }
+
+    /// Notes when the hero comes to another region. Who only steps over the
+    /// border and back does not hear another song.
+    fn wander(&self, state: &mut GameState) {
+        const SOON: i64 = 90;
+        if state.current_land().is_none() || self.dungeon(state).is_some() {
+            return;
+        }
+        let Some(region) = self.region.and_then(|region| region(state)) else {
+            return;
+        };
+        let (known, turn) = (state.number(facts::REGION), stage::turns(state));
+        if known == region.number + 1 {
+            state.set_number(facts::ASTRAY, 0);
+        } else if known == 0
+            || state.number(facts::ASTRAY) != 0 && turn - state.number(facts::ASTRAY) > SOON
+        {
+            state.set_number(facts::REGION, region.number + 1);
+            state.set_number(facts::ASTRAY, 0);
+            state.set_number(facts::CAME, turn.max(1));
+        } else if state.number(facts::ASTRAY) == 0 {
+            state.set_number(facts::ASTRAY, turn.max(1));
+        }
+    }
+
     fn song(&self, state: &GameState) -> u64 {
         match self.below {
             Some(below) if below.dungeons.current(state).is_some() => {
@@ -271,7 +316,9 @@ impl Adventure {
                     below.song
                 }
             }
-            _ => self.beginning.song,
+            _ => self
+                .region(state)
+                .map_or(self.beginning.song, |region| region.song),
         }
     }
 
@@ -294,7 +341,8 @@ impl Adventure {
         }
         let came = state.number(facts::CAME);
         if came != 0 && stage::turns(state) - came <= NAMED {
-            let name = dungeon.map_or(self.place, |(_, works)| works.plan.name);
+            let place = self.region(state).map_or(self.place, |region| region.name);
+            let name = dungeon.map_or(place, |(_, works)| works.plan.name);
             if !name.is_empty() {
                 panel::show_title(state, name);
             }

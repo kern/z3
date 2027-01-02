@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Ground, TilePlace, WidePlace};
 
+use crate::art::scatter;
 use crate::natives::track;
 use crate::stage::{MESSAGE_MODULE, hero_tile, standing_on};
 
@@ -75,6 +76,35 @@ pub fn step_to(state: &GameState, next: TilePlace, turn: u64) -> u16 {
     along | if swing { B } else { 0 }
 }
 
+/// The buttons for someone who only looks around: on in one direction for a
+/// while, then in another.
+#[must_use]
+pub fn roam(state: &GameState, turn: u64) -> u16 {
+    const WHILE: u64 = 600;
+    const FAR: i64 = 9;
+    /// Turns in one direction when there is no way.
+    const STRUGGLE: u64 = 40;
+    /// A row of chances that nothing else uses.
+    const ROAMING: i64 = 5;
+    let here = hero_tile(state);
+    let chance = scatter((turn / WHILE) as i64, ROAMING);
+    // Ways around what is in front of them are found from the far side.
+    let (across, down) = WAYS[chance as usize % WAYS.len()];
+    let ahead = (1..=FAR)
+        .rev()
+        .map(|far| (here.0 + across * far, here.1 + down * far));
+    let goal = ahead
+        .into_iter()
+        .find(|&place| is_open(state, place) && can_reach(state, place));
+    match goal {
+        Some(goal) => walk_to(state, goal, turn),
+        None => {
+            let buttons = [DOWN, UP, RIGHT, LEFT];
+            buttons[(turn / STRUGGLE) as usize % buttons.len()]
+        }
+    }
+}
+
 /// Whether there is a way to a tile.
 #[must_use]
 pub fn can_reach(state: &GameState, goal: TilePlace) -> bool {
@@ -84,8 +114,12 @@ pub fn can_reach(state: &GameState, goal: TilePlace) -> bool {
 
 /// Swimmers glide on, so they aim at a place farther ahead.
 fn swim(state: &GameState, way: &[TilePlace], turn: u64) -> u16 {
-    // Now and then they aim at the next one, in case a slanted bank holds them.
-    let ahead = if turn % 128 < 40 { 1 } else { 3 };
+    /// So many steps ahead. Now and then they aim at the next one, in case a
+    /// slanted bank holds them.
+    const AHEAD: usize = 3;
+    const NOW: u64 = 40;
+    const AND_THEN: u64 = 128;
+    let ahead = if turn % AND_THEN < NOW { 1 } else { AHEAD };
     let Some(&next) = way.get(..way.len().min(ahead)).and_then(<[_]>::last) else {
         return 0;
     };

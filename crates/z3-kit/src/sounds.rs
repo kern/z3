@@ -30,6 +30,10 @@ pub const CLOCKWORK_SONG: u64 = 102;
 pub const ISLE_SONG: u64 = 103;
 pub const HOLLOW_SONG: u64 = 104;
 pub const BOSS_SONG: u64 = 105;
+pub const WOODS_SONG: u64 = 106;
+pub const DESERT_SONG: u64 = 107;
+pub const SNOW_SONG: u64 = 108;
+pub const MOUNTAIN_SONG: u64 = 109;
 
 const RATE: u32 = 32_000;
 
@@ -104,6 +108,14 @@ fn song(tune: &str, bass: &str, step: f32) -> Arc<Recording> {
     let mut recording = Arc::unwrap_or_clone(once(samples));
     recording.repeats_from = (length > 0).then_some(0);
     Arc::new(recording)
+}
+
+/// How many seconds a note takes.
+mod beat {
+    pub const WOODS: f32 = 0.21;
+    pub const DESERT: f32 = 0.19;
+    pub const SNOW: f32 = 0.22;
+    pub const MOUNTAIN: f32 = 0.2;
 }
 
 /// Everything the quests play.
@@ -213,6 +225,42 @@ pub fn book() -> SoundBook {
                  -12 _ -9 _ -6 _ -3 _ -4 _ _ _ -8 _ _ _ -9 _ _ -14 _ _ -15 _ -9 _ _ _ _ _ _ _",
                 "-33 -33 -32 -32 -33 -33 -36 -36 -30 -30 -32 -32 -33 -38 -33 -33",
                 0.24,
+            ),
+        ),
+        (
+            WOODS_SONG,
+            song(
+                "0 _ 3 _ 5 _ 7 _ _ _ 5 3 5 _ _ _ 0 _ 3 _ 5 _ 3 _ -2 _ _ _ _ _ _ _ \
+                 0 _ 3 _ 5 _ 7 _ 10 _ _ 7 8 _ 7 _ 5 _ 3 _ 2 _ -2 _ 0 _ _ _ _ _ _ _",
+                "-24 -24 -17 -17 -24 -24 -26 -26 -24 -24 -16 -16 -19 -26 -24 -24",
+                beat::WOODS,
+            ),
+        ),
+        (
+            DESERT_SONG,
+            song(
+                "0 _ 1 _ 4 _ 5 4 1 _ 0 _ _ _ _ _ 7 _ 8 7 5 _ 4 _ 5 4 1 _ 0 _ _ _ \
+                 0 _ 1 4 5 _ 7 _ 8 _ 11 _ 12 _ _ _ 11 _ 8 _ 7 _ 5 4 1 _ 4 _ 0 _ _ _",
+                "-24 -17 -24 -17 -24 -17 -23 -17 -24 -17 -19 -17 -16 -17 -23 -24",
+                beat::DESERT,
+            ),
+        ),
+        (
+            SNOW_SONG,
+            song(
+                "12 _ _ 7 _ _ 3 _ 10 _ _ 7 _ _ _ _ 8 _ _ 3 _ _ 0 _ 7 _ _ _ _ _ _ _ \
+                 12 _ _ 7 _ _ 3 _ 15 _ _ 14 _ _ 10 _ 12 _ _ 8 _ _ 7 _ 7 _ _ _ _ _ _ _",
+                "-24 -24 -26 -26 -28 -28 -29 -29 -24 -24 -21 -21 -28 -26 -24 -24",
+                beat::SNOW,
+            ),
+        ),
+        (
+            MOUNTAIN_SONG,
+            song(
+                "-5 _ _ -5 2 _ _ _ 3 2 0 _ -2 _ _ _ -5 _ _ -5 3 _ _ 5 7 _ _ _ _ _ _ _ \
+                 7 _ _ 5 3 _ 2 _ 3 _ 5 _ 0 _ _ _ -2 _ 0 _ 2 _ 3 _ 2 _ _ _ _ _ -5 _",
+                "-29 -29 -24 -24 -29 -29 -22 -22 -24 -24 -21 -21 -26 -24 -22 -22",
+                beat::MOUNTAIN,
             ),
         ),
         (

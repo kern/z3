@@ -11,7 +11,7 @@ use z3_kit::cast::{Act, Cast, Find, Kind, Lift, find, kind};
 use z3_kit::goals::Goal;
 use z3_kit::stage::{self, Beginning, standing_on};
 use z3_kit::tale::Tale;
-use z3_kit::wilds::{Home, Landmark, Nature, Resident, Trail, Wilds};
+use z3_kit::wilds::{Clearing, Home, Landmark, Lie, Nature, Patches, Resident, Trail, Wave, Wilds};
 use z3_kit::worlds::{self, Made};
 use z3_kit::{panel, sounds};
 
@@ -80,26 +80,31 @@ const LANDMARKS: [Landmark; 5] = [
         name: "big-tree",
         solid: &["####", "####", "####", "####", ".##."],
         rare: 2,
+        color: None,
     },
     Landmark {
         name: "round-tree",
         solid: &["##", "##"],
         rare: 3,
+        color: None,
     },
     Landmark {
         name: "stone",
         solid: &["##", "##"],
         rare: 7,
+        color: None,
     },
     Landmark {
         name: "boulder",
         solid: &["####", "####", "####"],
         rare: 14,
+        color: None,
     },
     Landmark {
         name: "statue",
         solid: &["##", "##", "##"],
         rare: 9,
+        color: None,
     },
 ];
 /// Islands with cliffs all around, far from every shore.
@@ -127,6 +132,7 @@ const ISLANDS: [Landmark; 2] = [
             "...####.....####...",
         ],
         rare: 2,
+        color: None,
     },
     Landmark {
         name: "isle",
@@ -144,8 +150,43 @@ const ISLANDS: [Landmark; 2] = [
             "...######...",
         ],
         rare: 2,
+        color: None,
     },
 ];
+const fn wave(size: i64, layer: i64, part: f64) -> Wave {
+    Wave { size, layer, part }
+}
+
+/// Small islands close to each other, with meadows on them.
+const LIE: Lie = Lie {
+    relief: &[wave(15, 0, 0.75), wave(6, 77, 0.25)],
+    deep: 0.42,
+    shallow: 0.5,
+    home_rise: 0.3,
+    home_slope: 0.03,
+    worn: Patches {
+        waves: &[wave(9, 500, 0.7), wave(4, 900, 0.3)],
+        above: 0.6,
+    },
+    tall_grass: Patches {
+        waves: &[wave(8, 3000, 1.0)],
+        above: 0.62,
+    },
+    bushes: 9,
+    room: 9,
+    island_room: 26,
+    // One climate has none of these.
+    crags: Patches {
+        waves: &[],
+        above: 1.0,
+    },
+    warmth: &[],
+    wetness: &[],
+    height: &[],
+    home_biome: 0.0,
+    home_edge: wave(1, 0, 0.0),
+};
+
 static NATURE: Nature = Nature {
     start: START,
     landmarks: &LANDMARKS,
@@ -158,7 +199,18 @@ static NATURE: Nature = Nature {
     trail: Some(Trail {
         kind: PEARL,
         count: PEARLS,
+        away: 24,
+        more: 10,
     }),
+    lie: LIE,
+    clearing: Clearing {
+        earth: 2,
+        plants: 3,
+        landmarks: 4,
+        tall_grass: 5,
+        residents: 6,
+    },
+    biomes: &[],
 };
 /// The sea of each world. Games from before there were seeds are on the first.
 static SEAS: Made<Wilds> = Made::new(|seed| Wilds::new(&NATURE, seed));

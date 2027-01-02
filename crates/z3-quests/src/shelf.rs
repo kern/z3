@@ -5,13 +5,18 @@ use std::sync::Arc;
 use z3_kit::session::{Entry, Keeps, run};
 use z3_kit::sheet::{self, Artwork};
 
-use crate::{clockwork, crown, garden, lamp, shores};
+use crate::{clockwork, crown, endless, garden, lamp, shores};
 
-pub const SHELF: [Entry; 5] = [
+pub const SHELF: [Entry; 6] = [
     Entry::of::<crown::HollowCrown>(
         "crown",
         "The Hollow Crown",
         "Three dungeons, four weapons, one king",
+    ),
+    Entry::of::<endless::EndlessWilds>(
+        "wilds",
+        "The Endless Wilds",
+        "A new world each time, without an end",
     ),
     Entry::of::<shores::FarShores>(
         "shores",

@@ -86,7 +86,8 @@ fn quests_can_be_won_with_other_pictures() {
     assert!(choose(artwork));
     assert!(!choose(Artwork::drawn()), "too late");
     std::thread::scope(|scope| {
-        for entry in SHELF {
+        // The wilds have no end.
+        for entry in SHELF.into_iter().filter(|entry| entry.name != "wilds") {
             scope.spawn(move || {
                 let mut session = Session::new(entry, Margins::default());
                 let mut seen = 0;
