@@ -29,8 +29,11 @@ pub struct Reference {
 }
 
 impl Reference {
+    /// # Panics
+    /// Panics without the program: a C that never answers would excuse everything.
     #[must_use]
     pub fn new(program: PathBuf, assets: PathBuf) -> Self {
+        assert!(program.is_file(), "{} is not built", program.display());
         Self {
             program,
             assets,
@@ -216,7 +219,9 @@ fn play_once(
     // The strict C stops where C reads or writes past an end. It also fills
     // values that were never set with something else: if it then plays on
     // differently, C's own answer was a matter of luck.
+    // It starts anew, or what earlier moments left behind could excuse a difference.
     let undefined = |strict: &mut Reference| {
+        strict.running = None;
         strict.ask(run).map_or(true, |states| {
             let mut pairs = states.iter().zip(&expected);
             pairs.any(|(strict, usual)| first_difference(usual, strict).is_some())

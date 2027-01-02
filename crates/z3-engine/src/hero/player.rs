@@ -31,8 +31,8 @@ use crate::state::numbers::Amount;
 use crate::words::tag;
 use crate::words::{
     HALF_ROOM, ON_GROUND, OTHER_WORLD, ROOM_DOTS, ROOM_TILES, RULER_GONE, TILE, act, ambient,
-    bottle, busy, button, doing, edge, effect, faces, ground, noise, opens, outdoors, scene, song,
-    tool, towards, way,
+    bottle, busy, button, doing, edge, effect, faces, ground, near, noise, opens, outdoors, scene,
+    song, tool, towards, way,
 };
 
 pub const SWIMMING_TAB1: [u8; 4] = [2, 0, 1, 0];

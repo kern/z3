@@ -13,6 +13,9 @@ pub struct CelEnt {
     pub flags: u8,
 }
 
+/// A cel this far down is not on the screen.
+pub const GONE: u8 = 0xf0;
+
 /// The numbers that stored cursors have for the first cel of each list.
 pub(crate) const FIRST_ENTRY: u16 = 0x800;
 pub(crate) const FIRST_EXTENDED: u16 = 0xa20;
@@ -316,7 +319,7 @@ impl CelCursor {
     /// Hides an entry without clearing its other bytes or extended data.
     pub fn hide(self, game: &mut Game<'_>) {
         let mut entry = self.read(game);
-        entry.y = 0xf0;
+        entry.y = GONE;
         self.write(game, entry);
     }
 

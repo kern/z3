@@ -2,6 +2,48 @@
 
 use super::*;
 
+/// How all of them are drawn.
+const FLAGS: u8 = shown::bits::LAYER | shown::bits::colors(6);
+/// The side of a large cel.
+const SIDE: u16 = 2 * TILE;
+/// Nobody keeps doing what they did, once the spell is over.
+const NOTHING: u8 = u8::MAX;
+/// No spell is cast, as the half of the palette that it uses.
+const NO_SPELL: u8 = 1;
+
+/// The steps of the lightning.
+mod lightning {
+    pub const STRIKES: u8 = 0;
+    pub const PULSES: u8 = 1;
+    pub const OPENS: u8 = 2;
+    pub const GROWS: u8 = 3;
+    pub const GOES_ROUND: u8 = 4;
+    pub const FLIES_APART: u8 = 5;
+}
+
+/// Turns of each picture of the lightning, of its parts, and of what is left of it.
+const LIGHTNING_TURNS: u8 = 2;
+const PART_TURNS: u8 = 3;
+const REST_TURNS: u8 = 9;
+/// How fast the ring around the hero grows.
+const RING_GROWS: u8 = 16;
+
+/// Turns of each picture of fire, and when a column and a blast are over.
+const FIRE_TURNS: u8 = 3;
+const COLUMN_ENDS: u8 = 13;
+const BLAST_ENDS: u8 = 8;
+const COLUMN_PARTS: usize = 3;
+const BLAST_PARTS: usize = 4;
+const FIRE_BYTES: u8 = BLAST_PARTS as u8 * CEL;
+
+/// The last picture of each crack in the ground.
+const CRACKS_END: [u8; Earthquake::CRACKS] = [0x17, 0x16, 0x17, 0x16, 0x10];
+const CRACK_PICTURES: [u8; 15] = [
+    0x40, 0x42, 0x44, 0x46, 0x48, 0x4a, 0x4c, 0x4e, 0x60, 0x62, 0x64, 0x66, 0x68, 0x6a, 0x63,
+];
+/// The bits that say which of them it is.
+const WHICH_CRACK: u8 = 0x0f;
+
 impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     pub fn bombos_spell_control_blasting(&mut self, k: usize) {
         self.control_bombos_blasting(k);
@@ -44,8 +86,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game.cast_mut().counter = kind;
         for number in 0..self.game.group_count() {
             let group = self.game.enter_group(number);
-            for sprite in (0..16).rev() {
-                if self.game.sprite(sprite).state() >= 9
+            for sprite in (0..SPRITE_CAPACITY).rev() {
+                if self.game.sprite(sprite).state() >= IS_THERE
                     && (self.game.sprite(sprite).ignore_projectile()
                         | self.game.sprite(sprite).pause())
                         == 0
@@ -58,54 +100,75 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn add_ether_spell(&mut self, kind: u8, limit: u8) -> Option<usize> {
+        const SPEED: u8 = 127;
+        const RADIUS: u8 = 40;
+        const COLORS: u8 = 9;
+        const GOES_ROUND_FOR: u8 = 0x40;
+        const STRIKES: u8 = 0x26;
+        /// How far below the place where it strikes its middle is.
+        const MIDDLE: u16 = 0x24;
+        /// Rows of tiles that it is counted in.
+        const ROW: u8 = 16;
         let k = self.add_ancilla(kind, limit)?;
         self.set_item_to_link(k, 0);
         self.set_arr25(k, 0);
         self.set_step(k, 0);
         self.game.hero_mut().casts_spell = 1;
-        self.set_aux_timer(k, 2);
-        self.set_arr3(k, 3);
-        self.set_y_velocity(k, 127);
-        self.game.put(|ring: &mut Ring| &mut ring.radius, 40);
-        self.game.look_mut().half_slot = 9;
-        self.game
-            .put(|lightning: &mut Lightning| &mut lightning.time, 0x40);
-        let sound = SoundRequest::at_player(self.game, 0x26);
+        self.set_aux_timer(k, LIGHTNING_TURNS);
+        self.set_arr3(k, PART_TURNS);
+        self.set_y_velocity(k, SPEED);
+        self.game.put(|ring: &mut Ring| &mut ring.radius, RADIUS);
+        self.game.look_mut().half_slot = COLORS;
+        self.game.put(
+            |lightning: &mut Lightning| &mut lightning.time,
+            GOES_ROUND_FOR,
+        );
+        let sound = SoundRequest::at_player(self.game, STRIKES);
         SoundPort::EffectsB.overwrite(self.game, sound);
-        for i in 0..8 {
-            self.game
-                .put(|ring: &mut Ring| &mut ring.angles[i], (i * 8) as u8);
+        for i in 0..Ring::BALLS {
+            self.game.put(
+                |ring: &mut Ring| &mut ring.angles[i],
+                i as u8 * (ROUND / Ring::BALLS as u8),
+            );
         }
         let link_y = self.game.hero().y;
         let link_x = self.game.hero().x;
         self.game
             .put(|lightning: &mut Lightning| &mut lightning.y, link_y);
-        let top = self.game.camera().back_y.wrapping_sub(16);
-        self.game
-            .put(|lightning: &mut Lightning| &mut lightning.row, top & 0x00f0);
+        let top = self.game.camera().back_y.wrapping_sub(SIDE);
+        self.game.put(
+            |lightning: &mut Lightning| &mut lightning.row,
+            u16::from(top as u8 / ROW * ROW),
+        );
         self.game
             .put(|lightning: &mut Lightning| &mut lightning.x, link_x);
-        self.game
-            .put(|ring: &mut Ring| &mut ring.center_x, link_x.wrapping_add(8));
+        self.game.put(
+            |ring: &mut Ring| &mut ring.center_x,
+            link_x.wrapping_add(TILE),
+        );
         self.game.put(
             |lightning: &mut Lightning| &mut lightning.end_y,
-            link_y.wrapping_sub(16),
+            link_y.wrapping_sub(SIDE),
         );
         self.game.put(
             |ring: &mut Ring| &mut ring.center_y,
-            link_y.wrapping_sub(16).wrapping_add(0x24),
+            link_y.wrapping_sub(SIDE).wrapping_add(MIDDLE),
         );
         self.set_xy(k, link_x, top);
         Some(k)
     }
 
     pub fn add_quake_spell(&mut self, kind: u8, limit: u8) -> Option<usize> {
+        const COLORS: u8 = 13;
+        const NOISE: u8 = 0x35;
+        const DOWN: u16 = 26;
+        const SHAKES: u16 = 3;
         let k = self.add_ancilla(kind, limit)?;
         self.set_step(k, 0);
         self.set_item_to_link(k, 0);
-        self.game.look_mut().half_slot = 13;
-        self.game.sounds_mut().effect_a = 0x35;
-        for i in 0..5 {
+        self.game.look_mut().half_slot = COLORS;
+        self.game.sounds_mut().effect_a = NOISE;
+        for i in 0..Earthquake::CRACKS {
             self.game
                 .put(|earthquake: &mut Earthquake| &mut earthquake.frames[i], 0);
             self.game
@@ -117,25 +180,29 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_timer(k, 2);
         self.game.put(
             |earthquake: &mut Earthquake| &mut earthquake.y,
-            self.game.hero().y.wrapping_add(26),
+            self.game.hero().y.wrapping_add(DOWN),
         );
         self.game.put(
             |earthquake: &mut Earthquake| &mut earthquake.x,
-            self.game.hero().x.wrapping_add(8),
+            self.game.hero().x.wrapping_add(TILE),
         );
         self.game
-            .put(|earthquake: &mut Earthquake| &mut earthquake.shift, 3);
+            .put(|earthquake: &mut Earthquake| &mut earthquake.shift, SHAKES);
         Some(k)
     }
 
     pub fn radial_projection(angle: u8, radius: u8) -> super::super::AncillaRadialProjection {
-        const COSINE: [u8; 64] = [
+        /// A whole, for the lists.
+        const WHOLE: u16 = 256;
+        const QUARTER: usize = ROUND as usize / 4;
+        const HALF: usize = 2 * QUARTER;
+        const COSINE: [u8; ROUND as usize] = [
             255, 254, 251, 244, 236, 225, 212, 197, 181, 162, 142, 120, 97, 74, 49, 25, 0, 25, 49,
             74, 97, 120, 142, 162, 181, 197, 212, 225, 236, 244, 251, 254, 255, 254, 251, 244, 236,
             225, 212, 197, 181, 162, 142, 120, 97, 74, 49, 25, 0, 25, 49, 74, 97, 120, 142, 162,
             181, 197, 212, 225, 236, 244, 251, 254,
         ];
-        const SINE: [u8; 64] = [
+        const SINE: [u8; ROUND as usize] = [
             0, 25, 49, 74, 97, 120, 142, 162, 181, 197, 212, 225, 236, 244, 251, 254, 255, 254,
             251, 244, 236, 225, 212, 197, 181, 162, 142, 120, 97, 74, 49, 25, 0, 25, 49, 74, 97,
             120, 142, 162, 181, 197, 212, 225, 236, 244, 251, 254, 255, 254, 251, 244, 236, 225,
@@ -145,16 +212,17 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let cosine = u16::from(COSINE[i]) * u16::from(radius);
         let sine = u16::from(SINE[i]) * u16::from(radius);
         super::super::AncillaRadialProjection {
-            r0: ((cosine >> 8) + ((cosine >> 7) & 1)) as u8,
-            r2: u8::from(!(16..48).contains(&i)),
-            r4: ((sine >> 8) + ((sine >> 7) & 1)) as u8,
-            r6: u8::from(i >= 33),
+            r0: ((cosine + WHOLE / 2) / WHOLE) as u8,
+            r2: u8::from(!(QUARTER..HALF + QUARTER).contains(&i)),
+            r4: ((sine + WHOLE / 2) / WHOLE) as u8,
+            r6: u8::from(i > HALF),
         }
     }
 
     pub(super) fn draw_ether_orb(&mut self, k: usize, mut index: usize) {
-        const CHAR: [u8; 8] = [0x48, 0x48, 0x4a, 0x4a, 0x4c, 0x4c, 0x4e, 0x4e];
-        const FLAGS: [u8; 8] = [0x3c, 0x7c, 0x3c, 0x7c, 0x3c, 0x7c, 0x3c, 0x7c];
+        const PARTS: usize = 4;
+        const CHAR: [u8; 2 * PARTS] = [0x48, 0x48, 0x4a, 0x4a, 0x4c, 0x4c, 0x4e, 0x4e];
+        const TURNED: [u8; 2 * PARTS] = [0x3c, 0x7c, 0x3c, 0x7c, 0x3c, 0x7c, 0x3c, 0x7c];
         let mut y = self
             .game
             .shared::<Lightning>()
@@ -165,16 +233,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             .game
             .shared::<Lightning>()
             .x
-            .wrapping_sub(8)
+            .wrapping_sub(TILE)
             .wrapping_sub(self.game.camera().back_x);
-        let frame = usize::from(self.item_to_link(k)) * 4;
-        for i in 0..4 {
-            self.set_cel(index, x, y, CHAR[frame + i], FLAGS[frame + i], 2);
+        let frame = usize::from(self.item_to_link(k)) * PARTS;
+        for i in 0..PARTS {
+            self.set_cel(index, x, y, CHAR[frame + i], TURNED[frame + i], LARGE);
             index = self.allocate_cel_from_custom_region(index + 1);
-            x = x.wrapping_add(16);
+            x = x.wrapping_add(SIDE);
             if i == 1 {
-                x = x.wrapping_sub(32);
-                y = y.wrapping_add(16);
+                x = x.wrapping_sub(2 * SIDE);
+                y = y.wrapping_add(SIDE);
             }
         }
     }
@@ -192,10 +260,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 x,
                 y,
                 SEGMENT_CHAR[frame * 2 + alternating],
-                0x3c | (self.game.drawing().priority >> 8) as u8,
-                2,
+                FLAGS | self.layer_bits(),
+                LARGE,
             );
-            y = y.wrapping_sub(16);
+            y = y.wrapping_sub(SIDE);
             index += 1;
             alternating ^= 1;
             if remaining == 0 {
@@ -203,7 +271,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             remaining -= 1;
         }
-        if self.step(k) == 1 {
+        if self.step(k) == lightning::PULSES {
             self.draw_ether_orb(k, index);
         }
     }
@@ -215,31 +283,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         frame: usize,
     ) -> usize {
         const CHAR: [u8; 2] = [0x68, 0x6a];
-        let x_offset = if radial.r6 != 0 {
-            -i16::from(radial.r4)
-        } else {
-            i16::from(radial.r4)
-        };
-        let y_offset = if radial.r2 != 0 {
-            -i16::from(radial.r0)
-        } else {
-            i16::from(radial.r0)
-        };
-        let x = self
-            .game
-            .shared::<Ring>()
-            .center_x
-            .wrapping_add(x_offset as u16)
-            .wrapping_sub(8)
-            .wrapping_sub(self.game.camera().back_x);
-        let y = self
-            .game
-            .shared::<Ring>()
-            .center_y
-            .wrapping_add(y_offset as u16)
-            .wrapping_sub(8)
-            .wrapping_sub(self.game.camera().back_y);
-        self.set_cel(index, x, y, CHAR[frame], 0x3c, 2);
+        let ring: Ring = self.game.shared();
+        let (x, y) = radial.from(ring.center_x, ring.center_y);
+        let x = x.wrapping_sub(TILE).wrapping_sub(self.game.camera().back_x);
+        let y = y.wrapping_sub(TILE).wrapping_sub(self.game.camera().back_y);
+        self.set_cel(index, x, y, CHAR[frame], FLAGS, LARGE);
         self.allocate_cel_from_custom_region(index + 1)
     }
 
@@ -250,71 +298,83 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         frame: usize,
         spoke: usize,
     ) -> usize {
-        const X: [i8; 16] = [
+        /// The pictures of all parts, of which each has two cels.
+        const PARTS: usize = 2 * Ring::BALLS;
+        const X: [i8; PARTS] = [
             -8, -16, -24, -16, -8, 0, 8, -16, -8, -16, -24, -16, -8, 0, 8, 0,
         ];
-        const Y: [i8; 16] = [
+        const Y: [i8; PARTS] = [
             8, 0, -8, -16, -24, -16, -8, -16, 8, 0, -8, -16, -24, -16, -8, 0,
         ];
-        const CHAR: [u8; 32] = [
+        const CHAR: [u8; 2 * PARTS] = [
             0x40, 0x42, 0x66, 0x64, 0x62, 0x60, 0x64, 0x66, 0x42, 0x40, 0x66, 0x64, 0x60, 0x62,
             0x64, 0x66, 0x68, 0x42, 0x68, 0x64, 0x68, 0x60, 0x68, 0x64, 0x68, 0x40, 0x68, 0x66,
             0x68, 0x62, 0x68, 0x64,
         ];
-        const FLAGS: [u8; 32] = [
+        const TURNED: [u8; 2 * PARTS] = [
             0x3c, 0x3c, 0xfc, 0xfc, 0x3c, 0x3c, 0xbc, 0xbc, 0x3c, 0x3c, 0x3c, 0x3c, 0x3c, 0x3c,
             0x7c, 0x7c, 0x3c, 0x7c, 0x3c, 0x3c, 0x3c, 0xbc, 0x3c, 0x7c, 0x3c, 0x7c, 0x3c, 0xfc,
             0x3c, 0xbc, 0x3c, 0xbc,
         ];
-        let x_offset = if radial.r6 != 0 {
-            -i16::from(radial.r4)
-        } else {
-            i16::from(radial.r4)
-        };
-        let y_offset = if radial.r2 != 0 {
-            -i16::from(radial.r0)
-        } else {
-            i16::from(radial.r0)
-        };
-        let base_x = self
-            .game
-            .shared::<Ring>()
-            .center_x
-            .wrapping_add(x_offset as u16)
-            .wrapping_sub(self.game.camera().back_x);
-        let base_y = self
-            .game
-            .shared::<Ring>()
-            .center_y
-            .wrapping_add(y_offset as u16)
-            .wrapping_sub(self.game.camera().back_y);
-        let t = frame * 8 + spoke;
+        let ring: Ring = self.game.shared();
+        let (x, y) = radial.from(ring.center_x, ring.center_y);
+        let base_x = x.wrapping_sub(self.game.camera().back_x);
+        let base_y = y.wrapping_sub(self.game.camera().back_y);
+        let t = frame * Ring::BALLS + spoke;
         self.set_cel(
             index,
-            base_x.wrapping_sub(8),
-            base_y.wrapping_sub(8),
+            base_x.wrapping_sub(TILE),
+            base_y.wrapping_sub(TILE),
             CHAR[t * 2],
-            FLAGS[t * 2],
-            2,
+            TURNED[t * 2],
+            LARGE,
         );
         self.set_cel(
             index + 1,
             base_x.wrapping_add(i16::from(X[t]) as u16),
             base_y.wrapping_add(i16::from(Y[t]) as u16),
             CHAR[t * 2 + 1],
-            FLAGS[t * 2 + 1],
-            2,
+            TURNED[t * 2 + 1],
+            LARGE,
         );
         self.allocate_cel_from_custom_region(index + 2)
     }
 
+    /// All goes on once a spell is over. Who does what is given here keeps doing it.
+    fn end_spell(&mut self, keeps: u8) {
+        self.game.look_mut().half_slot = NO_SPELL;
+        self.game.cast_mut().are_paused = 0;
+        let swings = self.game.hero().sword_step != 0;
+        let held = self.game.buttons().held;
+        let hero = self.game.hero_mut();
+        hero.medallion_runs = 0;
+        hero.spell_frame = 0;
+        hero.spell_step = 0;
+        hero.keeps_facing = 0;
+        if hero.action != keeps {
+            hero.action = doing::STANDS;
+            hero.swing_delay = 0;
+            hero.tool_buttons = if swings { held & button::SWORD } else { 0 };
+        }
+        hero.gait = gait::WALKS;
+        hero.medallion_mark = 0;
+    }
+
     pub(super) fn ether_radial_spin(&mut self, k: usize) {
-        if self.step(k) == 4 {
-            match self.game.scene().frame & 7 {
-                0 => self.game.sounds_mut().effect_b = 0x2a,
-                4 => self.game.sounds_mut().effect_b = 0xaa,
-                7 => self.game.sounds_mut().effect_b = 0x6a,
-                _ => {}
+        /// It hums at the left, in the middle and at the right in turns.
+        const HUM_TURNS: u8 = 8;
+        const HUMS: [(u8, u8); 3] = [
+            (0, noise::SPARKS_TURN),
+            (4, noise::SPARKS_TURN | noise::LEFT),
+            (7, noise::SPARKS_TURN | noise::RIGHT),
+        ];
+        /// The ring is so large when it goes around, and so large that none of it is seen.
+        const LARGE_ENOUGH: u8 = 0x40;
+        const TOO_LARGE: u8 = 0xf0;
+        if self.step(k) == lightning::GOES_ROUND {
+            let turn = self.game.scene().frame % HUM_TURNS;
+            if let Some((_, hum)) = HUMS.into_iter().find(|&(at, _)| at == turn) {
+                self.game.sounds_mut().effect_b = hum;
             }
         } else {
             self.set_x_low(k, self.game.shared::<Ring>().radius);
@@ -322,42 +382,37 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.move_x(k);
             self.game
                 .put(|ring: &mut Ring| &mut ring.radius, self.x_low(k));
-            if self.game.shared::<Ring>().radius == 0x40 {
-                self.set_step(k, 4);
+            if self.game.shared::<Ring>().radius == LARGE_ENOUGH {
+                self.set_step(k, lightning::GOES_ROUND);
             }
         }
         let step = self.step(k);
         let frame = usize::from(self.item_to_link(k));
         let mut index = self.current_cel_index();
-        for spoke in (0..8).rev() {
-            if step != 2 && step != 5 {
+        for spoke in (0..Ring::BALLS).rev() {
+            if !matches!(step, lightning::OPENS | lightning::FLIES_APART) {
                 self.game.put(
                     |ring: &mut Ring| &mut ring.angles[spoke],
-                    self.game.shared::<Ring>().angles[spoke].wrapping_add(1) & 0x3f,
+                    self.game.shared::<Ring>().angles[spoke].wrapping_add(1) % ROUND,
                 );
             }
             let radial = Self::radial_projection(
                 self.game.shared::<Ring>().angles[spoke],
                 self.game.shared::<Ring>().radius,
             );
-            index = if step != 2 {
+            index = if step != lightning::OPENS {
                 self.draw_ether_blitz_ball(index, radial, frame)
             } else {
                 self.draw_ether_blitz_segment(index, radial, frame, spoke)
             };
         }
-        if self.game.shared::<Ring>().radius < 0xf0
-            && (0..8).any(|i| cel::read(self.game, self.current_cel_index() + i).y != 0xf0)
+        if self.game.shared::<Ring>().radius < TOO_LARGE
+            && (0..Ring::BALLS)
+                .any(|i| cel::read(self.game, self.current_cel_index() + i).y != cel::GONE)
         {
             return;
         }
         self.clear(k);
-        self.game.look_mut().half_slot = 1;
-        self.game.hero_mut().medallion_runs = 0;
-        self.game.hero_mut().spell_frame = 0;
-        self.game.hero_mut().spell_step = 0;
-        self.game.hero_mut().keeps_facing = 0;
-        self.game.cast_mut().are_paused = 0;
         if let Some(entrance) = self
             .game
             .quest()
@@ -367,17 +422,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.scene_mut().substep = 0;
             at::put_low(0, &mut self.game.sequence_mut().counter);
         }
-        if self.game.hero().action != 25 {
-            self.game.hero_mut().action = 0;
-            self.game.hero_mut().swing_delay = 0;
-            self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
-                self.game.buttons().held & 0x80
-            } else {
-                0
-            };
-        }
-        self.game.hero_mut().gait = 0;
-        self.game.hero_mut().medallion_mark = 0;
+        self.end_spell(doing::LEARNS_ETHER);
         self.runtime.load_actual_gear_palettes(self.game);
         self.runtime.palette_restore_bg_and_hud(self.game);
     }
@@ -390,23 +435,23 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.draw_ether_blitz(k);
                 return;
             }
-            self.set_arr3(k, 3);
+            self.set_arr3(k, PART_TURNS);
             let segments = self.arr25(k).wrapping_sub(1);
             self.set_arr25(k, segments);
             if (segments as i8) >= 0 {
                 self.draw_ether_blitz(k);
                 return;
             }
-            self.set_arr3(k, 9);
+            self.set_arr3(k, REST_TURNS);
         }
         let timer = self.arr3(k).wrapping_sub(1);
         self.set_arr3(k, timer);
         if (timer as i8) < 0 {
-            self.set_step(k, 2);
+            self.set_step(k, lightning::OPENS);
             self.set_y_velocity(k, 0);
-            self.set_x_velocity(k, 16);
+            self.set_x_velocity(k, RING_GROWS);
             self.set_item_to_link(k, 0);
-            self.set_aux_timer(k, 2);
+            self.set_aux_timer(k, LIGHTNING_TURNS);
             if self.game.hero().spell_step != 0 {
                 self.medallion_check_sprite_damage(k);
             }
@@ -415,25 +460,34 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub(super) fn ether_lightning_stroke(&mut self, k: usize) {
+        /// Rows of tiles that it is counted in.
+        const ROW: u8 = 16;
+        /// From here on, a place is above the top of the land.
+        const ABOVE: u16 = 0xe000;
         self.move_y(k);
         let y = self.get_y(k);
-        if (self.game.shared::<Lightning>().row as u8) != (y as u8 & 0xf0) {
+        let reached = y as u8 / ROW * ROW;
+        let [low, high] = self.game.shared::<Lightning>().row.to_le_bytes();
+        if low != reached {
             self.game.put(
                 |lightning: &mut Lightning| &mut lightning.row,
-                self.game.shared::<Lightning>().row & 0xff00 | u16::from(y as u8 & 0xf0),
+                u16::from_le_bytes([reached, high]),
             );
             self.set_arr25(k, self.arr25(k).wrapping_add(1));
         }
-        if y < 0xe000
-            && self.game.shared::<Lightning>().end_y < 0xe000
-            && self.game.shared::<Lightning>().end_y <= y
-        {
-            self.set_step(k, 1);
+        let end = self.game.shared::<Lightning>().end_y;
+        if y < ABOVE && end < ABOVE && end <= y {
+            self.set_step(k, lightning::PULSES);
         }
         self.draw_ether_blitz(k);
     }
 
     pub fn ether_spell(&mut self, k: usize) {
+        /// The screen flashes, in turns of so many or while the hero does this.
+        const FLASH_TURNS: u8 = 4;
+        const FLASHES: u8 = 11;
+        /// How much faster the ring flies apart each turn.
+        const GROWS: u8 = 16;
         if self.game.scene().step != 0 {
             return;
         }
@@ -441,9 +495,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             let flash = if self.game.hero().spell_step == 0 {
                 let value = self.arr4(k).wrapping_add(1);
                 self.set_arr4(k, value);
-                value & 4 == 0
+                (value / FLASH_TURNS).is_multiple_of(2)
             } else {
-                self.game.hero().spell_step == 11
+                self.game.hero().spell_step == FLASHES
             };
             if flash {
                 self.runtime.palette_electro_themed_gear(self.game);
@@ -453,17 +507,17 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.runtime.palette_restore_bg_from_flash(self.game);
             }
         }
-        if self.step(k) == 2 {
+        if self.step(k) == lightning::OPENS {
             let timer = self.aux_timer(k).wrapping_sub(1);
             self.set_aux_timer(k, timer);
             if (timer as i8) < 0 {
-                self.set_aux_timer(k, 2);
+                self.set_aux_timer(k, LIGHTNING_TURNS);
                 let frame = self.item_to_link(k).wrapping_add(1);
                 self.set_item_to_link(k, frame);
                 if frame == 2 {
                     self.set_item_to_link(k, frame - 1);
-                    self.set_x_velocity(k, 16);
-                    self.set_step(k, 3);
+                    self.set_x_velocity(k, RING_GROWS);
+                    self.set_step(k, lightning::GROWS);
                 }
             }
             self.set_x_velocity(k, self.x_velocity(k).wrapping_add(1));
@@ -473,50 +527,74 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         let timer = self.aux_timer(k).wrapping_sub(1);
         self.set_aux_timer(k, timer);
         if (timer as i8) < 0 {
-            self.set_aux_timer(k, 2);
+            self.set_aux_timer(k, LIGHTNING_TURNS);
             self.set_item_to_link(k, self.item_to_link(k) ^ 1);
         }
         match self.step(k) {
-            0 => self.ether_lightning_stroke(k),
-            1 => self.ether_orb_pulse(k),
-            3 => self.ether_radial_spin(k),
-            4 => {
+            lightning::STRIKES => self.ether_lightning_stroke(k),
+            lightning::PULSES => self.ether_orb_pulse(k),
+            lightning::GROWS => self.ether_radial_spin(k),
+            lightning::GOES_ROUND => {
                 let duration = self.game.shared::<Lightning>().time.wrapping_sub(1);
                 self.game
                     .put(|lightning: &mut Lightning| &mut lightning.time, duration);
                 if duration == 0 {
-                    self.set_step(k, 5);
+                    self.set_step(k, lightning::FLIES_APART);
                 }
                 self.ether_radial_spin(k);
             }
             _ => {
-                let velocity = self.x_velocity(k).wrapping_add(0x10);
-                self.set_x_velocity(k, if (velocity as i8) < 0 { 0x7f } else { velocity });
+                let velocity = self.x_velocity(k).wrapping_add(GROWS);
+                self.set_x_velocity(
+                    k,
+                    if (velocity as i8) < 0 {
+                        i8::MAX as u8
+                    } else {
+                        velocity
+                    },
+                );
                 self.ether_radial_spin(k);
             }
         }
     }
 
+    /// Puts a column of fire on the ring. Returns where it is, across.
+    fn place_column(&mut self, slot: usize, radial: super::super::AncillaRadialProjection) -> u16 {
+        self.game.change(|fire: &mut Firestorm| {
+            let (x, y) = radial.from(fire.center_x, fire.center_y);
+            [fire.x_low[slot], fire.x_high[slot]] = x.to_le_bytes();
+            [fire.y_low[slot], fire.y_high[slot]] = y.to_le_bytes();
+            x
+        })
+    }
+
     pub fn add_bombos_spell(&mut self, kind: u8, limit: u8) -> Option<usize> {
+        const TIME: u8 = 0x80;
+        const ANGLE: u8 = 0x10;
+        const RADIUS: u8 = 16;
+        const COLORS: u8 = 11;
+        /// The first blast is at a place between these.
+        const TOO_LOW: u8 = 0xe0;
+        const NEAR: u8 = 0x7f;
         let k = self.add_ancilla(kind, limit)?;
-        for i in 0..10 {
+        for i in 0..Firestorm::COLUMNS {
             self.game.put(
                 |firestorm: &mut Firestorm| &mut firestorm.column_frames[i],
                 0,
             );
             self.game.put(
                 |firestorm: &mut Firestorm| &mut firestorm.column_delays[i],
-                3,
+                FIRE_TURNS,
             );
         }
-        for i in 0..8 {
+        for i in 0..Firestorm::BLASTS / 2 {
             self.game.put(
                 |firestorm: &mut Firestorm| &mut firestorm.blast_frames[i],
                 0,
             );
             self.game.put(
                 |firestorm: &mut Firestorm| &mut firestorm.blast_delays[i],
-                3,
+                FIRE_TURNS,
             );
         }
         self.game
@@ -524,102 +602,73 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.game
             .put(|firestorm: &mut Firestorm| &mut firestorm.ends, 0);
         self.game
-            .put(|firestorm: &mut Firestorm| &mut firestorm.time, 0x80);
+            .put(|firestorm: &mut Firestorm| &mut firestorm.time, TIME);
         self.game
-            .put(|firestorm: &mut Firestorm| &mut firestorm.angle, 0x10);
-        self.game.look_mut().half_slot = 11;
+            .put(|firestorm: &mut Firestorm| &mut firestorm.angle, ANGLE);
+        self.game.look_mut().half_slot = COLORS;
         self.game.hero_mut().casts_spell = 1;
         self.set_step(k, 0);
         self.set_item_to_link(k, 0);
-        frame_support::ancilla_sfx2_near(self.game, 0x2a);
+        frame_support::ancilla_sfx2_near(self.game, act::BURNS);
         let mut generated = self
             .runtime
             .generated_bombos_position(self.game.scene().frame);
-        if generated >= 0xe0 {
-            generated &= 0x7f;
+        if generated >= TOO_LOW {
+            generated &= NEAR;
         }
         self.game.put(
             |firestorm: &mut Firestorm| &mut firestorm.blast_x[0],
-            (self.game.hero().x & 0xff00) | u16::from(generated),
+            u16::from_le_bytes([generated, self.game.hero().x.to_le_bytes()[1]]),
         );
         self.game.put(
             |firestorm: &mut Firestorm| &mut firestorm.blast_y[0],
-            (self.game.hero().y & 0xff00) | u16::from(generated),
+            u16::from_le_bytes([generated, self.game.hero().y.to_le_bytes()[1]]),
         );
         self.game.put(
             |firestorm: &mut Firestorm| &mut firestorm.center_x,
-            self.game.hero().x.wrapping_sub(16),
+            self.game.hero().x.wrapping_sub(SIDE),
         );
         self.game.put(
             |firestorm: &mut Firestorm| &mut firestorm.center_y,
-            self.game.hero().y.wrapping_add(16),
+            self.game.hero().y.wrapping_add(SIDE),
         );
         self.game
-            .put(|firestorm: &mut Firestorm| &mut firestorm.radius, 16);
-        let radial = Self::radial_projection(self.game.shared::<Firestorm>().angle, 16);
-        let x_offset = if radial.r6 != 0 {
-            -i16::from(radial.r4)
-        } else {
-            i16::from(radial.r4)
-        };
-        let y_offset = if radial.r2 != 0 {
-            -i16::from(radial.r0)
-        } else {
-            i16::from(radial.r0)
-        };
-        let x = self
-            .game
-            .shared::<Firestorm>()
-            .center_x
-            .wrapping_add(x_offset as u16);
-        let y = self
-            .game
-            .shared::<Firestorm>()
-            .center_y
-            .wrapping_add(y_offset as u16);
-        self.game
-            .put(|firestorm: &mut Firestorm| &mut firestorm.x_low[0], x as u8);
-        self.game.put(
-            |firestorm: &mut Firestorm| &mut firestorm.x_high[0],
-            (x >> 8) as u8,
-        );
-        self.game
-            .put(|firestorm: &mut Firestorm| &mut firestorm.y_low[0], y as u8);
-        self.game.put(
-            |firestorm: &mut Firestorm| &mut firestorm.y_high[0],
-            (y >> 8) as u8,
-        );
+            .put(|firestorm: &mut Firestorm| &mut firestorm.radius, RADIUS);
+        let radial = Self::radial_projection(self.game.shared::<Firestorm>().angle, RADIUS);
+        self.place_column(0, radial);
         Some(k)
     }
 
     pub(super) fn draw_bombos_fire_column(&mut self, slot: usize) {
-        const X: [i8; 39] = [
+        /// Pictures of the cels of a column, from its first step to its last.
+        const PICTURES: usize = COLUMN_PARTS * COLUMN_ENDS as usize;
+        const X: [i8; PICTURES] = [
             0, -1, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, -1, 1, -1, -1, 2, -1, -1,
         ];
-        const Y: [i8; 39] = [
+        const Y: [i8; PICTURES] = [
             0, -1, -1, 0, -4, -1, 0, -8, -1, 0, -12, -1, 0, -16, -1, 0, -4, -20, 0, -8, -24, 0,
             -12, -28, 0, -16, -32, 0, -16, -32, -18, -34, -1, -35, -1, -1, -36, -1, -1,
         ];
-        const FLAGS: [u8; 39] = [
+        const TURNED: [u8; PICTURES] = [
             0x3c, 0xff, 0xff, 0x3c, 0x3c, 0xff, 0x3c, 0x3c, 0xff, 0x7c, 0x7c, 0xff, 0x3c, 0x7c,
             0xff, 0x3c, 0x3c, 0x3c, 0xbc, 0x3c, 0x3c, 0x7c, 0x3c, 0x3c, 0x3c, 0x3c, 0x7c, 0x3c,
             0x3c, 0x3c, 0x3c, 0x3c, 0xff, 0x3c, 0xff, 0xff, 0x3c, 0xff, 0xff,
         ];
-        const CHAR: [u8; 39] = [
+        const CHAR: [u8; PICTURES] = [
             0x40, 0xff, 0xff, 0x42, 0x44, 0xff, 0x42, 0x44, 0xff, 0x42, 0x44, 0xff, 0x42, 0x44,
             0xff, 0x40, 0x46, 0x44, 0x4a, 0x4a, 0x48, 0x4c, 0x4c, 0x4a, 0x4e, 0x4c, 0x4a, 0x4e,
             0x6a, 0x4c, 0x4e, 0x68, 0xff, 0x6a, 0xff, 0xff, 0x4e, 0xff, 0xff,
         ];
-        self.allocate_cel_from_region_a_d_f(slot, 0x10);
+        self.allocate_cel_from_region_a_d_f(slot, FIRE_BYTES);
         let state = self.game.shared::<Firestorm>().column_frames[slot];
-        if state == 13 {
+        if state == COLUMN_ENDS {
             return;
         }
-        let mut frame = usize::from(state) * 3 + 2;
+        let mut frame = (usize::from(state) + 1) * COLUMN_PARTS - 1;
         let mut index = self.current_cel_index();
-        for _ in 0..3 {
-            if CHAR[frame] != 0xff {
+        for _ in 0..COLUMN_PARTS {
+            if CHAR[frame] != NO_PICTURE {
                 let x = u16::from_le_bytes([
                     self.game.shared::<Firestorm>().x_low[slot],
                     self.game.shared::<Firestorm>().x_high[slot],
@@ -632,7 +681,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 ])
                 .wrapping_add(i16::from(Y[frame]) as u16)
                 .wrapping_sub(self.game.camera().back_y);
-                self.set_cel(index, x, y, CHAR[frame], FLAGS[frame], 2);
+                self.set_cel(index, x, y, CHAR[frame], TURNED[frame], LARGE);
                 index += 1;
             }
             index = self.allocate_cel_from_custom_region(index);
@@ -641,12 +690,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub(super) fn control_bombos_fire_columns(&mut self, k: usize) {
-        const SFX_PAN: [u8; 8] = [0x80, 0x80, 0x80, 0, 0, 0x40, 0x40, 0x40];
+        const LAST: usize = Firestorm::COLUMNS - 1;
+        /// How much farther out and around each column is, up to the farthest.
+        const FARTHER: u8 = 3;
+        const FARTHEST: u8 = 207;
+        const AROUND: u8 = 6;
         let suppress_spawn = self.item_to_link(k) != 0;
         let mut last = usize::from(self.step(k));
         let mut slot = last;
         loop {
-            let mut skip_draw = self.game.shared::<Firestorm>().column_frames[slot] == 13;
+            let mut skip_draw = self.game.shared::<Firestorm>().column_frames[slot] == COLUMN_ENDS;
             if !skip_draw {
                 let delay = self.game.shared::<Firestorm>().column_delays[slot].wrapping_sub(1);
                 self.game.put(
@@ -656,20 +709,20 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 if (delay as i8) < 0 {
                     self.game.put(
                         |firestorm: &mut Firestorm| &mut firestorm.column_delays[slot],
-                        3,
+                        FIRE_TURNS,
                     );
                     let state = self.game.shared::<Firestorm>().column_frames[slot].wrapping_add(1);
                     self.game.put(
                         |firestorm: &mut Firestorm| &mut firestorm.column_frames[slot],
                         state,
                     );
-                    if state == 13 || state == 2 && suppress_spawn {
+                    if state == COLUMN_ENDS || state == 2 && suppress_spawn {
                         skip_draw = true;
                     } else if state == 2 {
-                        let new_slot = if last == 9 {
-                            let found = (0..=9)
-                                .rev()
-                                .find(|&i| self.game.shared::<Firestorm>().column_frames[i] == 13);
+                        let new_slot = if last == LAST {
+                            let found = (0..=LAST).rev().find(|&i| {
+                                self.game.shared::<Firestorm>().column_frames[i] == COLUMN_ENDS
+                            });
                             if let Some(found) = found {
                                 self.game.put(
                                     |firestorm: &mut Firestorm| &mut firestorm.column_frames[found],
@@ -677,7 +730,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                                 );
                                 found
                             } else {
-                                9
+                                LAST
                             }
                         } else {
                             last += 1;
@@ -687,58 +740,22 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                             .game
                             .shared::<Firestorm>()
                             .radius
-                            .saturating_add(3)
-                            .min(207);
+                            .saturating_add(FARTHER)
+                            .min(FARTHEST);
                         self.game
                             .put(|firestorm: &mut Firestorm| &mut firestorm.radius, radius);
                         self.game.put(
                             |firestorm: &mut Firestorm| &mut firestorm.angle,
-                            self.game.shared::<Firestorm>().angle.wrapping_add(6),
+                            self.game.shared::<Firestorm>().angle.wrapping_add(AROUND),
                         );
                         let radial = Self::radial_projection(
-                            self.game.shared::<Firestorm>().angle & 0x3f,
+                            self.game.shared::<Firestorm>().angle % ROUND,
                             radius,
                         );
-                        let x_offset = if radial.r6 != 0 {
-                            -i16::from(radial.r4)
-                        } else {
-                            i16::from(radial.r4)
-                        };
-                        let y_offset = if radial.r2 != 0 {
-                            -i16::from(radial.r0)
-                        } else {
-                            i16::from(radial.r0)
-                        };
-                        let x = self
-                            .game
-                            .shared::<Firestorm>()
-                            .center_x
-                            .wrapping_add(x_offset as u16);
-                        let y = self
-                            .game
-                            .shared::<Firestorm>()
-                            .center_y
-                            .wrapping_add(y_offset as u16);
-                        self.game.put(
-                            |firestorm: &mut Firestorm| &mut firestorm.x_low[new_slot],
-                            x as u8,
-                        );
-                        self.game.put(
-                            |firestorm: &mut Firestorm| &mut firestorm.x_high[new_slot],
-                            (x >> 8) as u8,
-                        );
-                        self.game.put(
-                            |firestorm: &mut Firestorm| &mut firestorm.y_low[new_slot],
-                            y as u8,
-                        );
-                        self.game.put(
-                            |firestorm: &mut Firestorm| &mut firestorm.y_high[new_slot],
-                            (y >> 8) as u8,
-                        );
-                        let screen_x = x.wrapping_sub(self.game.camera().back_x).wrapping_add(8);
-                        if screen_x < 256 {
-                            self.game.sounds_mut().effect_a =
-                                SFX_PAN[usize::from(screen_x >> 5)] | 0x2a;
+                        let x = self.place_column(new_slot, radial);
+                        let screen_x = x.wrapping_sub(self.game.camera().back_x).wrapping_add(TILE);
+                        if screen_x < HALF_ROOM {
+                            self.game.sounds_mut().effect_a = side_noise(screen_x) | act::BURNS;
                         }
                     }
                 }
@@ -751,7 +768,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             slot -= 1;
         }
-        if self.game.shared::<Firestorm>().angle >= 0x80 {
+        if self.game.shared::<Firestorm>().angle >= 2 * ROUND {
             self.game
                 .put(|firestorm: &mut Firestorm| &mut firestorm.step, 1);
         }
@@ -769,13 +786,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if (delay as i8) < 0 {
                 self.game.put(
                     |firestorm: &mut Firestorm| &mut firestorm.column_delays[slot],
-                    3,
+                    FIRE_TURNS,
                 );
                 self.game.put(
                     |firestorm: &mut Firestorm| &mut firestorm.column_frames[slot],
                     self.game.shared::<Firestorm>().column_frames[slot]
                         .wrapping_add(1)
-                        .min(13),
+                        .min(COLUMN_ENDS),
                 );
             }
             self.draw_bombos_fire_column(slot);
@@ -784,7 +801,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             }
             slot -= 1;
         }
-        if (0..10).any(|i| self.game.shared::<Firestorm>().column_frames[i] != 13) {
+        if (0..Firestorm::COLUMNS)
+            .any(|i| self.game.shared::<Firestorm>().column_frames[i] != COLUMN_ENDS)
+        {
             return;
         }
         self.game
@@ -794,35 +813,37 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub(super) fn draw_bombos_blast(&mut self, k: usize) {
-        const X: [i8; 32] = [
+        /// Pictures of the cels of a blast, from its first step to its last.
+        const PICTURES: usize = BLAST_PARTS * BLAST_ENDS as usize;
+        const X: [i8; PICTURES] = [
             -8, -1, -1, -1, -12, -4, -12, -4, -16, 0, -16, 0, -16, 0, -16, 0, -17, 1, -17, 1, -19,
             3, -19, 3, -19, 3, -19, 3, -19, 3, -19, 3,
         ];
-        const Y: [i8; 32] = [
+        const Y: [i8; PICTURES] = [
             -8, -1, -1, -1, -12, -12, -4, -4, -16, -16, 0, 0, -16, -16, 0, 0, -17, -17, 1, 1, -19,
             -19, 3, 3, -19, -19, 3, 3, -19, -19, 3, 3,
         ];
-        const FLAGS: [u8; 32] = [
+        const TURNED: [u8; PICTURES] = [
             0x3c, 0xff, 0xff, 0xff, 0x3c, 0x7c, 0xbc, 0xfc, 0x3c, 0x7c, 0xbc, 0xfc, 0x3c, 0x7c,
             0xbc, 0xfc, 0x3c, 0x7c, 0xbc, 0xfc, 0x3c, 0x7c, 0xbc, 0xfc, 0x3c, 0x7c, 0xbc, 0xfc,
             0x3c, 0x7c, 0xbc, 0xfc,
         ];
-        const CHAR: [u8; 32] = [
+        const CHAR: [u8; PICTURES] = [
             0x60, 0xff, 0xff, 0xff, 0x62, 0x62, 0x62, 0x62, 0x64, 0x64, 0x64, 0x64, 0x66, 0x66,
             0x66, 0x66, 0x68, 0x68, 0x68, 0x68, 0x68, 0x68, 0x68, 0x68, 0x6a, 0x6a, 0x6a, 0x6a,
             0x4e, 0x4e, 0x4e, 0x4e,
         ];
         let state = self.game.shared::<Firestorm>().blast_frames[k];
-        if state == 8 {
+        if state == BLAST_ENDS {
             return;
         }
-        self.allocate_cel_from_region_a_d_f(k, 0x10);
+        self.allocate_cel_from_region_a_d_f(k, FIRE_BYTES);
         let x0 = self.game.shared::<Firestorm>().blast_x[k];
         let y0 = self.game.shared::<Firestorm>().blast_y[k];
-        let mut frame = usize::from(state) * 4 + 3;
+        let mut frame = (usize::from(state) + 1) * BLAST_PARTS - 1;
         let mut index = self.current_cel_index();
-        for _ in 0..4 {
-            if CHAR[frame] != 0xff {
+        for _ in 0..BLAST_PARTS {
+            if CHAR[frame] != NO_PICTURE {
                 self.set_cel(
                     index,
                     x0.wrapping_add(i16::from(X[frame]) as u16)
@@ -830,8 +851,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     y0.wrapping_add(i16::from(Y[frame]) as u16)
                         .wrapping_sub(self.game.camera().back_y),
                     CHAR[frame],
-                    FLAGS[frame],
-                    2,
+                    TURNED[frame],
+                    LARGE,
                 );
                 index += 1;
             }
@@ -841,6 +862,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub(super) fn control_bombos_blasting(&mut self, k: usize) {
+        /// Places are taken from a list, across so many after down.
+        const TURNS: u8 = 64;
+        const ACROSS: usize = 3;
+        const LAST: usize = Firestorm::BLASTS - 1;
         const RANDOM: [u8; 72] = [
             0xb6, 0x5d, 0xa1, 0x30, 0x69, 0xb5, 0xa3, 0x24, 0x96, 0xac, 0x73, 0x5f, 0x92, 0x48,
             0x52, 0x81, 0x39, 0x95, 0x7f, 0x20, 0x88, 0x5d, 0x34, 0x98, 0xbc, 0xd2, 0x51, 0x77,
@@ -849,10 +874,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             0x40, 0x50, 0x7e, 0x8c, 0x2d, 0x61, 0xac, 0x88, 0x20, 0x6a, 0x72, 0x5f, 0xd2, 0x28,
             0x52, 0x80,
         ];
-        const SFX_PAN: [u8; 8] = [0x80, 0x80, 0x80, 0, 0, 0x40, 0x40, 0x40];
         let mut last = usize::from(self.step(k));
         for slot in (0..=last).rev() {
-            if self.game.shared::<Firestorm>().blast_frames[slot] != 8 {
+            if self.game.shared::<Firestorm>().blast_frames[slot] != BLAST_ENDS {
                 let delay = self.game.shared::<Firestorm>().blast_delays[slot].wrapping_sub(1);
                 self.game.put(
                     |firestorm: &mut Firestorm| &mut firestorm.blast_delays[slot],
@@ -861,7 +885,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 if (delay as i8) < 0 {
                     self.game.put(
                         |firestorm: &mut Firestorm| &mut firestorm.blast_delays[slot],
-                        3,
+                        FIRE_TURNS,
                     );
                     let state = self.game.shared::<Firestorm>().blast_frames[slot].wrapping_add(1);
                     self.game.put(
@@ -869,13 +893,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         state,
                     );
                     if state == 1 && self.game.shared::<Firestorm>().ends == 0 {
-                        let new_slot = if last != 15 {
+                        let new_slot = if last != LAST {
                             last += 1;
                             last
                         } else {
-                            (0..=15)
+                            (0..=LAST)
                                 .rev()
-                                .find(|&i| self.game.shared::<Firestorm>().blast_frames[i] == 8)
+                                .find(|&i| {
+                                    self.game.shared::<Firestorm>().blast_frames[i] == BLAST_ENDS
+                                })
                                 .unwrap_or(0)
                         };
                         self.game.put(
@@ -884,47 +910,32 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         );
                         self.game.put(
                             |firestorm: &mut Firestorm| &mut firestorm.blast_delays[new_slot],
-                            3,
+                            FIRE_TURNS,
                         );
-                        let frame = usize::from(self.game.scene().frame & 0x3f);
+                        let frame = usize::from(self.game.scene().frame % TURNS);
                         self.game.put(
                             |firestorm: &mut Firestorm| &mut firestorm.blast_y[new_slot],
                             u16::from(RANDOM[frame]).wrapping_add(self.game.camera().back_y),
                         );
                         self.game.put(
                             |firestorm: &mut Firestorm| &mut firestorm.blast_x[new_slot],
-                            u16::from(RANDOM[frame + 3]).wrapping_add(self.game.camera().back_x),
+                            u16::from(RANDOM[frame + ACROSS])
+                                .wrapping_add(self.game.camera().back_x),
                         );
-                        self.game.sounds_mut().effect_a = 0x0c
-                            | SFX_PAN[usize::from(
-                                self.game.shared::<Firestorm>().blast_x[new_slot] >> 5 & 7,
-                            )];
+                        self.game.sounds_mut().effect_a = act::EARTH_SHAKES
+                            | side_noise(
+                                self.game.shared::<Firestorm>().blast_x[new_slot] % HALF_ROOM,
+                            );
                     }
                 }
             }
             self.draw_bombos_blast(slot);
         }
-        if (0..16).any(|slot| self.game.shared::<Firestorm>().blast_frames[slot] != 8) {
+        if (0..=LAST).any(|slot| self.game.shared::<Firestorm>().blast_frames[slot] != BLAST_ENDS) {
             self.set_step(k, last as u8);
         } else {
             self.clear(k);
-            self.game.look_mut().half_slot = 1;
-            self.game.hero_mut().medallion_runs = 0;
-            self.game.hero_mut().spell_frame = 0;
-            self.game.hero_mut().spell_step = 0;
-            self.game.hero_mut().keeps_facing = 0;
-            self.game.cast_mut().are_paused = 0;
-            if self.game.hero().action != 26 {
-                self.game.hero_mut().action = 0;
-                self.game.hero_mut().swing_delay = 0;
-                self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
-                    self.game.buttons().held & 0x80
-                } else {
-                    0
-                };
-            }
-            self.game.hero_mut().gait = 0;
-            self.game.hero_mut().medallion_mark = 0;
+            self.end_spell(doing::LEARNS_BOMBOS);
         }
         let timer = self.game.shared::<Firestorm>().time.wrapping_sub(1);
         self.game
@@ -943,7 +954,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 if self.game.scene().step == 0 {
                     self.control_bombos_fire_columns(k);
                 } else {
-                    for slot in (0..10).rev() {
+                    for slot in (0..Firestorm::COLUMNS).rev() {
                         self.draw_bombos_fire_column(slot);
                     }
                 }
@@ -966,7 +977,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 if self.game.scene().step == 0 {
                     self.finish_bombos_fire_columns(k);
                 } else {
-                    for slot in (0..10).rev() {
+                    for slot in (0..Firestorm::COLUMNS).rev() {
                         self.draw_bombos_fire_column(slot);
                     }
                 }
@@ -976,11 +987,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     /// Compatibility entry point for `AncillaDraw_QuakeInitialBolts`.
     pub fn draw_quake_initial_bolts(&mut self, k: usize) {
-        const OFFSET: [usize; 5] = [0, 0x18, 0, 0x18, 0x2f];
-        const CHAR: [u8; 15] = [
-            0x40, 0x42, 0x44, 0x46, 0x48, 0x4a, 0x4c, 0x4e, 0x60, 0x62, 0x64, 0x66, 0x68, 0x6a,
-            0x63,
-        ];
+        const OFFSET: [usize; Earthquake::CRACKS] = [0, 0x18, 0, 0x18, 0x2f];
         let table = usize::from(self.game.shared::<Earthquake>().frames[k]) + OFFSET[k];
         let start = usize::from(QUAKE_ITEM_POS[table]);
         let end = usize::from(QUAKE_ITEM_POS[table + 1]);
@@ -1000,10 +1007,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 .wrapping_sub(self.game.camera().back_y);
             let old_x = cursor.read(self.game).x;
             let mut visible_x = old_x;
-            let mut visible_y = 0xf0;
-            if x < 256 && y < 256 {
+            let mut visible_y = cel::GONE;
+            if x < HALF_ROOM && y < HALF_ROOM {
                 visible_x = x as u8;
-                if y < 0xf0 {
+                if y < u16::from(cel::GONE) {
                     visible_y = y as u8;
                 }
             }
@@ -1012,9 +1019,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 cursor.index(),
                 visible_x,
                 visible_y,
-                CHAR[usize::from(flags & 0x0f)],
-                flags & 0xc0 | 0x3c,
-                2,
+                CRACK_PICTURES[usize::from(flags & WHICH_CRACK)],
+                flags & shown::bits::TURNS | FLAGS,
+                LARGE,
             );
             cursor.advance();
             cel::CelPointers::advance_entries(self.game, 1);
@@ -1038,7 +1045,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub(super) fn quake_control_bolts(&mut self, k: usize) {
-        const LIMIT: [u8; 5] = [0x17, 0x16, 0x17, 0x16, 0x10];
+        /// The first crack starts the second in this picture, and that one all others.
+        const STARTS: u8 = 2;
+        const LAST: usize = Earthquake::CRACKS - 1;
+        /// The last lets them spread in this picture.
+        const SPREADS: u8 = 7;
         let mut next_step = self.step(k);
         self.game.put(
             |earthquake: &mut Earthquake| &mut earthquake.next_step,
@@ -1046,7 +1057,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         );
         let mut slot = usize::from(self.game.shared::<Earthquake>().part);
         loop {
-            if self.game.shared::<Earthquake>().frames[slot] != LIMIT[slot] {
+            if self.game.shared::<Earthquake>().frames[slot] != CRACKS_END[slot] {
                 let delay = self.game.shared::<Earthquake>().delays[slot].wrapping_sub(1);
                 self.game.put(
                     |earthquake: &mut Earthquake| &mut earthquake.delays[slot],
@@ -1063,16 +1074,18 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                         |earthquake: &mut Earthquake| &mut earthquake.frames[slot],
                         state,
                     );
-                    if state == LIMIT[slot] {
+                    if state == CRACKS_END[slot] {
                         skip_draw = true;
-                    } else if slot == 0 && state == 2 {
-                        frame_support::ancilla_sfx2_near(self.game, 0x0c);
+                    } else if slot == 0 && state == STARTS {
+                        frame_support::ancilla_sfx2_near(self.game, act::EARTH_SHAKES);
                         self.game
                             .put(|earthquake: &mut Earthquake| &mut earthquake.part, 1);
-                    } else if slot == 1 && state == 2 {
-                        self.game
-                            .put(|earthquake: &mut Earthquake| &mut earthquake.part, 4);
-                    } else if slot == 4 && state == 7 {
+                    } else if slot == 1 && state == STARTS {
+                        self.game.put(
+                            |earthquake: &mut Earthquake| &mut earthquake.part,
+                            LAST as u8,
+                        );
+                    } else if slot == LAST && state == SPREADS {
                         next_step = 1;
                         self.game.put(
                             |earthquake: &mut Earthquake| &mut earthquake.next_step,
@@ -1093,10 +1106,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub(super) fn quake_spread_bolts(&mut self, k: usize) {
-        const CHAR: [u8; 15] = [
-            0x40, 0x42, 0x44, 0x46, 0x48, 0x4a, 0x4c, 0x4e, 0x60, 0x62, 0x64, 0x66, 0x68, 0x6a,
-            0x63,
-        ];
+        /// Bits that say how large each is.
+        const SIZE: u8 = 0x30;
+        const LAST: u8 = QUAKE_ITEM_POS2.len() as u8 - 1;
         if self.step(k) != 1 {
             return;
         }
@@ -1104,7 +1116,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.set_timer(k, 2);
             let frame = self.item_to_link(k).wrapping_add(1);
             self.set_item_to_link(k, frame);
-            if frame == 55 {
+            if frame == LAST {
                 self.set_step(k, 2);
                 return;
             }
@@ -1119,9 +1131,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 cursor.index(),
                 x as u8,
                 y as u8,
-                CHAR[usize::from(flags & 0x0f)],
-                flags & 0xc0 | 0x3c,
-                flags >> 4 & 3,
+                CRACK_PICTURES[usize::from(flags & WHICH_CRACK)],
+                flags & shown::bits::TURNS | FLAGS,
+                (flags & SIZE) >> SIZE.trailing_zeros(),
             );
             cel::CelPointers::advance_entries(self.game, 1);
             cursor = self.wrap_custom_cel_cursor(cursor.next());
@@ -1129,9 +1141,9 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn quake_spell(&mut self, k: usize) {
-        const LIMIT: [u8; 5] = [0x17, 0x16, 0x17, 0x16, 0x10];
+        const LAST: usize = Earthquake::CRACKS - 1;
         if self.game.scene().step != 0 {
-            if self.game.shared::<Earthquake>().frames[4] != LIMIT[4] {
+            if self.game.shared::<Earthquake>().frames[LAST] != CRACKS_END[LAST] {
                 self.draw_quake_initial_bolts(k);
             }
             return;
@@ -1145,14 +1157,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.medallion_check_sprite_damage(k);
         self.runtime.prepare_apply_rumble_to_sprites(self.game);
         self.clear(k);
-        self.game.hero_mut().action = 0;
-        self.game.look_mut().half_slot = 1;
-        self.game.hero_mut().medallion_runs = 0;
-        self.game.hero_mut().spell_frame = 0;
-        self.game.hero_mut().spell_step = 0;
-        self.game.hero_mut().keeps_facing = 0;
-        self.game.hero_mut().swing_delay = 0;
-        self.game.cast_mut().are_paused = 0;
+        self.end_spell(NOTHING);
         self.game.camera_mut().shake_x = 0;
         self.game.camera_mut().shake_y = 0;
         if let Some(entrance) = self
@@ -1164,12 +1169,5 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             self.game.scene_mut().substep = 0;
             at::put_low(0, &mut self.game.sequence_mut().counter);
         }
-        self.game.hero_mut().tool_buttons = if self.game.hero().sword_step != 0 {
-            self.game.buttons().held & 0x80
-        } else {
-            0
-        };
-        self.game.hero_mut().gait = 0;
-        self.game.hero_mut().medallion_mark = 0;
     }
 }

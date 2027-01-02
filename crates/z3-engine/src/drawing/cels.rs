@@ -34,7 +34,7 @@ impl Bytes for CelEnt {
 }
 
 impl Cels {
-    const HIDDEN: u8 = 0xf0;
+    const HIDDEN: u8 = crate::drawing::cel::GONE;
 
     /// Moves every picture off the screen.
     pub fn hide_all(&mut self) {

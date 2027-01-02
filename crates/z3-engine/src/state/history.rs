@@ -26,10 +26,12 @@ pub struct History {
     /// Which pots of each room are broken, until the hero leaves the building.
     pub pots: [u16; ROOMS],
     /// The last four rooms, where defeated enemies stay away.
-    pub recent_rooms: [u16; 4],
+    pub recent_rooms: [u16; History::ROOMS_KEPT],
 }
 
 impl History {
+    /// How many rooms back enemies stay away.
+    pub const ROOMS_KEPT: usize = 4;
     /// A bombed entrance on a screen is open.
     pub const WALL_BOMBED: u8 = 2;
     /// A screen has changed for good: an entrance has appeared, water is gone.
@@ -104,7 +106,7 @@ impl Default for History {
             all_deaths: 0,
             checksum: 0,
             pots: [0; ROOMS],
-            recent_rooms: [0; 4],
+            recent_rooms: [0; Self::ROOMS_KEPT],
         }
     }
 }
@@ -118,7 +120,7 @@ stored! { History, "history";
     DEATH_VAR2: all_deaths, u16;
     SAVE_CHECKSUM: checksum, u16;
     POTS_REVEALED_IN_ROOM: pots, [u16; ROOMS];
-    DUNGEON_ROOM_HISTORY: recent_rooms, [u16; 4];
+    DUNGEON_ROOM_HISTORY: recent_rooms, [u16; History::ROOMS_KEPT];
 }
 
 #[cfg(test)]

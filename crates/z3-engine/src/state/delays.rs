@@ -63,19 +63,23 @@ impl Delay {
         }
     }
 
+    /// The groups of codes that are not of characters.
+    const HERO: u8 = 0x10;
+    const EFFECTS: u8 = 0x20;
+
     pub(crate) fn code(self) -> u16 {
         match self {
-            Self::Character(which, slot) => (which as u16) << 8 | u16::from(slot),
-            Self::HeroUnhurt => 0x1000,
-            Self::Effect(slot) => 0x2000 | u16::from(slot),
+            Self::Character(which, slot) => u16::from_be_bytes([which as u8, slot]),
+            Self::HeroUnhurt => u16::from_be_bytes([Self::HERO, 0]),
+            Self::Effect(slot) => u16::from_be_bytes([Self::EFFECTS, slot]),
         }
     }
 
     pub(crate) fn from_code(code: u16) -> Option<Self> {
-        let slot = code as u8;
-        match code >> 8 {
-            0x10 => Some(Self::HeroUnhurt),
-            0x20 => Some(Self::Effect(slot)),
+        let [group, slot] = code.to_be_bytes();
+        match group {
+            Self::HERO => Some(Self::HeroUnhurt),
+            Self::EFFECTS => Some(Self::Effect(slot)),
             which => CharacterDelay::ALL
                 .get(usize::from(which))
                 .map(|&which| Self::Character(which, slot)),

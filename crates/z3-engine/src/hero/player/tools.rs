@@ -23,8 +23,6 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
     }
 
     pub fn somaria_block_handle_player_interaction(&mut self, k: usize) {
-        /// How near the hero must be to push it.
-        const TOUCHES: u8 = 4;
         const PUSHED: i8 = 16;
         const RUBS_EVERY: u8 = 8;
         /// The speed up of the first bounce, and the bounces.
@@ -68,7 +66,7 @@ impl<R: PlayerRuntime> Player<'_, '_, R> {
             }
             if !self
                 .runtime
-                .ancilla_check_link_collision(self.game, k, TOUCHES)
+                .ancilla_check_link_collision(self.game, k, near::BLOCK as u8)
                 || self.game.ancilla(k).floor() != self.game.hero().layer
             {
                 return;

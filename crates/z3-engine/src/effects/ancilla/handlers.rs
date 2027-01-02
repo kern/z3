@@ -15,20 +15,33 @@ mod receipts;
 mod rods;
 mod sword;
 
-use super::{Ancilla, AncillaHitBox, AncillaRuntime, PFLAGS, ProjectSpeed};
+use super::{ANCILLA_COUNT, Ancilla, AncillaHitBox, AncillaRuntime, PFLAGS, ProjectSpeed};
 use crate::characters::sprite::PairU8;
 use crate::characters::sprite_state::SPRITE_CAPACITY;
 use crate::characters::{PowderEffect, props};
+use crate::features::*;
 use crate::fields::{self as at, Field};
+use crate::hero::Hero;
+use crate::hero::names::*;
 use crate::quest::{Celebration, Spell};
 use crate::sound::{SoundPort, SoundRequest};
 use crate::state::numbers::Amount;
 use crate::state::shared::{Earthquake, Firestorm, Lightning, Ring, WallBlast};
+use crate::words::{
+    BELOW_ZERO, HALF_ROOM, ON_GROUND, OTHER_WORLD, ROOM_DOTS, ROOM_TILES, RULER_GONE, TILE, act,
+    busy, button, doing, effect, faces, gift, ground, near, noise, opens, scene, shown, tool,
+    towards, way,
+};
 use crate::{drawing::cel, turn::frame_support};
+
+mod names;
+use names::*;
 
 /// The two spells that come down where the hero stands.
 fn falls_from_sky(item: u8) -> bool {
-    matches!(item, 0x0f | 0x10)
+    const ETHER: u8 = 0x0f;
+    const BOMBOS: u8 = 0x10;
+    matches!(item, ETHER | BOMBOS)
 }
 
 const RECEIVE_ITEM_SIZE: [u8; 76] = [
@@ -385,14 +398,28 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         frame_support::calculate_sfx_pan(self.game, self.get_x(k))
     }
 
+    /// The layer that is drawn on, for the flags of a cel.
+    fn layer_bits(&self) -> u8 {
+        self.game.drawing().priority.to_le_bytes()[1]
+    }
+
+    /// Whether this is what the hero would lift, or carries.
+    fn is_near_hero(&self, k: usize) -> bool {
+        k + 1 == usize::from(self.game.hero().near_effect)
+    }
+
+    /// Whether the hero has something overhead.
+    fn is_overhead(&self) -> bool {
+        self.game.hero().carries & OVERHEAD != 0
+    }
+
     pub fn set_xy(&mut self, k: usize, x: u16, y: u16) {
         self.set_x(k, x);
         self.set_y(k, y);
     }
 
     pub fn prep_cel_coord(&mut self, k: usize) -> (u16, u16) {
-        const LAYER_BITS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
-        self.game.drawing_mut().priority = u16::from(LAYER_BITS[usize::from(self.floor(k))]) << 8;
+        self.game.drawing_mut().priority = shown::LAYERS[usize::from(self.floor(k))];
         (
             self.get_x(k).wrapping_sub(self.game.camera().back_x),
             self.get_y(k).wrapping_sub(self.game.camera().back_y),
@@ -400,8 +427,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn prep_adjusted_cel_coord(&mut self, k: usize) -> (u16, u16) {
-        const LAYER_BITS: [u8; 4] = [0x20, 0x10, 0x30, 0x20];
-        self.game.drawing_mut().priority = u16::from(LAYER_BITS[usize::from(self.floor(k))]) << 8;
+        self.game.drawing_mut().priority = shown::LAYERS[usize::from(self.floor(k))];
         (
             self.get_x(k).wrapping_sub(self.game.camera().shown_back_x),
             self.get_y(k).wrapping_sub(self.game.camera().shown_back_y),
@@ -413,14 +439,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.game.settings().bugs_fixed >= 1 {
             at::put_low(limit.wrapping_add(1), &mut self.game.work_mut().walls);
         }
-        let count = (0..5).filter(|&i| self.kind(i) == kind).count() as u8;
+        let count = (0..effect::COUNT).filter(|&i| self.kind(i) == kind).count() as u8;
         if limit.wrapping_add(1) == count {
             return None;
         }
-        let first = if kind == 7 || kind == 8 {
+        let first = if matches!(kind, effect::BOMB | effect::DOOR_DEBRIS) {
             usize::from(limit)
         } else {
-            4
+            usize::from(effect::ANY)
         };
         if let Some(k) = (0..=first).rev().find(|&k| self.kind(k) == 0) {
             return Some(k);
@@ -431,7 +457,10 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             if k < 0 {
                 k = i32::from(limit);
             }
-            if matches!(self.kind(k as usize), 0x3c | 0x13 | 0x0a) {
+            if matches!(
+                self.kind(k as usize),
+                effect::CHARGE_SPARKLE | effect::ICE_SPARKLE | effect::STUCK_ARROW
+            ) {
                 self.game.cast_mut().next_effect = k as u8;
                 return Some(k as usize);
             }
@@ -463,17 +492,21 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn check_damage_to_sprite_aggressive(&mut self, sprite: usize, kind: u8) {
-        const DAMAGE: [u8; 57] = [
+        /// What arrows do, and the best of them.
+        const ARROW: u8 = 6;
+        const BEST_ARROW: u8 = 9;
+        const HELD_FOR: u8 = 32;
+        const DAMAGE: [u8; effect::PLATFORM_POOF as usize] = [
             6, 1, 11, 0, 0, 0, 0, 8, 0, 6, 0, 12, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 14, 13, 0, 0,
             15, 0, 0, 7, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 0, 1, 1, 1, 1, 1, 1, 1,
             1,
         ];
         let mut damage = DAMAGE[usize::from(kind)];
-        if damage == 6 && self.game.pack().bow >= 3 {
+        if damage == ARROW && self.game.pack().bow >= BEST_BOW {
             if self.game.character_rules(sprite).held_by_best_arrows {
-                self.game.set_sprite_aux4_delay(sprite, 32);
+                self.game.set_sprite_aux4_delay(sprite, HELD_FOR);
             }
-            damage = 9;
+            damage = BEST_ARROW;
         }
         self.runtime
             .check_damage_to_sprite_preset(self.game, sprite, damage);
@@ -590,13 +623,15 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn check_tile_collision_targeted(&mut self, k: usize, mut x: u16, y: u16) -> bool {
-        if y.wrapping_sub(self.game.camera().back_y) >= 224
-            || x.wrapping_sub(self.game.camera().back_x) >= 256
+        /// Turns until a shot is off a ledge.
+        const OFF_LEDGE: u8 = 6;
+        if y.wrapping_sub(self.game.camera().back_y) >= SCREEN_DOWN
+            || x.wrapping_sub(self.game.camera().back_x) >= HALF_ROOM
         {
             return false;
         }
         let tile_attr = if self.game.scene().indoors == 0 {
-            x >>= 3;
+            x /= TILE;
             self.runtime.overworld_tile_attribute(self.game, x, y)
         } else {
             let (attribute, adjusted_x) =
@@ -606,24 +641,24 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             attribute
         };
         self.set_tile_attribute(k, tile_attr);
-        if tile_attr == 3 && self.floor2(k) != 0 {
+        if tile_attr == ground::SIDE && self.floor2(k) != 0 {
             return false;
         }
         let mut collision = TILE_COLL0_ATTRS[usize::from(tile_attr)];
-        if self.kind(k) == 2 && tile_attr & 0xf0 == 0xc0 {
-            collision = 0;
+        if self.kind(k) == effect::FIRE_SHOT && tile_attr & ground::GROUP == ground::TORCH {
+            collision = stops::NEVER;
         }
         if self.object_priority(k) == 0 {
             match collision {
-                0 => return false,
-                1 => {
-                    self.game.cast_mut().are_alert = 3;
+                stops::NEVER => return false,
+                stops::ALWAYS => {
+                    self.game.cast_mut().are_alert = HEARD;
                     return true;
                 }
-                2 => return self.runtime.sloped_tile_collision(self.game, x, y),
-                3 => {
+                stops::AT_SLOPE => return self.runtime.sloped_tile_collision(self.game, x, y),
+                stops::BELOW => {
                     if self.floor2(k) != 0 {
-                        self.game.cast_mut().are_alert = 3;
+                        self.game.cast_mut().are_alert = HEARD;
                         return true;
                     }
                     return false;
@@ -635,8 +670,8 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         self.set_state_u(k, cooldown);
         if (cooldown as i8) < 0 {
             self.set_state_u(k, 0);
-            if collision == 4 {
-                self.set_state_u(k, 6);
+            if collision == stops::AT_LEDGE {
+                self.set_state_u(k, OFF_LEDGE);
                 self.set_object_priority(k, self.object_priority(k) ^ 1);
             }
         }
@@ -644,10 +679,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn check_tile_collision_one_floor(&mut self, k: usize) -> bool {
-        const X: [i8; 20] = [
+        /// The ways of shots, and more for what has places of its own to check.
+        const PLACES: usize = 5 * towards::COUNT;
+        const X: [i8; PLACES] = [
             8, 8, 0, 16, 4, 4, 0, 16, 4, 4, 4, 12, 12, 12, 4, 12, 0, 0, 0, 0,
         ];
-        const Y: [i8; 20] = [
+        const Y: [i8; PLACES] = [
             0, 16, 5, 5, 0, 16, 4, 4, 4, 12, 5, 5, 4, 12, 12, 12, 0, 0, 0, 0,
         ];
         let direction = usize::from(self.direction(k));
@@ -667,7 +704,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if dungeon_collision == 0 {
             return self.check_tile_collision_one_floor(k) as u8;
         }
-        let (x_offset, y_offset) = if dungeon_collision < 3 {
+        let (x_offset, y_offset) = if dungeon_collision < floors::FLOOR_MOVES {
             (
                 self.game
                     .camera()
@@ -708,7 +745,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if dungeon_collision == 0 {
             return self.check_tile_collision_class2_inner(k);
         }
-        let (x_offset, y_offset) = if dungeon_collision < 3 {
+        let (x_offset, y_offset) = if dungeon_collision < floors::FLOOR_MOVES {
             (
                 self.game
                     .camera()
@@ -737,18 +774,18 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn check_tile_collision_class2_inner(&mut self, k: usize) -> bool {
-        const Y: [i8; 4] = [-8, 8, 0, 0];
-        const X: [i8; 4] = [0, 0, -8, 8];
+        const Y: [i8; towards::COUNT] = [-8, 8, 0, 0];
+        const X: [i8; towards::COUNT] = [0, 0, -8, 8];
         let direction = usize::from(self.direction(k));
         let mut x = self.get_x(k).wrapping_add(i16::from(X[direction]) as u16);
         let y = self.get_y(k).wrapping_add(i16::from(Y[direction]) as u16);
-        if y.wrapping_sub(self.game.camera().back_y) >= 224
-            || x.wrapping_sub(self.game.camera().back_x) >= 256
+        if y.wrapping_sub(self.game.camera().back_y) >= SCREEN_DOWN
+            || x.wrapping_sub(self.game.camera().back_x) >= HALF_ROOM
         {
             return false;
         }
         let tile_attr = if self.game.scene().indoors == 0 {
-            x >>= 3;
+            x /= TILE;
             self.runtime.overworld_tile_attribute(self.game, x, y)
         } else {
             let (attribute, adjusted_x) =
@@ -758,13 +795,13 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             attribute
         };
         self.set_tile_attribute(k, tile_attr);
-        if tile_attr == 3 && self.floor2(k) != 0 {
+        if tile_attr == ground::SIDE && self.floor2(k) != 0 {
             return false;
         }
         match TILE_COLL_ATTRS[usize::from(tile_attr)] {
-            0 => false,
-            2 => self.runtime.sloped_tile_collision(self.game, x, y),
-            4 => {
+            stops::NEVER => false,
+            stops::AT_SLOPE => self.runtime.sloped_tile_collision(self.game, x, y),
+            stops::AT_LEDGE => {
                 if self.floor2(k) != 0 {
                     true
                 } else {
@@ -772,34 +809,43 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                     false
                 }
             }
-            3 => self.floor2(k) != 0,
+            stops::BELOW => self.floor2(k) != 0,
             _ => true,
         }
     }
 
     fn check_initial_tile_a(&mut self, k: usize) -> i8 {
-        const Y: [i8; 12] = [8, 0, -8, 8, 16, 24, 8, 8, 8, 8, 8, 8];
-        const X: [i8; 12] = [0, 0, 0, 0, 0, 0, 0, -8, -16, 0, 8, 16];
-        let mut j = usize::from(self.direction(k)) * 3;
-        for i in (0_i8..=2).rev() {
-            self.set_xy(
-                k,
-                self.game.hero().x.wrapping_add(i16::from(X[j]) as u16),
-                self.game.hero().y.wrapping_add(i16::from(Y[j]) as u16),
+        /// Places from the hero on, for each way.
+        const PROBES: usize = 3;
+        const Y: [[i8; PROBES]; towards::COUNT] = [[8, 0, -8], [8, 16, 24], [8; 3], [8; 3]];
+        const X: [[i8; PROBES]; towards::COUNT] = [[0; 3], [0; 3], [0, -8, -16], [0, 8, 16]];
+        let direction = usize::from(self.direction(k));
+        for (left, (x, y)) in (0..PROBES as i8)
+            .rev()
+            .zip(X[direction].into_iter().zip(Y[direction]))
+        {
+            let hero = self.game.hero();
+            let (x, y) = (
+                hero.x.wrapping_add_signed(x.into()),
+                hero.y.wrapping_add_signed(y.into()),
             );
+            self.set_xy(k, x, y);
             if self.check_tile_collision(k) != 0 {
-                return i;
+                return left;
             }
-            j += 1;
         }
         -1
     }
 
     fn check_initial_tile_collision_class2(&mut self, k: usize) -> bool {
-        const Y: [i16; 9] = [15, 16, 28, 24, 12, 12, 12, 12, 8];
-        const X: [i16; 9] = [8, 8, 8, 8, -1, 0, 17, 16, 0x4b8b];
+        /// Two places for each way, of which three are checked. So the last has one that
+        /// means nothing.
+        const PLACES: usize = 2 * towards::COUNT + 1;
+        const PROBES: usize = 3;
+        const Y: [i16; PLACES] = [15, 16, 28, 24, 12, 12, 12, 12, 8];
+        const X: [i16; PLACES] = [8, 8, 8, 8, -1, 0, 17, 16, 0x4b8b];
         let mut j = usize::from(self.direction(k)) * 2;
-        for _ in 0..3 {
+        for _ in 0..PROBES {
             self.set_xy(
                 k,
                 self.game.hero().x.wrapping_add(X[j] as u16),
@@ -815,17 +861,17 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 
     #[must_use]
     pub fn check_for_presence(&self, kind: u8) -> bool {
-        (0..=5).rev().any(|k| self.kind(k) == kind)
+        (0..effect::SLOTS).any(|k| self.kind(k) == kind)
     }
 
     /// Exact port of `Ancilla_TerminateSelectInteractives`.
     pub fn terminate_select_interactives(&mut self, mut selected: u8) -> u8 {
-        for i in (0..=5).rev() {
-            if self.kind(i) == 0x3e {
+        for i in (0..effect::SLOTS).rev() {
+            if self.kind(i) == effect::PRIZE_RISES {
                 selected = i as u8;
-            } else if self.kind(i) == 0x2c {
+            } else if self.kind(i) == effect::BLOCK {
                 self.game.room_mut().block_on_switch = 0;
-                if self.game.hero().pushes & 0x80 != 0 {
+                if self.game.hero().pushes & push::BLOCK != 0 {
                     self.game.hero_mut().pushes = 0;
                     self.game.hero_mut().gait = 0;
                 }
@@ -841,7 +887,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
                 self.clear(i);
             }
         }
-        if self.game.hero().item_pose & 0x10 != 0 {
+        if self.game.hero().item_pose & stance::NET != 0 {
             self.game.hero_mut().knocked_back_for = 0;
             self.game.hero_mut().item_pose = 0;
         }
@@ -854,11 +900,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         hero.bird_came_indoors = 0;
         hero.untouchable = 0;
         hero.electrocuted = 0;
-        if self.game.hero().action == 19 {
-            self.game.hero_mut().action = 0;
-            self.game.hero_mut().tool_buttons &= !0x40;
+        if self.game.hero().action == doing::PULLED_BY_HOOKSHOT {
+            self.game.hero_mut().action = doing::STANDS;
+            self.game.hero_mut().tool_buttons &= !button::TOOL;
             self.game.hero_mut().keeps_facing &= !1;
-            self.game.hero_mut().item_pose &= !4;
+            self.game.hero_mut().item_pose &= !stance::HOOKSHOT;
             self.game.hero_mut().is_on_hookshot = 0;
         }
         selected
@@ -869,7 +915,11 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     fn terminate_if_offscreen(&mut self, k: usize) {
-        let xt = self.game.side_reach(0x40);
+        /// How far beside the screen an effect may be, and where the screen ends.
+        const BESIDE: u16 = 0x40;
+        const RIGHT: u16 = 244;
+        const BELOW: u16 = 240;
+        let xt = self.game.side_reach(BESIDE);
         let (above, below) = (self.game.reach_above(), self.game.reach_below());
         let x = self
             .get_x(k)
@@ -879,12 +929,29 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             .get_y(k)
             .wrapping_sub(self.game.camera().back_y)
             .wrapping_add(above);
-        if x >= 244 + xt * 2 || y >= 240 + above + below {
+        if x >= RIGHT + xt * 2 || y >= BELOW + above + below {
             self.clear(k);
         }
     }
 
     pub fn weapon_tink(&mut self) {
+        const CELS: usize = 4;
+        const BYTES: u8 = (CELS * size_of::<cel::CelEnt>()) as u8;
+        /// The last dots of the screen where it is seen.
+        const RIGHT: u8 = 0xf8;
+        /// By layer.
+        const FLAGS: [u8; 4] = [0x22, 0x12, 0x22, 0x22];
+        /// At first it is one small dot, then a cross, and then four parts that fly apart.
+        const DOT: u8 = 0x80;
+        const CROSS: u8 = 0x92;
+        const PARTS: [u8; 3] = [0x93, 0x82, 0x81];
+        const CROSS_AT: u8 = 9;
+        const QUARTERS: [(i8, i8, u8); CELS] = [
+            (-4, -4, 0),
+            (4, -4, shown::bits::MIRRORED),
+            (-4, 4, shown::bits::UPSIDE_DOWN),
+            (4, 4, shown::bits::TURNS),
+        ];
         if self.game.spark().step == 0 {
             return;
         }
@@ -904,7 +971,7 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         } else {
             b'A'
         };
-        self.runtime.allocate_cel_region(self.game, region, 0x10);
+        self.runtime.allocate_cel_region(self.game, region, BYTES);
         let x = self
             .game
             .spark()
@@ -915,35 +982,27 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             .spark()
             .y
             .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
-        if x >= 0xf8 || y >= 0xf0 {
+        if x >= RIGHT || y >= cel::GONE {
             self.game.spark_mut().step = 0;
             return;
         }
         let index = self.current_cel_index();
-        let flags = [0x22, 0x12, 0x22, 0x22][usize::from(self.game.spark().layer)];
+        let flags = FLAGS[usize::from(self.game.spark().layer)];
         let timer = self.game.spark().step;
-        if timer >= 3 {
+        if usize::from(timer) >= PARTS.len() {
             cel::set_plain(
                 self.game,
                 index,
                 x,
                 y,
-                if timer < 9 { 0x92 } else { 0x80 },
+                if timer < CROSS_AT { CROSS } else { DOT },
                 flags,
                 0,
             );
             return;
         }
-        let charnum = [0x93, 0x82, 0x81][usize::from(timer)];
-        for (i, (dx, dy, flip)) in [
-            (-4_i8, -4_i8, 0x00),
-            (4, -4, 0x40),
-            (-4, 4, 0x80),
-            (4, 4, 0xc0),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let charnum = PARTS[usize::from(timer)];
+        for (i, (dx, dy, flip)) in QUARTERS.into_iter().enumerate() {
             cel::set_plain(
                 self.game,
                 index + i,
@@ -962,32 +1021,37 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     fn return_if_outside_bounds(&mut self, k: usize) -> Option<super::AncillaCelInfo> {
+        /// Where the screen ends for an effect.
+        const RIGHT: u8 = 0xf4;
         let x = self
             .x_low(k)
             .wrapping_sub(self.game.camera().back_x.to_le_bytes()[0]);
         let y = self
             .y_low(k)
             .wrapping_sub(self.game.camera().back_y.to_le_bytes()[0]);
-        if x >= 0xf4 || y >= 0xf0 {
+        if x >= RIGHT || y >= cel::GONE {
             self.clear(k);
             None
         } else {
             Some(super::AncillaCelInfo {
                 x,
                 y,
-                flags: [0x20, 0x10][usize::from(self.floor(k))],
+                flags: shown::bits::LAYERS[usize::from(self.floor(k))],
             })
         }
     }
 
     pub fn setup_hitbox(&self, k: usize) -> AncillaHitBox {
-        const X: [i8; 12] = [4, 4, 4, 4, 3, 3, 2, 11, -16, -16, -1, -8];
-        const Y: [i8; 12] = [4, 4, 4, 4, 2, 11, 3, 3, -1, -8, -16, -16];
-        const W: [u8; 12] = [8, 8, 8, 8, 1, 1, 1, 1, 32, 32, 8, 8];
-        const H: [u8; 12] = [8, 8, 8, 8, 1, 1, 1, 1, 8, 8, 32, 32];
+        /// The boxes of most shots, of some that nobody has, and of beams, each way.
+        const KINDS: usize = 3 * towards::COUNT;
+        const BEAM: usize = 2 * towards::COUNT;
+        const X: [i8; KINDS] = [4, 4, 4, 4, 3, 3, 2, 11, -16, -16, -1, -8];
+        const Y: [i8; KINDS] = [4, 4, 4, 4, 2, 11, 3, 3, -1, -8, -16, -16];
+        const W: [u8; KINDS] = [8, 8, 8, 8, 1, 1, 1, 1, 32, 32, 8, 8];
+        const H: [u8; KINDS] = [8, 8, 8, 8, 1, 1, 1, 1, 8, 8, 32, 32];
         let mut direction = usize::from(self.direction(k));
-        if self.kind(k) == 0x0c {
-            direction |= 8;
+        if self.kind(k) == effect::SWORD_BEAM {
+            direction |= BEAM;
         }
         AncillaHitBox {
             x: self.get_x(k).wrapping_add(i16::from(X[direction]) as u16),
@@ -998,6 +1062,14 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     pub fn check_sprite_collision_single(&mut self, k: usize, sprite: usize) -> bool {
+        /// Arrows glance off, as a bit.
+        const DEFLECTS_ARROWS: u8 = 8;
+        const OPPOSITE: [u8; towards::COUNT] =
+            [towards::LEFT, towards::RIGHT, towards::UP, towards::DOWN];
+        const WAYS: u8 = towards::COUNT as u8;
+        /// How fast one who is hit is thrown back, each way.
+        const RECOIL_X: [i8; towards::COUNT] = [0, 0, -64, 64];
+        const RECOIL_Y: [i8; towards::COUNT] = [-64, 64, 0, 0];
         let hitbox = self.setup_hitbox(k);
         if !self
             .runtime
@@ -1006,57 +1078,59 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
             return false;
         }
         let mut return_value = true;
-        if self.game.sprite(sprite).flags() & 8 != 0 && self.kind(k) == 9 {
+        if self.game.sprite(sprite).flags() & DEFLECTS_ARROWS != 0 && self.kind(k) == effect::ARROW
+        {
             if self.game.sprite(sprite).kind() != props::STUCK_ARROW {
                 self.runtime.sprite_create_deflected_arrow(self.game, k);
                 return false;
             }
-            if self.game.pack().bow < 3 {
+            if self.game.pack().bow < BEST_BOW {
                 self.runtime.sprite_create_deflected_arrow(self.game, k);
             } else {
                 return_value = false;
             }
         }
-        if self.game.sprite(sprite).deflection_bits() & 0x10 != 0 {
-            const OPPOSITE: [u8; 4] = [2, 3, 0, 1];
-            let direction = self.direction(k) & 3;
+        if self.game.sprite(sprite).deflection_bits() & DEFLECTS != 0 {
+            let direction = self.direction(k) % WAYS;
             self.set_direction(k, direction);
             if direction == OPPOSITE[usize::from(direction)] {
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.cast_mut().are_alert = 3;
+                self.game.cast_mut().are_alert = HEARD;
                 return return_value;
             }
         }
-        if self.kind(k) == 5 || self.kind(k) == 0x1f {
-            let hookshot_exception =
-                self.kind(k) == 0x1f && self.game.character_rules(sprite).hookshot_pulls;
+        if matches!(self.kind(k), effect::BOOMERANG | effect::HOOKSHOT) {
+            let hookshot_exception = self.kind(k) == effect::HOOKSHOT
+                && self.game.character_rules(sprite).hookshot_pulls;
             if !hookshot_exception && self.game.sprite(sprite).hit_timer() != 0 {
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.cast_mut().are_alert = 3;
+                self.game.cast_mut().are_alert = HEARD;
                 return return_value;
             }
-            if hookshot_exception || self.game.sprite(sprite).deflection_bits() & 2 != 0 {
+            if hookshot_exception
+                || self.game.sprite(sprite).deflection_bits() & IS_HIT_FROM_ANY_LAYER != 0
+            {
                 self.game.set_sprite_scratch_b(sprite, k as u8 + 1);
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.cast_mut().are_alert = 3;
+                self.game.cast_mut().are_alert = HEARD;
                 return return_value;
             }
         }
         if self.game.sprite(sprite).ignore_projectile() == 0 {
             if self.game.is_armored(sprite) {
                 self.game.set_sprite_unknown2(sprite, self.kind(k));
-                self.game.cast_mut().are_alert = 3;
+                self.game.cast_mut().are_alert = HEARD;
                 return return_value;
             }
-            let direction = usize::from(self.direction(k) & 3);
+            let direction = usize::from(self.direction(k) % WAYS);
             self.game
-                .set_sprite_recoil_x(sprite, [0, 0, 0xc0, 0x40][direction]);
+                .set_sprite_recoil_x(sprite, RECOIL_X[direction].cast_unsigned());
             self.game
-                .set_sprite_recoil_y(sprite, [0xc0, 0x40, 0, 0][direction]);
+                .set_sprite_recoil_y(sprite, RECOIL_Y[direction].cast_unsigned());
             self.game.cast_mut().temporary = k as u8;
             self.check_damage_to_sprite(sprite, self.kind(k));
             self.game.set_sprite_unknown2(sprite, self.kind(k));
-            self.game.cast_mut().are_alert = 3;
+            self.game.cast_mut().are_alert = HEARD;
             return return_value;
         }
         false
@@ -1076,15 +1150,19 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         None
     }
 
+    /// Each character is checked every fourth turn, if it is not frozen.
+    fn is_turn_of(&self, sprite: usize) -> bool {
+        ((sprite as u8) ^ self.game.scene().frame).is_multiple_of(TAKE_TURNS)
+            && self.game.sprite(sprite).pause() == 0
+    }
+
     fn check_sprite_collision_in_group(&mut self, k: usize) -> Option<usize> {
-        for sprite in (0..16).rev() {
-            let scheduled = matches!(self.kind(k), 9 | 0x1f)
-                || ((((sprite as u8) ^ self.game.scene().frame) & 3)
-                    | self.game.sprite(sprite).pause())
-                    == 0;
+        for sprite in (0..SPRITE_CAPACITY).rev() {
+            let scheduled =
+                matches!(self.kind(k), effect::ARROW | effect::HOOKSHOT) || self.is_turn_of(sprite);
             if scheduled
-                && self.game.sprite(sprite).state() >= 9
-                && (self.game.sprite(sprite).deflection_bits() & 2 != 0
+                && self.game.sprite(sprite).state() >= IS_THERE
+                && (self.game.sprite(sprite).deflection_bits() & IS_HIT_FROM_ANY_LAYER != 0
                     || self.object_priority(k) == 0)
                 && self.floor(k) == self.game.sprite(sprite).floor()
                 && self.check_sprite_collision_single(k, sprite)
@@ -1095,19 +1173,25 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         None
     }
 
+    /// The box of a flame or a blast around its middle.
+    const BASIC_BOX: u8 = 15;
+    const BASIC_HALF: u16 = 8;
+
     pub fn setup_basic_hitbox(&self, k: usize) -> AncillaHitBox {
         AncillaHitBox {
-            x: self.get_x(k).wrapping_sub(8),
+            x: self.get_x(k).wrapping_sub(Self::BASIC_HALF),
             y: self
                 .get_y(k)
-                .wrapping_sub(8)
+                .wrapping_sub(Self::BASIC_HALF)
                 .wrapping_sub(u16::from(self.height(k))),
-            width: 15,
-            height: 15,
+            width: Self::BASIC_BOX,
+            height: Self::BASIC_BOX,
         }
     }
 
     pub fn check_basic_sprite_collision_single(&mut self, k: usize, sprite: usize) -> bool {
+        const TURNS_FOR: u8 = 24;
+        const RECOIL: u8 = 80;
         let hitbox = self.setup_basic_hitbox(k);
         if !self
             .runtime
@@ -1121,21 +1205,21 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         if self.game.character_rules(sprite).turns_when_shot
             && self.game.sprite(sprite).aux4_delay() == 0
         {
-            self.game.set_sprite_aux4_delay(sprite, 24);
+            self.game.set_sprite_aux4_delay(sprite, TURNS_FOR);
             self.game
                 .set_sprite_scratch_d(sprite, self.game.sprite(sprite).scratch_d() ^ 1);
         }
         if self.game.sprite(sprite).ignore_projectile() != 0 {
             return false;
         }
-        let x = self.get_x(k).wrapping_sub(8);
+        let x = self.get_x(k).wrapping_sub(Self::BASIC_HALF);
         let y = self
             .get_y(k)
-            .wrapping_sub(8)
+            .wrapping_sub(Self::BASIC_HALF)
             .wrapping_sub(u16::from(self.height(k)));
         let speed = self
             .runtime
-            .sprite_project_speed_towards_location(self.game, sprite, x, y, 80);
+            .sprite_project_speed_towards_location(self.game, sprite, x, y, RECOIL);
         self.game.set_sprite_recoil_y(sprite, !speed.y);
         self.game.set_sprite_recoil_x(sprite, !speed.x);
         self.check_damage_to_sprite(sprite, self.kind(k));
@@ -1157,19 +1241,16 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
     }
 
     fn check_basic_sprite_collision_in_group(&mut self, k: usize) -> Option<usize> {
-        for sprite in (0..16).rev() {
-            if ((((sprite as u8) ^ self.game.scene().frame) & 3)
-                | self.game.sprite(sprite).pause()
-                | self.game.sprite(sprite).hit_timer())
-                != 0
-            {
+        for sprite in (0..SPRITE_CAPACITY).rev() {
+            if !self.is_turn_of(sprite) || self.game.sprite(sprite).hit_timer() != 0 {
                 continue;
             }
-            if self.game.sprite(sprite).state() < 9
-                || (self.game.sprite(sprite).deflection_bits() & 2 == 0
+            if self.game.sprite(sprite).state() < IS_THERE
+                || (self.game.sprite(sprite).deflection_bits() & IS_HIT_FROM_ANY_LAYER == 0
                     && self.object_priority(k) != 0)
                 || self.floor(k) != self.game.sprite(sprite).floor()
-                || (self.kind(k) == 0x2c && self.game.character_rules(sprite).ignores_magic_block)
+                || (self.kind(k) == effect::BLOCK
+                    && self.game.character_rules(sprite).ignores_magic_block)
             {
                 continue;
             }
@@ -1196,12 +1277,12 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
         k: usize,
         class: usize,
     ) -> Option<super::CheckPlayerCollOut> {
-        const Y_OFFSET: [i16; 5] = [0, 8, 8, 8, 0];
-        const X_OFFSET: [i16; 5] = [0, 8, 8, 8, 0];
-        const HEIGHT: [u16; 5] = [20, 20, 8, 28, 14];
-        const WIDTH: [u16; 5] = [20, 3, 8, 24, 14];
-        const LINK_Y_OFFSET: [u16; 5] = [12, 12, 12, 12, 12];
-        const LINK_X_OFFSET: [u16; 5] = [8, 8, 8, 12, 8];
+        const Y_OFFSET: [i16; near::COUNT] = [0, 8, 8, 8, 0];
+        const X_OFFSET: [i16; near::COUNT] = [0, 8, 8, 8, 0];
+        const HEIGHT: [u16; near::COUNT] = [20, 20, 8, 28, 14];
+        const WIDTH: [u16; near::COUNT] = [20, 3, 8, 24, 14];
+        const LINK_Y_OFFSET: [u16; near::COUNT] = [12, 12, 12, 12, 12];
+        const LINK_X_OFFSET: [u16; near::COUNT] = [8, 8, 8, 12, 8];
         let y = self
             .get_y(k)
             .wrapping_add(Y_OFFSET[class] as u16)
@@ -1245,17 +1326,27 @@ impl<R: AncillaRuntime> Ancilla<'_, '_, R> {
 }
 
 pub(crate) fn add_bird_common<R: AncillaRuntime>(ctx: &mut Ancilla<'_, '_, R>, k: usize) {
+    const SPEED: u8 = 56;
+    const TURNS: u8 = 3;
+    /// How far beside the screen and above the hero it begins.
+    const BESIDE: u16 = 16;
+    const MORE_BESIDE: u16 = 0x40;
+    const ABOVE: u16 = 8;
     ctx.set_y_velocity(k, 0);
     ctx.set_item_to_link(k, 0);
     ctx.set_aux_timer(k, 1);
-    ctx.set_x_velocity(k, 56);
-    ctx.set_arr3(k, 3);
+    ctx.set_x_velocity(k, SPEED);
+    ctx.set_arr3(k, TURNS);
     ctx.set_state_k(k, 0);
     ctx.set_state_g(k, 0);
     let features = ctx.game.settings().features;
-    let extend = if features & 1 != 0 { 0x40 } else { 0 };
-    let x = ctx.game.camera().back_x.wrapping_sub(16 + extend);
-    let y = ctx.game.hero().y.wrapping_sub(8);
+    let extend = if features & FEATURE_EXTEND_SCREEN_64 != 0 {
+        MORE_BESIDE
+    } else {
+        0
+    };
+    let x = ctx.game.camera().back_x.wrapping_sub(BESIDE + extend);
+    let y = ctx.game.hero().y.wrapping_sub(ABOVE);
     ctx.set_x(k, x);
     ctx.set_y(k, y);
 }
@@ -1265,30 +1356,20 @@ pub(crate) fn boomerang_cheat<R: AncillaRuntime>(
     k: usize,
     speed: &mut ProjectSpeed,
 ) {
-    let x = ctx
-        .game
-        .hero()
-        .x
-        .wrapping_sub(ctx.get_x(k))
-        .wrapping_add(0xf0);
-    let y = ctx
-        .game
-        .hero()
-        .y
-        .wrapping_sub(ctx.get_y(k))
-        .wrapping_add(0xf0);
-    if x >= 0x1e0 {
-        speed.x = if (x.wrapping_sub(0x1e0) as i16) < 0 {
-            0x90
-        } else {
-            0x70
-        };
-    } else if y >= 0x1e0 {
-        speed.y = if (y.wrapping_sub(0x1e0) as i16) < 0 {
-            0x90
-        } else {
-            0x70
-        };
+    /// Farther away than this, it comes back as fast as it can.
+    const FAR: u16 = 0xf0;
+    const FASTEST: i8 = 0x70;
+    let hero = ctx.game.hero();
+    let x = hero.x.wrapping_sub(ctx.get_x(k)).wrapping_add(FAR);
+    let y = hero.y.wrapping_sub(ctx.get_y(k)).wrapping_add(FAR);
+    let fastest = |distance: u16| {
+        let is_back = distance.wrapping_sub(2 * FAR).cast_signed() < 0;
+        if is_back { -FASTEST } else { FASTEST }.cast_unsigned()
+    };
+    if x >= 2 * FAR {
+        speed.x = fastest(x);
+    } else if y >= 2 * FAR {
+        speed.y = fastest(y);
     }
 }
 
@@ -1298,8 +1379,9 @@ pub(crate) fn somarian_block_check_empty<R: AncillaRuntime>(
     ctx: &Ancilla<'_, '_, R>,
     first: usize,
 ) -> bool {
-    let any_visible = (0..4).any(|i| cel::read(ctx.game, first + i).y != 0xf0);
-    !any_visible || (0..4).all(|i| cel::size(ctx.game, first + i) & 1 != 0)
+    const CELS: usize = 4;
+    let any_visible = (0..CELS).any(|i| cel::read(ctx.game, first + i).y != cel::GONE);
+    !any_visible || (0..CELS).all(|i| cel::size(ctx.game, first + i) & 1 != 0)
 }
 
 pub(super) fn dispatch<R: AncillaRuntime>(
@@ -1308,55 +1390,63 @@ pub(super) fn dispatch<R: AncillaRuntime>(
     k: usize,
 ) -> bool {
     match kind {
-        1 => ctx.somaria_bullet(k),
-        2 => ctx.fire_rod_shot(k),
+        effect::BLOCK_SHOT => ctx.somaria_bullet(k),
+        effect::FIRE_SHOT => ctx.fire_rod_shot(k),
         // Ancilla_Empty (type 3) is the only deliberately inert entry.
-        3 => ctx.empty(k),
-        4 => ctx.beam_hit(k),
-        5 => ctx.boomerang(k),
-        6 => ctx.wall_hit(k),
-        7 => ctx.bomb(k),
-        8 => ctx.door_debris(k),
-        9 => ctx.arrow(k),
-        0x0a => ctx.arrow_in_wall(k),
-        0x0b => ctx.ice_rod_shot(k),
-        0x0c => ctx.sword_beam(k),
-        0x0d => ctx.spin_attack_full_charge_spark(k),
-        0x0e..=0x10 | 0x12 | 0x33 => ctx.blast_wall_explosion(k),
-        0x11 => ctx.ice_rod_wall_hit(k),
-        0x13 => ctx.ice_rod_sparkle(k),
-        0x15 => ctx.jump_splash(k),
-        0x16 => ctx.hit_stars(k),
-        0x17 => ctx.shovel_dirt(k),
-        0x18 => ctx.ether_spell(k),
-        0x19 => ctx.bombos_spell(k),
-        0x1a => ctx.powder_dust(k),
-        0x1b => ctx.sword_wall_hit(k),
-        0x1c => ctx.quake_spell(k),
-        0x1d => ctx.screen_shake(k),
-        0x1e => ctx.dash_dust(k),
-        0x1f => ctx.hookshot(k),
-        0x22 => ctx.item_receipt(k),
-        0x23 => ctx.link_poof(k),
-        0x26 => ctx.sword_swing_sparkle(k),
-        0x27 => ctx.duck(k),
-        0x29 => ctx.milestone_item_receipt(k),
-        0x2a => ctx.spin_attack_sparkle_a(k),
-        0x2b => ctx.spin_attack_sparkle_b(k),
-        0x2c => ctx.somaria_block(k),
-        0x2d => ctx.somaria_block_fizz(k),
-        0x2e => ctx.somaria_block_fission(k),
-        0x2f => ctx.lamp_flame(k),
-        0x30 => ctx.byrna_windup_spark(k),
-        0x31 => ctx.byrna_spark(k),
-        0x32 => ctx.blast_wall_fireball(k),
-        0x39 => ctx.somaria_platform_poof(k),
-        0x3a => ctx.big_bomb_explosion(k),
-        0x3b => ctx.sword_up_sparkle(k),
-        0x3c => ctx.spin_attack_charge_sparkle(k),
-        0x3d => ctx.item_splash(k),
-        0x3f => ctx.bush_poof(k),
-        0x20 | 0x21 | 0x24 | 0x28 | 0x34..=0x38 | 0x3e | 0x40..=0x43 => {
+        effect::NOTHING => ctx.empty(k),
+        effect::BEAM_HIT => ctx.beam_hit(k),
+        effect::BOOMERANG => ctx.boomerang(k),
+        effect::WALL_HIT => ctx.wall_hit(k),
+        effect::BOMB => ctx.bomb(k),
+        effect::DOOR_DEBRIS => ctx.door_debris(k),
+        effect::ARROW => ctx.arrow(k),
+        effect::STUCK_ARROW => ctx.arrow_in_wall(k),
+        effect::ICE_SHOT => ctx.ice_rod_shot(k),
+        effect::SWORD_BEAM => ctx.sword_beam(k),
+        effect::CHARGED_SPARK => ctx.spin_attack_full_charge_spark(k),
+        effect::BURSTS..=effect::LAST_BURST | effect::OTHER_BURST | effect::WALL_BURSTS => {
+            ctx.blast_wall_explosion(k)
+        }
+        effect::ICE_HIT => ctx.ice_rod_wall_hit(k),
+        effect::ICE_SPARKLE => ctx.ice_rod_sparkle(k),
+        effect::SPLASH => ctx.jump_splash(k),
+        effect::HIT_STARS => ctx.hit_stars(k),
+        effect::DUG_EARTH => ctx.shovel_dirt(k),
+        effect::ETHER => ctx.ether_spell(k),
+        effect::BOMBOS => ctx.bombos_spell(k),
+        effect::POWDER => ctx.powder_dust(k),
+        effect::WALL_SPARK => ctx.sword_wall_hit(k),
+        effect::QUAKE => ctx.quake_spell(k),
+        effect::SHAKE => ctx.screen_shake(k),
+        effect::DUST => ctx.dash_dust(k),
+        effect::HOOKSHOT => ctx.hookshot(k),
+        effect::RECEIPT => ctx.item_receipt(k),
+        effect::POOF => ctx.link_poof(k),
+        effect::SWING_SPARKLE => ctx.sword_swing_sparkle(k),
+        effect::BIRD => ctx.duck(k),
+        effect::PRIZE => ctx.milestone_item_receipt(k),
+        effect::SPIN_SPARKS => ctx.spin_attack_sparkle_a(k),
+        effect::SPIN_SPARKS_TOO => ctx.spin_attack_sparkle_b(k),
+        effect::BLOCK => ctx.somaria_block(k),
+        effect::BLOCK_FIZZES => ctx.somaria_block_fizz(k),
+        effect::BLOCK_BURSTS => ctx.somaria_block_fission(k),
+        effect::LAMP_FLAME => ctx.lamp_flame(k),
+        effect::CANE_WAKES => ctx.byrna_windup_spark(k),
+        effect::CANE_SPARKS => ctx.byrna_spark(k),
+        effect::WALL_FIREBALL => ctx.blast_wall_fireball(k),
+        effect::PLATFORM_POOF => ctx.somaria_platform_poof(k),
+        effect::BIG_BLAST => ctx.big_bomb_explosion(k),
+        effect::SWORD_GLEAMS => ctx.sword_up_sparkle(k),
+        effect::CHARGE_SPARKLE => ctx.spin_attack_charge_sparkle(k),
+        effect::ITEM_SPLASH => ctx.item_splash(k),
+        effect::BUSH_POOF => ctx.bush_poof(k),
+        effect::BLANKET
+        | effect::SNORE
+        | effect::GRAVE
+        | effect::ITEM_IN_POND
+        | effect::FOREST_BURNS..=effect::BIRD_ARRIVES
+        | effect::PRIZE_RISES
+        | effect::FOLLOWER_CHANGES..=effect::GATE_OPENS => {
             ctx.runtime.run_scene_ancilla(ctx.game, k, kind);
         }
         _ => return false,

@@ -39,7 +39,6 @@ const kPlayerCel_StairsOffsY: [[i8; 6]; 4] = [
     [0, -2, -3, 0, -2, -3],
     [0; 6],
 ];
-const kPlayerCel_FloorCelPrio: &[u16] = &[0x2000, 0x1000, 0x3000, 0x2000];
 const kPlayerCel_SortSpritesOffs: &[u16] = &[0x190, 0xe0];
 const kPlayerCel_Tab1: &[i8] = &[0, 1, 2, 0, 1, 2, 0, 1, 2];
 const kPlayerCel_Tab2: &[i8] = &[6, 6, 6, 6, 7, 7, 8, 9];
@@ -1131,7 +1130,7 @@ fn draw(game: &mut Game<'_>, hooks: &impl PlayerCelHooks) {
     let ycoord = game.hero().y.wrapping_sub(game.camera().back_y) as u8;
     game.hero_mut().put_sword_away();
     let foot = game.hero().wades_in != 0;
-    game.drawing_mut().priority = kPlayerCel_FloorCelPrio[usize::from(game.hero().layer)];
+    game.drawing_mut().priority = shown::LAYERS[usize::from(game.hero().layer)];
     game.drawing_mut().hero_start = kPlayerCel_SortSpritesOffs[usize::from(game.drawing().sorts)];
 
     let (yt, rt) = select_pose(game, hooks);
