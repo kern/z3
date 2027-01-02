@@ -3,17 +3,16 @@
 
 mod biomes;
 mod cast;
+pub mod crafts;
 mod sites;
 mod words;
 
-use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Arrival, TilePlace, WidePlace};
 
-use z3_kit::adventure::{Adventure, Below, Doors};
+use z3_kit::adventure::{Adventure, Below, Doors, Endless};
 use z3_kit::cast::Kind;
 use z3_kit::dungeon::{Works, fall};
-use z3_kit::places;
 use z3_kit::sounds;
 use z3_kit::stage::{Beginning, standing_on};
 use z3_kit::tale::Tale;
@@ -97,6 +96,7 @@ static NATURE: Nature = Nature {
     },
     biomes: &BIOMES,
     sites: sites::SITES,
+    builds: &crafts::BUILDS,
 };
 
 static WORLDS: Made<Wilds> = Made::new(|seed| Wilds::new(&NATURE, seed));
@@ -119,12 +119,14 @@ static BELOW: Made<Option<Works>> =
 static ADVENTURE: Adventure = Adventure {
     words: words::ALL,
     swims: true,
-    worlds: Some(|seed| WORLDS.get(seed)),
-    region: Some(|state| wilds(state).region(state)),
-    field: Some(|state| wilds(state).field()),
+    endless: Some(Endless {
+        world,
+        trade: Some(&sites::TRADE),
+        crafts: Some(&crafts::CRAFTS),
+    }),
     below: Some(Below {
         dungeons: &DUNGEONS,
-        doors: Doors::Endless(wilds),
+        doors: Doors::Endless,
         song: sounds::HOLLOW_SONG,
         ruler_song: sounds::BOSS_SONG,
     }),
@@ -150,10 +152,6 @@ pub struct EndlessWilds;
 impl Tale for EndlessWilds {
     fn adventure() -> &'static Adventure {
         &ADVENTURE
-    }
-    fn run(game: &mut Game<'_>) {
-        let wilds = wilds(game.memory());
-        places::run(game, wilds, &sites::TRADE);
     }
     fn on_ruler_fallen(state: &mut GameState, _ruler: &'static Kind, place: WidePlace) {
         if let Some(dungeon) = DUNGEONS.current(state) {

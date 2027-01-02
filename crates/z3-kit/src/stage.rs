@@ -68,6 +68,11 @@ pub mod facts {
     pub const ASTRAY: u64 = SAVE + 22;
     /// The seed of the world for a new game.
     pub const SEED: u64 = SAVE + 20;
+    /// The button for a menu that was pressed just now.
+    pub const MENU: u64 = SAVE + 23;
+    /// Whether the hero looks into what they carry, and the buttons for that.
+    pub const SATCHEL: u64 = SAVE + 24;
+    pub const HELD: u64 = SAVE + 25;
 }
 
 pub const HEART: i64 = 8;
@@ -629,6 +634,12 @@ pub fn hero_tile(state: &GameState) -> (i64, i64) {
     ((x + 8).div_euclid(16), (y + 16).div_euclid(16))
 }
 
+/// The top left dot of a tile.
+#[must_use]
+pub const fn corner_of((column, row): TilePlace) -> WidePlace {
+    (column * TILE_SIZE, row * TILE_SIZE)
+}
+
 /// The hero's place when their feet are in the middle of a tile.
 #[must_use]
 pub const fn standing_on((column, row): (i64, i64)) -> WidePlace {
@@ -643,6 +654,10 @@ pub const TALK: Button = Button(|buttons| buttons.pressed_more, 0x80);
 pub const NEXT: Button = Button(|buttons| buttons.pressed_more, 0x40);
 pub const DRINK: Button = Button(|buttons| buttons.pressed_more, 0x20);
 pub const BACK: Button = Button(|buttons| buttons.pressed_more, 0x10);
+
+/// The buttons of a controller that open menus, as numbers of their own.
+pub const START: i64 = 8;
+pub const SELECT: i64 = 4;
 
 #[must_use]
 pub fn presses(state: &GameState, Button(group, bit): Button) -> bool {
@@ -676,6 +691,18 @@ pub fn facing(state: &GameState) -> (i64, i64) {
         2 => (-1, 0),
         _ => (1, 0),
     }
+}
+
+/// Moves the hero back into the middle of their own tile, along the way that
+/// they face. So nothing is ever put on top of them.
+pub fn stand_back(state: &mut GameState) {
+    let (x, y) = state.hero_place();
+    let (own_x, own_y) = standing_on(hero_tile(state));
+    let (across, down) = facing(state);
+    let back = |own: i64, now: i64, way: i64| if (now - own) * way > 0 { own - now } else { 0 };
+    let hero = state.hero_mut();
+    hero.x = hero.x.wrapping_add_signed(back(own_x, x, across) as i16);
+    hero.y = hero.y.wrapping_add_signed(back(own_y, y, down) as i16);
 }
 
 /// The tile that the hero faces, if they stand close to it.

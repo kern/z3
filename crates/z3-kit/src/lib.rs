@@ -26,6 +26,7 @@
 //! - [`meadow`] and [`island`]: ground outdoors, and isles from a map of letters.
 //! - [`wilds`], [`places`], [`caves`] and [`worlds`]: lands without an end, the
 //!   villages and ruins on them, what is below, and a world for each game.
+//! - [`crafts`]: what the hero gathers, makes and builds on such a land.
 //! - [`adventure`] and [`tale`]: what a quest consists of, from the first turn
 //!   to the last, and its answers to the engine.
 //! - [`goals`] and [`sketch`]: what the hero has to do, gates and bridges that
@@ -44,6 +45,7 @@ pub mod blocks;
 pub mod cast;
 pub mod caves;
 pub mod chart;
+pub mod crafts;
 pub mod dice;
 mod drawings;
 pub mod dungeon;

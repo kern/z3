@@ -18,9 +18,15 @@ mod fact {
     pub const WEAPONS: u64 = 2;
     pub const CHOSEN: u64 = 3;
     pub const EDGE: u64 = 4;
+    /// The first of those for materials and tools.
+    pub const CRAFTS: u64 = 100;
     /// A clock.
     pub const BUSY: u64 = 1;
 }
+
+pub const CRAFTS: u64 = fact::CRAFTS;
+/// The sword gets sharper up to so many times.
+pub const MOST_EDGE: i64 = 4;
 
 pub const SUN_BOW: u8 = 0;
 pub const FROST_STAR: u8 = 1;
@@ -62,7 +68,7 @@ const SPOILS: Spoils = Spoils {
     coins: words::GOT_COINS,
     potion: words::GOT_POTION,
     sharper: words::SHARPER,
-    most_edge: 4,
+    most_edge: MOST_EDGE,
     worth: 60,
 };
 

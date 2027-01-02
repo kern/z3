@@ -10,6 +10,8 @@ z3_kit::words! {
     SOUTHWEST = "To the southwest there is a way down. Take a light!";
     WEST = "To the west there is a way down into the dark.";
     NORTHWEST = "To the northwest there is a way down. I would not go.";
+    TREES = "Hit a tree with your sword until it falls. With wood and stone you can make an axe!";
+    SATCHEL = "Press Start to open your satchel. You can make tools there, and walls, and bridges.";
     SHOP = "Stand before my goods and press the talk button. Coins first, please!";
     POOR = "You do not have enough coins for that.";
     FULL = "You cannot carry another one of those.";
@@ -23,6 +25,7 @@ z3_kit::words! {
     QUAKE_HAMMER = "The Quake Hammer! Its blow shakes all around and breaks cracked walls.";
     GALE_DISC = "The Gale Disc! It flies out and comes back, and brings what it finds.";
     SHARPER = "You have one of these. Its edge makes your sword sharper instead!";
+    SHARPENED = "You put a new edge on your sword. It is sharper than before!";
     GOT_KEY = "A small key! It opens one locked door in here.";
     GOT_GREAT_KEY = "The great key! It opens the way to the ruler of this place.";
     GOT_MAP = "A map of this place! Press Select to unfold it, and again to put it away.";
@@ -36,4 +39,4 @@ pub const WAYS: [u16; 8] = [
     NORTH, NORTHEAST, EAST, SOUTHEAST, SOUTH, SOUTHWEST, WEST, NORTHWEST,
 ];
 
-pub const GOSSIP: [u16; 4] = [FAR, RUINS, BUSHES, SIGNS];
+pub const GOSSIP: [u16; 6] = [TREES, FAR, SATCHEL, RUINS, BUSHES, SIGNS];

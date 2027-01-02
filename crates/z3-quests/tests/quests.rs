@@ -619,3 +619,117 @@ fn what_is_below_the_endless_wilds_can_be_won() {
     }
     assert_eq!(second.player.state.current_land(), land);
 }
+
+/// Trees become wood, wood becomes an axe, walls and bridges, and a saved game
+/// keeps all of it.
+#[test]
+fn the_endless_wilds_can_be_taken_apart_and_built_on() {
+    use z3_engine::overworld::land::{Arrival, Ground, Land, TilePlace};
+    use z3_kit::{stage, worlds};
+    use z3_quests::endless::{self, crafts::CRAFTS};
+    const WORLD: u64 = 1;
+    const REACH: i64 = 120;
+    const WOOD: usize = 0;
+    const SWORD: u16 = 1;
+    const USE: u16 = 2;
+    const START: u16 = 8;
+    const UP: u16 = 0x10;
+    const TAKE: u16 = 0x100;
+    let land = endless::world(WORLD);
+    let mut game = session("wilds");
+    game.choose_world(WORLD);
+    for turn in 0..200 {
+        let buttons = (game.entry.autopilot)(&game.player.state, turn);
+        game.turn(if turn < 120 { buttons } else { 0 });
+    }
+    let ground = |place| land.look(land.tile(place)).ground;
+    let find = |is_it: &dyn Fn(TilePlace) -> bool| -> TilePlace {
+        let all = (-REACH..REACH).flat_map(|row| (-REACH..REACH).map(move |at| (at, row)));
+        let fits = all.filter(|&(column, row)| {
+            // Someone can stand right below it, if only on a shore.
+            let below = ground((column, row + 1));
+            let free = matches!(below, Ground::Open | Ground::Quarters(_));
+            free && land.place_at((column, row)).is_none() && is_it((column, row))
+        });
+        let far = |place: &TilePlace| place.0.pow(2) + place.1.pow(2);
+        fits.min_by_key(far).expect("it is not far away")
+    };
+    let press = |game: &mut z3_kit::session::Session, buttons: u16, wait: u32| {
+        let mut saved = game.turn(buttons);
+        for _ in 0..wait {
+            saved = game.turn(0).or(saved);
+        }
+        saved
+    };
+    // Stands right below something and looks up.
+    let stand_below = |game: &mut z3_kit::session::Session, (column, row): TilePlace| {
+        game.player.state.enter_land(Arrival {
+            land: worlds::outdoors(WORLD),
+            place: stage::standing_on((column, row + 1)),
+        });
+        press(game, 0, 60);
+        press(game, UP, 2);
+        press(game, UP, 2);
+    };
+
+    // A tree falls, all of it at once.
+    let state = &game.player.state;
+    let tree = find(&|place| {
+        let source = land.source_at(state, place);
+        ground(place) == Ground::Wall && source.is_some_and(|one| one.name == "round-tree")
+    });
+    let whole = land.source_at(&game.player.state, tree).expect("a tree");
+    stand_below(&mut game, tree);
+    for _ in 0..8 {
+        press(&mut game, SWORD, 24);
+    }
+    let state = &mut game.player.state;
+    assert!(CRAFTS.has(state, WOOD) >= 3);
+    for &place in &whole.tiles {
+        assert_eq!(state.land_look(place).expect("land").ground, Ground::Open);
+    }
+
+    // The first line of the satchel is the axe.
+    for material in 0..CRAFTS.materials.len() {
+        CRAFTS.add(state, (material, 10));
+    }
+    let wood = CRAFTS.has(state, WOOD);
+    let here = stage::hero_tile(state);
+    press(&mut game, START, 2);
+    press(&mut game, UP | TAKE, 2);
+    press(&mut game, START, 2);
+    assert_eq!(stage::hero_tile(&game.player.state), here);
+    assert!(CRAFTS.has_tool(&game.player.state, 0));
+    assert!(CRAFTS.has(&game.player.state, WOOD) < wood);
+
+    // Each build goes where it belongs, and comes off again at no loss.
+    for (number, build) in endless::crafts::BUILDS.iter().enumerate() {
+        let state = &game.player.state;
+        let place = find(&|place| {
+            let is_whole = !matches!(ground(place), Ground::Quarters(_));
+            is_whole && land.has_room(state, place, number)
+        });
+        let before = state.land_tile(place);
+        let stock = CRAFTS.has(state, WOOD);
+        stand_below(&mut game, place);
+        CRAFTS.take_in_hand(&mut game.player.state, number);
+        let saved = press(&mut game, USE, 4).expect("it is saved");
+        let state = &game.player.state;
+        assert_eq!(
+            land.build_at(state, place),
+            Some(number),
+            "{}",
+            build.block.name
+        );
+        let mut later = session("wilds");
+        assert!(later.continue_from(&saved));
+        press(&mut later, 0, 30);
+        assert_eq!(land.build_at(&later.player.state, place), Some(number));
+        for _ in 0..2 {
+            press(&mut game, SWORD, 24);
+        }
+        let state = &game.player.state;
+        assert_eq!(state.land_tile(place), before);
+        assert_eq!(CRAFTS.has(state, WOOD), stock);
+    }
+}

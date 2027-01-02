@@ -171,10 +171,10 @@ impl Guide {
         if let Some(buttons) = dodge(state) {
             return buttons;
         }
-        if let Doors::Endless(wilds) = self.below().doors
+        if let Some(wilds) = self.adventure.wilds(state)
             && self.below().dungeons.current(state).is_none()
         {
-            return self.trek(state, wilds(state), turn);
+            return self.trek(state, wilds, turn);
         }
         let ways = self.ways(state);
         if let Some(buttons) = self.fight(state, &ways, turn) {

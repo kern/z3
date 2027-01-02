@@ -324,16 +324,18 @@ impl Gear {
     }
 
     /// Lets the hero choose and use what they carry, and moves everything that
-    /// flies or lies around.
-    pub fn run(&self, state: &mut GameState, field: &Field<'_>) {
+    /// flies or lies around. `is_free` says whether the hero's hands are.
+    pub fn run(&self, state: &mut GameState, field: &Field<'_>, is_free: bool) {
         /// Magic comes back on its own, one part in so many turns.
         const MAGIC_RETURNS: i64 = 12;
         if stage::turns(state) % MAGIC_RETURNS == 0 && state.amount(Amount::Magic) < self.magic {
             state.add_amount(Amount::Magic, 1);
         }
-        self.choose(state);
+        if is_free {
+            self.choose(state);
+        }
         self.drink(state);
-        let free = !stage::is_swinging(state) && state.clock(self.numbers.busy) == 0;
+        let free = is_free && !stage::is_swinging(state) && state.clock(self.numbers.busy) == 0;
         if free
             && stage::presses(state, stage::USE)
             && let Some(weapon) = self.chosen(state)

@@ -93,13 +93,16 @@ static FRAME: LazyLock<Arc<Image>> = LazyLock::new(|| {
 });
 
 /// What the hero carries: magic, the chosen weapon, coins and potions.
-pub fn show_gear(state: &mut GameState, gear: &Gear) {
+///
+/// `held` is shown in place of a weapon.
+pub fn show_gear(state: &mut GameState, gear: &Gear, held: Option<Arc<Image>>) {
     let below = (state.amount(Amount::MaxHealth) / stage::HEART - 1) / 12 * 8;
     let magic = (state.amount(Amount::Magic), gear.magic);
     show_bar(state, (8, 19 + below, 64), magic, [72, 200, 112]);
     show_on_screen(state, &FRAME, 222, 4);
-    if let Some(weapon) = gear.chosen(state) {
-        let image = looks::image(gear.weapons[usize::from(weapon)].picture);
+    let weapon = gear.chosen(state);
+    let weapon = weapon.map(|weapon| gear.weapons[usize::from(weapon)].picture);
+    if let Some(image) = held.or_else(|| weapon.map(looks::image)) {
         let (wide, high) = (image.width() as i64, image.height() as i64);
         show_on_screen(state, &image, 235 - wide / 2, 16 - high / 2);
     }

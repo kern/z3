@@ -10,7 +10,7 @@ use z3_engine::turn::integration::{GameServices, NativeGameServices};
 use z3_player::player::Player;
 
 use crate::tale::{Tale, Told};
-use crate::{chart, sounds, stage};
+use crate::{sounds, stage};
 
 /// Runs one turn of a quest with its own scenes, such as [`run`].
 pub type RunTurn = fn(&mut Player, &RuntimeAssets<'_>, &Taste, u16);
@@ -140,15 +140,22 @@ impl Session {
     pub fn turn(&mut self, buttons: u16) -> Option<Vec<u8>> {
         // Start and Select open the original's menus, which the kit's quests
         // have nothing in. There they unfold the map.
-        const MENUS: u16 = 0xc;
+        const MENUS: u16 = (stage::START | stage::SELECT) as u16;
         let unfolds = buttons & MENUS != 0;
         if self.entry.keeps == Keeps::Choice && unfolds && !self.unfolds {
-            chart::toggle(&mut self.player.state);
+            let pressed = i64::from(buttons & MENUS);
+            self.player.state.set_number(stage::facts::MENU, pressed);
         }
         self.unfolds = unfolds;
         let has_menu = self.entry.keeps != Keeps::Choice;
         let before = (self.entry.keeps == Keeps::WholeFile).then(|| self.player.save_file.clone());
-        let buttons = if has_menu { buttons } else { buttons & !MENUS };
+        let mut buttons = if has_menu { buttons } else { buttons & !MENUS };
+        // Who looks into what they carry does not walk.
+        if self.player.state.flag(stage::facts::SATCHEL) {
+            let state = &mut self.player.state;
+            state.set_number(stage::facts::HELD, i64::from(buttons));
+            buttons = 0;
+        }
         let content = &self.content;
         let assets = match self.taste.gloves {
             Some(gloves) => RuntimeAssets::parse_with_gloves(content, gloves),

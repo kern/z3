@@ -52,6 +52,66 @@ impl Block {
         }
     }
 
+    /// One that stands alone.
+    #[must_use]
+    pub fn alone(&self) -> Arc<Image> {
+        self.image([false; SIDES.len()])
+    }
+
+    /// Boards or slabs to walk on, made of the same.
+    #[must_use]
+    pub fn floor(&self) -> Arc<Image> {
+        /// How wide boards and slabs are, and how long.
+        const BOARD: (i32, i32) = (16, 4);
+        const SLAB: (i32, i32) = (8, 8);
+        /// How much darker the gaps are, and how much lighter the edge after.
+        const GAP: i32 = -46;
+        const LIT: i32 = 18;
+        const ROUGH: u64 = 12;
+        let (long, wide) = if self.grain == Grain::Boards {
+            BOARD
+        } else {
+            SLAB
+        };
+        art::paint(SIDE, SIDE, |x, y| {
+            // Every other row is moved by half a board.
+            let moved = x + y / wide % 2 * long / 2;
+            let (along, across) = (moved % long, y % wide);
+            let light = match () {
+                () if across == wide - 1 || along == long - 1 => GAP,
+                () if across == 0 => LIT,
+                () => (scatter(i64::from(moved / 2), i64::from(y)) % ROUGH) as i32,
+            };
+            shade(self.top, light)
+        })
+    }
+
+    /// A door between two posts. An open one shows the floor behind it.
+    #[must_use]
+    pub fn door(&self, is_open: bool) -> Arc<Image> {
+        const LINE: Dot = [34, 28, 40, u8::MAX];
+        /// How wide the posts are, and how high the beam.
+        const POST: i32 = 2;
+        const BEAM: i32 = 3;
+        const KNOB: [i32; 2] = [11, 9];
+        const KNOB_COLOR: Dot = [236, 196, 92, u8::MAX];
+        const LAST: i32 = SIDE as i32 - 1;
+        let floor = self.floor();
+        art::paint(SIDE, SIDE, |x, y| {
+            let side = x.min(LAST - x);
+            let (column, row) = (x as usize, y as usize);
+            let is_beam = y < BEAM && !is_open;
+            match () {
+                () if side == 0 || side == POST || is_beam && y == 0 => LINE,
+                () if side < POST || is_beam => shade(self.top, 0),
+                () if is_open => floor.row(row)[column],
+                () if y == BEAM || y == LAST => LINE,
+                () if [x, y] == KNOB || [x - 1, y] == KNOB => KNOB_COLOR,
+                () => self.front_dot(column, (row - BEAM as usize) % FRONT),
+            }
+        })
+    }
+
     fn image(&self, [above, left, right, below]: [bool; SIDES.len()]) -> Arc<Image> {
         /// Rows of the top that are seen above the front.
         const EDGE: usize = SIDE - FRONT;

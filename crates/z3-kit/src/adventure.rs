@@ -11,17 +11,19 @@ use z3_engine::state::numbers::{Amount, Limits};
 use z3_engine::turn::integration::IntegratedGame;
 
 use crate::cast::Cast;
+use crate::chart;
+use crate::crafts::Crafts;
 use crate::dungeon::{self, Dungeons, Works};
 use crate::gear::Field;
 use crate::goals::{self, Devices, Goal};
 use crate::guide::Guide;
 use crate::looks;
 use crate::panel;
-use crate::places;
+use crate::places::{self, Trade};
 use crate::seeker;
 use crate::shop::Errand;
 use crate::sounds;
-use crate::stage::{self, Beginning, Host, facts, hero_tile, standing_on};
+use crate::stage::{self, Beginning, Host, START, facts, hero_tile, standing_on};
 use crate::tale::Tale;
 use crate::things::{self, What};
 use crate::wilds::Wilds;
@@ -42,26 +44,26 @@ pub enum Doors {
     /// One for each dungeon.
     Listed(&'static [Door]),
     /// Those of the [`places`] on an endless land.
-    Endless(fn(&GameState) -> &'static Wilds),
+    Endless,
 }
 
 impl Doors {
     /// The dungeon that a tile outdoors leads into.
-    fn behind(&self, state: &GameState, place: TilePlace) -> Option<usize> {
+    fn behind(&self, wilds: Option<&Wilds>, place: TilePlace) -> Option<usize> {
         match self {
             Self::Listed(doors) => doors.iter().position(|door| door.tiles.contains(&place)),
-            Self::Endless(wilds) => {
-                let land = wilds(state).land_behind(place)?;
+            Self::Endless => {
+                let land = wilds?.land_behind(place)?;
                 usize::try_from(land).ok()?.checked_sub(1)
             }
         }
     }
 
     /// Where the hero comes out of a dungeon.
-    fn outside(&self, state: &GameState, number: usize) -> Option<TilePlace> {
+    fn outside(&self, wilds: Option<&Wilds>, number: usize) -> Option<TilePlace> {
         match self {
             Self::Listed(doors) => Some(doors.get(number)?.outside),
-            Self::Endless(wilds) => wilds(state).outside(dungeon::land_of(number)),
+            Self::Endless => wilds?.outside(dungeon::land_of(number)),
         }
     }
 }
@@ -84,6 +86,17 @@ pub struct Below {
     pub ruler_song: u64,
 }
 
+/// A land without an end, where each new game has a world of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct Endless {
+    /// The land of a world, by its seed.
+    pub world: fn(u64) -> &'static Wilds,
+    /// What the hero finds and buys in its places.
+    pub trade: Option<&'static Trade>,
+    /// What the hero can gather, make and build.
+    pub crafts: Option<&'static Crafts>,
+}
+
 /// What a quest consists of. [`Adventure::on`] has the least that it needs, and
 /// a quest adds the parts that it wants:
 ///
@@ -100,11 +113,8 @@ pub struct Adventure {
     pub words: &'static [&'static str],
     /// The land outdoors, which has the number 0.
     pub land: fn() -> &'static dyn Land,
-    /// The same land in other worlds, by their seed. With it, each new game has a
-    /// world of its own.
-    pub worlds: Option<fn(u64) -> &'static dyn Land>,
-    /// The part of the land outdoors that the hero is in, if it has parts.
-    pub region: Option<fn(&GameState) -> Option<Region>>,
+    /// What that land is if it has no end.
+    pub endless: Option<Endless>,
     /// What that land is called when the hero comes to it, if anything.
     pub place: &'static str,
     /// Its song is that of the land outdoors.
@@ -142,8 +152,7 @@ impl Adventure {
             name,
             words: &[],
             land,
-            worlds: None,
-            region: None,
+            endless: None,
             place: "",
             beginning,
             cast,
@@ -170,8 +179,17 @@ impl Adventure {
             return Some(&works.grid);
         }
         let seed = worlds::seed_of(land);
-        (seed != 0 && worlds::plot_of(land).is_none())
-            .then(|| self.worlds.map(|make| make(seed)))?
+        if seed == 0 || worlds::plot_of(land).is_some() {
+            return None;
+        }
+        Some((self.endless?.world)(seed))
+    }
+
+    /// The endless land of the world that the hero is in.
+    #[must_use]
+    pub fn wilds(&self, state: &GameState) -> Option<&'static Wilds> {
+        let world = self.endless?.world;
+        Some(world(worlds::seed_of(worlds::home(state))))
     }
 
     /// The dungeon that the hero is in, and its number.
@@ -184,7 +202,10 @@ impl Adventure {
     pub fn field(&self, state: &GameState) -> Option<Field<'static>> {
         match self.dungeon(state) {
             Some((number, works)) => Some(Field::of_dungeon(number, works)),
-            None => self.field.map(|field| field(state)),
+            None => match self.field {
+                Some(field) => Some(field(state)),
+                None => self.wilds(state).map(Wilds::field),
+            },
         }
     }
 
@@ -212,7 +233,7 @@ impl Adventure {
         game: &mut Game<'_>,
     ) {
         let mut beginning = self.beginning;
-        if self.worlds.is_some() {
+        if self.endless.is_some() {
             let seed = game.memory().number(facts::SEED);
             beginning.arrival.land = worlds::outdoors(seed.cast_unsigned());
         }
@@ -221,6 +242,7 @@ impl Adventure {
         }
         if game.memory().scene().module == stage::LOAD_FILE {
             self.settle(game.bytes_mut());
+            game.bytes_mut().set_flag(facts::SATCHEL, false);
             if self.swims {
                 game.pack_mut().flippers = 1;
             }
@@ -252,7 +274,7 @@ impl Adventure {
             }
         }
         if let Some(number) = inside.filter(|number| changed.contains(number))
-            && let Some(outside) = below.doors.outside(state, number)
+            && let Some(outside) = below.doors.outside(self.wilds(state), number)
         {
             place_hero(state, worlds::home(state), outside);
         }
@@ -261,6 +283,7 @@ impl Adventure {
     /// Runs everything that is not alive, and the quest's own rules.
     pub fn end_turn<T: Tale>(&self, game: &mut Game<'_>) {
         arrive(game.bytes_mut());
+        self.unfold(game.bytes_mut());
         self.wander(game.bytes_mut());
         if stage::is_playing(game.memory()) {
             self.play::<T>(game);
@@ -288,6 +311,20 @@ impl Adventure {
         }
     }
 
+    /// The buttons for menus unfold the map, or open what the hero carries.
+    fn unfold(&self, state: &mut GameState) {
+        let pressed = state.number(facts::MENU);
+        state.set_number(facts::MENU, 0);
+        let crafts = self.endless.and_then(|endless| endless.crafts);
+        let is_open = state.flag(facts::SATCHEL);
+        let can_open = stage::is_playing(state) && self.dungeon(state).is_none();
+        if pressed == START && crafts.is_some() && (is_open || can_open) {
+            state.set_flag(facts::SATCHEL, !is_open);
+        } else if pressed != 0 {
+            chart::toggle(state);
+        }
+    }
+
     fn play<T: Tale>(&self, game: &mut Game<'_>) {
         let state = game.bytes_mut();
         // The hero wakes up there after fainting.
@@ -295,13 +332,23 @@ impl Adventure {
         if (x, y) != (0, 0) {
             state.set_return_place((x, y));
         }
-        if let Some((gear, field)) = self.cast.gear.zip(self.field(state)) {
-            gear.run(state, &field);
-        }
         let dungeon = self.dungeon(state);
+        let wilds = self.wilds(state).filter(|_| dungeon.is_none());
+        let crafts = self.endless.and_then(|endless| endless.crafts);
+        let is_busy = match wilds.zip(crafts) {
+            Some((wilds, crafts)) => crafts.run(state, wilds, self.cast.gear),
+            None => false,
+        };
+        if let Some((gear, field)) = self.cast.gear.zip(self.field(state)) {
+            gear.run(state, &field, !is_busy);
+        }
         if dungeon.is_none() {
             if let Some(devices) = self.devices {
                 devices().run(game.bytes_mut(), (self.land)());
+            }
+            let trade = self.endless.and_then(|endless| endless.trade);
+            if let Some((wilds, trade)) = wilds.zip(trade) {
+                places::run(game, wilds, trade);
             }
             T::run(game);
         }
@@ -311,7 +358,7 @@ impl Adventure {
         let Some((number, works)) = dungeon else {
             let place = hero_tile(game.memory());
             let state = game.bytes_mut();
-            if let Some(number) = below.doors.behind(state, place) {
+            if let Some(number) = below.doors.behind(wilds, place) {
                 let land = dungeon::land_of(number);
                 if let Some(works) = below.dungeons.land(land) {
                     if let Some(plot) = worlds::plot_of(land) {
@@ -327,7 +374,7 @@ impl Adventure {
         dungeon::run(game, number, works);
         if stage::is_playing(game.memory()) && dungeon::leaves(game.memory(), works) {
             let state = game.bytes_mut();
-            if let Some(outside) = below.doors.outside(state, number) {
+            if let Some(outside) = below.doors.outside(self.wilds(state), number) {
                 enter(state, worlds::home(state), outside);
             }
         }
@@ -338,7 +385,7 @@ impl Adventure {
         if self.dungeon(state).is_some() {
             return None;
         }
-        let region = self.region?(state)?;
+        let region = self.wilds(state)?.region(state)?;
         (state.number(facts::REGION) == region.number + 1).then_some(region)
     }
 
@@ -349,7 +396,7 @@ impl Adventure {
         if state.current_land().is_none() || self.dungeon(state).is_some() {
             return;
         }
-        let Some(region) = self.region.and_then(|region| region(state)) else {
+        let Some(region) = self.wilds(state).and_then(|wilds| wilds.region(state)) else {
             return;
         };
         let (known, turn) = (state.number(facts::REGION), stage::turns(state));
@@ -388,8 +435,14 @@ impl Adventure {
         if let Some((number, works)) = dungeon {
             panel::show_dungeon(state, number, works);
         }
+        let crafts = self.endless.and_then(|endless| endless.crafts);
+        let crafts = crafts.zip(self.wilds(state).filter(|_| dungeon.is_none()));
         if let Some(gear) = self.cast.gear {
-            panel::show_gear(state, gear);
+            let held = crafts.and_then(|(crafts, wilds)| crafts.held_picture(state, wilds));
+            panel::show_gear(state, gear, held);
+        }
+        if let Some((crafts, wilds)) = crafts {
+            crafts.show(state, wilds, self.cast.gear);
         }
         panel::show_champion(state, self.cast);
         if dungeon.is_none() {
