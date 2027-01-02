@@ -6,6 +6,8 @@ use crate::letters::LETTERS;
 use z3_engine::drawing::artwork::Image;
 
 pub type Color = [u8; 3];
+/// A dot of a picture: red, green and blue, and how solid it is.
+pub type Dot = [u8; 4];
 
 /// A picture from letters, each with its color. All others are see-through.
 #[must_use]

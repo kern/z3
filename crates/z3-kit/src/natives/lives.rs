@@ -3,6 +3,7 @@
 
 use z3_engine::characters::sprite::SpriteHooks;
 use z3_engine::game::Game;
+use z3_engine::overworld::land::WidePlace;
 
 use super::Mind;
 use crate::habits::set_speed;
@@ -72,25 +73,28 @@ impl Native {
 
     /// Gives someone what they need before their first turn.
     pub fn begins(self, game: &mut Game<'_>, slot: usize) {
-        let sprite = game.sprite(slot);
-        let (x, y) = (
-            [sprite.x_low(), sprite.x_high()],
-            [sprite.y_low(), sprite.y_high()],
-        );
-        match self {
-            Self::Bubble => {
-                let across = if x[0] & 16 == 0 { 16 } else { -16 };
-                set_speed(game, slot, (across, -16));
-            }
-            // Where it rises again.
-            Self::Sandman => {
-                game.set_sprite_scratch_a(slot, x[0]);
-                game.set_sprite_scratch_b(slot, x[1]);
-                game.set_sprite_scratch_c(slot, y[0]);
-                game.set_sprite_head_direction(slot, y[1]);
-            }
-            _ => {}
+        const DIAGONAL: i64 = 16;
+        if self == Self::Bubble {
+            let is_odd = i64::from(game.sprite(slot).x_low()) & DIAGONAL != 0;
+            let across = if is_odd { -DIAGONAL } else { DIAGONAL };
+            set_speed(game, slot, (across, -DIAGONAL));
         }
+    }
+
+    /// Tells who goes back there where their home is. The engine's numbers for
+    /// it change while the hero walks over a land.
+    pub fn knows_home(self, game: &mut Game<'_>, slot: usize, home: WidePlace) {
+        if self != Self::Sandman {
+            return;
+        }
+        let Some((x, y)) = game.memory().near_place(home) else {
+            return;
+        };
+        let ([left, right], [upper, lower]) = (x.to_le_bytes(), y.to_le_bytes());
+        game.set_sprite_scratch_a(slot, left);
+        game.set_sprite_scratch_b(slot, right);
+        game.set_sprite_scratch_c(slot, upper);
+        game.set_sprite_head_direction(slot, lower);
     }
 
     /// Whether someone is not to be seen in a stage of what they do.

@@ -337,7 +337,7 @@ fn the_lamp_keeper_can_be_won() {
 /// show in any picture, sound or place.
 #[test]
 fn nobody_notices_the_window_moving() {
-    for name in ["crown", "shores", "garden", "clockwork"] {
+    for name in ["crown", "shores", "garden", "clockwork", "wilds"] {
         let mut still = session(name);
         let mut moving = session(name);
         for turn in 0..2_500u64 {

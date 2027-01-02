@@ -46,6 +46,7 @@ scripts/build-rule-oracle.sh
 cargo fmt --all --check
 ruby scripts/audit-rust-port.rb
 ruby scripts/audit-quest-boundary.rb
+ruby scripts/audit-constants.rb
 ruby scripts/audit-spc-mapping.rb
 ruby scripts/audit-spc-data.rb
 ruby scripts/audit-swim-state.rb

@@ -141,6 +141,17 @@ impl Looks {
         if moments.is_empty() {
             moments.push(picture(name));
         }
+        self.piece_of(name, &moments, ground, solid)
+    }
+
+    /// The same with pictures that are not in the sheet.
+    pub fn piece_of(
+        &mut self,
+        name: &str,
+        moments: &[Arc<Image>],
+        ground: &Image,
+        solid: &[&str],
+    ) -> Piece {
         let (columns, rows) = (solid[0].len(), solid.len());
         let first = self.looks.len() as u64;
         for (row, line) in solid.iter().enumerate() {

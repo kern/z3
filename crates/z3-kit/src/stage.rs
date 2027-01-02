@@ -62,6 +62,10 @@ pub mod facts {
     pub const CAME: u64 = SAVE + 17;
     /// Where the hero came to this land, across and down.
     pub const ENTRY: [u64; 2] = [SAVE + 18, SAVE + 19];
+    /// One more than the number of the region around the hero, and the turn
+    /// since when they have been in another.
+    pub const REGION: u64 = SAVE + 21;
+    pub const ASTRAY: u64 = SAVE + 22;
     /// The seed of the world for a new game.
     pub const SEED: u64 = SAVE + 20;
 }
