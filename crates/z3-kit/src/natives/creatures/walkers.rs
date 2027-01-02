@@ -820,7 +820,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
                 self.game.set_sprite_graphics(
                     k,
-                    GFX[(((j / STAYS) & !(WAYS - 1)) | self.game.sprite(k).scratch_d()) as usize],
+                    GFX[((j / STAYS * WAYS) | self.game.sprite(k).scratch_d()) as usize],
                 );
                 let q = (j >> 2) as usize;
                 self.game
