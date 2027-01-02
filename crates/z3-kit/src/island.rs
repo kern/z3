@@ -73,10 +73,28 @@ pub struct Island {
     counter: Tile,
 }
 
+/// Each shape that wanders has a seed of its own.
+mod seeds {
+    /// The coast, across and down.
+    pub const ACROSS: f64 = 1.0;
+    pub const DOWN: f64 = 4.0;
+    pub const ROADS: f64 = 9.0;
+    pub const SAND: f64 = 2.0;
+    pub const TALL: f64 = 20.0;
+}
+
+/// A tile has so many.
+const CORNERS: usize = 4;
+
 /// A soft shape from -1 to 1 that wanders along the coast.
 fn sway((column, row): TilePlace, seed: f64) -> f64 {
+    /// Two waves that cross, as steep as this across and down.
+    const ONE: (f64, f64) = (0.31, 0.17);
+    const OTHER: (f64, f64) = (0.13, 0.37);
     let (x, y) = (column as f64, row as f64);
-    ((x * 0.31 + y * 0.17 + seed).sin() + (x * 0.13 - y * 0.37 + seed * 2.0).sin()) / 2.0
+    let one = x * ONE.0 + y * ONE.1 + seed;
+    let other = x * OTHER.0 - y * OTHER.1 + seed * 2.0;
+    (one.sin() + other.sin()) / 2.0
 }
 
 /// Whether a place is in a rectangle or up to some steps around it.
@@ -94,7 +112,7 @@ fn is_between((column, row): TilePlace, [from, to]: [TilePlace; 2]) -> bool {
 }
 
 /// The four tiles around a corner.
-fn around((column, row): TilePlace) -> [TilePlace; 4] {
+fn around((column, row): TilePlace) -> [TilePlace; CORNERS] {
     [
         (column - 1, row - 1),
         (column, row - 1),
@@ -167,27 +185,39 @@ impl Chart {
     }
 
     fn is_sea(&self, place: TilePlace) -> bool {
+        /// The sea stays so far from roads and from what people built.
+        const FROM_ROADS: f64 = 5.0;
+        const FROM_HOUSES: i64 = 3;
+        /// So many tiles the coast wanders.
+        const WANDERS: f64 = 2.2;
         let (column, row) = place;
         let own = self.letter(place);
-        let by_road = own != b'~' && self.road_distance(place) < 5.0;
-        if own == b'T' || by_road || self.is_taken(place, 3) {
+        let by_road = own != b'~' && self.road_distance(place) < FROM_ROADS;
+        if own == b'T' || by_road || self.is_taken(place, FROM_HOUSES) {
             return false;
         }
         let moved = (
-            column + (sway(place, 1.0) * 2.2) as i64,
-            row + (sway(place, 4.0) * 2.2) as i64,
+            column + (sway(place, seeds::ACROSS) * WANDERS) as i64,
+            row + (sway(place, seeds::DOWN) * WANDERS) as i64,
         );
         self.letter(moved) == b'~'
     }
 
     fn is_bare(&self, place: TilePlace) -> bool {
-        let is_road = self.road_distance(place) + sway(place, 9.0) * 0.4 < 1.5;
+        /// Half the width of a road, and how much its edges wander.
+        const ROAD: f64 = 1.5;
+        const WANDERS: f64 = 0.4;
+        /// More than this of a beach is sand.
+        const SAND: f64 = -0.7;
+        let wanders = sway(place, seeds::ROADS) * WANDERS;
+        let is_road = self.road_distance(place) + wanders < ROAD;
         let by_trees = || {
             around(place)
                 .iter()
                 .any(|place| self.letter(*place) == b'T')
         };
-        let is_beach = || self.letter(place) == b's' && sway(place, 2.0) > -0.7 && !by_trees();
+        let is_beach =
+            || self.letter(place) == b's' && sway(place, seeds::SAND) > SAND && !by_trees();
         let mut squares = self.squares.iter();
         is_road || is_beach() || squares.any(|square| is_between(place, *square))
     }
@@ -254,27 +284,39 @@ struct Growth {
 impl Growth {
     /// The tile of a tree or a stone, if one is here.
     fn tile(&self, place: TilePlace, chart: &Chart, shapes: &Shapes) -> Option<Tile> {
+        /// A row of chances that nothing else uses.
+        const ROW: (i64, i64) = (300, -700);
+        /// Of a hundred cells, those below the first number have a tree in a
+        /// wood. Then come round trees, stones and, in the open, boulders.
+        const HUNDRED: u64 = 100;
+        const TREES: u64 = 62;
+        const ROUND: u64 = 78;
+        const STONES: u64 = 84;
+        const BOULDERS: u64 = 88;
+        const FROM_ROADS: f64 = 3.0;
         let (column, row) = place;
         let (across, down) = (column.div_euclid(CELL.0), row.div_euclid(CELL.1));
         let corner = (across * CELL.0, down * CELL.1);
-        let chance = scatter(across + 300, down - 700);
+        let chance = scatter(across + ROW.0, down + ROW.1);
         let own = chart.letter(place);
         if own == b'T' {
             return self.tree.tile((column - corner.0, row - corner.1));
         }
-        let (piece, corner) = match (own, chance % 100) {
-            (b'f', 0..62) => (&self.tree, corner),
-            (b'f' | b'.', roll @ 62..84) => (
-                &self.small[usize::from(roll >= 78)],
+        let (piece, corner) = match (own, chance % HUNDRED) {
+            (b'f', 0..TREES) => (&self.tree, corner),
+            (b'f' | b'.', roll @ TREES..STONES) => (
+                &self.small[usize::from(roll >= ROUND)],
                 (corner.0 + 1, corner.1 + 1),
             ),
-            (b'.', 84..88) => (&self.small[2], (corner.0, corner.1 + 1)),
+            (b'.', STONES..BOULDERS) => (&self.small[2], (corner.0, corner.1 + 1)),
             _ => return None,
         };
         let tile = piece.tile((column - corner.0, row - corner.1))?;
         // It needs grass and some room all around.
         let room = places_in(corner, (piece.columns, piece.rows)).all(|place| {
-            chart.road_distance(place) > 3.0 && !chart.is_taken(place, 2) && shapes.is_grass(place)
+            chart.road_distance(place) > FROM_ROADS
+                && !chart.is_taken(place, 2)
+                && shapes.is_grass(place)
         });
         room.then_some(tile)
     }
@@ -283,6 +325,11 @@ impl Growth {
 impl Island {
     #[must_use]
     pub fn new(chart: &'static Chart) -> Self {
+        const TREE_ROWS: usize = 5;
+        const BOULDER_ROWS: usize = 3;
+        /// Bushes of a hundred places, and how far they are from a road.
+        const BUSHES: u64 = 8;
+        const FROM_ROADS: f64 = 1.8;
         let size = chart.size();
         let shapes = Shapes::new(chart);
         let mut grid = Grid {
@@ -303,11 +350,11 @@ impl Island {
         let looks = &mut grid.looks;
         let mut piece = |name: &str, solid: &[&str]| looks.piece(name, &grass, solid);
         let growth = Growth {
-            tree: piece("big-tree", &["####"; 5]),
+            tree: piece("big-tree", &["####"; TREE_ROWS]),
             small: vec![
                 piece("round-tree", &["##"; 2]),
                 piece("stone", &["##"; 2]),
-                piece("boulder", &["####"; 3]),
+                piece("boulder", &["####"; BOULDER_ROWS]),
             ],
         };
         let buildings: Vec<_> = chart
@@ -329,13 +376,17 @@ impl Island {
                 return thorn;
             }
             let bare = corners(place, |corner| shapes.is_bare(corner));
-            let often = if chart.letter(place) == b'V' { 0 } else { 8 };
+            let often = if chart.letter(place) == b'V' {
+                0
+            } else {
+                BUSHES
+            };
             if let Some(tile) = meadow.earth_tile(bare, chance) {
                 tile
             } else if let Some(tile) = growth.tile(place, chart, &shapes) {
                 tile
             } else if !chart.is_taken(place, 1)
-                && chart.road_distance(place) > 1.8
+                && chart.road_distance(place) > FROM_ROADS
                 && has_bush(place, often)
             {
                 meadow.bush
@@ -392,8 +443,10 @@ impl Island {
 }
 
 fn has_tall(place: TilePlace, chart: &Chart, shapes: &Shapes) -> bool {
+    /// The higher, the less of it grows.
+    const TALL: f64 = 0.62;
     chart.letter(place) == b'.'
-        && sway(place, 20.0) > 0.62
+        && sway(place, seeds::TALL) > TALL
         && !chart.is_taken(place, 2)
         && near(place, 1).all(|near| shapes.is_grass(near) && chart.letter(near) == b'.')
 }
@@ -405,8 +458,9 @@ fn furnish(grid: &mut Grid, chart: &Chart) -> Tile {
     let sign = grid.low(on_grass("sign"));
     let fence = on_grass("fence");
     // The last post has no rail behind it.
-    let post = art::paint(16, 16, |x, y| {
-        let image = if x < 9 { &fence } else { &grass };
+    const POST: i32 = 9;
+    let post = art::paint(TILE_SIZE as usize, TILE_SIZE as usize, |x, y| {
+        let image = if x < POST { &fence } else { &grass };
         image.row(y as usize)[x as usize]
     });
     let [fence, post] = [fence, post].map(|image| grid.low(image));
@@ -434,6 +488,12 @@ fn furnish(grid: &mut Grid, chart: &Chart) -> Tile {
 fn settle(grid: &mut Grid, chart: &Chart) {
     /// Of a hundred letters that have room for someone.
     const LIVED_IN: u64 = 34;
+    const HUNDRED: u64 = 100;
+    /// A row of chances that nothing else uses, and how many of its lowest bits
+    /// say whether someone is there.
+    const ROW: (i64, i64) = (5_000, 9_000);
+    const USED: u32 = 7;
+    const FROM_HOUSES: i64 = 5;
     let Wild {
         cast,
         at,
@@ -441,21 +501,21 @@ fn settle(grid: &mut Grid, chart: &Chart) {
     } = chart.wild;
     let cells = (chart.map[0].len() as i64, chart.map.len() as i64);
     for (across, down) in places_in((0, 0), cells) {
-        let chance = scatter(across + 5_000, down + 9_000);
+        let chance = scatter(across + ROW.0, down + ROW.1);
         let place = (across * CELL.0 + 2, down * CELL.1 + 2);
         let wild = matches!(chart.letter(place), b'.' | b'f');
         let away = (place.0 - home.0).abs().max((place.1 - home.1).abs());
         let is_open = |place| grid.look(grid.tile(place)).ground == Ground::Open;
         if !wild
-            || chance % 100 >= LIVED_IN
+            || chance % HUNDRED >= LIVED_IN
             || away < far
-            || chart.is_taken(place, 5)
+            || chart.is_taken(place, FROM_HOUSES)
             || !near(place, 1).all(is_open)
         {
             continue;
         }
         let letters = at(place);
-        let letter = letters[(chance / 128 % letters.len() as u64) as usize];
+        let letter = letters[((chance >> USED) % letters.len() as u64) as usize];
         if let Some(kind) = cast.named(letter) {
             grid.live_at(kind, (place.0 * TILE_SIZE, place.1 * TILE_SIZE), true);
         }

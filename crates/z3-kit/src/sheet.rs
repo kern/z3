@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 
 use z3_engine::drawing::artwork::Image;
 
-use crate::art;
+use crate::art::{self, Dot};
 use crate::drawings::{self, Drawing};
 use crate::original::{DUNGEONS, Original, poses, recipe};
 use crate::poses::POSES as POSES_OF_ALL;
@@ -334,10 +334,18 @@ fn tinted(image: &Image, flash: usize) -> Arc<Image> {
         [150, 255, 170],
         [220, 150, 255],
     ];
-    let tint = |&[red, green, blue, alpha]: &[u8; 4]| {
-        let light = (u32::from(red) * 3 + u32::from(green) * 5 + u32::from(blue) * 2) / 10;
-        let light = (light * 4 / 3).min(255);
-        let [red, green, blue] = TINTS[flash - 1].map(|part| (part * light / 255) as u8);
+    const FULL: u32 = u8::MAX as u32;
+    /// How light red, green and blue look, in tenths.
+    const LIGHTS: [u32; 3] = [3, 5, 2];
+    const TENTHS: u32 = 10;
+    /// A flash is a third lighter.
+    const LIGHTER: (u32, u32) = (4, 3);
+    let tint = |&[red, green, blue, alpha]: &Dot| {
+        let [by_red, by_green, by_blue] = LIGHTS;
+        let light =
+            u32::from(red) * by_red + u32::from(green) * by_green + u32::from(blue) * by_blue;
+        let light = (light / TENTHS * LIGHTER.0 / LIGHTER.1).min(FULL);
+        let [red, green, blue] = TINTS[flash - 1].map(|part| (part * light / FULL) as u8);
         [red, green, blue, alpha]
     };
     let rows = (0..image.height()).flat_map(|row| image.row(row).iter().map(tint));
@@ -346,36 +354,47 @@ fn tinted(image: &Image, flash: usize) -> Arc<Image> {
 
 /// Colors in the original's format: five bits each, blue highest.
 #[must_use]
-pub fn colors_of(bytes: &[u8]) -> Vec<[u8; 4]> {
+pub fn colors_of(bytes: &[u8]) -> Vec<Dot> {
+    const BITS: u16 = 5;
+    const PART: u16 = (1 << BITS) - 1;
+    /// Eight bits are the five, and the highest of them again.
+    const HIGHER: u16 = 8 - BITS;
+    const AGAIN: u16 = BITS - HIGHER;
     let color = |&word: &[u8; 2]| {
         let word = u16::from_le_bytes(word);
-        let part = |shift: u16| {
-            let part = (word >> shift & 31) as u8;
-            part << 3 | part >> 2
+        let part = |number: u16| {
+            let part = (word >> (number * BITS) & PART) as u8;
+            part << HIGHER | part >> AGAIN
         };
-        [part(0), part(5), part(10), 255]
+        [part(0), part(1), part(2), u8::MAX]
     };
     bytes.as_chunks::<2>().0.iter().map(color).collect()
 }
 
+/// The left and top edge of a picture on a sheet, its width and its height.
+type Spot = [usize; 4];
+
 /// Everything on a sheet: its name, and its place as left, top, width, height.
-fn places() -> &'static [(String, [usize; 4])] {
-    static PLACES: LazyLock<Vec<(String, [usize; 4])>> = LazyLock::new(|| {
+fn places() -> &'static [(String, Spot)] {
+    static PLACES: LazyLock<Vec<(String, Spot)>> = LazyLock::new(|| {
         let mut places = vec![
             (POSES_NAME.to_owned(), [0, 0, POSES.0, POSES.1]),
             (SWORD_NAME.to_owned(), [0, POSES.1, SWORD.0, SWORD.1]),
         ];
+        /// Dots between the hero and the rest, and between two pictures.
+        const ASIDE: usize = 16;
+        const GAP: usize = 8;
         // The rest is in rows to the right of the hero.
-        let left = POSES.0 + 16;
+        let left = POSES.0 + ASIDE;
         let (mut x, mut y, mut tallest) = (left, 0, 0);
         for group in GROUPS.iter() {
             let (width, height) = group.size;
-            if x + (width + 8) * group.count > SHEET_WIDTH {
-                (x, y, tallest) = (left, y + tallest + 8, 0);
+            if x + (width + GAP) * group.count > SHEET_WIDTH {
+                (x, y, tallest) = (left, y + tallest + GAP, 0);
             }
             for name in group.names() {
                 places.push((name, [x, y, width, height]));
-                x += width + 8;
+                x += width + GAP;
             }
             tallest = tallest.max(height);
         }
@@ -385,20 +404,20 @@ fn places() -> &'static [(String, [usize; 4])] {
 }
 
 /// Part of a picture. Outside of it everything is see-through.
-fn cut(image: &Image, [left, top, width, height]: [usize; 4]) -> Image {
+fn cut(image: &Image, [left, top, width, height]: Spot) -> Image {
     let dots = (top..top + height).flat_map(|y| (left..left + width).map(move |x| (x, y)));
     let dot = |(x, y)| {
         if y < image.height() && x < image.width() {
             image.row(y)[x]
         } else {
-            [0; 4]
+            Dot::default()
         }
     };
     Image::new(width, dots.map(dot).collect())
 }
 
 pub(crate) fn is_empty(image: &Image) -> bool {
-    (0..image.height()).all(|y| image.row(y).iter().all(|dot| dot[3] == 0))
+    (0..image.height()).all(|y| image.row(y).iter().all(|[.., alpha]| *alpha == 0))
 }
 
 fn resized(image: &Image, (width, height): (usize, usize)) -> Image {
@@ -555,7 +574,7 @@ impl Artwork {
 
     fn set_poses(&mut self, poses: Image) {
         let sword = self.hero.take().map_or_else(
-            || Image::new(SWORD.0, vec![[0; 4]; SWORD.0 * SWORD.1]),
+            || Image::new(SWORD.0, vec![Dot::default(); SWORD.0 * SWORD.1]),
             |hero| hero.sword,
         );
         self.hero = Some(Hero { poses, sword });
@@ -568,11 +587,13 @@ impl Artwork {
     /// Says what is wrong with the file.
     pub fn use_zspr(&mut self, file: &[u8]) -> Result<(), String> {
         use z3_engine::hero::hero_file::parse_link_graphics;
+        const NO_COLORS: [u8; 150] = [0; 150];
+        const NO_GLOVES: [u8; 4] = [0; 4];
         let mut tiles = vec![0; POSES.0 * POSES.1 / 2];
-        let (mut colors, mut gloves) = ([0; 150], [0; 4]);
+        let (mut colors, mut gloves) = (NO_COLORS, NO_GLOVES);
         parse_link_graphics(file, &mut tiles, &mut colors, &mut gloves)
             .map_err(|error| format!("not a hero in the ZSPR format: {error:?}"))?;
-        if colors == [0; 150] {
+        if colors == NO_COLORS {
             return Err("this ZSPR file has no colors".to_owned());
         }
         self.set_poses(poses(&tiles, &colors).ok_or("this ZSPR file is incomplete")?);
@@ -583,9 +604,9 @@ impl Artwork {
     #[must_use]
     pub fn to_sheet(&self) -> (Image, String) {
         use std::fmt::Write;
-        let bottom = |(_, [_, top, _, height]): &(String, [usize; 4])| top + height;
+        let bottom = |(_, [_, top, _, height]): &(String, Spot)| top + height;
         let height = places().iter().map(bottom).max().unwrap_or(0);
-        let mut dots = vec![[0; 4]; SHEET_WIDTH * height];
+        let mut dots = vec![Dot::default(); SHEET_WIDTH * height];
         let mut map = String::from("# name left top width height\n");
         for (name, [left, top, width, height]) in places() {
             let image = match (name.as_str(), &self.hero) {
@@ -625,7 +646,8 @@ impl Group {
     }
 }
 
-fn read_map(map: &str) -> Result<Vec<(String, [usize; 4])>, String> {
+fn read_map(map: &str) -> Result<Vec<(String, Spot)>, String> {
+    const LARGEST: usize = 1 << 16;
     let lines = map.lines().map(str::trim);
     let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
     let place = |line: &str| {
@@ -636,8 +658,9 @@ fn read_map(map: &str) -> Result<Vec<(String, [usize; 4])>, String> {
         }
         let numbers: Result<Vec<usize>, _> = words.map(str::parse).collect();
         let place = numbers.ok().and_then(|numbers| numbers.try_into().ok());
-        let place: [usize; 4] = place.ok_or(format!("{line:?} needs a name and four numbers"))?;
-        if place[2] == 0 || place[3] == 0 || place.iter().any(|&number| number > 1 << 16) {
+        let place: Spot = place.ok_or(format!("{line:?} needs a name and four numbers"))?;
+        let [_, _, width, height] = place;
+        if width == 0 || height == 0 || place.iter().any(|&number| number > LARGEST) {
             return Err(format!("{line:?} has an impossible size"));
         }
         Ok((name.to_owned(), place))
