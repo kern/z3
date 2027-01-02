@@ -3,17 +3,22 @@
 use crate::fields as at;
 use crate::fields::store::stored;
 
+/// The last of the tiles below something.
+const LAST: usize = Movables::TILES - 1;
+/// Parts of a dot.
+const DOT: u32 = 256;
+
 /// What can be pushed, lifted or lit, and its state.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Movables {
-    pub states: [u16; 16],
+    pub states: [u16; Movables::COUNT],
     /// Where each is in the list of all rooms.
-    pub sources: [u16; 16],
+    pub sources: [u16; Movables::COUNT],
     /// Where each is, with the highest bit for a torch that is lit.
-    pub places: [u16; 16],
+    pub places: [u16; Movables::COUNT],
     /// The blocks that are being pushed, counted from 1.
     pub held: [u8; 2],
-    pub torch_timers: [u8; 16],
+    pub torch_timers: [u8; Movables::COUNT],
     /// The torch that is lit or goes out.
     pub torch: u8,
     /// How far a pushed block has fallen into a hole.
@@ -22,7 +27,7 @@ pub struct Movables {
     pub push_direction: u8,
     pub was_pushed: u8,
     /// The tiles below each, in the order of [`Movables::tiles_below`].
-    below: [[u16; 16]; 4],
+    below: [[u16; Movables::COUNT]; Movables::TILES],
     pub(crate) pushed_x: Pushed,
     pub(crate) pushed_y: Pushed,
     /// 1/256 of a pixel, in the low half.
@@ -47,7 +52,7 @@ impl Pushed {
     /// Moves one by 1/256 of pixels and says where it is then.
     pub(crate) fn advance(&mut self, index: usize, by: i32, fractions: &mut [u16; 2]) -> u16 {
         let [fraction, _] = fractions[index].to_le_bytes();
-        let place = u32::from(self.place(index)) << 8 | u32::from(fraction);
+        let place = u32::from(self.place(index)) * DOT + u32::from(fraction);
         let [fraction, low, high, _] = place.wrapping_add_signed(by).to_le_bytes();
         at::put_low(fraction, &mut fractions[index]);
         at::put_low(low, &mut self.low[index]);
@@ -57,13 +62,18 @@ impl Pushed {
 }
 
 impl Movables {
+    /// The most that a room has of them together.
+    pub const COUNT: usize = 16;
+    /// Each covers so many tiles.
+    const TILES: usize = 4;
+
     /// The tiles below a block, pot or peg: the left ones from the top, then the right ones.
     #[must_use]
-    pub fn tiles_below(&self, index: usize) -> [u16; 4] {
+    pub fn tiles_below(&self, index: usize) -> [u16; Self::TILES] {
         self.below.map(|tiles| tiles[index])
     }
 
-    pub fn set_tiles_below(&mut self, index: usize, below: [u16; 4]) {
+    pub fn set_tiles_below(&mut self, index: usize, below: [u16; Self::TILES]) {
         for (tiles, tile) in self.below.iter_mut().zip(below) {
             tiles[index] = tile;
         }
@@ -81,8 +91,9 @@ impl Movables {
 
     pub fn start_push(&mut self, index: usize, x: u16, y: u16) {
         for (pushed, place) in [(&mut self.pushed_x, x), (&mut self.pushed_y, y)] {
-            pushed.low[index] = place & 0xff;
-            pushed.high[index] = place >> 8;
+            let [low, high] = place.to_le_bytes();
+            pushed.low[index] = low.into();
+            pushed.high[index] = high.into();
         }
         self.push_ends[index] = 0;
         self.fractions[index] = 0;
@@ -90,20 +101,20 @@ impl Movables {
 }
 
 stored! { Movables, "movables";
-    DUNG_REPLACEMENT_TILE_STATE: states, [u16; 16];
-    DUNG_OBJECT_POS_IN_OBJDATA: sources, [u16; 16];
-    DUNG_OBJECT_TILEMAP_POS: places, [u16; 16];
+    DUNG_REPLACEMENT_TILE_STATE: states, [u16; Movables::COUNT];
+    DUNG_OBJECT_POS_IN_OBJDATA: sources, [u16; Movables::COUNT];
+    DUNG_OBJECT_TILEMAP_POS: places, [u16; Movables::COUNT];
     INDEX_OF_CHANGABLE_DUNGEON_OBJS: held, [u8; 2];
-    DUNG_TORCH_TIMERS: torch_timers, [u8; 16];
+    DUNG_TORCH_TIMERS: torch_timers, [u8; Movables::COUNT];
     TORCH_ATTRIBUTE: torch, u8;
     PUSHEDBLOCKS_SOME_INDEX: fall_step, u8;
     PUSHEDBLOCKS_MAYBE_TIMEOUT: fall_timer, u8;
     PUSH_BLOCK_DIRECTION: push_direction, u8;
     DUNG_FLAG_MOVABLE_BLOCK_WAS_PUSHED: was_pushed, u8;
-    REPLACEMENT_TILEMAP_UL: below[0], [u16; 16];
-    REPLACEMENT_TILEMAP_LL: below[1], [u16; 16];
-    REPLACEMENT_TILEMAP_UR: below[2], [u16; 16];
-    REPLACEMENT_TILEMAP_LR: below[3], [u16; 16];
+    REPLACEMENT_TILEMAP_UL: below[0], [u16; Movables::COUNT];
+    REPLACEMENT_TILEMAP_LL: below[1], [u16; Movables::COUNT];
+    REPLACEMENT_TILEMAP_UR: below[2], [u16; Movables::COUNT];
+    REPLACEMENT_TILEMAP_LR: below[LAST], [u16; Movables::COUNT];
     PUSHEDBLOCKS_X_LO: pushed_x.low, [u16; 2];
     PUSHEDBLOCKS_X_HI: pushed_x.high, [u16; 2];
     PUSHEDBLOCKS_Y_LO: pushed_y.low, [u16; 2];

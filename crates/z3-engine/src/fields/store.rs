@@ -108,7 +108,7 @@ impl<T: Bytes, const N: usize> Bytes for Row<T, N> {
 /// Pairs each field of a struct with its place in saved states.
 #[macro_export]
 macro_rules! stored {
-    ($owner:ident, $name:literal; $($place:ident $(+ $offset:literal)?: $($field:ident).+ $([$index:literal])?, $kind:ty;)*) => {
+    ($owner:ident, $name:literal; $($place:ident $(+ $offset:literal)?: $($field:ident).+ $([$index:expr])?, $kind:ty;)*) => {
         impl $crate::fields::store::Stored for $owner {
             fn name(&self) -> &'static str {
                 $name
@@ -190,7 +190,13 @@ impl Directory {
         for (owner, stored) in owners.into_iter().enumerate() {
             for (place, covered) in stored.places().iter().enumerate() {
                 for offset in 0..covered.length {
-                    spots[covered.field.start() + offset] = Some(Spot {
+                    let spot = &mut spots[covered.field.start() + offset];
+                    assert!(
+                        spot.is_none(),
+                        "place {place} of {} covers a byte of something else",
+                        stored.name()
+                    );
+                    *spot = Some(Spot {
                         owner: u8::try_from(owner).expect("few owners"),
                         place: u8::try_from(place).expect("few places"),
                         offset: u16::try_from(offset).expect("short places"),
