@@ -6,9 +6,12 @@ use z3_engine::game::Game;
 /// A way that is remembered, four bytes for each of its places. The trails lie
 /// over each other, so a room has creatures with one of them only.
 #[derive(Clone, Copy, Debug)]
-pub struct Trail([Field; 4]);
+pub struct Trail([Field; PARTS]);
 
-const fn trail(places: [usize; 4]) -> Trail {
+/// Bytes that are kept for each place.
+pub(super) const PARTS: usize = 4;
+
+const fn trail(places: [usize; PARTS]) -> Trail {
     let [a, b, c, d] = places;
     Trail([
         TRAIL_SCRATCH.at(a),
@@ -30,11 +33,11 @@ pub const SAND_WORMS: Trail = trail([0x1a4, 0x2a4, 0x3a4, 0x4a4]);
 
 impl Trail {
     #[must_use]
-    pub fn get(self, game: &Game<'_>, place: usize) -> [u8; 4] {
+    pub fn get(self, game: &Game<'_>, place: usize) -> [u8; PARTS] {
         self.0.map(|part| game.get_u8(part + place))
     }
 
-    pub fn keep(self, game: &mut Game<'_>, place: usize, values: [u8; 4]) {
+    pub fn keep(self, game: &mut Game<'_>, place: usize, values: [u8; PARTS]) {
         for (part, value) in self.0.into_iter().zip(values) {
             game.set_u8(part + place, value);
         }

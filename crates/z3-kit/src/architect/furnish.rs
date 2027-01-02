@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use z3_engine::overworld::land::TilePlace;
 
 use super::{Cell, Draft, inner};
+use crate::dice::Dice;
 use crate::dungeon::{ROOM, Role, Room, corner};
 use crate::things::What;
 
@@ -93,7 +94,7 @@ impl Canvas {
                     (column, other.1),
                     (other.0, other.1),
                 ];
-                for place in all.into_iter().take(if mirrored { 4 } else { 1 }) {
+                for place in all.into_iter().take(if mirrored { SIDES.len() } else { 1 }) {
                     if self.is_floor(place) && !self.kept.contains(&place) {
                         self.room.set(place, letter);
                     }
@@ -109,7 +110,7 @@ impl Canvas {
             i64::midpoint(across.start, across.end),
             i64::midpoint(down.start, down.end),
         );
-        if self.room.cells.len() != 3 {
+        if self.room.cells.len() != BENT {
             return middle;
         }
         // The cell between the two others of a bent room.
@@ -141,11 +142,23 @@ impl Canvas {
     }
 }
 
+/// A room of so many cells is bent around a corner.
+const BENT: usize = 3;
+/// Two rooms out of three that can be one of the quest's own are.
+const CHAMBERS: (i64, i64) = (2, 3);
+/// A room is the same as another if nine tiles of ten are.
+const SAME: (usize, usize) = (9, 10);
+
+/// Whether something comes true that does so many times out of so many.
+fn often(dice: &mut Dice, (times, of): (i64, i64)) -> bool {
+    dice.comes_true(times, of)
+}
+
 fn apart(one: TilePlace, other: TilePlace) -> i64 {
     (one.0 - other.0).abs().max((one.1 - other.1).abs())
 }
 
-fn beside(place: TilePlace) -> [TilePlace; 4] {
+fn beside(place: TilePlace) -> [TilePlace; SIDES.len()] {
     SIDES.map(|side| (place.0 + side.0, place.1 + side.1))
 }
 
@@ -188,7 +201,7 @@ impl Draft<'_> {
         }
         let role = canvas.room.role;
         let fits = role == Role::Common && wish.needs.is_none() && canvas.room.cells.len() == 1;
-        if fits && !self.recipe.chambers.is_empty() && self.dice.comes_true(2, 3) {
+        if fits && !self.recipe.chambers.is_empty() && often(&mut self.dice, CHAMBERS) {
             self.copy_chamber(&mut canvas, doors, wish.task)?;
         } else {
             if matches!(role, Role::Common | Role::Entrance) {
@@ -217,7 +230,7 @@ impl Draft<'_> {
                 .iter()
                 .zip(&drawn)
                 .filter(|(one, other)| one == other);
-            room.cells.len() == 1 && same.count() * 10 > drawn.len() * 9
+            room.cells.len() == 1 && same.count() * SAME.1 > drawn.len() * SAME.0
         });
         let has_chest = drawn.iter().any(|letter| matches!(letter, b'C' | b'c'));
         let burns = drawn.contains(&b'B') && !self.recipe.had.contains(&What::Bolt);
@@ -249,33 +262,48 @@ impl Draft<'_> {
             1 if needs == Some(What::Frost) => Outline::Box,
             1 => *self.dice.weigh(&OUTLINES)?,
             // Their form is enough.
-            3 => Outline::Box,
+            BENT => Outline::Box,
             _ if needs.is_some() => Outline::Notched,
             _ => *self.dice.weigh(&LARGE)?,
         };
+        /// The thinnest and thickest walls, across and down.
+        const WALLS: [(i64, i64); 2] = [(1, 3), (0, 2)];
+        /// The largest notch, in a small room and in a large one.
+        const NOTCH_WIDE: [i64; 2] = [4, 7];
+        const NOTCH_HIGH: [i64; 2] = [3, 6];
+        /// Notches are in all four corners two times out of three.
+        const ALL_FOUR: (i64, i64) = (2, 3);
+        const ROUND: (i64, i64) = (2, 3);
+        /// From the walls to the block in the middle of a ring.
+        const RING_ACROSS: (i64, i64) = (4, 6);
+        const RING_DOWN: [i64; 2] = [3, 4];
+        /// How thick a wall that the way bends around is, and the gap in it.
+        const THICK: i64 = 4;
+        const GAP: i64 = 4;
         let middle = canvas.middle();
+        let is_wide = usize::from(size.0 > ROOM.0);
+        let is_high = usize::from(size.1 > ROOM.1);
         match outline {
             Outline::Box => {}
             Outline::Small => {
-                let edge = (self.dice.between(1, 3), self.dice.between(0, 2));
+                let edge: [i64; 2] = WALLS.map(|(least, most)| self.dice.between(least, most));
                 canvas.fill(
-                    [(left, left + edge.0 - 1), (top, top + size.1 - 1)],
+                    [(left, left + edge[0] - 1), (top, top + size.1 - 1)],
                     true,
                     b'#',
                 );
                 canvas.fill(
-                    [(left, left + size.0 - 1), (top, top + edge.1 - 1)],
+                    [(left, left + size.0 - 1), (top, top + edge[1] - 1)],
                     true,
                     b'#',
                 );
             }
             Outline::Notched => {
-                let most = if size.0 > ROOM.0 { 7 } else { 4 };
-                let wide = self.dice.between(2, most);
-                let high = self.dice.between(2, if size.1 > ROOM.1 { 6 } else { 3 });
+                let wide = self.dice.between(2, NOTCH_WIDE[is_wide]);
+                let high = self.dice.between(2, NOTCH_HIGH[is_high]);
                 let corner = [(left, left + wide - 1), (top, top + high - 1)];
                 // All four corners, or those of one side.
-                if self.dice.comes_true(2, 3) {
+                if often(&mut self.dice, ALL_FOUR) {
                     canvas.fill(corner, true, b'#');
                 } else {
                     let right = (left + size.0 - wide, left + size.0 - 1);
@@ -284,7 +312,7 @@ impl Draft<'_> {
                 }
             }
             Outline::Round => {
-                let steps = self.dice.between(2, 3);
+                let steps = self.dice.between(ROUND.0, ROUND.1);
                 for step in 0..steps {
                     let wide = (steps - step) * 2 - 1;
                     let row = top + step;
@@ -292,7 +320,10 @@ impl Draft<'_> {
                 }
             }
             Outline::Ring => {
-                let margin = (self.dice.between(4, 6), if size.1 > ROOM.1 { 4 } else { 3 });
+                let margin = (
+                    self.dice.between(RING_ACROSS.0, RING_ACROSS.1),
+                    RING_DOWN[is_high],
+                );
                 let block = [
                     (left + margin.0, middle.0 - 1),
                     (top + margin.1, middle.1 - 1),
@@ -306,17 +337,16 @@ impl Draft<'_> {
                 } else {
                     (size.1, size.0)
                 };
-                let thick = 4;
-                let gap = 4;
-                for (number, part) in [1, 2].into_iter().enumerate() {
-                    let at = long * part / 3 - thick / 2;
+                let walls = [1, 2];
+                for (number, part) in walls.into_iter().enumerate() {
+                    let at = long * part / (walls.len() as i64 + 1) - THICK / 2;
                     let from_start = first == (number == 0);
                     let side = if from_start {
-                        (0, short - gap - 1)
+                        (0, short - GAP - 1)
                     } else {
-                        (gap, short - 1)
+                        (GAP, short - 1)
                     };
-                    let block = [(at, at + thick - 1), side];
+                    let block = [(at, at + THICK - 1), side];
                     let [columns, rows] = if size.0 > size.1 {
                         block
                     } else {
@@ -361,31 +391,40 @@ impl Draft<'_> {
             (_, Some(What::Frost)) => Motif::Moat,
             _ => *self.dice.weigh(&MOTIFS)?,
         };
+        /// Least and most of each, in tiles.
+        const PILLARS_APART: (i64, i64) = (3, 5);
+        const FIRST_PILLAR: [(i64, i64); 2] = [(1, 3), (1, 2)];
+        const POOL: [(i64, i64); 2] = [(2, 3), (1, 2)];
+        const WIDEST_POOL: i64 = 8;
+        const HIGHEST_POOL: i64 = 5;
+        const HUB: [(i64, i64); 2] = [(1, 3), (1, 2)];
+        const MOAT_WIDE: (i64, i64) = (3, 4);
+        let mut some = |(least, most): (i64, i64)| self.dice.between(least, most);
         match motif {
             Motif::Bare => {}
             Motif::Pillars => {
-                let apart = self.dice.between(3, 5);
-                let rows = self.dice.between(3, 5);
-                let first = (self.dice.between(1, 3), self.dice.between(1, 2));
-                for row in (first.1..size.1 / 2 - 1).step_by(rows as usize) {
-                    for column in (first.0..size.0 / 2 - 1).step_by(apart as usize) {
+                let apart = some(PILLARS_APART);
+                let rows = some(PILLARS_APART);
+                let first: [i64; 2] = FIRST_PILLAR.map(&mut some);
+                for row in (first[1]..size.1 / 2 - 1).step_by(rows as usize) {
+                    for column in (first[0]..size.0 / 2 - 1).step_by(apart as usize) {
                         pillar(canvas, (left + column, top + row), size);
                     }
                 }
             }
             Motif::Pools => {
-                let from = (self.dice.between(2, 3), self.dice.between(1, 2));
+                let [from_left, from_top] = POOL.map(&mut some);
                 let (columns, rows) = ((size.0 / 2 - 2).max(2), (size.1 / 2 - 2).max(1));
-                let wide = self.dice.between(2, (columns - from.0 + 1).clamp(2, 8));
-                let high = self.dice.between(2, (rows - from.1 + 2).clamp(2, 5));
+                let wide = some((2, (columns - from_left + 1).clamp(2, WIDEST_POOL)));
+                let high = some((2, (rows - from_top + 2).clamp(2, HIGHEST_POOL)));
                 let pool = [
-                    (left + from.0, left + from.0 + wide - 1),
-                    (top + from.1, top + from.1 + high - 1),
+                    (left + from_left, left + from_left + wide - 1),
+                    (top + from_top, top + from_top + high - 1),
                 ];
                 canvas.fill(pool, true, sunken);
             }
             Motif::Trenches => {
-                let thick = self.dice.between(1, 2);
+                let thick = some((1, 2));
                 if self.dice.comes_true(1, 2) {
                     let columns = (left, left + thick);
                     canvas.fill([columns, (top, top + size.1 - 1)], true, sunken);
@@ -395,11 +434,11 @@ impl Draft<'_> {
                 }
             }
             Motif::Causeways => {
-                let hub = (self.dice.between(1, 3), self.dice.between(1, 2));
-                for row in middle.1 - hub.1..=middle.1 + hub.1 {
-                    canvas
-                        .kept
-                        .extend((middle.0 - hub.0..=middle.0 + hub.0).map(|column| (column, row)));
+                let hub: [i64; 2] = HUB.map(&mut some);
+                for row in middle.1 - hub[1]..=middle.1 + hub[1] {
+                    canvas.kept.extend(
+                        (middle.0 - hub[0]..=middle.0 + hub[0]).map(|column| (column, row)),
+                    );
                 }
                 for &(inside, way) in doors {
                     causeway(canvas, inside[0], way, middle);
@@ -410,7 +449,7 @@ impl Draft<'_> {
             Motif::Moat => {
                 let bridge = needs != Some(What::Frost);
                 let sunken = if bridge { sunken } else { b'~' };
-                let (wide, high) = (self.dice.between(3, 4), 2);
+                let (wide, high) = (some(MOAT_WIDE), 2);
                 let inner = (1, if size.1 > ROOM.1 { 1 } else { 0 });
                 let island: BTreeSet<_> = (middle.1 - 1 - inner.1..=middle.1 + inner.1)
                     .flat_map(|row| {
@@ -447,12 +486,14 @@ impl Draft<'_> {
         if canvas.room.holds.is_none() {
             return Some(());
         }
+        /// It is in the middle one time out of three.
+        const MIDDLE: (i64, i64) = (1, 3);
         let middle = canvas.middle();
         let place = if canvas.room.role == Role::Captain {
             (middle.0, middle.1 - 2)
         } else if needs == Some(What::Frost) {
             (middle.0, middle.1 - 1)
-        } else if self.dice.comes_true(1, 3) && canvas.is_floor(middle) {
+        } else if often(&mut self.dice, MIDDLE) && canvas.is_floor(middle) {
             middle
         } else {
             // Far from all ways in, and with a wall behind it.
@@ -477,6 +518,13 @@ impl Draft<'_> {
 
     /// Lets someone live there, or asks for something else to do.
     fn settle(&mut self, canvas: &mut Canvas, doors: &[Door], task: bool) -> Option<()> {
+        /// How often nobody is there, or plates are, or traps as well.
+        const NOBODY: (i64, i64) = (1, 5);
+        const PLATES: (i64, i64) = (1, 5);
+        const TRAPS: (i64, i64) = (1, 4);
+        /// Tiles between captains, and from every way in to whoever is there.
+        const CAPTAINS_APART: i64 = 3;
+        const FROM_DOORS: i64 = 3;
         let recipe = self.recipe;
         let role = canvas.room.role;
         let middle = canvas.middle();
@@ -494,25 +542,25 @@ impl Draft<'_> {
                 canvas.room.set((column, row), letter);
                 return Some(());
             }
-            _ if !task && self.dice.comes_true(1, 5) => return Some(()),
+            _ if !task && often(&mut self.dice, NOBODY) => return Some(()),
             _ => self.dice.pick(recipe.groups)?,
         };
         if role == Role::Captain {
             let count = group.len() as i64;
             for (number, letter) in group.bytes().enumerate() {
-                let column = middle.0 - 1 + (2 * number as i64 + 1 - count) * 3;
+                let column = middle.0 - 1 + (2 * number as i64 + 1 - count) * CAPTAINS_APART;
                 canvas.room.set((column, middle.1 + 1), letter);
             }
             return Some(());
         }
         // Plates to step on now and then, in place of a fight.
-        let plates = canvas.room.holds.is_some() && task && self.dice.comes_true(1, 5);
+        let plates = canvas.room.holds.is_some() && task && often(&mut self.dice, PLATES);
         let group = if plates { "xxx" } else { group };
         let found = canvas.walk(doors.first()?.0[0], false);
         let free = found.iter().filter(|place| {
             let far = doors
                 .iter()
-                .all(|(inside, _)| apart(inside[0], **place) > 3);
+                .all(|(inside, _)| apart(inside[0], **place) > FROM_DOORS);
             let chest = canvas.room.chest();
             far && canvas.is_floor(**place) && chest.is_none_or(|chest| apart(chest, **place) > 1)
         });
@@ -531,24 +579,32 @@ impl Draft<'_> {
             canvas.room.set(place, letter);
         }
         if !plates && canvas.room.cells.len() <= 2 && role == Role::Common {
-            canvas.room.traps = self.dice.comes_true(1, 4);
+            canvas.room.traps = often(&mut self.dice, TRAPS);
         }
         Some(())
     }
 
     /// Braziers that burn, or wait for it.
     fn light(&mut self, canvas: &mut Canvas, needs: Option<What>) {
+        /// One room out of three has no lights.
+        const WITHOUT: (i64, i64) = (1, 3);
+        /// From the walls, across and down.
+        const ACROSS: (i64, i64) = (2, 4);
+        const DOWN: (i64, i64) = (1, 3);
         let [across, down] = canvas.room.bounds();
         let letter = if needs == Some(What::Bolt) {
             b'B'
         } else {
             b'L'
         };
-        let wanted = if letter == b'B' { 2 } else { 4 };
-        if letter == b'L' && canvas.room.role == Role::Common && self.dice.comes_true(1, 3) {
+        let wanted = if letter == b'B' { 2 } else { SIDES.len() };
+        if letter == b'L' && canvas.room.role == Role::Common && often(&mut self.dice, WITHOUT) {
             return;
         }
-        let edge = (self.dice.between(2, 4), self.dice.between(1, 3));
+        let edge = (
+            self.dice.between(ACROSS.0, ACROSS.1),
+            self.dice.between(DOWN.0, DOWN.1),
+        );
         let (left, right) = (across.start + edge.0, across.end - 1 - edge.0);
         let (top, bottom) = (down.start + edge.1, down.end - 1 - edge.1);
         let all = [(left, top), (right, top), (left, bottom), (right, bottom)];
@@ -665,7 +721,8 @@ fn check(canvas: &Canvas, doors: &[Door], needs: Option<What>) -> bool {
     // Those who fly may be over a pit in a room that was drawn by hand.
     let plates = alive.filter(|(_, letter)| *letter == b'x');
     // Something has to be left of the floor.
-    let floor = found.len() as i64 * 5 >= ROOM.0 * ROOM.1;
+    const FLOOR: i64 = 5;
+    let floor = found.len() as i64 * FLOOR >= ROOM.0 * ROOM.1;
     let mut plates = plates.map(|(place, _)| place);
     meets && chest && lit && wanted && floor && plates.all(|place| found.contains(&place))
 }

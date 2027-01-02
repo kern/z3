@@ -20,11 +20,12 @@ pub const SINE: [u16; 256] = [
 /// A part of a length, where 256 is all of it, rounded.
 #[must_use]
 pub const fn part(of_256: u16, length: u8) -> u8 {
-    if of_256 >= 256 {
+    const ALL: u16 = 256;
+    if of_256 >= ALL {
         length
     } else {
         let product = of_256 * length as u16;
-        ((product >> 8) + (product >> 7 & 1)) as u8
+        ((product + ALL / 2) / ALL) as u8
     }
 }
 
@@ -32,8 +33,10 @@ pub const fn part(of_256: u16, length: u8) -> u8 {
 /// quarter of them further, it says how far up or down.
 #[must_use]
 pub const fn swing(angle: u16, radius: u8) -> i8 {
-    let far = part(SINE[(angle & 0xff) as usize], radius).cast_signed();
-    if angle & 0x100 != 0 {
+    /// Steps of half a circle.
+    const HALF: u16 = SINE.len() as u16;
+    let far = part(SINE[(angle % HALF) as usize], radius).cast_signed();
+    if angle & HALF != 0 {
         far.wrapping_neg()
     } else {
         far
@@ -46,6 +49,8 @@ pub const fn swing(angle: u16, radius: u8) -> i8 {
 pub mod ring {
     use z3_engine::fields::CONTROLLER_SCRATCH;
     use z3_engine::game::Game;
+
+    use crate::natives::trails::PARTS;
 
     const PHASE: usize = 0x08;
     const RADIUS: usize = 0x0a;
@@ -83,8 +88,9 @@ pub mod ring {
     }
 
     /// The bytes of the place with a number: across and down, low and high.
-    const fn bytes(at: usize) -> [usize; 4] {
-        [at, at + 0x10, at + 0x20, at + 0x30]
+    const fn bytes(at: usize) -> [usize; PARTS] {
+        const MOST: usize = 16;
+        [at, at + MOST, at + 2 * MOST, at + (1 + 2) * MOST]
     }
     fn read(game: &Game<'_>, at: usize) -> (u16, u16) {
         let [x, x_high, y, y_high] = bytes(at).map(|at| game.get_u8(CONTROLLER_SCRATCH + at));
