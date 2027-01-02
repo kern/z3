@@ -14,6 +14,9 @@ pub mod track {
     use z3_engine::characters::bodies::Facing;
     use z3_engine::overworld::land::Ground;
 
+    /// Up, down, left and right.
+    const WAYS: usize = 4;
+
     /// Straight on.
     pub const ACROSS: u8 = 0xb0;
     pub const DOWN: u8 = 0xb1;
@@ -43,7 +46,7 @@ pub mod track {
     /// # Panics
     /// Panics unless it goes on to two sides.
     #[must_use]
-    pub const fn tile([up, down, left, right]: [bool; 4]) -> Ground {
+    pub const fn tile([up, down, left, right]: [bool; WAYS]) -> Ground {
         let middle = match (up, down, left, right) {
             (true, true, false, false) => DOWN,
             (false, false, true, true) => ACROSS,
@@ -107,6 +110,20 @@ pub enum Tube {
 
 /// The buttons for right, left, down and up, by direction: up, down, left, right.
 const BUTTONS: [u8; 4] = [8, 4, 2, 1];
+/// Tracks are in the middle of small tiles, which are so wide.
+const SMALL: u8 = 8;
+/// So many turns go by between two looks at the ground.
+const LOOKS: u8 = 8;
+/// What turns a direction around, and what it is changed with in the two kinds
+/// of corners.
+const BACK: u8 = 1;
+const FALLING_CORNER: u8 = 3;
+const RISING_CORNER: u8 = 2;
+
+/// The middle of the small tile that a dot is on.
+const fn middle(place: u8) -> u8 {
+    place / SMALL * SMALL + SMALL / 2
+}
 
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     fn ground_below(&mut self, k: usize) -> u8 {
@@ -143,6 +160,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// none is gone.
     pub fn finds_track(&mut self, k: usize) {
         const FARTHEST: usize = 0x1_0000 / 8;
+        const WAIT: u8 = 14;
         let mut steps = 0;
         loop {
             let tile = self.ground_below(k);
@@ -155,20 +173,20 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.set_sprite_state(k, 0);
                 return;
             }
-            self.set_sprite_x(k, self.sprite_x(k).wrapping_add(8));
-            self.set_sprite_y(k, self.sprite_y(k).wrapping_add(8));
+            self.set_sprite_x(k, self.sprite_x(k).wrapping_add(SMALL.into()));
+            self.set_sprite_y(k, self.sprite_y(k).wrapping_add(SMALL.into()));
         }
         let sprite = self.game.sprite(k);
         let (x, y) = (sprite.x_low(), sprite.y_low());
         let (direction, ignores) = (sprite.scratch_d(), sprite.ignore_projectile());
-        self.game.set_sprite_x_low(k, (x & !7).wrapping_add(4));
-        self.game.set_sprite_y_low(k, (y & !7).wrapping_add(4));
+        self.game.set_sprite_x_low(k, middle(x));
+        self.game.set_sprite_y_low(k, middle(y));
         self.game.set_sprite_head_direction(k, direction);
         self.follows_track(k);
         self.game
             .set_sprite_ignore_projectile(k, ignores.wrapping_add(1));
         self.game.hero_mut().on_platform = 0;
-        self.game.set_sprite_aux4_delay(k, 14);
+        self.game.set_sprite_aux4_delay(k, WAIT);
         self.next_graphics(k);
     }
 
@@ -177,6 +195,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     pub fn platform(&mut self, k: usize, stays: bool) {
         const ACROSS: [i16; 8] = [0, 0, -1, 1, -1, 1, 1, -1];
         const DOWN: [i16; 8] = [-1, 1, 0, 0, -1, 1, -1, 1];
+        /// The engine's numbers of a hero who spins around and who throws the
+        /// hookshot.
+        const IS_BUSY: [u8; 2] = [3, 19];
         if self.return_if_inactive(k) {
             return;
         }
@@ -186,7 +207,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         if !is_dragged && !is_falling && self.check_damage_ignore_layer(k) {
             self.game.set_sprite_scratch_c(k, 1);
             self.link_cancel_dash();
-            if !matches!(self.game.hero().action, 3 | 19) {
+            if !IS_BUSY.contains(&self.game.hero().action) {
                 if self.game.sprite(k).ai_state() != 0 {
                     self.follows_track(k);
                     return;
@@ -194,7 +215,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let turns = self.game.sprite(k).scratch_a().wrapping_add(1);
                 self.game.set_sprite_scratch_a(k, turns);
                 self.game.hero_mut().on_platform = 2;
-                if turns & 7 == 0 {
+                if turns.is_multiple_of(LOOKS) {
                     let tile = self.ground_below(k);
                     if tile != self.game.sprite(k).scratch_e() {
                         self.game.set_sprite_scratch_e(k, tile);
@@ -236,14 +257,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let hero = self.game.hero();
         let before = (hero.dragged_x, hero.dragged_y, hero.on_platform);
         if self.game.sprite(k).ai_state() != 0 {
-            let way = self.game.sprite(k).scratch_d() ^ 1;
+            let way = self.game.sprite(k).scratch_d() ^ BACK;
             self.game.set_sprite_scratch_d(k, way);
             self.game.set_sprite_ai_state(k, 0);
             self.goes_on(k);
         }
         let turns = self.game.sprite(k).scratch_a().wrapping_add(1);
         self.game.set_sprite_scratch_a(k, turns);
-        if turns & 7 == 0 {
+        if turns.is_multiple_of(LOOKS) {
             let tile = self.ground_below(k);
             if tile != self.game.sprite(k).scratch_e() {
                 self.game.set_sprite_scratch_e(k, tile);
@@ -274,6 +295,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     }
 
     fn chooses_way(&mut self, k: usize) {
+        const UP: u8 = 0;
+        const DOWN: u8 = 1;
+        const LEFT: u8 = 2;
+        const RIGHT: u8 = 3;
         // The first of the buttons for up, down, left and right.
         let pressed = |buttons: u8| (0_u8..).zip(BUTTONS).find(|way| buttons & way.1 != 0);
         let tile = self.game.sprite(k).scratch_e();
@@ -281,14 +306,14 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         let held = self.game.buttons().held;
         let mut waits = 0;
         match tile {
-            track::CORNER_TOP_LEFT | track::CORNER_BOTTOM_RIGHT => way ^= 3,
-            track::CORNER_BOTTOM_LEFT | track::CORNER_TOP_RIGHT => way ^= 2,
+            track::CORNER_TOP_LEFT | track::CORNER_BOTTOM_RIGHT => way ^= FALLING_CORNER,
+            track::CORNER_BOTTOM_LEFT | track::CORNER_TOP_RIGHT => way ^= RISING_CORNER,
             track::STOP => {
-                const BACK: [u8; 4] = [4, 8, 1, 2];
+                const TURNS_BACK: [u8; 4] = [4, 8, 1, 2];
                 waits = 1;
-                if held & BACK[usize::from(way)] != 0 {
+                if held & TURNS_BACK[usize::from(way)] != 0 {
                     waits = 0;
-                    way ^= 1;
+                    way ^= BACK;
                 }
                 self.game.hero_mut().hidden = 0;
                 self.game.hero_mut().on_platform = 1;
@@ -304,8 +329,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 let open = OPEN[usize::from(tile - track::NO_WAY_UP)][usize::from(way)];
                 way = match (pressed(held & open), tile, way) {
                     (Some((chosen, _)), ..) => chosen,
-                    (None, track::NO_WAY_UP, 0) | (None, track::NO_WAY_DOWN, 1) => 2,
-                    (None, track::NO_WAY_LEFT, 2) | (None, track::NO_WAY_RIGHT, 3) => 0,
+                    (None, track::NO_WAY_UP, UP) | (None, track::NO_WAY_DOWN, DOWN) => LEFT,
+                    (None, track::NO_WAY_LEFT, LEFT) | (None, track::NO_WAY_RIGHT, RIGHT) => UP,
                     _ => way,
                 };
             }
@@ -319,7 +344,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.game.hero_mut().on_platform = 1;
             }
             track::END => {
-                way ^= 1;
+                way ^= BACK;
                 self.game.hero_mut().hidden = 0;
                 self.game.hero_mut().on_platform = 1;
             }
@@ -336,7 +361,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// Gets back to the middle of the track after a turn, with the hero.
     pub fn straightens_across(&mut self, k: usize) {
         let old = self.game.sprite(k).x_low();
-        let new = (old & !7).wrapping_add(4);
+        let new = middle(old);
         if self.has_turned(k) && new != old {
             let step = i16::from(new.wrapping_sub(old).cast_signed());
             self.game.hero_mut().dragged_x = step.cast_unsigned();
@@ -346,7 +371,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     fn straightens_down(&mut self, k: usize) {
         let old = self.game.sprite(k).y_low();
-        let new = (old & !7).wrapping_add(4);
+        let new = middle(old);
         if self.has_turned(k) && new != old {
             let step = i16::from(new.wrapping_sub(old).cast_signed());
             self.game.hero_mut().dragged_y = step.cast_unsigned();
@@ -355,11 +380,13 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     }
 
     fn keeps_hero_on_top(&mut self) {
-        let step = |far: u16| i16::from(far != 0) * if far & 0x8000 == 0 { 1 } else { -1 };
+        /// From the hero to the middle of what carries them.
+        const MIDDLE: (u16, u16) = (8, 16);
+        let step = |far: u16| far.cast_signed().signum();
         let (x, y) = (self.game.cast().x, self.game.cast().y);
         let hero = self.game.hero_mut();
-        let across = step(x.wrapping_sub(8).wrapping_sub(hero.x));
-        let down = step(y.wrapping_sub(16).wrapping_sub(hero.y));
+        let across = step(x.wrapping_sub(MIDDLE.0).wrapping_sub(hero.x));
+        let down = step(y.wrapping_sub(MIDDLE.1).wrapping_sub(hero.y));
         hero.dragged_x = hero.dragged_x.wrapping_add_signed(across);
         hero.dragged_y = hero.dragged_y.wrapping_add_signed(down);
     }
@@ -368,20 +395,31 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// in direction `way`: 0 for up, 1 for down, 2 for left, 3 for right.
     pub fn pipe(&mut self, k: usize, way: u8, hero: &mut impl FnMut(&mut Self, Tube) -> bool) {
         const FREE: u8 = 0xff;
+        /// What it does: it finds its track, goes to its end, waits for the
+        /// hero, takes them in, carries them, and lets them out.
+        const BEGINS: u8 = 0;
+        const MEASURES: u8 = 1;
+        const WAITS: u8 = 2;
+        const SWALLOWS: u8 = 3;
+        const CARRIES: u8 = 4;
+        const LETS_OUT: u8 = 5;
+        const STEPS_IN: u8 = 4;
+        /// The engine's number of a hero who is not shown at all.
+        const HIDDEN: u8 = 12;
         if self.return_if_inactive(k) {
             return;
         }
         match self.game.sprite(k).graphics() {
-            0 => {
+            BEGINS => {
                 self.game.set_u8(at::ALT_SPRITE_SPAWNED_FLAG, FREE);
                 self.game.set_sprite_scratch_d(k, way);
                 self.finds_track(k);
             }
-            1 => {
+            MEASURES => {
                 let mut tile = self.ground_below(k);
                 if tile == track::END {
                     self.next_graphics(k);
-                    tile = self.game.sprite(k).scratch_d() ^ 1;
+                    tile = self.game.sprite(k).scratch_d() ^ BACK;
                     self.game.set_sprite_scratch_d(k, tile);
                 }
                 self.game.set_sprite_scratch_e(k, tile);
@@ -390,7 +428,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 self.follows_track(k);
                 self.move_xy(k);
             }
-            2 => {
+            WAITS => {
                 if self.game.get_u8(at::ALT_SPRITE_SPAWNED_FLAG) != FREE
                     || !self.check_damage_ignore_layer(k)
                 {
@@ -398,7 +436,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                 }
                 if hero(self, Tube::Asks) {
                     self.next_graphics(k);
-                    self.game.set_sprite_aux1_delay(k, 4);
+                    self.game.set_sprite_aux1_delay(k, STEPS_IN);
                     hero(self, Tube::GoesIn);
                     self.game.hero_mut().is_held = 1;
                     self.game.hero_mut().untouchable = 1;
@@ -407,10 +445,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.body().sprite_halt_all_movement();
                 }
             }
-            3 => {
+            SWALLOWS => {
                 if self.game.sprite(k).aux1_delay() == 0 {
                     self.next_graphics(k);
-                    self.game.hero_mut().hidden = 12;
+                    self.game.hero_mut().hidden = HIDDEN;
                 } else {
                     self.game.hero_mut().is_held = 1;
                     self.game.hero_mut().untouchable = 1;
@@ -418,8 +456,8 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     self.walks_in_pipe(way, hero);
                 }
             }
-            4 => self.slides_in_pipe(k, hero),
-            5 => {
+            CARRIES => self.slides_in_pipe(k, hero),
+            LETS_OUT => {
                 if self.game.sprite(k).aux1_delay() == 0 {
                     let freed = self.game.hero_mut();
                     freed.is_held = 0;
@@ -429,9 +467,9 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
                     freed.step_x = 0;
                     freed.step_y = 0;
                     self.game.set_u8(at::ALT_SPRITE_SPAWNED_FLAG, FREE);
-                    self.game.set_sprite_graphics(k, 2);
+                    self.game.set_sprite_graphics(k, WAITS);
                 } else {
-                    let way = self.game.sprite(k).scratch_d() ^ 1;
+                    let way = self.game.sprite(k).scratch_d() ^ BACK;
                     self.walks_in_pipe(way, hero);
                 }
             }
@@ -441,6 +479,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     fn slides_in_pipe(&mut self, k: usize, hero: &mut impl FnMut(&mut Self, Tube) -> bool) {
         const STEPS: u8 = 3;
+        const TURNS_CORNER: u8 = 0x0b;
+        const STEPS_OUT: u8 = 24;
+        /// From the hero to the middle of the pipe.
+        const MIDDLE: (u16, u16) = (8, 14);
         let closer = |from: u16, to: u16| match from.cmp(&to) {
             std::cmp::Ordering::Less => from.wrapping_add(1),
             std::cmp::Ordering::Equal => from,
@@ -453,23 +495,23 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         for left in (0..STEPS).rev() {
             let turns = self.game.sprite(k).scratch_a().wrapping_add(1);
             self.game.set_sprite_scratch_a(k, turns);
-            if turns & 7 == 0 {
+            if turns.is_multiple_of(LOOKS) {
                 let tile = self.ground_below(k);
                 if (track::CORNER_TOP_LEFT..=track::CORNER_BOTTOM_RIGHT).contains(&tile) {
-                    self.sfx2(k, 0x0b);
+                    self.sfx2(k, TURNS_CORNER);
                 }
                 if tile != self.game.sprite(k).scratch_e() {
                     self.game.set_sprite_scratch_e(k, tile);
                     if tile == track::END {
                         self.next_graphics(k);
-                        self.game.set_sprite_aux1_delay(k, 24);
+                        self.game.set_sprite_aux1_delay(k, STEPS_OUT);
                     }
                     self.turns_with_track(k);
                 }
             }
             self.move_xy(k);
-            let x = self.sprite_x(k).wrapping_sub(8);
-            let y = self.sprite_y(k).wrapping_sub(14);
+            let x = self.sprite_x(k).wrapping_sub(MIDDLE.0);
+            let y = self.sprite_y(k).wrapping_sub(MIDDLE.1);
             let inside = self.game.hero_mut();
             inside.x = closer(inside.x, x);
             inside.y = closer(inside.y, y);

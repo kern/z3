@@ -4,21 +4,29 @@ use crate::natives::Mind;
 use z3_engine::characters::sprite::{SpriteHooks, SpriteSpawnInfo};
 use z3_engine::characters::sprite_state::SpriteField;
 
+/// The engine's state of what falls into the water.
+const SPLASHES: u8 = 3;
+
 impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// A small splash where something falls into the water, of some kind.
     pub fn plops(&mut self, slot: usize, kind: u8) -> Option<usize> {
+        /// The highest place that it may take.
+        const HIGHEST: i32 = 14;
+        const SOUND: u8 = 0x28;
+        const LASTS: u8 = 15;
+        const PARTS: u8 = 3;
         let mut info = SpriteSpawnInfo::default();
         let new = self
             .body()
-            .sprite_spawn_dynamically_ex(slot, kind, &mut info, 14);
+            .sprite_spawn_dynamically_ex(slot, kind, &mut info, HIGHEST);
         let new = usize::try_from(new).ok()?;
         self.body().sprite_set_spawned_coordinates(new, info);
         self.game.sounds_mut().effect_a = 0;
-        self.sfx2(slot, 0x28);
-        self.game.set_sprite_state(new, 3);
-        self.game.set_sprite_main_delay(new, 15);
+        self.sfx2(slot, SOUND);
+        self.game.set_sprite_state(new, SPLASHES);
+        self.game.set_sprite_main_delay(new, LASTS);
         self.game.set_sprite_ai_state(new, 0);
-        self.game.set_sprite_flags2(new, 3);
+        self.game.set_sprite_flags2(new, PARTS);
         Some(new)
     }
 
@@ -44,25 +52,32 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
             (0, 8),
             (-6, 6),
         ];
-        self.sfx2(slot, 0x24);
-        for number in (0_u8..8).rev() {
+        const SOUND: u8 = 0x24;
+        /// How fast they rise at least, and how much faster at most.
+        const RISES: u8 = 24;
+        const FASTER: u8 = 16;
+        /// From the corner to the middle of a drop.
+        const MIDDLE: i16 = 4;
+        const NEVER_HURT: u8 = 0x40;
+        self.sfx2(slot, SOUND);
+        for number in (0..PLACE.len() as u8).rev() {
             let (place, speed) = (PLACE[usize::from(number)], SPEED[usize::from(number)]);
             let Some((new, info)) = self.spawn_from(slot, drop) else {
                 continue;
             };
-            self.game.set_sprite_state(new, 3);
-            self.set_sprite_x(new, info.r0_x.wrapping_add_signed(place.0 - 4));
-            self.set_sprite_y(new, info.r2_y.wrapping_add_signed(place.1 - 4));
+            self.game.set_sprite_state(new, SPLASHES);
+            self.set_sprite_x(new, info.r0_x.wrapping_add_signed(place.0 - MIDDLE));
+            self.set_sprite_y(new, info.r2_y.wrapping_add_signed(place.1 - MIDDLE));
             self.game
                 .set_sprite_signed_field(new, SpriteField::VelocityX, speed.0);
             self.game
                 .set_sprite_signed_field(new, SpriteField::VelocityY, speed.1);
             self.game.set_sprite_scratch_a(new, number);
-            let up = (self.random() & 15).wrapping_add(24);
+            let up = RISES + self.random() % FASTER;
             self.game.set_sprite_velocity_z(new, up);
             self.game.set_sprite_ai_state(new, 1);
             self.game.set_sprite_z(new, 0);
-            let flags = self.game.sprite(new).flags3() | 0x40;
+            let flags = self.game.sprite(new).flags3() | NEVER_HURT;
             self.game.set_sprite_flags3(new, flags);
             self.game.set_sprite_ignore_projectile(new, flags);
         }
@@ -71,10 +86,11 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
     /// A cloud of dust, which rises and is gone.
     pub fn dust_cloud(&mut self, slot: usize) {
         const LOOKS: [u8; 8] = [0, 1, 2, 3, 4, 5, 1, 0];
+        const STAYS: u8 = 5;
         if self.return_if_inactive(slot) || self.game.sprite(slot).main_delay() != 0 {
             return;
         }
-        self.game.set_sprite_main_delay(slot, 5);
+        self.game.set_sprite_main_delay(slot, STAYS);
         let step = self.game.sprite(slot).scratch_a();
         if let Some(&look) = LOOKS.get(usize::from(step)) {
             self.game.set_sprite_graphics(slot, look);
@@ -86,9 +102,10 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Lets a cloud of dust of some kind rise somewhere on someone.
     pub fn raises_dust(&mut self, slot: usize, kind: u8) -> Option<usize> {
+        const WIDE: u8 = 16;
         let (new, mut info) = self.spawn_from(slot, kind)?;
-        info.r2_y = info.r2_y.wrapping_add(u16::from(self.random() & 15));
-        let across = i16::from(self.random() & 15) - 8;
+        info.r2_y = info.r2_y.wrapping_add(u16::from(self.random() % WIDE));
+        let across = i16::from(self.random() % WIDE) - i16::from(WIDE / 2);
         info.r0_x = info.r0_x.wrapping_add_signed(across);
         self.body().sprite_set_spawned_coordinates(new, info);
         self.game.set_sprite_subtype2(new, 1);
