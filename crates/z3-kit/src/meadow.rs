@@ -7,9 +7,9 @@
 use std::sync::Arc;
 
 use z3_engine::drawing::artwork::Image;
-use z3_engine::overworld::land::{Ground, Tile, TileLook, TilePlace};
+use z3_engine::overworld::land::{Ground, TILE_SIZE, Tile, TileLook, TilePlace};
 
-use crate::art::{self, scatter};
+use crate::art::{self, Dot, scatter};
 use crate::sheet::{picture, pictures};
 use crate::terrain::{ALL, Corners, Looks, corners};
 
@@ -27,12 +27,17 @@ pub enum Water {
     Closed,
 }
 
+/// What grows or lies all over looks a little different here and there.
+const FORMS: usize = 4;
+/// How often something is there is said in hundredths.
+const HUNDRED: u64 = 100;
+
 /// The numbers of the tiles.
 #[derive(Debug)]
 pub struct Meadow {
-    pub grass: [Tile; 4],
-    pub flowers: [Tile; 4],
-    pub dirt: [Tile; 4],
+    pub grass: [Tile; FORMS],
+    pub flowers: [Tile; FORMS],
+    pub dirt: [Tile; FORMS],
     /// Between grass and bare earth, by the corners that are bare.
     pub path: [Tile; ALL + 1],
     pub bush: Tile,
@@ -40,7 +45,7 @@ pub struct Meadow {
     pub stubble: Tile,
     pub tall: Tile,
     pub mown: Tile,
-    pub shallow: [Tile; 4],
+    pub shallow: [Tile; FORMS],
     pub deep: Tile,
     pub ripples: [Tile; 2],
     /// Between grass and shallow water, by the corners that are water.
@@ -49,9 +54,11 @@ pub struct Meadow {
     pub shoal: [Tile; ALL + 1],
 }
 
-/// One of four pictures of the same, for a number that nobody can guess.
+/// One of some pictures of the same, for a number that nobody can guess.
 const fn detail(chance: u64) -> usize {
-    (chance / 128 % 4) as usize
+    /// So many of the lowest bits say what is there.
+    const USED: u32 = 7;
+    (chance >> USED) as usize % FORMS
 }
 
 impl Meadow {
@@ -61,6 +68,8 @@ impl Meadow {
         const WALL: u8 = 1;
         const DEEP: u8 = 8;
         const SHALLOW: u8 = 9;
+        /// So many pictures a ripple has.
+        const MOVES: usize = 3;
         let stubble = looks.still(Ground::Open, picture("stubble"));
         looks.call("stubble", stubble);
         let mown = looks.still(Ground::Open, picture("mown"));
@@ -96,10 +105,10 @@ impl Meadow {
             mown,
             shallow: looks.each(shallow, "shallow"),
             deep: looks.still(deep, picture("deep")),
-            ripples: [0, 3].map(|first| {
+            ripples: [0, MOVES].map(|first| {
                 looks.add(TileLook {
                     ground: deep,
-                    images: waves[first..first + 3].to_vec(),
+                    images: waves[first..first + MOVES].to_vec(),
                     ..TileLook::default()
                 })
             }),
@@ -126,15 +135,21 @@ impl Meadow {
         chance: u64,
         level: impl Fn(TilePlace) -> Level,
     ) -> Option<Tile> {
+        /// Of a hundred tiles of deep water: those with a large ripple, and all
+        /// with one.
+        const LARGE: u64 = 3;
+        const RIPPLES: u64 = 8;
+        /// One of so many tiles of shallow water has something in it.
+        const WEEDS: u64 = 5;
         let dry = corners(place, |corner| level(corner) == DRY);
         let wet = corners(place, |corner| level(corner) > BED);
         Some(match (dry, wet) {
             (ALL, _) => return None,
-            (0, 0) => match chance % 100 {
-                wave @ 0..8 => self.ripples[usize::from(wave < 3)],
+            (0, 0) => match chance % HUNDRED {
+                wave @ 0..RIPPLES => self.ripples[usize::from(wave < LARGE)],
                 _ => self.deep,
             },
-            (0, ALL) if chance.is_multiple_of(5) => self.shallow[detail(chance)],
+            (0, ALL) if chance.is_multiple_of(WEEDS) => self.shallow[detail(chance)],
             (0, ALL) => self.shallow[0],
             (0, _) => self.shoal[wet],
             // The border is between grass and the water in the other corners.
@@ -145,9 +160,11 @@ impl Meadow {
     /// The tile where some corners are bare earth, unless none is.
     #[must_use]
     pub fn earth_tile(&self, bare: Corners, chance: u64) -> Option<Tile> {
+        /// One of so many tiles of earth has something on it.
+        const STONES: u64 = 3;
         match bare {
             0 => None,
-            ALL if chance.is_multiple_of(3) => Some(self.dirt[detail(chance)]),
+            ALL if chance.is_multiple_of(STONES) => Some(self.dirt[detail(chance)]),
             ALL => Some(self.dirt[0]),
             mixed => Some(self.path[mixed]),
         }
@@ -156,12 +173,21 @@ impl Meadow {
     /// Grass, with flowers in beds. With a `rock`, one lies there at times.
     #[must_use]
     pub fn lawn(&self, (column, row): TilePlace, chance: u64, rock: Option<Tile>) -> Tile {
-        let bed = scatter(column.div_euclid(4), row.div_euclid(3) + 90_000).is_multiple_of(6);
+        /// A bed is so wide and high, and one of so many has flowers.
+        const BED: (i64, i64) = (4, 3);
+        const BEDS: u64 = 6;
+        /// A row of chances that nothing else uses.
+        const ROW: i64 = 90_000;
+        /// Of a hundred tiles.
+        const FLOWERS: u64 = 45;
+        const TUFTS: u64 = 12;
+        let (across, down) = (column.div_euclid(BED.0), row.div_euclid(BED.1));
+        let bed = scatter(across, down + ROW).is_multiple_of(BEDS);
         let first = if rock.is_some() { 2 } else { 0 };
-        match (chance % 100, rock) {
-            (0..45, _) if bed => self.flowers[detail(chance)],
+        match (chance % HUNDRED, rock) {
+            (0..FLOWERS, _) if bed => self.flowers[detail(chance)],
             (0..2, Some(rock)) => rock,
-            (roll, _) if roll < 12 + first => self.grass[detail(chance)],
+            (roll, _) if roll < TUFTS + first => self.grass[detail(chance)],
             _ => self.grass[0],
         }
     }
@@ -171,9 +197,17 @@ impl Meadow {
 /// now and then one alone.
 #[must_use]
 pub fn has_bush((column, row): TilePlace, often: u64) -> bool {
-    let chance = scatter(column.div_euclid(3), row.div_euclid(2) + 40_000) % 100;
-    let single = scatter(column, row + 70_000) % 100;
-    chance < often && single < 75 || single < 2
+    /// Where some are together, and how many of a hundred tiles there have one.
+    const GROUP: (i64, i64) = (3, 2);
+    const TOGETHER: u64 = 75;
+    const ALONE: u64 = 2;
+    /// Rows of chances that nothing else uses.
+    const GROUPS: i64 = 40_000;
+    const SINGLES: i64 = 70_000;
+    let (across, down) = (column.div_euclid(GROUP.0), row.div_euclid(GROUP.1));
+    let chance = scatter(across, down + GROUPS) % HUNDRED;
+    let single = scatter(column, row + SINGLES) % HUNDRED;
+    chance < often && single < TOGETHER || single < ALONE
 }
 
 /// All places up to some steps away, also across.
@@ -193,22 +227,30 @@ pub fn places_in(
 /// A bush full of thorns, on grass.
 #[must_use]
 pub fn thorns(bush: &Image, grass: &Image) -> Arc<Image> {
-    art::paint(16, 16, |x, y| {
+    const TIP: Dot = [236, 214, 190, 255];
+    const REDDER: u16 = 50;
+    const BLUE: (u16, u16) = (2, 3);
+    /// Spikes are on slanted lines so far apart, with gaps in them.
+    const LINES: i32 = 8;
+    const SLANT: (i32, i32) = (5, 3);
+    const GAPS: i32 = 3;
+    art::paint(TILE_SIZE as usize, TILE_SIZE as usize, |x, y| {
         let (own, below) = (bush.row(y as usize), grass.row(y as usize));
         let (own, below) = (own[x as usize], below[x as usize]);
         let [red, green, blue, _] = own;
-        let light = (u16::from(red) + u16::from(green) + u16::from(blue)) / 3;
-        let spike = (x * 5 + y * 3) % 8 == 0 && (x + y) % 3 != 0;
+        let parts = [red, green, blue].map(u16::from);
+        let light = parts.iter().sum::<u16>() / parts.len() as u16;
+        let spike = (x * SLANT.0 + y * SLANT.1) % LINES == 0 && (x + y) % GAPS != 0;
         if own == below {
             below
         } else if spike {
-            [236, 214, 190, 255]
+            TIP
         } else {
             [
-                (light + 50).min(255) as u8,
+                (light + REDDER).min(u8::MAX.into()) as u8,
                 (light / 2) as u8,
-                (light * 2 / 3) as u8,
-                255,
+                (light * BLUE.0 / BLUE.1) as u8,
+                u8::MAX,
             ]
         }
     })

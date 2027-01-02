@@ -155,11 +155,7 @@
 85 crates/z3-engine/src/turn/native_services.rs
 43 crates/z3-kit/src/architect/furnish.rs
 930 crates/z3-kit/src/art.rs
-41 crates/z3-kit/src/cast.rs
-35 crates/z3-kit/src/island.rs
-13 crates/z3-kit/src/letters.rs
 258 crates/z3-kit/src/looks.rs
-39 crates/z3-kit/src/meadow.rs
 108 crates/z3-kit/src/natives/bosses/hooded.rs
 105 crates/z3-kit/src/natives/bosses/masked.rs
 16 crates/z3-kit/src/natives/bosses/phantom.rs
@@ -193,7 +189,4 @@
 109 crates/z3-kit/src/natives/rooms.rs
 4 crates/z3-kit/src/natives/trails.rs
 133 crates/z3-kit/src/original.rs
-54 crates/z3-kit/src/rulers.rs
-28 crates/z3-kit/src/sheet.rs
 143 crates/z3-kit/src/sounds.rs
-98 crates/z3-kit/src/stage.rs

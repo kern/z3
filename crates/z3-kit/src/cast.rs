@@ -160,25 +160,47 @@ pub enum Size {
     Vast,
 }
 
+/// What [`Actor::left`] says of someone who was never hurt.
+pub const WHOLE: i64 = 100;
+
+/// So many ways to look.
+const WAYS: u8 = 4;
+
+/// How what flutters hovers, if its kind does not say.
+const FLUTTERS: Lift = Lift::Hover {
+    high: 10,
+    sway: 3,
+    pace: 12,
+};
+/// Turns that frost lasts, if a kind does not say.
+const CHILL: u8 = 80;
+
 impl Size {
     /// Half of the size that the hero's weapons hit, in dots.
     #[must_use]
     pub const fn reach(self) -> i64 {
+        const SMALL: i64 = 8;
+        const LARGE: i64 = 12;
+        const HUGE: i64 = 22;
+        const VAST: i64 = 30;
         match self {
-            Self::Small => 8,
-            Self::Large => 12,
-            Self::Huge => 22,
-            Self::Vast => 30,
+            Self::Small => SMALL,
+            Self::Large => LARGE,
+            Self::Huge => HUGE,
+            Self::Vast => VAST,
         }
     }
     /// The engine's number of the box that the sword hits: 16 by 16, 32 by
     /// 40, 48 by 48 and 80 by 48 dots around someone's middle.
     const fn hit_box(self) -> u8 {
+        const LARGE: u8 = 7;
+        const HUGE: u8 = 13;
+        const VAST: u8 = 29;
         match self {
             Self::Small => 0,
-            Self::Large => 7,
-            Self::Huge => 13,
-            Self::Vast => 29,
+            Self::Large => LARGE,
+            Self::Huge => HUGE,
+            Self::Vast => VAST,
         }
     }
 }
@@ -255,11 +277,7 @@ pub const fn kind(
         rank: Rank::Common,
         size: Size::Small,
         lift: match act {
-            Act::Flutter(_) => Lift::Hover {
-                high: 10,
-                sway: 3,
-                pace: 12,
-            },
+            Act::Flutter(_) => FLUTTERS,
             _ => Lift::Ground,
         },
         shadow: !matches!(
@@ -267,7 +285,7 @@ pub const fn kind(
             Act::Trap | Act::Loose | Act::Find(_) | Act::Ride | Act::Pull(_)
         ),
         guard: Guard::None,
-        chill: 80,
+        chill: CHILL,
         sends: None,
         leaves: None,
     }
@@ -458,11 +476,11 @@ impl Actor {
         game.bytes_mut().place_character(self.slot, next);
     }
 
-    /// The part of their health that they still have, in hundredths.
+    /// The part of their health that they still have, of [`WHOLE`].
     #[must_use]
     pub fn left(&self, game: &Game<'_>) -> i64 {
         let health = Amount::CharacterHealth(self.slot as u8);
-        game.memory().amount(health) * 100 / self.kind.health
+        game.memory().amount(health) * WHOLE / self.kind.health
     }
 
     fn lift(&self, game: &Game<'_>) -> i64 {
@@ -470,7 +488,9 @@ impl Actor {
         leap + match self.kind.lift {
             Lift::Ground => 0,
             Lift::Hover { high, sway, pace } => {
-                let turn = turns(game.memory()) + self.slot as i64 * 9;
+                /// So that no two go up and down together.
+                const APART: i64 = 9;
+                let turn = turns(game.memory()) + self.slot as i64 * APART;
                 high + i64::from(swing((turn * pace) as u16, sway))
             }
         }
@@ -534,7 +554,12 @@ impl Actor {
         let up = self.lift(game);
         let state = game.bytes_mut();
         if self.kind.shadow || up > 0 {
-            stage::show(state, &picture("shadow"), (x, y + 11), Depth::SHADOW);
+            stage::show(
+                state,
+                &picture("shadow"),
+                (x, y + stage::SHADOW_BELOW),
+                Depth::SHADOW,
+            );
         }
         let image = &body[pose][flash];
         if matches!(self.kind.act, Act::Ride) {
@@ -551,7 +576,7 @@ impl Actor {
             stage::show(state, image, (x, y - 1), Depth::SHADOW);
             return;
         }
-        stage::hover(state, image, (x + 8, y + self.kind.bottom), up);
+        stage::hover(state, image, (x + TILE_SIZE / 2, y + self.kind.bottom), up);
     }
 
     fn rides<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>) {
@@ -623,7 +648,7 @@ impl Actor {
                 live(host, game, slot, |mind| mind.crab(slot));
                 let sprite = game.sprite(slot);
                 return Some(Look {
-                    turned: Facing::from_number(sprite.scratch_d() & 3) == Facing::Left,
+                    turned: Facing::from_number(sprite.scratch_d() % WAYS) == Facing::Left,
                     ..Look::pose(sprite.graphics())
                 });
             }
@@ -634,11 +659,16 @@ impl Actor {
             Act::Flutter(throws) => {
                 live(host, game, slot, |mind| mind.bat(slot));
                 if let Some(what) = throws {
-                    throw_in_line(game, slot, what, 170);
+                    const WAIT: u8 = 170;
+                    throw_in_line(game, slot, what, WAIT);
                 }
             }
             Act::Slide => {
                 const SLIDES: u8 = 3;
+                /// Its pictures on its belly.
+                const DOWN: u8 = 6;
+                const UP: u8 = 7;
+                const ASIDE: u8 = 8;
                 live(host, game, slot, |mind| mind.penguin(slot));
                 let look = self.strides(game);
                 if game.sprite(slot).field(STAGE) != SLIDES {
@@ -646,9 +676,9 @@ impl Actor {
                 }
                 return Some(Look {
                     pose: match Facing::of(speed_of(game, slot)) {
-                        Some(Facing::Up) => 7,
-                        Some(Facing::Left | Facing::Right) => 8,
-                        _ => 6,
+                        Some(Facing::Up) => UP,
+                        Some(Facing::Left | Facing::Right) => ASIDE,
+                        _ => DOWN,
                     },
                     ..look
                 });
@@ -658,12 +688,15 @@ impl Actor {
             Act::Loose => return Some(self.flies_up(host, game)),
             Act::Hop(speed) => {
                 const HOPS: u8 = 3;
+                /// It is out of the ground already.
+                const OUT: u8 = 16;
+                const STAYS: i64 = 12;
                 if game.sprite(slot).field(STAGE) != HOPS {
                     game.set_sprite_field(slot, STAGE, HOPS);
-                    game.set_sprite_head_direction(slot, 16);
+                    game.set_sprite_head_direction(slot, OUT);
                 }
                 live(host, game, slot, |mind| mind.slime(slot, speed));
-                return Some(Look::pose((turns(game.memory()) / 12 % 2) as u8));
+                return Some(Look::pose((turns(game.memory()) / STAYS % 2) as u8));
             }
             Act::Like(native) => {
                 let home = [Note::HomeX, Note::HomeY].map(|note| note.read(game.memory(), slot));
@@ -707,7 +740,7 @@ impl Actor {
         let flickers = stage != THERE && sprite.main_delay() & 1 != 0;
         Look {
             hidden: stage == 0 || flickers,
-            ..Look::pose(POSES[usize::from(sprite.scratch_d() & 3)])
+            ..Look::pose(POSES[usize::from(sprite.scratch_d() % WAYS)])
         }
     }
 
@@ -759,7 +792,8 @@ impl Actor {
 
     /// Lies there until the hero has it.
     fn is_found<S: QuestScenes>(&self, host: &mut Host<'_, S>, game: &mut Game<'_>, what: Find) {
-        let pose = (turns(game.memory()) / 10 % self.cast.poses(self.kind) as i64) as u8;
+        const STAYS: i64 = 10;
+        let pose = (turns(game.memory()) / STAYS % self.cast.poses(self.kind) as i64) as u8;
         self.set_look(game.bytes_mut(), Look::pose(pose));
         if !stage::is_taken(host, game, self.slot) {
             return;
@@ -851,9 +885,13 @@ impl Actor {
             game.set_sprite_velocity_y(slot, 0);
         }
         Note::Power.write(game.bytes_mut(), slot, damage.max(0));
-        let back = toward(blow.from, place, 32);
+        /// How fast it is thrown back, and the engine's number of a blow that
+        /// does so.
+        const BACK: i64 = 32;
+        const THROWS_BACK: u8 = 0x20;
+        let back = toward(blow.from, place, BACK);
         let mut body = Sprite::new(game.bytes_mut(), host);
-        body.sprite_give_damage(slot, 1, 0x20);
+        body.sprite_give_damage(slot, 1, THROWS_BACK);
         if chills == 0 {
             game.set_sprite_recoil_x(slot, back.0 as i8 as u8);
             game.set_sprite_recoil_y(slot, back.1 as i8 as u8);
@@ -872,7 +910,7 @@ fn area_of(room: &Room) -> Area {
 fn middle_of(room: &Room) -> WidePlace {
     let [across, down] = room
         .bounds()
-        .map(|tiles| (tiles.start + tiles.end) * TILE_SIZE / 2 - 8);
+        .map(|tiles| (tiles.start + tiles.end) * TILE_SIZE / 2 - TILE_SIZE / 2);
     (across, down)
 }
 
@@ -948,6 +986,9 @@ impl Cast {
 
     #[must_use]
     pub fn stats(&self, number: u8) -> SpriteInitialProperties {
+        /// The engine's numbers of the boxes of a raft and a tongue.
+        const RIDE: u8 = 27;
+        const PULL: u8 = 3;
         match self.get(number) {
             Some(kind) if kind.is_foe() => SpriteInitialProperties {
                 flags4: kind.size.hit_box(),
@@ -955,13 +996,13 @@ impl Cast {
             },
             // These two reach as far as the original's.
             Some(Kind { act: Act::Ride, .. }) => SpriteInitialProperties {
-                flags4: 27,
+                flags4: RIDE,
                 ..stage::thing()
             },
             Some(Kind {
                 act: Act::Pull(_), ..
             }) => SpriteInitialProperties {
-                flags4: 3,
+                flags4: PULL,
                 ..stage::thing()
             },
             _ => stage::thing(),
@@ -1098,7 +1139,10 @@ impl Cast {
             .and_then(|(_, works)| works.plan.room_at(tile));
         let home = room.map_or(0, |room| room as i64 + 1);
         Note::Home.write(game.bytes_mut(), slot, home);
-        let first = 40 + (chance(game.memory(), slot) % 50) as u8;
+        /// They wait at least so long, and up to so much longer.
+        const WAIT: u8 = 40;
+        const MORE: u64 = 50;
+        let first = WAIT + (chance(game.memory(), slot) % MORE) as u8;
         game.set_sprite_main_delay(slot, first);
     }
 
@@ -1141,7 +1185,9 @@ impl Cast {
             return;
         }
         if !actor.is_met(game) {
-            game.set_sprite_main_delay(slot, 50);
+            /// So long after the hero came in.
+            const WAIT: u8 = 50;
+            game.set_sprite_main_delay(slot, WAIT);
             if kind.is_strong() {
                 actor.go_home(game);
             }
@@ -1228,7 +1274,7 @@ impl Cast {
             }
             Rank::Known | Rank::Strong if self.gear.is_some() => {
                 things::add(state, What::RedCoin, place, (0, 0));
-                things::add(state, What::Heart, (place.0 + 16, place.1), (0, 0));
+                things::add(state, What::Heart, (place.0 + TILE_SIZE, place.1), (0, 0));
             }
             Rank::Common | Rank::Known | Rank::Strong => {}
             Rank::Ruler => return self.ruler_falls(state, kind, place),
@@ -1237,7 +1283,8 @@ impl Cast {
     }
 
     fn ruler_falls(&self, state: &mut GameState, kind: &'static Kind, place: WidePlace) -> Fall {
-        for (across, down) in [(0, 0), (-20, -12), (20, -12), (-14, 14), (14, 14)] {
+        const PUFFS: [(i64, i64); 5] = [(0, 0), (-20, -12), (20, -12), (-14, 14), (14, 14)];
+        for (across, down) in PUFFS {
             let place = (place.0 + across, place.1 + down);
             things::add(state, What::Puff, place, (0, 0));
         }

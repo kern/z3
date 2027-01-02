@@ -78,23 +78,30 @@ const LINE: u8 = 3;
 const SHADOW: u8 = 1;
 /// How wide a blank is.
 const BLANK: u8 = 6;
+const WIDE: u8 = 7;
+/// The rows of a letter, and how many are free above it.
+const HIGH: usize = 7;
+const TOP: usize = 4;
+const EMPTY: [[u8; 8]; 16] = [[0; 8]; 16];
+/// How wide the pointer is in each row.
+const ARROW: [usize; HIGH] = [1, 2, 3, 4, 3, 2, 1];
 
 pub fn write_letters(pack: &mut ContentPack) {
     for (letter, columns) in LETTERS {
-        let mut dots = [[0; 8]; 16];
+        let mut dots = EMPTY;
         for (x, column) in columns.into_iter().enumerate() {
-            for y in (0..7).filter(|y| column >> y & 1 != 0) {
-                dots[y + 5][x + 1] = SHADOW;
-                dots[y + 4][x] = LINE;
+            for y in (0..HIGH).filter(|y| column >> y & 1 != 0) {
+                dots[TOP + y + 1][x + 1] = SHADOW;
+                dots[TOP + y][x] = LINE;
             }
         }
-        pack.set_letter(letter, 7, &dots);
+        pack.set_letter(letter, WIDE, &dots);
     }
     // The pointer of a question moves into the place of a blank.
-    let mut dots = [[0; 8]; 16];
-    for (y, width) in [1, 2, 3, 4, 3, 2, 1].into_iter().enumerate() {
-        dots[y + 4][1..=width].fill(LINE);
+    let mut dots = EMPTY;
+    for (y, width) in ARROW.into_iter().enumerate() {
+        dots[TOP + y][1..=width].fill(LINE);
     }
     pack.set_letter(POINTER, BLANK, &dots);
-    pack.set_letter(' ', BLANK, &[[0; 8]; 16]);
+    pack.set_letter(' ', BLANK, &EMPTY);
 }

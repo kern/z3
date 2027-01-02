@@ -20,7 +20,7 @@ use z3_engine::turn::buttons::Buttons;
 use z3_engine::turn::frame_support::main_show_text_message;
 use z3_engine::turn::integration::{IntegratedGame, NativeGameServices};
 
-use crate::art::{self, Color};
+use crate::art::{self, Color, Dot};
 use crate::blank::plain_content;
 use crate::games;
 use crate::sheet::{self, FLASHES, Hero};
@@ -87,6 +87,8 @@ pub const MESSAGE_MODULE: u8 = 14;
 pub(crate) const LOAD_FILE: u8 = 5;
 const FAINTING: u8 = 0x12;
 pub(crate) const LAND: u8 = 9;
+/// The engine's own rooms.
+const INDOORS: u8 = 7;
 
 /// How a quest begins.
 #[derive(Clone, Copy, Debug)]
@@ -133,7 +135,9 @@ pub fn content(messages: &[&str]) -> Vec<u8> {
         pack.set_pointer_messages();
     }
     // Every blow hurts everyone; a quest says how much.
-    pack.replace(ENEMY_DAMAGE, vec![0x11; 0x800]);
+    const ONE_EACH: u8 = 0x11;
+    const SIZE: usize = 0x800;
+    pack.replace(ENEMY_DAMAGE, vec![ONE_EACH; SIZE]);
     pack.build()
 }
 
@@ -188,18 +192,20 @@ pub fn show_credits(state: &mut GameState, lines: &[&str]) {
     }
     let risen = (turns(state) - state.number(facts::CREDITS)) / 2;
     for (number, line) in lines.iter().enumerate() {
-        let y = 224 + number as i64 * APART - risen;
-        if (-APART..224).contains(&y) {
-            let left = 128 - line.len() as i64 * 3;
+        let y = SCREEN.1 + number as i64 * APART - risen;
+        if (-APART..SCREEN.1).contains(&y) {
+            let left = (SCREEN.0 - line.len() as i64 * LETTER) / 2;
             write(state, line, left, y, LIGHT);
         }
     }
 }
 
 pub fn play(state: &mut GameState, sound: u64) {
+    /// In hundredths.
+    const LOUD: u16 = 100;
     state.cue(Cue::Play {
         sound,
-        sides: [100; 2],
+        sides: [LOUD; 2],
     });
 }
 
@@ -231,18 +237,22 @@ pub fn hover(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace, up: i
     show(state, image, corner, feet);
 }
 
+/// How far down in someone's tile their shadow begins.
+pub const SHADOW_BELOW: i64 = 11;
+
 /// Shows someone with their feet on their shadow, whatever is empty below the
 /// feet in their picture.
 pub fn stand_on_shadow(state: &mut GameState, image: &Arc<Image>, (x, y): WidePlace) {
+    const FEET: i64 = 17;
     let shadow = sheet::picture("shadow");
-    show(state, &shadow, (x, y + 11), Depth::SHADOW);
+    show(state, &shadow, (x, y + SHADOW_BELOW), Depth::SHADOW);
     let empty = rows_below_feet(image);
-    stand(state, image, (x + 8, y + 17 + empty));
+    stand(state, image, (x + TILE_SIZE / 2, y + FEET + empty));
 }
 
 /// How many rows at the bottom of a picture show nothing.
 fn rows_below_feet(image: &Image) -> i64 {
-    let is_empty = |row: &usize| image.row(*row).iter().all(|dot| dot[3] == 0);
+    let is_empty = |row: &usize| image.row(*row).iter().all(|[.., alpha]| *alpha == 0);
     (0..image.height()).rev().take_while(is_empty).count() as i64
 }
 
@@ -256,12 +266,14 @@ pub fn stand_hit(
     pictures: &[Arc<Image>; FLASHES],
     (x, y): WidePlace,
 ) {
+    /// From the feet to the top left corner of the shadow.
+    const SHADOW: (i64, i64) = (-8, -6);
     let flash = usize::from(game.sprite(slot).object_priority() >> 1) % FLASHES;
     let state = game.bytes_mut();
     show(
         state,
         &sheet::picture("shadow"),
-        (x - 8, y - 6),
+        (x + SHADOW.0, y + SHADOW.1),
         Depth::SHADOW,
     );
     stand(state, &pictures[flash], (x, y));
@@ -349,7 +361,9 @@ pub fn end_turn(game: &mut Game<'_>, beginning: &Beginning) {
     if module == MESSAGE_MODULE {
         show_panel(state);
     }
-    if playing && !game.memory().flag(facts::GREETED) && game.display().brightness == 15 {
+    /// The land is all there, and no longer dark.
+    const BRIGHT: u8 = 15;
+    if playing && !game.memory().flag(facts::GREETED) && game.display().brightness == BRIGHT {
         game.bytes_mut().set_flag(facts::GREETED, true);
         game.bytes_mut().set_flag(facts::SAVE, true);
         say(game, beginning.greeting);
@@ -377,8 +391,23 @@ fn show_hero(state: &mut GameState) {
     /// from the right.
     const FIRST_ANGLE: [usize; 4] = [8, 0, 12, 12];
     const CLOCKWISE: [bool; 4] = [true, true, false, true];
+    /// The hero is shown for so many turns, and then not.
+    const BLINK: u8 = 4;
+    const ANY_WAY: u8 = 0xf;
+    const STEPS: [usize; 4] = [0, 1, 0, 2];
+    const STAYS: i64 = 6;
+    const SHADOW: (i64, i64) = (1, 18);
+    /// The sword is out for so many turns. Before the last it has come as far
+    /// as it gets, which is so much of a turn.
+    const SWINGS: u8 = 9;
+    const TURNED: usize = 4;
+    /// From the hero to the top left corner of the sword's picture.
+    const SWORD: (i64, i64) = (-16, -10);
+    /// What is seen of a swimmer, and how much deeper they are.
+    const ABOVE_WATER: usize = 12;
+    const SINKS: i64 = 6;
     let (x, y) = state.hero_place();
-    let facing = usize::from(state.hero().facing >> 1) & 3;
+    let facing = usize::from(state.hero().facing >> 1) % FIRST_ANGLE.len();
     let swims = state.hero().in_deep_water != 0;
     if let Some(hero) = &sheet::chosen().hero {
         show_posed_hero(state, hero);
@@ -386,22 +415,28 @@ fn show_hero(state: &mut GameState) {
     }
     let feet = hero_depth(state);
     let hurt = state.hero().blinks_for;
-    if hurt & 4 != 0 {
+    if hurt & BLINK != 0 {
         return;
     }
-    let walking = state.hero().direction & 15 != 0;
+    let walking = state.hero().direction & ANY_WAY != 0;
     let step = if walking {
-        [0, 1, 0, 2][(state.number(facts::TURNS) / 6 % 4) as usize]
+        STEPS[(turns(state) / STAYS) as usize % STEPS.len()]
     } else {
         0
     };
     let height = i64::from(state.hero().z.cast_signed().max(0));
     if !swims {
-        show(state, &art::SHADOW, (x + 1, y + 18), Depth::SHADOW);
+        show(
+            state,
+            &art::SHADOW,
+            (x + SHADOW.0, y + SHADOW.1),
+            Depth::SHADOW,
+        );
     }
     let frames = state.hero().sword_step;
-    let sword = (1..=9).contains(&frames).then(|| {
-        let turned = usize::from(frames.min(8) - 1) * 4 / 7;
+    let sword = (1..=SWINGS).contains(&frames).then(|| {
+        const LAST: u8 = SWINGS - 2;
+        let turned = usize::from((frames - 1).min(LAST)) * TURNED / usize::from(LAST);
         let turned = if CLOCKWISE[facing] {
             turned
         } else {
@@ -409,19 +444,19 @@ fn show_hero(state: &mut GameState) {
         };
         &art::SWORD[(FIRST_ANGLE[facing] + turned) % art::SWORD_ANGLES]
     });
-    let middle = (x + 8 - 24, y + 14 - 24 - height);
+    let middle = (x + SWORD.0, y + SWORD.1 - height);
     if let Some(sword) = sword.filter(|_| facing == 0) {
         show(state, sword, middle, feet);
     }
     let image = &art::HERO[facing][step];
     let image = if swims {
         // Only the upper half is above the water.
-        let rows = (0..12).flat_map(|row| image.row(row).iter().copied());
+        let rows = (0..ABOVE_WATER).flat_map(|row| image.row(row).iter().copied());
         &Arc::new(Image::new(image.width(), rows.collect()))
     } else {
         image
     };
-    let sunk = if swims { 6 } else { 0 };
+    let sunk = if swims { SINKS } else { 0 };
     show(state, image, (x, y + 1 + sunk - height), feet);
     if let Some(sword) = sword.filter(|_| facing != 0) {
         show(state, sword, middle, feet);
@@ -437,7 +472,7 @@ fn hero_depth(state: &GameState) -> Depth {
 /// Shows the hero of the chosen pictures, if they have one.
 pub fn show_chosen_hero(state: &mut GameState) {
     if let Some(hero) = &sheet::chosen().hero
-        && matches!(state.scene().module, 7 | MESSAGE_MODULE)
+        && matches!(state.scene().module, INDOORS | MESSAGE_MODULE)
     {
         show_posed_hero(state, hero);
     }
@@ -447,15 +482,21 @@ pub fn show_chosen_hero(state: &mut GameState) {
 const HERO_PIECES: usize = 12;
 
 fn first_hero_piece(state: &GameState) -> usize {
-    usize::from(state.drawing().hero_start) / 4
+    /// Each takes so many bytes of the engine's list.
+    const BYTES: usize = 4;
+    usize::from(state.drawing().hero_start) / BYTES
 }
+
+/// Dots across a small picture, and how many of them a row of a sheet has.
+const SMALL: usize = 8;
+const IN_ROW: usize = 16;
 
 /// Shows what the engine's own rules made this turn: flying leaves, splashes,
 /// sparks and the puff that someone defeated leaves behind.
 fn show_effects(state: &mut GameState) {
     /// Before these are the hero's poses, and after them each quest's own.
     const OWN: Range<u16> = 0x20..0x100;
-    const TILE: usize = 8;
+    const TILE: usize = SMALL;
     let hero = first_hero_piece(state);
     let hero = hero..hero + HERO_PIECES;
     let effects = sheet::picture("effects");
@@ -466,7 +507,7 @@ fn show_effects(state: &mut GameState) {
     for cel in cels.collect::<Vec<_>>() {
         let size = if cel.large { 2 * TILE } else { TILE };
         let number = usize::from(cel.number);
-        let corner = (number % 16 * TILE, number / 16 * TILE);
+        let corner = (number % IN_ROW * TILE, number / IN_ROW * TILE);
         let turned = |at: usize, turned: bool| if turned { size - 1 - at } else { at };
         let dots = (0..size * size).map(|dot| {
             let x = corner.0 + turned(dot % size, cel.flipped.0);
@@ -488,11 +529,19 @@ fn show_effects(state: &mut GameState) {
 fn show_posed_hero(state: &mut GameState, hero: &Hero) {
     /// The hero is never larger, with the sword and all.
     const SIZE: i64 = 64;
-    const TILE: i64 = 8;
+    const TILE: i64 = SMALL as i64;
+    /// Where the middle of it is, from the hero's place.
+    const MIDDLE: (i64, i64) = (8, 12);
+    /// What is this far down is not shown.
+    const BELOW: u8 = 0xf0;
+    /// How far those are that begin beyond the left edge.
+    const AROUND: i64 = 256;
+    const FLIPPED_ACROSS: u8 = 0x40;
+    const FLIPPED_DOWN: u8 = 0x80;
     let (x, y) = state.hero_place();
     let (left, top) = state.camera_place();
-    let corner = (x + 8 - SIZE / 2, y + 12 - SIZE / 2);
-    let mut dots = vec![[0; 4]; (SIZE * SIZE) as usize];
+    let corner = (x + MIDDLE.0 - SIZE / 2, y + MIDDLE.1 - SIZE / 2);
+    let mut dots = vec![Dot::default(); (SIZE * SIZE) as usize];
     let first = first_hero_piece(state);
     let effects = sheet::picture("effects");
     let game = Game::new(state);
@@ -500,17 +549,20 @@ fn show_posed_hero(state: &mut GameState, hero: &Hero) {
     for index in (first..first + HERO_PIECES).rev() {
         let piece = CelCursor::from_index(index).read(&game);
         let beyond = z3_engine::drawing::cel::size(&game, index);
-        if piece.y >= 0xf0 {
+        if piece.y >= BELOW {
             continue;
         }
         let place = (
-            left + i64::from(piece.x) - i64::from(beyond & 1) * 256 - corner.0,
+            left + i64::from(piece.x) - i64::from(beyond & 1) * AROUND - corner.0,
             top + i64::from(piece.y) + 1 - corner.1,
         );
-        let (across, down) = (piece.flags & 0x40 != 0, piece.flags & 0x80 != 0);
+        let (across, down) = (
+            piece.flags & FLIPPED_ACROSS != 0,
+            piece.flags & FLIPPED_DOWN != 0,
+        );
         let parts: i64 = if beyond & 2 != 0 { 2 } else { 1 };
         for (part_x, part_y) in (0..parts).flat_map(|y| (0..parts).map(move |x| (x, y))) {
-            let number = i64::from(piece.charnum) + part_x + part_y * 16;
+            let number = i64::from(piece.charnum) + part_x + part_y * IN_ROW as i64;
             let Some((sheet, tile_x, tile_y)) = hero_tile_source(&game, (hero, &effects), number)
             else {
                 continue;
@@ -521,11 +573,12 @@ fn show_posed_hero(state: &mut GameState, hero: &Hero) {
             let part = (turned(part_x, across), turned(part_y, down));
             for (dot_x, dot_y) in (0..TILE).flat_map(|y| (0..TILE).map(move |x| (x, y))) {
                 let from = |dot: i64, turned: bool| if turned { TILE - 1 - dot } else { dot };
-                let row = sheet.row(tile_y * 8 + from(dot_y, down) as usize);
-                let dot = row[tile_x * 8 + from(dot_x, across) as usize];
+                let row = sheet.row(tile_y * SMALL + from(dot_y, down) as usize);
+                let dot = row[tile_x * SMALL + from(dot_x, across) as usize];
                 let x = place.0 + part.0 * TILE + dot_x;
                 let y = place.1 + part.1 * TILE + dot_y;
-                if dot[3] != 0 && (0..SIZE).contains(&x) && (0..SIZE).contains(&y) {
+                let [.., alpha] = dot;
+                if alpha != 0 && (0..SIZE).contains(&x) && (0..SIZE).contains(&y) {
                     dots[(y * SIZE + x) as usize] = dot;
                 }
             }
@@ -543,65 +596,76 @@ fn hero_tile_source<'a>(
     (hero, effects): (&'a Hero, &'a Image),
     number: i64,
 ) -> Option<(&'a Image, usize, usize)> {
+    /// Bytes of a tile on the original's sheets, and where those begin.
     const TILE: usize = 32;
+    const POSES: u16 = 0x8000;
+    const SWORDS: u16 = 0x9000;
+    /// The columns of each part of the hero. Their upper half is in the first
+    /// row, and the lower half in the second.
+    const HEAD: usize = 0;
+    const BODY: usize = 2;
+    const HANDS: usize = 4;
+    const SWORD: usize = 5;
+    const AFTER: usize = 7;
+    let number = usize::try_from(number).ok()?;
+    let (column, row) = (number % IN_ROW, number / IN_ROW);
     let motion = game.motion();
-    let (source, start, sheet) = match number {
-        0x00..=0x01 => (motion.head[0], 0x00, &hero.poses),
-        0x02..=0x03 => (motion.body[0], 0x02, &hero.poses),
-        0x04 => (motion.hands[0], 0x04, &hero.poses),
-        0x10..=0x11 => (motion.head[1], 0x10, &hero.poses),
-        0x12..=0x13 => (motion.body[1], 0x12, &hero.poses),
-        0x14 => (motion.hands[1], 0x14, &hero.poses),
-        0x05..=0x06 => (motion.sword[0], 0x05, &hero.sword),
-        0x15..=0x16 => (motion.sword[1], 0x15, &hero.sword),
+    if row > 1 {
         // Shadows, ripples and grass around the feet.
-        0x20.. => {
-            let number = number as usize;
-            let (column, row) = (number % 16, number / 16);
-            return (row * 8 < effects.height()).then_some((effects, column, row));
-        }
+        return (row * SMALL < effects.height()).then_some((effects, column, row));
+    }
+    let (source, start, bank, sheet) = match column {
+        HEAD..BODY => (motion.head[row], HEAD, POSES, &hero.poses),
+        BODY..HANDS => (motion.body[row], BODY, POSES, &hero.poses),
+        HANDS => (motion.hands[row], HANDS, POSES, &hero.poses),
+        SWORD..AFTER => (motion.sword[row], SWORD, SWORDS, &hero.sword),
         _ => return None,
     };
-    let bank = if start & 15 == 5 { 0x9000 } else { 0x8000 };
     let source = usize::from(source.checked_sub(bank)?);
-    let tile = source / TILE + (number - start) as usize;
-    let columns = sheet.width() / 8;
+    let tile = source / TILE + column - start;
+    let columns = sheet.width() / SMALL;
     let (column, row) = (tile % columns, tile / columns);
-    (row * 8 < sheet.height()).then_some((sheet, column, row))
+    (row * SMALL < sheet.height()).then_some((sheet, column, row))
 }
 
 /// A dark panel behind a message, in front of everyone.
 fn show_panel(state: &mut GameState) {
     /// The text layer's cells: 32 to a row, and rows of eight dots.
     const CELLS: u16 = 32;
+    const CELL: u16 = SMALL as u16;
+    const ALL_CELLS: u16 = CELLS * CELLS;
+    const SIZE: (i32, i32) = (188, 62);
+    const FRAME: Dot = [214, 176, 96, 255];
+    const INSIDE: Dot = [18, 20, 44, 225];
     static PANEL: LazyLock<Arc<Image>> = LazyLock::new(|| {
-        art::paint(188, 62, |x, y| {
-            let edge = x == 0 || y == 0 || x == 187 || y == 61;
-            if edge {
-                [214, 176, 96, 255]
-            } else {
-                [18, 20, 44, 225]
-            }
+        art::paint(SIZE.0 as usize, SIZE.1 as usize, |x, y| {
+            let edge = x == 0 || y == 0 || x == SIZE.0 - 1 || y == SIZE.1 - 1;
+            if edge { FRAME } else { INSIDE }
         })
     });
-    let cell = state.dialogue().box_corner & 0x3ff;
+    let cell = state.dialogue().box_corner % ALL_CELLS;
     state.place_artwork(Placed {
         image: PANEL.clone(),
         origin: Origin::Screen,
-        x: i64::from(cell % CELLS * 8),
-        y: i64::from(cell / CELLS * 8) + 2,
+        x: i64::from(cell % CELLS * CELL),
+        y: i64::from(cell / CELLS * CELL) + 2,
         depth: Depth::Characters,
     });
 }
 
 fn show_hearts(state: &mut GameState) {
+    const IN_LINE: i64 = 12;
+    const WIDE: i64 = 8;
+    /// Where the first is, across and down.
+    const FIRST: i64 = 8;
     let hearts = |amount: i64| (amount + HEART - 1) / HEART;
     let full = hearts(state.amount(Amount::Health));
     let images = [sheet::picture("no-heart"), sheet::picture("heart")];
     for heart in 0..hearts(state.amount(Amount::MaxHealth)) {
         let image = &images[usize::from(heart < full)];
-        let (across, down) = (heart % 12, heart / 12);
-        show_on_screen(state, image, 8 + across * 8, 8 + down * 8);
+        let (across, down) = (heart % IN_LINE, heart / IN_LINE);
+        let (x, y) = (FIRST + across * WIDE, FIRST + down * WIDE);
+        show_on_screen(state, image, x, y);
     }
 }
 
@@ -615,9 +679,11 @@ pub fn heal(state: &mut GameState, amount: i64) {
 /// Properties of something the hero picks up by touching it.
 #[must_use]
 pub fn thing() -> SpriteInitialProperties {
+    const HARMLESS: u8 = 0x80;
+    const NEVER_HURT: u8 = 0x40;
     SpriteInitialProperties {
-        flags2: 0x80,
-        flags3: 0x40,
+        flags2: HARMLESS,
+        flags3: NEVER_HURT,
         ..SpriteInitialProperties::default()
     }
 }
@@ -647,7 +713,7 @@ pub fn is_taken<S: QuestScenes>(host: &mut Host<'_, S>, game: &mut Game<'_>, slo
 #[must_use]
 pub fn hero_tile(state: &GameState) -> (i64, i64) {
     let (x, y) = state.hero_place();
-    ((x + 8).div_euclid(16), (y + 16).div_euclid(16))
+    tile_of((x + TILE_SIZE / 2, y + TILE_SIZE))
 }
 
 /// The top left dot of a tile.
@@ -659,7 +725,7 @@ pub const fn corner_of((column, row): TilePlace) -> WidePlace {
 /// The hero's place when their feet are in the middle of a tile.
 #[must_use]
 pub const fn standing_on((column, row): (i64, i64)) -> WidePlace {
-    (column * 16, row * 16 - 8)
+    (column * TILE_SIZE, row * TILE_SIZE - TILE_SIZE / 2)
 }
 
 /// The buttons, as the engine tells which were pressed just now.
@@ -694,19 +760,16 @@ pub fn earn(state: &mut GameState, coins: i64) {
 /// The middle of the hero.
 #[must_use]
 pub fn middle(state: &GameState) -> WidePlace {
+    const DOWN: i64 = 14;
     let (x, y) = state.hero_place();
-    (x + 8, y + 14)
+    (x + TILE_SIZE / 2, y + DOWN)
 }
 
 /// The way that the hero faces, a tile across or down.
 #[must_use]
 pub fn facing(state: &GameState) -> (i64, i64) {
-    match state.hero().facing >> 1 & 3 {
-        0 => (0, -1),
-        1 => (0, 1),
-        2 => (-1, 0),
-        _ => (1, 0),
-    }
+    const WAYS: [(i64, i64); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
+    WAYS[usize::from(state.hero().facing >> 1) % WAYS.len()]
 }
 
 /// Moves the hero back into the middle of their own tile, along the way that
@@ -724,17 +787,18 @@ pub fn stand_back(state: &mut GameState) {
 /// The tile that the hero faces, if they stand close to it.
 #[must_use]
 pub fn tile_ahead(state: &GameState) -> Option<TilePlace> {
-    const CLOSE: i64 = 14;
+    /// From their middle to the middle of the tile.
+    const CLOSE: i64 = 24;
     let (column, row) = hero_tile(state);
     let (across, down) = facing(state);
     let ahead = (column + across, row + down);
     let (x, y) = middle(state);
     let far = if across == 0 {
-        (ahead.1 * TILE_SIZE + 8 - y).abs()
+        (ahead.1 * TILE_SIZE + TILE_SIZE / 2 - y).abs()
     } else {
-        (ahead.0 * TILE_SIZE + 8 - x).abs()
+        (ahead.0 * TILE_SIZE + TILE_SIZE / 2 - x).abs()
     };
-    (far < CLOSE + 10).then_some(ahead)
+    (far < CLOSE).then_some(ahead)
 }
 
 #[must_use]
@@ -747,8 +811,10 @@ pub fn hurt(state: &mut GameState, from: WidePlace, damage: u8) {
     if state.hero().blinks_for | state.hero().untouchable != 0 {
         return;
     }
-    let (across, down) = toward(from, middle(state), 24);
-    state.hero_mut().knocked_back_for = 14;
+    const SPEED: i64 = 24;
+    const TURNS: u8 = 14;
+    let (across, down) = toward(from, middle(state), SPEED);
+    state.hero_mut().knocked_back_for = TURNS;
     state.hero_mut().speed_x = (across as i8 as u8).cast_signed();
     state.hero_mut().speed_y = (down as i8 as u8).cast_signed();
     state.hero_mut().recoil = 1;
@@ -770,7 +836,10 @@ pub const fn middle_of_character((x, y): WidePlace) -> WidePlace {
 /// The dot in the middle of a tile.
 #[must_use]
 pub const fn middle_of((column, row): TilePlace) -> WidePlace {
-    (column * TILE_SIZE + 8, row * TILE_SIZE + 8)
+    (
+        column * TILE_SIZE + TILE_SIZE / 2,
+        row * TILE_SIZE + TILE_SIZE / 2,
+    )
 }
 
 /// The speed from one place to another.
