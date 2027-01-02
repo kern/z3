@@ -153,17 +153,3 @@
 38 crates/z3-engine/src/turn/native_gameplay_services.rs
 53 crates/z3-engine/src/turn/native_messaging_services.rs
 85 crates/z3-engine/src/turn/native_services.rs
-108 crates/z3-kit/src/natives/bosses/hooded.rs
-105 crates/z3-kit/src/natives/bosses/masked.rs
-301 crates/z3-kit/src/natives/bosses/rulers.rs
-126 crates/z3-kit/src/natives/bosses/shelled.rs
-178 crates/z3-kit/src/natives/bosses/trident.rs
-96 crates/z3-kit/src/natives/bosses/warlock.rs
-117 crates/z3-kit/src/natives/creatures/beasts.rs
-182 crates/z3-kit/src/natives/creatures/crawlers.rs
-163 crates/z3-kit/src/natives/creatures/flyers.rs
-93 crates/z3-kit/src/natives/creatures/guards.rs
-178 crates/z3-kit/src/natives/creatures/leapers.rs
-66 crates/z3-kit/src/natives/creatures/missiles.rs
-162 crates/z3-kit/src/natives/creatures/traps.rs
-161 crates/z3-kit/src/natives/creatures/walkers.rs

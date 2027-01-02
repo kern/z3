@@ -44,8 +44,8 @@ impl<R: RulersRuntime> Rulers<'_, '_, R> {
         let h = self.game.sprite(k).head_direction() as usize;
         self.runtime
             .set_current_cel_char_flags(self.game, CH[h], FL[h]);
-        Mind::new(self.game, self.runtime).flying_head(k, &mut |mind, k, mask| {
-            Rulers::of(mind).blind_spit_fireball(k, mask)
+        Mind::new(self.game, self.runtime).flying_head(k, &mut |mind, k, every| {
+            Rulers::of(mind).blind_spit_fireball(k, every)
         });
     }
     pub fn sprite_ce_blind(&mut self, k: usize) {
@@ -276,8 +276,8 @@ impl<R: RulersRuntime> Rulers<'_, '_, R> {
             HEAD_FLAGS[head],
         );
     }
-    pub fn blind_spit_fireball(&mut self, k: usize, mask: u8) -> Option<usize> {
-        self.mind().hood_spits(k, mask, &mut |mind, k| {
+    pub fn blind_spit_fireball(&mut self, k: usize, every: u8) -> Option<usize> {
+        self.mind().hood_spits(k, every, &mut |mind, k| {
             mind.host.spawn_fireball(mind.game, k)
         })
     }
