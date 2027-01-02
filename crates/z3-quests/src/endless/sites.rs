@@ -25,6 +25,9 @@ pub const TRADE: Trade = Trade {
     give: cast::give,
 };
 
+/// How far the light from a door reaches at night, in dots.
+const LAMPLIGHT: i64 = 60;
+
 const fn building(
     picture: &'static str,
     plan: &'static [&'static str],
@@ -37,6 +40,7 @@ const fn building(
         count,
         path: false,
         central: false,
+        light: 0,
     }
 }
 
@@ -44,6 +48,7 @@ const fn building(
 const fn house(picture: &'static str, plan: &'static [&'static str], count: [i64; 2]) -> Building {
     Building {
         path: true,
+        light: LAMPLIGHT,
         ..building(picture, plan, count)
     }
 }

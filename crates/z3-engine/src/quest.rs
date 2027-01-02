@@ -13,7 +13,7 @@ use crate::characters::bodies::Gait;
 use crate::characters::{CharacterRules, HiddenFind, OverlordStart, PowderEffect};
 pub use crate::fields::store::Stored;
 use crate::game_state::GameState;
-use crate::overworld::land::{Arrival, Land, Tile};
+use crate::overworld::land::{Arrival, Inhabitant, Land, Tile};
 use crate::state::numbers::Limits;
 
 use crate::characters::sprite_state::SpriteInitialProperties;
@@ -60,6 +60,12 @@ pub trait Quest: Sync {
     /// Where the hero comes out when they leave this room, if that is a land.
     fn land_outside(&self, _memory: &GameState, _room: u16) -> Option<Arrival> {
         None
+    }
+
+    /// Whether someone who lives on a land would be out now. Who is not does not
+    /// appear when the hero comes close.
+    fn is_about(&self, _memory: &GameState, _one: &Inhabitant) -> bool {
+        true
     }
 
     /// A tool or a blow changed a tile, which was `tile` until now. The place

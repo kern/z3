@@ -5,14 +5,16 @@
 
 use z3_engine::game::Game;
 use z3_engine::game_state::GameState;
-use z3_engine::overworld::land::{Arrival, Land, TilePlace};
+use z3_engine::overworld::land::{Arrival, Inhabitant, Land, TilePlace};
 use z3_engine::scenes::QuestScenes;
 use z3_engine::state::numbers::{Amount, Limits};
 use z3_engine::turn::integration::IntegratedGame;
 
+use crate::atlas;
 use crate::cast::Cast;
 use crate::chart;
 use crate::crafts::Crafts;
+use crate::days::{self, Days};
 use crate::dungeon::{self, Dungeons, Works};
 use crate::gear::Field;
 use crate::goals::{self, Devices, Goal};
@@ -95,6 +97,7 @@ pub struct Endless {
     pub trade: Option<&'static Trade>,
     /// What the hero can gather, make and build.
     pub crafts: Option<&'static Crafts>,
+    pub days: Option<&'static Days>,
 }
 
 /// What a quest consists of. [`Adventure::on`] has the least that it needs, and
@@ -190,6 +193,28 @@ impl Adventure {
     pub fn wilds(&self, state: &GameState) -> Option<&'static Wilds> {
         let world = self.endless?.world;
         Some(world(worlds::seed_of(worlds::home(state))))
+    }
+
+    /// The days of the quest, and the endless land, while the hero is outdoors.
+    fn outdoors(&self, state: &GameState) -> Option<(&'static Days, &'static Wilds)> {
+        if self.dungeon(state).is_some() {
+            return None;
+        }
+        self.endless?.days.zip(self.wilds(state))
+    }
+
+    /// Whether someone who lives on a land would be out now.
+    #[must_use]
+    pub fn is_about(&self, state: &GameState, one: &Inhabitant) -> bool {
+        let out = self.outdoors(state);
+        out.is_none_or(|(days, wilds)| days.is_about(state, wilds, one))
+    }
+
+    /// Whether someone has to go, as the night is over.
+    #[must_use]
+    pub fn leaves(&self, state: &GameState, kind: u8) -> bool {
+        let days = self.endless.and_then(|endless| endless.days);
+        days.is_some_and(|days| days.leaves(state, kind))
     }
 
     /// The dungeon that the hero is in, and its number.
@@ -332,8 +357,17 @@ impl Adventure {
         if (x, y) != (0, 0) {
             state.set_return_place((x, y));
         }
+        if let Some((days, wilds)) = self.outdoors(state) {
+            days.run(state, wilds);
+            if let Some(bedside) = days::bedside(state, wilds) {
+                state.set_return_place(bedside);
+            }
+        }
         let dungeon = self.dungeon(state);
         let wilds = self.wilds(state).filter(|_| dungeon.is_none());
+        if wilds.is_some() {
+            atlas::explore(state);
+        }
         let crafts = self.endless.and_then(|endless| endless.crafts);
         let is_busy = match wilds.zip(crafts) {
             Some((wilds, crafts)) => crafts.run(state, wilds, self.cast.gear),
@@ -435,6 +469,9 @@ impl Adventure {
         if let Some((number, works)) = dungeon {
             panel::show_dungeon(state, number, works);
         }
+        if let Some((days, wilds)) = self.outdoors(state) {
+            days.show(state, wilds);
+        }
         let crafts = self.endless.and_then(|endless| endless.crafts);
         let crafts = crafts.zip(self.wilds(state).filter(|_| dungeon.is_none()));
         if let Some(gear) = self.cast.gear {
@@ -444,6 +481,10 @@ impl Adventure {
         if let Some((crafts, wilds)) = crafts {
             crafts.show(state, wilds, self.cast.gear);
         }
+        let wilds = self.wilds(state).filter(|_| dungeon.is_none());
+        if let Some(wilds) = wilds.filter(|_| state.flag(facts::MAP)) {
+            atlas::show(state, wilds, &self.title(state));
+        }
         panel::show_champion(state, self.cast);
         if dungeon.is_none() {
             goals::show_counts(state, self.goals);
@@ -452,12 +493,22 @@ impl Adventure {
             }
         }
         let came = state.number(facts::CAME);
-        if came != 0 && stage::turns(state) - came <= NAMED {
+        let has_map = state.flag(facts::MAP);
+        if came != 0 && stage::turns(state) - came <= NAMED && !has_map {
             let place = self.region(state).map_or(self.place, |region| region.name);
             let name = dungeon.map_or(place, |(_, works)| works.plan.name);
             if !name.is_empty() {
                 panel::show_title(state, name);
             }
+        }
+    }
+
+    /// The name of the place around the hero, and which day it is.
+    fn title(&self, state: &GameState) -> String {
+        let place = self.region(state).map_or(self.place, |region| region.name);
+        match self.outdoors(state) {
+            Some((days, _)) => format!("{place}, day {}", days.day(state)),
+            None => place.to_owned(),
         }
     }
 

@@ -18,6 +18,7 @@ mod fact {
     pub const WEAPONS: u64 = 2;
     pub const CHOSEN: u64 = 3;
     pub const EDGE: u64 = 4;
+    pub const KING_FELL: u64 = 5;
     /// The first of those for materials and tools.
     pub const CRAFTS: u64 = 100;
     /// A clock.
@@ -25,6 +26,7 @@ mod fact {
 }
 
 pub const CRAFTS: u64 = fact::CRAFTS;
+pub const KING_FELL: u64 = fact::KING_FELL;
 /// The sword gets sharper up to so many times.
 pub const MOST_EDGE: i64 = 4;
 
@@ -151,6 +153,16 @@ pub static CAST: Cast = Cast::armed(
         bestiary::EYE,
         bestiary::BEAST,
         bestiary::KING,
+        // Both only come at night.
+        Kind {
+            letter: b'G',
+            health: 6,
+            ..bestiary::SKELETON
+        },
+        Kind {
+            letter: b'S',
+            ..bestiary::WIZARD
+        },
     ],
     &GEAR,
     Some(&DUNGEONS),
@@ -163,3 +175,6 @@ pub const WISE: u8 = 13;
 pub const SELLER: u8 = 14;
 pub const VILLAGERS: &[u8] = &[15];
 pub const STRANGER: u8 = 16;
+pub const GHOUL: u8 = 26;
+pub const SHADE: u8 = 27;
+pub const PROWLERS: &[u8] = &[GHOUL, SHADE];

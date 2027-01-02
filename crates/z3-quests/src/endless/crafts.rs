@@ -3,7 +3,7 @@
 use z3_kit::blocks::{Block, Grain};
 use z3_kit::crafts::{Amount, Crafts, Makes, Material, Recipe, Source, Yield};
 use z3_kit::dungeon::Treasure;
-use z3_kit::wilds::{Build, Shape};
+use z3_kit::wilds::Build;
 
 use super::{cast, words};
 
@@ -82,43 +82,30 @@ const MASONRY: Block = Block {
     grain: Grain::Bricks,
 };
 
-pub const BUILDS: [Build; 6] = [
-    Build {
-        block: PLANKS,
-        shape: Shape::Wall,
-    },
-    Build {
-        block: MASONRY,
-        shape: Shape::Wall,
-    },
-    Build {
-        block: Block {
-            name: "plank door",
-            ..PLANKS
-        },
-        shape: Shape::Door,
-    },
-    Build {
-        block: Block {
-            name: "plank floor",
-            ..PLANKS
-        },
-        shape: Shape::Floor,
-    },
-    Build {
-        block: Block {
-            name: "stone floor",
-            ..MASONRY
-        },
-        shape: Shape::Floor,
-    },
-    Build {
-        block: Block {
-            name: "plank bridge",
-            ..PLANKS
-        },
-        shape: Shape::Bridge,
-    },
+/// How far a torch lights up the night, in dots.
+const TORCHLIGHT: i64 = 78;
+
+pub const BUILDS: [Build; 8] = [
+    Build::Wall(PLANKS),
+    Build::Wall(MASONRY),
+    Build::Door(Block {
+        name: "plank door",
+        ..PLANKS
+    }),
+    Build::Floor(Block {
+        name: "plank floor",
+        ..PLANKS
+    }),
+    Build::Floor(Block {
+        name: "stone floor",
+        ..MASONRY
+    }),
+    Build::Bridge(Block {
+        name: "plank bridge",
+        ..PLANKS
+    }),
+    Build::Light("torch", TORCHLIGHT),
+    Build::Bed("bed"),
 ];
 
 /// Everything that can be gathered, made and built.
@@ -168,6 +155,8 @@ pub static CRAFTS: Crafts = Crafts {
         built("Plank floor", &[(WOOD, 1)], 3),
         built("Stone floor", &[(STONE, 1)], 4),
         built("Bridge", &[(WOOD, 1)], 5),
+        built("Torch", &[(WOOD, 1), (FIBER, 1)], 6),
+        built("Bed", &[(WOOD, 4), (FIBER, 4)], 7),
         recipe(
             "Potion",
             "potion-1",

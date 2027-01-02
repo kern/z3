@@ -47,7 +47,7 @@ const DEPENDENCIES: [(&str, &[&str]); 7] = [
 /// their pits and solid characters, and numbers of more than two bytes. With
 /// their defaults nothing changes, so the original adventure must not answer
 /// them.
-const WIDE: [&str; 10] = [
+const WIDE: [&str; 11] = [
     "in_world",
     "limits",
     "character_health",
@@ -55,6 +55,7 @@ const WIDE: [&str; 10] = [
     "land",
     "land_outside",
     "on_tile_worked",
+    "is_about",
     "pit_damage",
     "is_solid",
     "gait",

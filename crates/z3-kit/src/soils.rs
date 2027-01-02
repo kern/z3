@@ -85,6 +85,23 @@ impl Soil {
         matches!(self, Self::Deep | Self::Shallow)
     }
 
+    /// Its color on a map.
+    pub(crate) const fn chart_color(self) -> Color {
+        /// In the order of [`SOILS`].
+        const COLORS: [Color; SOILS.len()] = [
+            [44, 92, 168],
+            [92, 156, 208],
+            [112, 108, 70],
+            [230, 206, 142],
+            [190, 156, 96],
+            [104, 168, 84],
+            [52, 116, 70],
+            [150, 142, 150],
+            [232, 240, 250],
+        ];
+        COLORS[self as usize]
+    }
+
     /// The engine's number of the ground in a quarter of a tile.
     const fn kind(self) -> u8 {
         const DEEP: u8 = 8;

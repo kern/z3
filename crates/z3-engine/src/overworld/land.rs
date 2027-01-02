@@ -852,6 +852,7 @@ fn wake_inhabitants(game: &mut Game<'_>, all: bool) {
             || !all && contains(&seen, inhabitant.place)
             || visit.present.contains_key(&inhabitant.number)
             || state.is_gone(id, inhabitant.number)
+            || !state.quest().is_about(state, &inhabitant)
         {
             continue;
         }

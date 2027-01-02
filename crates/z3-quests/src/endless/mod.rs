@@ -11,7 +11,9 @@ use z3_engine::game_state::GameState;
 use z3_engine::overworld::land::{Arrival, TilePlace, WidePlace};
 
 use z3_kit::adventure::{Adventure, Below, Doors, Endless};
+use z3_kit::bestiary;
 use z3_kit::cast::Kind;
+use z3_kit::days::Days;
 use z3_kit::dungeon::{Works, fall};
 use z3_kit::sounds;
 use z3_kit::stage::{Beginning, standing_on};
@@ -63,6 +65,15 @@ const LIE: Lie = Lie {
     island_room: 26,
 };
 
+const EVERYWHERE: &[Home] = &[
+    Home::In(PLAINS),
+    Home::In(WOODS),
+    Home::In(DESERT),
+    Home::In(MARSH),
+    Home::In(SNOW),
+    Home::In(MOUNTAINS),
+];
+
 static NATURE: Nature = Nature {
     start: START,
     landmarks: &[
@@ -84,6 +95,9 @@ static NATURE: Nature = Nature {
         lives(9, 16, &[Home::In(MOUNTAINS)]),
         lives(10, 15, &[Home::In(MOUNTAINS)]),
         lives(11, 16, &[Home::In(SNOW)]),
+        // Only at night.
+        lives(cast::GHOUL, 14, EVERYWHERE),
+        lives(cast::SHADE, 19, EVERYWHERE),
     ],
     trail: None,
     lie: LIE,
@@ -116,13 +130,30 @@ pub fn wilds(state: &GameState) -> &'static Wilds {
 static BELOW: Made<Option<Works>> =
     Made::new(|land| WORLDS.get(worlds::seed_of(land)).dig(land, CUSTOMS));
 
+/// A day takes ten minutes, and two and a half of them are night.
+pub static DAYS: Days = Days {
+    length: 36_000,
+    dusk: 21_600,
+    night: 24_300,
+    dawn: 33_300,
+    color: [10, 12, 48],
+    dark: 178,
+    sight: 54,
+    prowlers: cast::PROWLERS,
+    rests: words::BED,
+    wakes: words::MORNING,
+};
+
 static ADVENTURE: Adventure = Adventure {
     words: words::ALL,
     swims: true,
+    is_won: Some(|state| state.flag(cast::KING_FELL)),
+    won: words::WON,
     endless: Some(Endless {
         world,
         trade: Some(&sites::TRADE),
         crafts: Some(&crafts::CRAFTS),
+        days: Some(&DAYS),
     }),
     below: Some(Below {
         dungeons: &DUNGEONS,
@@ -153,7 +184,10 @@ impl Tale for EndlessWilds {
     fn adventure() -> &'static Adventure {
         &ADVENTURE
     }
-    fn on_ruler_fallen(state: &mut GameState, _ruler: &'static Kind, place: WidePlace) {
+    fn on_ruler_fallen(state: &mut GameState, ruler: &'static Kind, place: WidePlace) {
+        if ruler.letter == bestiary::KING.letter {
+            state.set_flag(cast::KING_FELL, true);
+        }
         if let Some(dungeon) = DUNGEONS.current(state) {
             fall(state, &CAST, dungeon, place, &[What::BigHeart]);
         }
