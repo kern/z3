@@ -18,6 +18,7 @@ pub mod places;
 mod props;
 pub mod rooms;
 pub mod trails;
+pub mod words;
 
 pub use bosses::{Head, Hooded, King, KingsCast, Warlock};
 pub use creatures::Cover;
@@ -68,6 +69,28 @@ impl<'a, 'r, H: SpriteHooks> Mind<'a, 'r, H> {
     /// A number by chance.
     pub fn random(&mut self) -> u8 {
         z3_engine::turn::misc::get_random_number(self.game)
+    }
+
+    /// So many turns by chance: at least some, and less than so many longer.
+    pub fn some_turns(&mut self, least: u8, longer: u8) -> u8 {
+        least.wrapping_add(self.random() % longer)
+    }
+
+    /// Whether it is the turn of this one, once in so many of them. Others have
+    /// their turns at other times.
+    #[must_use]
+    pub fn is_turn_of(&self, slot: usize, every: u8) -> bool {
+        (slot as u8 ^ self.game.scene().frame).is_multiple_of(every)
+    }
+
+    /// Whether the hero is not farther than this from who acts now.
+    #[must_use]
+    pub fn is_hero_within(&self, (across, down): (u16, u16)) -> bool {
+        let near = |own: u16, hero: u16, reach: u16| {
+            hero.wrapping_sub(own).wrapping_add(reach) < reach * 2
+        };
+        let (own, hero) = (self.game.cast(), self.game.hero());
+        near(own.x, hero.x, across) && near(own.y, hero.y, down)
     }
 
     /// Whether someone does nothing now.

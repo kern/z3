@@ -78,7 +78,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
 
     /// Bounces out of a tree and lies there for a while.
     pub fn apple(&mut self, k: usize) {
-        const SOUND: u8 = 0x0b;
+        const HEALS_SOUND: u8 = 0x0b;
         /// A whole heart.
         const HEALS: i64 = 8;
         let a = self.game.sprite(k).scratch_a();
@@ -91,7 +91,7 @@ impl<H: SpriteHooks> Mind<'_, '_, H> {
         }
         self.move_xyz(k);
         if self.check_damage_to_link(k) {
-            self.sfx3(k, SOUND);
+            self.sfx3(k, HEALS_SOUND);
             self.game.add_amount(Amount::HealthRefill, HEALS);
             self.game.set_sprite_state(k, 0);
             return;
